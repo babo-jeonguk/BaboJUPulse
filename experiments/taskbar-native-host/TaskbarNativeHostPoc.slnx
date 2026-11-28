@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="TaskbarNativeHostPoc.Core/TaskbarNativeHostPoc.Core.csproj" />
+  <Project Path="TaskbarNativeHostPoc/TaskbarNativeHostPoc.csproj" />
+</Solution>

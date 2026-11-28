@@ -2,18 +2,43 @@ using System.Globalization;
 
 namespace BaboJUPulse.TaskbarNativeHostPoc;
 
-internal sealed record PocOptions(HostStyle HostStyle, bool DiagnosticLog, TimeSpan? ExitAfter)
+internal sealed record PocOptions(
+    HostStyle HostStyle,
+    ReadoutRenderer Renderer,
+    bool DiagnosticLog,
+    bool SimulateAttachFailure,
+    bool SimulateDiscoveryFailure,
+    bool SimulateNoSlot,
+    bool SimulateNoSlotOnce,
+    TimeSpan? ExitAfter)
 {
     public static PocOptions Parse(IReadOnlyList<string> arguments)
     {
         var hostStyle = HostStyle.Popup;
+        var renderer = ReadoutRenderer.Wpf;
         var diagnosticLog = false;
+        var simulateAttachFailure = false;
+        var simulateDiscoveryFailure = false;
+        var simulateNoSlot = false;
+        var simulateNoSlotOnce = false;
         TimeSpan? exitAfter = null;
 
         for (var index = 0; index < arguments.Count; index++)
         {
             switch (arguments[index])
             {
+                case "--simulate-attach-failure":
+                    simulateAttachFailure = true;
+                    break;
+                case "--simulate-discovery-failure":
+                    simulateDiscoveryFailure = true;
+                    break;
+                case "--simulate-no-slot":
+                    simulateNoSlot = true;
+                    break;
+                case "--simulate-no-slot-once":
+                    simulateNoSlotOnce = true;
+                    break;
                 case "--host-style":
                     if (index + 1 >= arguments.Count)
                     {
@@ -25,6 +50,19 @@ internal sealed record PocOptions(HostStyle HostStyle, bool DiagnosticLog, TimeS
                         "popup" => HostStyle.Popup,
                         "child" => HostStyle.Child,
                         _ => throw new ArgumentException("--host-style requires popup or child."),
+                    };
+                    break;
+                case "--renderer":
+                    if (index + 1 >= arguments.Count)
+                    {
+                        throw new ArgumentException("--renderer requires native or wpf.");
+                    }
+
+                    renderer = arguments[++index] switch
+                    {
+                        "native" => ReadoutRenderer.Native,
+                        "wpf" => ReadoutRenderer.Wpf,
+                        _ => throw new ArgumentException("--renderer requires native or wpf."),
                     };
                     break;
                 case "--diagnostic-log":
@@ -50,6 +88,14 @@ internal sealed record PocOptions(HostStyle HostStyle, bool DiagnosticLog, TimeS
             }
         }
 
-        return new PocOptions(hostStyle, diagnosticLog, exitAfter);
+        return new PocOptions(
+            hostStyle,
+            renderer,
+            diagnosticLog,
+            simulateAttachFailure,
+            simulateDiscoveryFailure,
+            simulateNoSlot,
+            simulateNoSlotOnce,
+            exitAfter);
     }
 }

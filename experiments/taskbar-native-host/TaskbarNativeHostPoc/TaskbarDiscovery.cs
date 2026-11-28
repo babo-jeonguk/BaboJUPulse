@@ -52,7 +52,4 @@ internal static class TaskbarDiscovery
 
         return NativeMethods.FindWindow(SecondaryTaskbarClass, null);
     }
-
-    public static nint FindTrayWindow(nint taskbar) =>
-        NativeMethods.FindWindowEx(taskbar, 0, "TrayNotifyWnd", null);
 }

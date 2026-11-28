@@ -20,7 +20,7 @@ public sealed partial class App : System.Windows.Application, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    protected override void OnStartup(StartupEventArgs e)
+    protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
@@ -41,7 +41,7 @@ public sealed partial class App : System.Windows.Application, IDisposable
         }
 
         _controller = new PocController(Dispatcher, options);
-        _controller.Start();
+        await _controller.StartAsync();
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -23,6 +23,7 @@ internal static class NativeMethods
     internal const uint SwpNoActivate = 0x0010;
     internal const uint SwpShowWindow = 0x0040;
     internal const uint SwpNoOwnerZOrder = 0x0200;
+    internal const uint SwpNoZOrder = 0x0004;
     internal const uint SwpFrameChanged = 0x0020;
     internal const int WmDestroy = 0x0002;
     internal const int WmSize = 0x0005;

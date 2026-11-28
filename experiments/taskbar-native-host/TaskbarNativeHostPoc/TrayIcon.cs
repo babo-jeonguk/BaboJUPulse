@@ -44,6 +44,12 @@ internal sealed class TrayIcon : IDisposable
         _notifyIcon.Text = Truncate(status);
     }
 
+    public void ReAdd()
+    {
+        _notifyIcon.Visible = false;
+        _notifyIcon.Visible = true;
+    }
+
     public void Dispose()
     {
         if (_isDisposed)

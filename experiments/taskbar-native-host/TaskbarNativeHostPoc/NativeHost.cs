@@ -30,27 +30,34 @@ internal sealed class NativeHost : IDisposable
 
     private readonly PocLog _log;
     private readonly HostStyle _hostStyle;
+    private readonly ReadoutRenderer _renderer;
     private nint _handle;
     private nint _font;
     private uint _fontDpi;
+    private WpfReadout? _wpfReadout;
     private int _cpuPercent;
     private int _ramPercent;
     private bool _isDisposed;
 
-    private NativeHost(nint handle, PocLog log, HostStyle hostStyle)
+    private NativeHost(nint handle, PocLog log, HostStyle hostStyle, ReadoutRenderer renderer)
     {
         _handle = handle;
         _log = log;
         _hostStyle = hostStyle;
+        _renderer = renderer;
     }
 
     public nint Handle => _handle;
 
     public bool IsAlive => _handle != 0 && NativeMethods.IsWindow(_handle);
 
+    public bool IsContentReady =>
+        _renderer == ReadoutRenderer.Native || _wpfReadout is not null && _wpfReadout.Handle != 0;
+
     public static NativeHost Create(
         PocLog log,
         HostStyle hostStyle,
+        ReadoutRenderer renderer,
         nint owner,
         int width,
         int height)
@@ -84,14 +91,20 @@ internal sealed class NativeHost : IDisposable
                 "Could not create the experimental host window.");
         }
 
-        var host = new NativeHost(handle, log, hostStyle);
+        var host = new NativeHost(handle, log, hostStyle, renderer);
         lock (RegistrySync)
         {
             Instances[handle] = host;
         }
 
+        if (renderer == ReadoutRenderer.Wpf)
+        {
+            host.CreateWpfContent(width, height);
+        }
+
         log.Write(
-            $"host:create hwnd=0x{handle.ToInt64():X} style={hostStyle} size={width}x{height}");
+            $"host:create hwnd=0x{handle.ToInt64():X} style={hostStyle} "
+            + $"renderer={renderer} size={width}x{height}");
         return host;
     }
 
@@ -153,10 +166,40 @@ internal sealed class NativeHost : IDisposable
 
     public void ShowWithoutActivation()
     {
-        if (IsAlive)
+        if (!IsAlive)
         {
-            NativeMethods.ShowWindow(_handle, NativeMethods.SwShowNoActivate);
+            return;
         }
+
+        var foregroundBefore = NativeMethods.GetForegroundWindow();
+        NativeMethods.ShowWindow(_handle, NativeMethods.SwShowNoActivate);
+        var foregroundAfter = NativeMethods.GetForegroundWindow();
+        _log.Write(
+            $"host:show-no-activate hwnd=0x{_handle.ToInt64():X} "
+            + $"foregroundBefore=0x{foregroundBefore.ToInt64():X} "
+            + $"foregroundAfter=0x{foregroundAfter.ToInt64():X} "
+            + $"stoleFocus={foregroundAfter == _handle}");
+    }
+
+    public bool HasPassiveStyles()
+    {
+        if (!IsAlive)
+        {
+            return false;
+        }
+
+        var extendedStyle =
+            NativeMethods.GetWindowLongPtr(_handle, NativeMethods.GwlExStyle).ToInt64();
+        var hasToolWindow = (extendedStyle & NativeMethods.WsExToolWindow) != 0;
+        var hasNoActivate = (extendedStyle & NativeMethods.WsExNoActivate) != 0;
+        var hasAppWindow = (extendedStyle & NativeMethods.WsExAppWindow) != 0;
+        var owner = NativeMethods.GetWindow(_handle, NativeMethods.GwOwner);
+        _log.Write(
+            $"host:passive-styles hwnd=0x{_handle.ToInt64():X} toolWindow={hasToolWindow} "
+            + $"noActivate={hasNoActivate} appWindow={hasAppWindow} "
+            + $"owner=0x{owner.ToInt64():X}");
+
+        return hasToolWindow && hasNoActivate && !hasAppWindow;
     }
 
     public void Hide()
@@ -171,6 +214,12 @@ internal sealed class NativeHost : IDisposable
     {
         _cpuPercent = cpuPercent;
         _ramPercent = ramPercent;
+        if (_wpfReadout is not null)
+        {
+            _wpfReadout.Update(cpuPercent, ramPercent);
+            return;
+        }
+
         if (IsAlive)
         {
             NativeMethods.InvalidateRect(_handle, 0, false);
@@ -186,6 +235,8 @@ internal sealed class NativeHost : IDisposable
 
         _isDisposed = true;
         DeleteFont();
+        _wpfReadout?.Dispose();
+        _wpfReadout = null;
 
         if (_handle != 0)
         {
@@ -268,12 +319,16 @@ internal sealed class NativeHost : IDisposable
             case NativeMethods.WmEraseBackground:
                 return 1;
             case NativeMethods.WmMouseActivate:
+                _log.Write(
+                    $"host:mouse-activate hwnd=0x{_handle.ToInt64():X} result=MA_NOACTIVATE");
                 return NativeMethods.MaNoActivate;
             case NativeMethods.WmDpiChanged:
                 DeleteFont();
+                ResizeWpfContent();
                 Invalidate();
                 return 0;
             case NativeMethods.WmSize:
+                ResizeWpfContent();
                 Invalidate();
                 return 0;
             case NativeMethods.WmNcDestroy:
@@ -296,44 +351,66 @@ internal sealed class NativeHost : IDisposable
         try
         {
             var clientRect = default(NativeMethods.NativeRect);
-            if (NativeMethods.GetClientRect(_handle, out clientRect))
+            if (!NativeMethods.GetClientRect(_handle, out clientRect))
             {
-                var brush = NativeMethods.CreateSolidBrush(BackgroundColor);
-                if (brush != 0)
-                {
-                    NativeMethods.FillRect(deviceContext, ref clientRect, brush);
-                    NativeMethods.DeleteObject(brush);
-                }
+                return;
+            }
 
-                var font = EnsureFont();
-                var previousFont = font != 0
-                    ? NativeMethods.SelectObject(deviceContext, font)
-                    : 0;
+            var brush = NativeMethods.CreateSolidBrush(BackgroundColor);
+            if (brush != 0)
+            {
+                NativeMethods.FillRect(deviceContext, ref clientRect, brush);
+                NativeMethods.DeleteObject(brush);
+            }
 
-                _ = NativeMethods.SetBkMode(deviceContext, 1);
-                _ = NativeMethods.SetTextColor(deviceContext, TextColor);
-                var text = FormattableString.Invariant(
-                    $"SYNTH  CPU {_cpuPercent}%  RAM {_ramPercent}%");
-                _ = NativeMethods.DrawText(
-                    deviceContext,
-                    text,
-                    text.Length,
-                    ref clientRect,
-                    NativeMethods.DtCenter
-                        | NativeMethods.DtVCenter
-                        | NativeMethods.DtSingleLine
-                        | NativeMethods.DtNoPrefix);
+            if (_renderer == ReadoutRenderer.Wpf)
+            {
+                return;
+            }
 
-                if (previousFont != 0)
-                {
-                    NativeMethods.SelectObject(deviceContext, previousFont);
-                }
+            var font = EnsureFont();
+            var previousFont = font != 0
+                ? NativeMethods.SelectObject(deviceContext, font)
+                : 0;
+
+            _ = NativeMethods.SetBkMode(deviceContext, 1);
+            _ = NativeMethods.SetTextColor(deviceContext, TextColor);
+            var text = FormattableString.Invariant(
+                $"SYNTH  CPU {_cpuPercent}%  RAM {_ramPercent}%");
+            _ = NativeMethods.DrawText(
+                deviceContext,
+                text,
+                text.Length,
+                ref clientRect,
+                NativeMethods.DtCenter
+                    | NativeMethods.DtVCenter
+                    | NativeMethods.DtSingleLine
+                    | NativeMethods.DtNoPrefix);
+
+            if (previousFont != 0)
+            {
+                NativeMethods.SelectObject(deviceContext, previousFont);
             }
         }
         finally
         {
             NativeMethods.EndPaint(_handle, ref paint);
         }
+    }
+
+    private void CreateWpfContent(int width, int height)
+    {
+        _wpfReadout = new WpfReadout(_handle, width, height, _log);
+    }
+
+    private void ResizeWpfContent()
+    {
+        if (_wpfReadout is null || !NativeMethods.GetClientRect(_handle, out var clientRect))
+        {
+            return;
+        }
+
+        _wpfReadout.Resize(clientRect.Right - clientRect.Left, clientRect.Bottom - clientRect.Top);
     }
 
     private nint EnsureFont()
@@ -396,6 +473,8 @@ internal sealed class NativeHost : IDisposable
             $"host:destroyed hwnd=0x{destroyedHandle.ToInt64():X} style={_hostStyle}");
         _handle = 0;
         DeleteFont();
+        _wpfReadout?.Dispose();
+        _wpfReadout = null;
 
         lock (RegistrySync)
         {

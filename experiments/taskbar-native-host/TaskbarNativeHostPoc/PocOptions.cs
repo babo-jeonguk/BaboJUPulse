@@ -10,23 +10,40 @@ internal sealed record PocOptions(
     bool SimulateDiscoveryFailure,
     bool SimulateNoSlot,
     bool SimulateNoSlotOnce,
+    int LayoutIntervalSeconds,
     TimeSpan? ExitAfter)
 {
     public static PocOptions Parse(IReadOnlyList<string> arguments)
     {
         var hostStyle = HostStyle.Popup;
-        var renderer = ReadoutRenderer.Wpf;
+        var renderer = ReadoutRenderer.WpfHwnd;
         var diagnosticLog = false;
         var simulateAttachFailure = false;
         var simulateDiscoveryFailure = false;
         var simulateNoSlot = false;
         var simulateNoSlotOnce = false;
+        var layoutIntervalSeconds = 2;
         TimeSpan? exitAfter = null;
 
         for (var index = 0; index < arguments.Count; index++)
         {
             switch (arguments[index])
             {
+                case "--layout-interval-seconds":
+                    if (index + 1 >= arguments.Count
+                        || !int.TryParse(
+                            arguments[++index],
+                            NumberStyles.Integer,
+                            CultureInfo.InvariantCulture,
+                            out var interval)
+                        || interval <= 0)
+                    {
+                        throw new ArgumentException(
+                            "--layout-interval-seconds requires a positive integer.");
+                    }
+
+                    layoutIntervalSeconds = interval;
+                    break;
                 case "--simulate-attach-failure":
                     simulateAttachFailure = true;
                     break;
@@ -55,14 +72,18 @@ internal sealed record PocOptions(
                 case "--renderer":
                     if (index + 1 >= arguments.Count)
                     {
-                        throw new ArgumentException("--renderer requires native or wpf.");
+                        throw new ArgumentException(
+                            "--renderer requires native, native-gdi, wpf, or wpf-hwnd.");
                     }
 
                     renderer = arguments[++index] switch
                     {
                         "native" => ReadoutRenderer.Native,
-                        "wpf" => ReadoutRenderer.Wpf,
-                        _ => throw new ArgumentException("--renderer requires native or wpf."),
+                        "native-gdi" => ReadoutRenderer.NativeGdi,
+                        "wpf" => ReadoutRenderer.WpfHwnd,
+                        "wpf-hwnd" => ReadoutRenderer.WpfHwnd,
+                        _ => throw new ArgumentException(
+                            "--renderer requires native, native-gdi, wpf, or wpf-hwnd."),
                     };
                     break;
                 case "--diagnostic-log":
@@ -96,6 +117,7 @@ internal sealed record PocOptions(
             simulateDiscoveryFailure,
             simulateNoSlot,
             simulateNoSlotOnce,
+            layoutIntervalSeconds,
             exitAfter);
     }
 }

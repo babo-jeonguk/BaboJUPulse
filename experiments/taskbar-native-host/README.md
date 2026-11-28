@@ -6,6 +6,18 @@ It is experimental code on the `chore/taskbar-integration-poc` branch. It is not
 
 Runtime results, the native-versus-WPF comparison, and the recommendation are recorded in the Issue #20 handoff. This guide only makes the experiment reproducible.
 
+## Result summary
+
+The tested Windows 11 session produced a **negative display result**:
+
+- `SetParent` succeeded from the app-owned host to `Shell_TrayWnd` for both the owned-popup and child-style variants. `GA_PARENT` returned the taskbar, the expected styles and DPI context were present, the host was visible by `IsWindowVisible`, and `WindowFromPoint` returned the host or its WPF child at the placed slot.
+- The readout was **not visually composited above the taskbar's XAML content** in any tested variant: native layered `UpdateLayeredWindow`, native GDI color-key painting, and the WPF `HwndSource` child. The taskbar content remained above the child window even when the child was first in sibling z-order.
+- The TrafficMonitor control remained visible in the same session, so the taskbar can display a child-hosted readout. That control uses a different rendering stack (D2D/DComposition or its GDI color-key path) and is a reference, not a dependency to copy.
+- Periodic UI Automation occupancy scans changed the taskbar composition state and could make an already-present child readout invisible. The experiment therefore does not claim a safe, non-disruptive layout source.
+- The lifecycle machinery worked: three Explorer restart cycles recreated the host under the new taskbar, the tray icon returned, and auto-hide hide/show transitions were observed. Those mechanics do not compensate for the missing visible readout.
+
+The result does **not** justify direct child hosting for the product. The blocker is the undocumented taskbar composition contract, not the `SetParent` call alone. See the Issue #20 handoff for the scenario matrix and recommendation.
+
 ## Technique
 
 The experiment creates one app-owned native host window, then reparents it to the primary taskbar with `SetParent`. It supports two controlled host variants:
@@ -15,12 +27,14 @@ The experiment creates one app-owned native host window, then reparents it to th
 
 Both variants use `WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE`, `ShowWindow(SW_SHOWNOACTIVATE)`, `SetWindowPos` with `SWP_NOACTIVATE`, and `WM_MOUSEACTIVATE` returning `MA_NOACTIVATE`. The native host never becomes the foreground window by design.
 
-Content has two renderers:
+Content has three tested renderers:
 
-- `native`: GDI text drawn by the host window procedure. This is the control.
-- `wpf` (default): a `HwndSource` child of the native host, with a minimal `Border`/`TextBlock` visual. The native host keeps the same taskbar parenting contract, so the renderer is the only variable.
+- `native`: an opaque per-pixel layered surface updated with `UpdateLayeredWindow`. This is one control.
+- `native-gdi`: GDI text painted to a `WS_EX_LAYERED` window with a color key, matching the control's GDI fallback shape.
+- `wpf` / `wpf-hwnd` (default): a `HwndSource` child of the native host, with a minimal `Border`/`TextBlock` visual. The native host keeps the same taskbar parenting contract, so the renderer is the only variable.
 
-The experiment records the creation sequence, `SetParent` return and last-error value, `GetParent`, `GA_PARENT`, `GA_ROOT`, `GA_ROOTOWNER`, owner, window styles, rectangle, DPI and DPI-awareness context, foreground window, and a `WindowFromPoint` hit test at every decisive transition.
+All three variants produced the same occluded result in the tested session. The experiment records the creation sequence, `SetParent` return and last-error value, `GetParent`, `GA_PARENT`, `GA_ROOT`, `GA_ROOTOWNER`, owner, window styles, rectangle, DPI and DPI-awareness context, foreground window, and a `WindowFromPoint` hit test at every decisive transition.
+
 
 Layout uses UI Automation button rectangles plus known shell child rectangles (`TrayNotifyWnd`, `ReBarWindow32`, `Start`) as occupied regions. The scan runs on a background thread, at most one scan is in flight, and the bitmap of the taskbar is never captured. The pure rule in `TaskbarNativeHostPoc.Core` chooses the rightmost gap that fits with margins or reports no slot. If occupancy is unavailable, the readout hides and keeps the tray fallback. The class names and child-hosting relationship are undocumented shell internals, not a supported extension contract.
 
@@ -56,17 +70,23 @@ Run the published executable from an interactive Windows session, not a service 
 ## Options
 
 ```powershell
-# Default: WPF renderer, popup host, no diagnostic log.
+# Default: WPF HwndSource renderer, popup host, no diagnostic log.
 .\BaboJUPulse.TaskbarNativeHostPoc.exe
 
-# Native GDI control with the same hosting contract.
+# Native layered update control.
 .\BaboJUPulse.TaskbarNativeHostPoc.exe --renderer native
+
+# Native GDI color-key control.
+.\BaboJUPulse.TaskbarNativeHostPoc.exe --renderer native-gdi
 
 # Compare the documented child style with the owned-popup variant.
 .\BaboJUPulse.TaskbarNativeHostPoc.exe --host-style child
 
 # Write lifecycle and geometry diagnostics to %TEMP%\BaboJUPulse.TaskbarNativeHostPoc.log.
 .\BaboJUPulse.TaskbarNativeHostPoc.exe --diagnostic-log
+
+# Change the layout/occupancy polling interval (default 2 seconds).
+.\BaboJUPulse.TaskbarNativeHostPoc.exe --layout-interval-seconds 30
 
 # Exit automatically after 15 seconds.
 .\BaboJUPulse.TaskbarNativeHostPoc.exe --exit-after-seconds 15
@@ -104,3 +124,5 @@ Restore any system settings changed for a scenario. Stop the test process and an
 ## Evidence
 
 The Issue #20 handoff contains the scenario matrix, diagnostics summary, measurements, A/B/TrafficMonitor/C comparison, limitations, and recommendation. Only sanitized readout crops and derived measurements belong in tracked evidence; do not publish desktop captures, notification icons, window titles, raw logs, or third-party binaries.
+
+The tracked [occluded-slot crop](evidence/wpf-slot-occluded.png) shows the tested slot after a successful attachment and hit test; the C readout is not visible there. It contains only the taskbar background and no notification icons, window titles, or account data. No positive C readout crop exists for the final build, so none is claimed.

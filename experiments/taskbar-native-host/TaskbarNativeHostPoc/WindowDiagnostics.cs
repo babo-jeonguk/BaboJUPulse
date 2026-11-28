@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using BaboJUPulse.TaskbarNativeHostPoc.Core;
 
 namespace BaboJUPulse.TaskbarNativeHostPoc;
 
@@ -38,15 +39,46 @@ internal static class WindowDiagnostics
     public static string DescribeForeground() =>
         Describe(NativeMethods.GetForegroundWindow(), 0);
 
-    public static string DescribePoint(int x, int y)
+    public static string DescribePoint(int x, int y, nint expectedHost)
     {
         var hit = NativeMethods.WindowFromPoint(new NativeMethods.NativePoint { X = x, Y = y });
-        return FormattableString.Invariant(
-            $"point=({x},{y}) hit=0x{hit.ToInt64():X} class={NativeMethods.ReadClassName(hit)}");
+        var belongsToHost = hit != 0
+            && (hit == expectedHost || NativeMethods.IsChild(expectedHost, hit));
+        return $"point=({x},{y}) hit=0x{hit.ToInt64():X} class={NativeMethods.ReadClassName(hit)} "
+            + $"belongsToHost={belongsToHost}";
     }
 
     public static bool IsHostedBy(nint window, nint taskbar) =>
         window != 0
         && taskbar != 0
         && NativeMethods.GetAncestor(window, NativeMethods.GaParent) == taskbar;
+
+    public static string? FindBlockingTaskbarControl(PixelRect slot)
+    {
+        var centerY = slot.Top + (slot.Height / 2);
+        int[] sampleXs =
+        [
+            slot.Left + (slot.Width / 4),
+            slot.Left + (slot.Width / 2),
+            slot.Left + ((slot.Width * 3) / 4),
+        ];
+
+        foreach (var x in sampleXs)
+        {
+            var hit = NativeMethods.WindowFromPoint(
+                new NativeMethods.NativePoint { X = x, Y = centerY });
+            var className = NativeMethods.ReadClassName(hit);
+            if (className is "MSTaskSwWClass"
+                or "MSTaskListWClass"
+                or "ReBarWindow32"
+                or "TrayNotifyWnd"
+                or "Start"
+                or "TrayDummySearchControl")
+            {
+                return className;
+            }
+        }
+
+        return null;
+    }
 }

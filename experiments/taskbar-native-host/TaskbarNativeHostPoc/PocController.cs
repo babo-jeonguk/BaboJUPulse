@@ -8,24 +8,20 @@ internal sealed class PocController : IDisposable
 {
     private const int DesiredWidthDip = 200;
     private const int MarginDip = 4;
-    private const int MaxAttachAttempts = 10;
 
     private readonly Dispatcher _dispatcher;
     private readonly PocOptions _options;
     private readonly PocLog _log;
     private readonly SyntheticMetricSource _metrics = new();
+    private readonly TaskbarHostManager _hosts;
     private readonly TrayIcon _tray;
     private readonly OccupancyScanCoordinator _occupancy;
     private readonly DispatcherTimer _metricTimer;
     private readonly DispatcherTimer _layoutTimer;
     private readonly DispatcherTimer? _exitTimer;
     private TaskbarMessageWindow? _messageWindow;
-    private NativeHost? _host;
     private DateTimeOffset? _taskbarCreatedAt;
     private nint _taskbarHandle;
-    private PixelRect? _lastSlot;
-    private int _attachFailures;
-    private bool _simulateAttachFailurePending;
     private bool _simulateDiscoveryFailurePending;
     private bool _simulateNoSlotOncePending;
     private string? _lastHideReason;
@@ -36,6 +32,7 @@ internal sealed class PocController : IDisposable
         _dispatcher = dispatcher;
         _options = options;
         _log = new PocLog(options.DiagnosticLog);
+        _hosts = new TaskbarHostManager(_log, options, () => _messageWindow?.Handle ?? 0);
         _occupancy = new OccupancyScanCoordinator(dispatcher, _log, RefreshLayoutAsync);
         _tray = new TrayIcon();
         _tray.ExitRequested += OnExitRequested;
@@ -48,7 +45,7 @@ internal sealed class PocController : IDisposable
 
         _layoutTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
         {
-            Interval = TimeSpan.FromSeconds(2),
+            Interval = TimeSpan.FromSeconds(options.LayoutIntervalSeconds),
         };
         _layoutTimer.Tick += OnLayoutTick;
 
@@ -64,7 +61,6 @@ internal sealed class PocController : IDisposable
 
     public Task StartAsync()
     {
-        _simulateAttachFailurePending = _options.SimulateAttachFailure;
         _simulateDiscoveryFailurePending = _options.SimulateDiscoveryFailure;
         _simulateNoSlotOncePending = _options.SimulateNoSlotOnce;
         _log.Write(
@@ -114,24 +110,12 @@ internal sealed class PocController : IDisposable
         }
 
         _tray.ExitRequested -= OnExitRequested;
-        DisposeHost();
+        _hosts.Dispose();
         _messageWindow?.Dispose();
         _messageWindow = null;
         _tray.Dispose();
         _log.Dispose();
         GC.SuppressFinalize(this);
-    }
-
-    private void DisposeHost()
-    {
-        _host?.Dispose();
-        _host = null;
-        _lastSlot = null;
-    }
-
-    private void CancelScan()
-    {
-        _occupancy.Cancel();
     }
 
     private void OnTaskbarCreated()
@@ -144,9 +128,8 @@ internal sealed class PocController : IDisposable
         _log.Write("shell:taskbar-created");
         _taskbarCreatedAt = DateTimeOffset.UtcNow;
         _tray.ReAdd();
-        CancelScan();
-        DisposeHost();
-        _attachFailures = 0;
+        _occupancy.Cancel();
+        _hosts.OnShellChanged();
         _taskbarHandle = 0;
         _dispatcher.BeginInvoke(
             DispatcherPriority.Normal,
@@ -163,11 +146,6 @@ internal sealed class PocController : IDisposable
         if (!TaskbarDiscovery.TryFind(out var taskbar) || taskbar is null)
         {
             Hide("taskbar not found");
-            if (_host is not null && !_host.IsAlive)
-            {
-                DisposeHost();
-            }
-
             return;
         }
 
@@ -176,9 +154,8 @@ internal sealed class PocController : IDisposable
             _log.Write(
                 $"taskbar:changed old=0x{_taskbarHandle.ToInt64():X} "
                 + $"new=0x{taskbar.Handle.ToInt64():X}");
-            CancelScan();
-            DisposeHost();
-            _attachFailures = 0;
+            _occupancy.Cancel();
+            _hosts.OnShellChanged();
         }
 
         if (taskbar.Handle != _taskbarHandle)
@@ -231,7 +208,7 @@ internal sealed class PocController : IDisposable
 
         if (occupancy is null)
         {
-            if (isScanPending && _lastSlot is not null && _host is { IsAlive: true })
+            if (isScanPending && _hosts.HasLivePlacement)
             {
                 return;
             }
@@ -249,23 +226,23 @@ internal sealed class PocController : IDisposable
             return;
         }
 
-        var host = EnsureHost(taskbar, slot.GetValueOrDefault());
+        if (WindowDiagnostics.FindBlockingTaskbarControl(slot.Value) is { } blockingClass)
+        {
+            Hide($"slot hit-test blocked class={blockingClass}");
+            return;
+        }
+
+        var host = _hosts.EnsureAttached(taskbar, slot.GetValueOrDefault());
         if (host is null)
         {
             Hide("host attach failed");
             return;
         }
 
-        _host = host;
-        if (_lastSlot != slot)
+        if (!_hosts.PlaceIfNeeded(host, slot.GetValueOrDefault(), taskbar.Handle))
         {
-            if (!host.Place(slot.GetValueOrDefault(), taskbar.Handle))
-            {
-                Hide("placement failed");
-                return;
-            }
-
-            _lastSlot = slot;
+            Hide("placement failed");
+            return;
         }
 
         host.ShowWithoutActivation();
@@ -274,7 +251,7 @@ internal sealed class PocController : IDisposable
             + $"buttons={occupancy.ButtonCount} scale={occupancy.NormalizationScale:F2} "
             + $"scanMs={occupancy.ElapsedMilliseconds}");
         _log.Write(
-            $"layout:hit-test {WindowDiagnostics.DescribePoint(slot.Value.Left + (slot.Value.Width / 2), slot.Value.Top + (slot.Value.Height / 2))}");
+            $"layout:hit-test {WindowDiagnostics.DescribePoint(slot.Value.Left + (slot.Value.Width / 2), slot.Value.Top + (slot.Value.Height / 2), host.Handle)}");
         _log.Write($"layout:foreground {WindowDiagnostics.DescribeForeground()}");
         if (_taskbarCreatedAt is { } createdAt)
         {
@@ -285,105 +262,6 @@ internal sealed class PocController : IDisposable
 
         _tray.SetStatus("Native host attached; SYNTH values updating");
         _lastHideReason = null;
-    }
-
-    private NativeHost? EnsureHost(TaskbarSnapshot taskbar, PixelRect slot)
-    {
-        if (_simulateAttachFailurePending)
-        {
-            _simulateAttachFailurePending = false;
-            _log.Write("host:attach-simulated-failure");
-            return null;
-        }
-
-        if (_host is not null && !_host.IsAlive)
-        {
-            _log.Write("host:lost");
-            DisposeHost();
-        }
-
-        if (_attachFailures >= MaxAttachAttempts)
-        {
-            _log.Write($"attach:retry-exhausted attempts={_attachFailures}");
-            return null;
-        }
-
-        if (_host is null)
-        {
-            try
-            {
-                _host = NativeHost.Create(
-                    _log,
-                    _options.HostStyle,
-                    _options.Renderer,
-                    _messageWindow?.Handle ?? 0,
-                    Math.Max(1, slot.Width),
-                    Math.Max(1, slot.Height));
-            }
-            catch (Win32Exception exception)
-            {
-                _attachFailures++;
-                _log.Write(
-                    $"host:create-failed type={exception.GetType().Name} message={exception.Message} "
-                    + $"attempt={_attachFailures}");
-                _host = null;
-                return null;
-            }
-            catch (InvalidOperationException exception)
-            {
-                _attachFailures++;
-                _log.Write(
-                    $"host:create-failed type={exception.GetType().Name} message={exception.Message} "
-                    + $"attempt={_attachFailures}");
-                _host = null;
-                return null;
-            }
-
-            _log.Write($"host:before-attach {WindowDiagnostics.Describe(_host.Handle, taskbar.Handle)}");
-            if (!_host.HasPassiveStyles() || !_host.IsContentReady)
-            {
-                _attachFailures++;
-                _log.Write(
-                    $"host:content-not-ready passive={_host.HasPassiveStyles()} "
-                    + $"renderer={_options.Renderer} attempt={_attachFailures}");
-                _host.Dispose();
-                _host = null;
-                return null;
-            }
-        }
-
-        if (WindowDiagnostics.IsHostedBy(_host.Handle, taskbar.Handle))
-        {
-            _attachFailures = 0;
-            return _host;
-        }
-
-        if (!_host.TryReparent(taskbar.Handle, out var error))
-        {
-            _attachFailures++;
-            _log.Write(
-                $"host:setparent-failed error={error} attempt={_attachFailures} "
-                + WindowDiagnostics.Describe(_host.Handle, taskbar.Handle));
-            if (_attachFailures >= MaxAttachAttempts)
-            {
-                _log.Write($"attach:retry-exhausted attempts={_attachFailures}");
-            }
-
-            return null;
-        }
-
-        _log.Write($"host:after-attach {WindowDiagnostics.Describe(_host.Handle, taskbar.Handle)}");
-        if (!WindowDiagnostics.IsHostedBy(_host.Handle, taskbar.Handle))
-        {
-            _attachFailures++;
-            _log.Write(
-                $"host:hierarchy-mismatch attempt={_attachFailures} "
-                + WindowDiagnostics.Describe(_host.Handle, taskbar.Handle));
-            return null;
-        }
-
-        _attachFailures = 0;
-        return _host;
     }
 
     private static PixelRect? FindSafeSlot(
@@ -408,8 +286,7 @@ internal sealed class PocController : IDisposable
 
     private void Hide(string reason)
     {
-        _host?.Hide();
-        _lastSlot = null;
+        _hosts.Hide();
 
         if (string.Equals(_lastHideReason, reason, StringComparison.Ordinal))
         {
@@ -424,7 +301,7 @@ internal sealed class PocController : IDisposable
     private void UpdateMetrics()
     {
         var sample = _metrics.Next();
-        _host?.SetMetrics(sample.CpuPercent, sample.RamPercent);
+        _hosts.SetMetrics(sample.CpuPercent, sample.RamPercent);
     }
 
     private void OnMetricTick(object? sender, EventArgs e) => UpdateMetrics();

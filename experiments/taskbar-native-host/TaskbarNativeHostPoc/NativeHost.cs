@@ -11,16 +11,16 @@ internal enum HostStyle
 }
 
 /// <summary>
-/// A minimal app-owned native window. In native mode it draws the synthetic
-/// readout with GDI; later slices host WPF content inside it. The window is
-/// created hidden, reparented to the taskbar with SetParent, and only then
-/// positioned and shown without activation.
+/// A minimal app-owned native window reparented to the taskbar with SetParent.
+/// Opaque content is composited through a layered surface updated with
+/// UpdateLayeredWindow; ordinary child painting was not visible above the
+/// taskbar XAML content in the tested session.
 /// </summary>
 internal sealed class NativeHost : IDisposable
 {
     private const string WindowClassName = "BaboJUPulse.TaskbarNativeHostPoc.Host";
     private const string WindowTitle = "BaboJUPulse Taskbar Native Host PoC";
-    private const uint BackgroundColor = 0x00261812;
+    private const uint ColorKeyBackground = 0x00010101;
     private const uint TextColor = 0x00FFFFFF;
 
     private static readonly object RegistrySync = new();
@@ -34,6 +34,7 @@ internal sealed class NativeHost : IDisposable
     private nint _handle;
     private nint _font;
     private uint _fontDpi;
+    private LayeredSurface? _surface;
     private WpfReadout? _wpfReadout;
     private int _cpuPercent;
     private int _ramPercent;
@@ -51,8 +52,15 @@ internal sealed class NativeHost : IDisposable
 
     public bool IsAlive => _handle != 0 && NativeMethods.IsWindow(_handle);
 
+    public bool IsVisible => IsAlive && NativeMethods.IsWindowVisible(_handle);
+
     public bool IsContentReady =>
-        _renderer == ReadoutRenderer.Native || _wpfReadout is not null && _wpfReadout.Handle != 0;
+        _renderer switch
+        {
+            ReadoutRenderer.WpfHwnd => _wpfReadout is not null && _wpfReadout.Handle != 0,
+            ReadoutRenderer.NativeGdi => true,
+            _ => _surface is not null,
+        };
 
     public static NativeHost Create(
         PocLog log,
@@ -67,8 +75,13 @@ internal sealed class NativeHost : IDisposable
         var style = hostStyle == HostStyle.Child
             ? NativeMethods.WsChild | NativeMethods.WsClipSiblings
             : NativeMethods.WsPopup | NativeMethods.WsClipSiblings;
-        var extendedStyle = NativeMethods.WsExToolWindow | NativeMethods.WsExNoActivate;
-        var instance = NativeMethods.GetModuleHandle(null);
+        var extendedStyle = NativeMethods.WsExToolWindow
+            | NativeMethods.WsExNoActivate
+            | NativeMethods.WsExControlParent;
+        if (renderer != ReadoutRenderer.WpfHwnd)
+        {
+            extendedStyle |= NativeMethods.WsExLayered;
+        }
 
         var handle = NativeMethods.CreateWindowEx(
             (uint)extendedStyle,
@@ -81,7 +94,7 @@ internal sealed class NativeHost : IDisposable
             height,
             owner,
             0,
-            instance,
+            NativeMethods.GetModuleHandle(null),
             0);
 
         if (handle == 0)
@@ -91,15 +104,50 @@ internal sealed class NativeHost : IDisposable
                 "Could not create the experimental host window.");
         }
 
+        if (renderer == ReadoutRenderer.NativeGdi
+            && !NativeMethods.SetLayeredWindowAttributes(
+                handle,
+                NativeMethods.LayeredColorKey,
+                0,
+                NativeMethods.LwaColorKey))
+        {
+            var error = Marshal.GetLastWin32Error();
+            NativeMethods.DestroyWindow(handle);
+            throw new Win32Exception(
+                error,
+                "Could not configure the color-keyed experimental host window.");
+        }
+
         var host = new NativeHost(handle, log, hostStyle, renderer);
         lock (RegistrySync)
         {
             Instances[handle] = host;
         }
 
-        if (renderer == ReadoutRenderer.Wpf)
+        try
         {
-            host.CreateWpfContent(width, height);
+            host.CreateContent(width, height);
+            host.RenderSurface();
+        }
+        catch (Win32Exception)
+        {
+            host.Dispose();
+            throw;
+        }
+        catch (InvalidOperationException)
+        {
+            host.Dispose();
+            throw;
+        }
+        catch (ArgumentException)
+        {
+            host.Dispose();
+            throw;
+        }
+        catch (NotSupportedException)
+        {
+            host.Dispose();
+            throw;
         }
 
         log.Write(
@@ -142,8 +190,7 @@ internal sealed class NativeHost : IDisposable
         if (!NativeMethods.ScreenToClient(parent, ref clientPoint))
         {
             _log.Write(
-                FormattableString.Invariant(
-                    $"host:screen-to-client-failed error={Marshal.GetLastPInvokeError()}"));
+                $"host:screen-to-client-failed error={Marshal.GetLastPInvokeError()}");
             return false;
         }
 
@@ -155,13 +202,28 @@ internal sealed class NativeHost : IDisposable
             slot.Width,
             slot.Height,
             NativeMethods.SwpNoActivate
-                | NativeMethods.SwpShowWindow
                 | NativeMethods.SwpNoOwnerZOrder);
+        if (!placed)
+        {
+            _log.Write(
+                $"host:place-failed error={Marshal.GetLastPInvokeError()} screen={slot}");
+            return false;
+        }
 
+        if (_surface is not null && (_surface.Width != slot.Width || _surface.Height != slot.Height))
+        {
+            _surface.Dispose();
+            _surface = new LayeredSurface(slot.Width, slot.Height);
+            _surface.SetMetrics(_cpuPercent, _ramPercent);
+            RenderSurface();
+        }
+
+        _wpfReadout?.Resize(slot.Width, slot.Height);
+        LogSurfaceUpdate(_surface?.Update(_handle) ?? true);
         _log.Write(
             $"host:place hwnd=0x{_handle.ToInt64():X} screen={slot} "
             + $"client=({clientPoint.X},{clientPoint.Y}) size={slot.Width}x{slot.Height} result={placed}");
-        return placed;
+        return true;
     }
 
     public void ShowWithoutActivation()
@@ -172,7 +234,12 @@ internal sealed class NativeHost : IDisposable
         }
 
         var foregroundBefore = NativeMethods.GetForegroundWindow();
-        NativeMethods.ShowWindow(_handle, NativeMethods.SwShowNoActivate);
+        if (!NativeMethods.IsWindowVisible(_handle))
+        {
+            NativeMethods.ShowWindow(_handle, NativeMethods.SwShowNoActivate);
+        }
+
+        LogSurfaceUpdate(_surface?.Update(_handle) ?? true);
         var foregroundAfter = NativeMethods.GetForegroundWindow();
         _log.Write(
             $"host:show-no-activate hwnd=0x{_handle.ToInt64():X} "
@@ -220,9 +287,15 @@ internal sealed class NativeHost : IDisposable
             return;
         }
 
-        if (IsAlive)
+        if (_surface is not null)
         {
-            NativeMethods.InvalidateRect(_handle, 0, false);
+            _surface.SetMetrics(cpuPercent, ramPercent);
+            RenderSurface();
+            LogSurfaceUpdate(_surface.Update(_handle));
+        }
+        else if (_renderer == ReadoutRenderer.NativeGdi && IsAlive)
+        {
+            _ = NativeMethods.InvalidateRect(_handle, 0, false);
         }
     }
 
@@ -235,6 +308,8 @@ internal sealed class NativeHost : IDisposable
 
         _isDisposed = true;
         DeleteFont();
+        _surface?.Dispose();
+        _surface = null;
         _wpfReadout?.Dispose();
         _wpfReadout = null;
 
@@ -266,14 +341,13 @@ internal sealed class NativeHost : IDisposable
                 return;
             }
 
-            var instance = NativeMethods.GetModuleHandle(null);
             var windowClass = new NativeMethods.WindowClass
             {
                 Size = (uint)Marshal.SizeOf<NativeMethods.WindowClass>(),
                 Style = 0,
                 WindowProcedure = Marshal.GetFunctionPointerForDelegate(WindowProcedure),
-                Instance = instance,
-                Cursor = LoadArrowCursor(),
+                Instance = NativeMethods.GetModuleHandle(null),
+                Cursor = NativeMethods.LoadCursor(0, NativeMethods.IdcArrow),
                 Background = 0,
                 ClassName = WindowClassName,
             };
@@ -289,9 +363,6 @@ internal sealed class NativeHost : IDisposable
             _isClassRegistered = true;
         }
     }
-
-    private static nint LoadArrowCursor() =>
-        NativeMethods.LoadCursor(0, NativeMethods.IdcArrow);
 
     private static nint OnWindowMessage(nint window, int message, nint wParam, nint lParam)
     {
@@ -314,7 +385,15 @@ internal sealed class NativeHost : IDisposable
         switch (message)
         {
             case NativeMethods.WmPaint:
-                Paint();
+                if (_renderer == ReadoutRenderer.NativeGdi)
+                {
+                    PaintGdi();
+                }
+                else
+                {
+                    _surface?.Update(_handle);
+                }
+
                 return 0;
             case NativeMethods.WmEraseBackground:
                 return 1;
@@ -324,6 +403,8 @@ internal sealed class NativeHost : IDisposable
                 return NativeMethods.MaNoActivate;
             case NativeMethods.WmDpiChanged:
                 DeleteFont();
+                RenderSurface();
+                _surface?.Update(_handle);
                 ResizeWpfContent();
                 Invalidate();
                 return 0;
@@ -339,9 +420,28 @@ internal sealed class NativeHost : IDisposable
         }
     }
 
-    private void Paint()
+    private void CreateContent(int width, int height)
     {
-        var paint = default(NativeMethods.PaintStruct);
+        switch (_renderer)
+        {
+            case ReadoutRenderer.WpfHwnd:
+                _wpfReadout = new WpfReadout(_handle, width, height, _log);
+                return;
+            case ReadoutRenderer.NativeGdi:
+                return;
+            default:
+                _surface = new LayeredSurface(width, height);
+                _surface.SetMetrics(_cpuPercent, _ramPercent);
+                return;
+        }
+    }
+
+    private void PaintGdi()
+    {
+        var paint = new NativeMethods.PaintStruct
+        {
+            Reserved = new byte[32],
+        };
         var deviceContext = NativeMethods.BeginPaint(_handle, ref paint);
         if (deviceContext == 0)
         {
@@ -356,23 +456,17 @@ internal sealed class NativeHost : IDisposable
                 return;
             }
 
-            var brush = NativeMethods.CreateSolidBrush(BackgroundColor);
+            var brush = NativeMethods.CreateSolidBrush(ColorKeyBackground);
             if (brush != 0)
             {
                 NativeMethods.FillRect(deviceContext, ref clientRect, brush);
                 NativeMethods.DeleteObject(brush);
             }
 
-            if (_renderer == ReadoutRenderer.Wpf)
-            {
-                return;
-            }
-
             var font = EnsureFont();
             var previousFont = font != 0
                 ? NativeMethods.SelectObject(deviceContext, font)
                 : 0;
-
             _ = NativeMethods.SetBkMode(deviceContext, 1);
             _ = NativeMethods.SetTextColor(deviceContext, TextColor);
             var text = FormattableString.Invariant(
@@ -386,7 +480,6 @@ internal sealed class NativeHost : IDisposable
                     | NativeMethods.DtVCenter
                     | NativeMethods.DtSingleLine
                     | NativeMethods.DtNoPrefix);
-
             if (previousFont != 0)
             {
                 NativeMethods.SelectObject(deviceContext, previousFont);
@@ -396,21 +489,6 @@ internal sealed class NativeHost : IDisposable
         {
             NativeMethods.EndPaint(_handle, ref paint);
         }
-    }
-
-    private void CreateWpfContent(int width, int height)
-    {
-        _wpfReadout = new WpfReadout(_handle, width, height, _log);
-    }
-
-    private void ResizeWpfContent()
-    {
-        if (_wpfReadout is null || !NativeMethods.GetClientRect(_handle, out var clientRect))
-        {
-            return;
-        }
-
-        _wpfReadout.Resize(clientRect.Right - clientRect.Left, clientRect.Bottom - clientRect.Top);
     }
 
     private nint EnsureFont()
@@ -444,7 +522,6 @@ internal sealed class NativeHost : IDisposable
             NativeMethods.DefaultQuality,
             NativeMethods.VariablePitchFamily,
             "Segoe UI");
-
         return _font;
     }
 
@@ -462,8 +539,44 @@ internal sealed class NativeHost : IDisposable
     {
         if (IsAlive)
         {
-            NativeMethods.InvalidateRect(_handle, 0, false);
+            _ = NativeMethods.InvalidateRect(_handle, 0, false);
         }
+    }
+
+    private void RenderSurface()
+    {
+        if (_surface is null)
+        {
+            return;
+        }
+
+        var dpi = NativeMethods.GetDpiForWindow(_handle);
+        if (dpi == 0)
+        {
+            dpi = 96;
+        }
+
+        _surface.RenderNative(dpi);
+    }
+
+    private void LogSurfaceUpdate(bool updated)
+    {
+        if (!updated)
+        {
+            _log.Write(
+                $"surface:update-failed hwnd=0x{_handle.ToInt64():X} "
+                + $"error={Marshal.GetLastPInvokeError()}");
+        }
+    }
+
+    private void ResizeWpfContent()
+    {
+        if (_wpfReadout is null || !NativeMethods.GetClientRect(_handle, out var clientRect))
+        {
+            return;
+        }
+
+        _wpfReadout.Resize(clientRect.Right - clientRect.Left, clientRect.Bottom - clientRect.Top);
     }
 
     private void OnNativeDestroyed()
@@ -473,6 +586,8 @@ internal sealed class NativeHost : IDisposable
             $"host:destroyed hwnd=0x{destroyedHandle.ToInt64():X} style={_hostStyle}");
         _handle = 0;
         DeleteFont();
+        _surface?.Dispose();
+        _surface = null;
         _wpfReadout?.Dispose();
         _wpfReadout = null;
 

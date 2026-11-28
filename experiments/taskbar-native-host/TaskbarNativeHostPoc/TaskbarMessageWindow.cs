@@ -134,7 +134,9 @@ internal sealed class TaskbarMessageWindow : IDisposable
             Instances.TryGetValue(window, out target);
         }
 
-        if (target is not null && message == (int)_taskbarCreatedMessage)
+        if (target is not null
+            && _taskbarCreatedMessage != 0
+            && message == (int)_taskbarCreatedMessage)
         {
             target._log.Write("message-window:taskbar-created");
             target._onTaskbarCreated();

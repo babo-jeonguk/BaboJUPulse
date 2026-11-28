@@ -20,7 +20,20 @@ internal sealed class WpfReadout : IDisposable
     public WpfReadout(nint host, int width, int height, PocLog log)
     {
         _log = log;
-        var parameters = new HwndSourceParameters("BaboJUPulse Taskbar Native Host PoC WPF content")
+        _source = new HwndSource(CreateParameters(host, width, height));
+        _source.AddHook(OnWpfMessage);
+        _text = CreateTextBlock();
+        _source.RootVisual = CreateRootVisual(_text);
+
+        _log.Write(
+            $"wpf:create hwnd=0x{_source.Handle.ToInt64():X} host=0x{host.ToInt64():X} "
+            + $"size={width}x{height} dpi={NativeMethods.GetDpiForWindow(_source.Handle)}");
+    }
+
+    public nint Handle => _source?.Handle ?? 0;
+
+    private static HwndSourceParameters CreateParameters(nint host, int width, int height) =>
+        new("BaboJUPulse Taskbar Native Host PoC WPF content")
         {
             ParentWindow = host,
             WindowStyle = (int)(NativeMethods.WsChild
@@ -33,8 +46,8 @@ internal sealed class WpfReadout : IDisposable
             PositionY = 0,
         };
 
-        _source = new HwndSource(parameters);
-        _text = new TextBlock
+    private static TextBlock CreateTextBlock() =>
+        new()
         {
             Text = "SYNTH  CPU --%  RAM --%",
             FontFamily = new FontFamily("Segoe UI"),
@@ -47,19 +60,24 @@ internal sealed class WpfReadout : IDisposable
             IsHitTestVisible = false,
         };
 
-        _source.RootVisual = new Border
+    private static Border CreateRootVisual(TextBlock text) =>
+        new()
         {
             Background = new SolidColorBrush(Color.FromRgb(18, 24, 38)),
             Padding = new Thickness(6, 0, 6, 0),
-            Child = _text,
+            Child = text,
         };
 
-        _log.Write(
-            $"wpf:create hwnd=0x{_source.Handle.ToInt64():X} host=0x{host.ToInt64():X} "
-            + $"size={width}x{height} dpi={NativeMethods.GetDpiForWindow(_source.Handle)}");
-    }
+    private nint OnWpfMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (message == NativeMethods.WmMouseActivate)
+        {
+            handled = true;
+            return NativeMethods.MaNoActivate;
+        }
 
-    public nint Handle => _source?.Handle ?? 0;
+        return 0;
+    }
 
     public void Update(int cpuPercent, int ramPercent)
     {
@@ -99,6 +117,7 @@ internal sealed class WpfReadout : IDisposable
         {
             try
             {
+                _source.RemoveHook(OnWpfMessage);
                 _source.RootVisual = null;
                 _source.Dispose();
             }

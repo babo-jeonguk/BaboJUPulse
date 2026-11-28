@@ -14,6 +14,7 @@ internal sealed class OccupancyScanCoordinator : IDisposable
 
     private readonly PocLog _log;
     private readonly DispatcherTimer _pollTimer;
+    private readonly Func<Task> _onScanReady;
     private Task<TaskbarOccupancy>? _pending;
     private CancellationTokenSource? _cancellation;
     private DateTimeOffset? _startedAt;
@@ -24,15 +25,18 @@ internal sealed class OccupancyScanCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(onScanReady);
         _log = log;
+        _onScanReady = onScanReady;
         _pollTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(200),
         };
-        _pollTimer.Tick += async (_, _) =>
-        {
-            _pollTimer.Stop();
-            await onScanReady();
-        };
+        _pollTimer.Tick += OnPollTick;
+    }
+
+    private async void OnPollTick(object? sender, EventArgs e)
+    {
+        _pollTimer.Stop();
+        await _onScanReady();
     }
 
     public async Task<(TaskbarOccupancy? Occupancy, bool IsPending)> GetAsync(
@@ -163,6 +167,7 @@ internal sealed class OccupancyScanCoordinator : IDisposable
         }
 
         _isDisposed = true;
+        _pollTimer.Tick -= OnPollTick;
         _pollTimer.Stop();
         Cancel();
         _cancellation?.Dispose();

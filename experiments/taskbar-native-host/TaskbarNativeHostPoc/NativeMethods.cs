@@ -17,7 +17,13 @@ internal static class NativeMethods
     internal const long WsClipSiblings = 0x04000000L;
     internal const long WsExToolWindow = 0x00000080L;
     internal const long WsExAppWindow = 0x00040000L;
+    internal const long WsExControlParent = 0x00010000L;
+    internal const long WsExLayered = 0x00080000L;
     internal const long WsExNoActivate = 0x08000000L;
+    internal const uint LwaColorKey = 0x00000001;
+    internal const uint UlwColorKey = 0x00000001;
+    internal const uint UlwAlpha = 0x00000002;
+    internal const uint LayeredColorKey = 0x00010101;
     internal const int SwHide = 0;
     internal const int SwShowNoActivate = 4;
     internal const uint SwpNoActivate = 0x0010;
@@ -49,6 +55,7 @@ internal static class NativeMethods
     internal const nint IdcArrow = 32512;
 
     internal static readonly nint HwndTop = nint.Zero;
+    internal static readonly nint HwndTopmost = new(-1);
 
     [DllImport("kernel32.dll", EntryPoint = "GetModuleHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern nint GetModuleHandle(string? moduleName);
@@ -114,6 +121,49 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool ShowWindow(nint window, int command);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool SetLayeredWindowAttributes(
+        nint window,
+        uint colorKey,
+        byte alpha,
+        uint flags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool UpdateLayeredWindow(
+        nint window,
+        nint destinationDeviceContext,
+        nint destinationPoint,
+        nint size,
+        nint sourceDeviceContext,
+        ref NativePoint sourcePoint,
+        uint colorKey,
+        ref BlendFunction blend,
+        uint flags);
+
+    [DllImport("user32.dll")]
+    internal static extern nint GetDC(nint window);
+
+    [DllImport("user32.dll")]
+    internal static extern int ReleaseDC(nint window, nint deviceContext);
+
+    [DllImport("gdi32.dll")]
+    internal static extern nint CreateCompatibleDC(nint deviceContext);
+
+    [DllImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool DeleteDC(nint deviceContext);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    internal static extern nint CreateDIBSection(
+        nint deviceContext,
+        ref BitmapInfo bitmapInfo,
+        uint usage,
+        out nint bits,
+        nint section,
+        uint offset);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -301,6 +351,38 @@ internal static class NativeMethods
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    internal struct BlendFunction
+    {
+        public byte BlendOperation;
+        public byte BlendFlags;
+        public byte SourceConstantAlpha;
+        public byte AlphaFormat;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BitmapInfoHeader
+    {
+        public uint Size;
+        public int Width;
+        public int Height;
+        public ushort Planes;
+        public ushort BitCount;
+        public uint Compression;
+        public uint SizeImage;
+        public int XPelsPerMeter;
+        public int YPelsPerMeter;
+        public uint ColorsUsed;
+        public uint ColorsImportant;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct BitmapInfo
+    {
+        public BitmapInfoHeader Header;
+        public uint Colors;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     internal struct NativeRect
     {
         public int Left;
@@ -337,10 +419,9 @@ internal static class NativeMethods
         public NativeRect Paint;
         public int Restore;
         public int IncUpdate;
-        public int Reserved1;
-        public int Reserved2;
-        public int Reserved3;
-        public int Reserved4;
+
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
+        public byte[] Reserved;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -358,23 +439,6 @@ internal static class NativeMethods
         public string? MenuName;
         public string? ClassName;
         public nint SmallIcon;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    internal struct CreateStruct
-    {
-        public nint CreateParameters;
-        public nint Instance;
-        public nint Menu;
-        public nint Parent;
-        public int Height;
-        public int Width;
-        public int Y;
-        public int X;
-        public int Style;
-        public string? Name;
-        public string? ClassName;
-        public uint ExtendedStyle;
     }
 
     internal enum QueryUserNotificationState

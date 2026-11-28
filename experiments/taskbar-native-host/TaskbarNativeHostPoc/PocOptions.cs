@@ -16,13 +16,13 @@ internal sealed record PocOptions(
     public static PocOptions Parse(IReadOnlyList<string> arguments)
     {
         var hostStyle = HostStyle.Popup;
-        var renderer = ReadoutRenderer.WpfHwnd;
+        var renderer = ReadoutRenderer.NativeGdi;
         var diagnosticLog = false;
         var simulateAttachFailure = false;
         var simulateDiscoveryFailure = false;
         var simulateNoSlot = false;
         var simulateNoSlotOnce = false;
-        var layoutIntervalSeconds = 2;
+        var layoutIntervalSeconds = 0;
         TimeSpan? exitAfter = null;
 
         for (var index = 0; index < arguments.Count; index++)

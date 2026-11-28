@@ -21,7 +21,6 @@ internal sealed class WpfReadout : IDisposable
     {
         _log = log;
         _source = new HwndSource(CreateParameters(host, width, height));
-        _source.AddHook(OnWpfMessage);
         _text = CreateTextBlock();
         _source.RootVisual = CreateRootVisual(_text);
 
@@ -68,17 +67,6 @@ internal sealed class WpfReadout : IDisposable
             Child = text,
         };
 
-    private nint OnWpfMessage(nint window, int message, nint wParam, nint lParam, ref bool handled)
-    {
-        if (message == NativeMethods.WmMouseActivate)
-        {
-            handled = true;
-            return NativeMethods.MaNoActivate;
-        }
-
-        return 0;
-    }
-
     public void Update(int cpuPercent, int ramPercent)
     {
         if (_text is not null)
@@ -117,7 +105,6 @@ internal sealed class WpfReadout : IDisposable
         {
             try
             {
-                _source.RemoveHook(OnWpfMessage);
                 _source.RootVisual = null;
                 _source.Dispose();
             }

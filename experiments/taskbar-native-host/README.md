@@ -12,6 +12,7 @@ The tested Windows 11 session produced a **negative display result**:
 
 - `SetParent` succeeded from the app-owned host to `Shell_TrayWnd` for both the owned-popup and child-style variants. `GA_PARENT` returned the taskbar, the expected styles and DPI context were present, the host was visible by `IsWindowVisible`, and `WindowFromPoint` returned the host or its WPF child at the placed slot.
 - The readout was **not visually composited above the taskbar's XAML content** in any tested variant: native layered `UpdateLayeredWindow`, native GDI color-key painting, and the WPF `HwndSource` child. The taskbar content remained above the child window even when the child was first in sibling z-order.
+- The WPF `HwndSource` variant could additionally leave the process unresponsive after showing, so it is not a usable WPF hosting path in this configuration.
 - The TrafficMonitor control remained visible in the same session, so the taskbar can display a child-hosted readout. That control uses a different rendering stack (D2D/DComposition or its GDI color-key path) and is a reference, not a dependency to copy.
 - Periodic UI Automation occupancy scans changed the taskbar composition state and could make an already-present child readout invisible. The experiment therefore does not claim a safe, non-disruptive layout source.
 - The lifecycle machinery worked: three Explorer restart cycles recreated the host under the new taskbar, the tray icon returned, and auto-hide hide/show transitions were observed. Those mechanics do not compensate for the missing visible readout.
@@ -31,7 +32,7 @@ Content has three tested renderers:
 
 - `native`: an opaque per-pixel layered surface updated with `UpdateLayeredWindow`. This is one control.
 - `native-gdi`: GDI text painted to a `WS_EX_LAYERED` window with a color key, matching the control's GDI fallback shape.
-- `wpf` / `wpf-hwnd` (default): a `HwndSource` child of the native host, with a minimal `Border`/`TextBlock` visual. The native host keeps the same taskbar parenting contract, so the renderer is the only variable.
+- `wpf` / `wpf-hwnd`: a `HwndSource` child of the native host, with a minimal `Border`/`TextBlock` visual. The native host keeps the same taskbar parenting contract, so the renderer is the only variable. This variant was not visible and could leave the process unresponsive after showing.
 
 All three variants produced the same occluded result in the tested session. The experiment records the creation sequence, `SetParent` return and last-error value, `GetParent`, `GA_PARENT`, `GA_ROOT`, `GA_ROOTOWNER`, owner, window styles, rectangle, DPI and DPI-awareness context, foreground window, and a `WindowFromPoint` hit test at every decisive transition.
 
@@ -70,14 +71,15 @@ Run the published executable from an interactive Windows session, not a service 
 ## Options
 
 ```powershell
-# Default: WPF HwndSource renderer, popup host, no diagnostic log.
+# Default: native GDI color-key control.
 .\BaboJUPulse.TaskbarNativeHostPoc.exe
 
 # Native layered update control.
 .\BaboJUPulse.TaskbarNativeHostPoc.exe --renderer native
 
-# Native GDI color-key control.
-.\BaboJUPulse.TaskbarNativeHostPoc.exe --renderer native-gdi
+# WPF HwndSource variant. It was not visible in the tested session and could
+# leave the process unresponsive after showing; use a short exit timer.
+.\BaboJUPulse.TaskbarNativeHostPoc.exe --renderer wpf --exit-after-seconds 10
 
 # Compare the documented child style with the owned-popup variant.
 .\BaboJUPulse.TaskbarNativeHostPoc.exe --host-style child

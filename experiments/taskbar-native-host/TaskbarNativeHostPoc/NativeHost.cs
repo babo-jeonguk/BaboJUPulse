@@ -76,8 +76,7 @@ internal sealed class NativeHost : IDisposable
             ? NativeMethods.WsChild | NativeMethods.WsClipSiblings
             : NativeMethods.WsPopup | NativeMethods.WsClipSiblings;
         var extendedStyle = NativeMethods.WsExToolWindow
-            | NativeMethods.WsExNoActivate
-            | NativeMethods.WsExControlParent;
+            | NativeMethods.WsExNoActivate;
         if (renderer != ReadoutRenderer.WpfHwnd)
         {
             extendedStyle |= NativeMethods.WsExLayered;

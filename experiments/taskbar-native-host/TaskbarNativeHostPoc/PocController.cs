@@ -45,7 +45,7 @@ internal sealed class PocController : IDisposable
 
         _layoutTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
         {
-            Interval = TimeSpan.FromSeconds(options.LayoutIntervalSeconds),
+            Interval = TimeSpan.FromSeconds(Math.Max(1, options.LayoutIntervalSeconds)),
         };
         _layoutTimer.Tick += OnLayoutTick;
 
@@ -83,7 +83,11 @@ internal sealed class PocController : IDisposable
 
         UpdateMetrics();
         _metricTimer.Start();
-        _layoutTimer.Start();
+        if (_options.LayoutIntervalSeconds > 0)
+        {
+            _layoutTimer.Start();
+        }
+
         _exitTimer?.Start();
         return RefreshLayoutAsync();
     }

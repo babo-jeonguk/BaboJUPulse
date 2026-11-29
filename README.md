@@ -2,7 +2,7 @@
 
 A lightweight Windows tray utility that keeps system resource use and AI coding subscription quotas visible without a separate dashboard.
 
-> **Status: foundation only.** This repository currently contains a buildable WPF host shell, engineering conventions, and CI. No monitoring, quota, tray, taskbar, settings, or notification feature is implemented yet. Do not install this build expecting a working monitor.
+> **Status: tray-first walking skeleton.** The application runs as a normal-user Windows tray process with a **Tray Icon** and a compact **Tray Popup** showing live CPU utilization and physical RAM usage. The taskbar readout, GPU and temperature metrics, providers, settings, notifications, packaging, and startup registration are not implemented. Do not install this build expecting a complete monitor.
 
 ## Why it exists
 
@@ -10,13 +10,23 @@ The information that matters while coding is scattered across Task Manager, vend
 
 The product deliberately has no standalone main window. The taskbar readout, tray icon, and compact tray popup are the interface.
 
-## Planned scope
+## Current walking skeleton
 
-| Area | Planned capability |
+- One **Tray Icon** per running instance, with an Open command and an Exit command. Windows may place the icon in the notification-area overflow.
+- A compact **Tray Popup** opened from the icon. It shows CPU busy-time percentage and physical RAM used/total GiB, with current availability and observation time for each reading.
+- CPU and physical RAM are sampled independently about once per second while the process runs. Closing the popup does not stop sampling.
+- Sampling continues across an Explorer restart, and the icon is restored without restarting the application.
+- No standalone main window, taskbar readout, GPU or temperature metric, provider, account, settings, persistence, notification, packaging, or startup-registration feature.
+
+CPU utilization comes from `GetSystemTimes` and RAM usage from `GlobalMemoryStatusEx`; these readings are not promised to match Task Manager exactly. [ADR-0004](docs/adr/0004-system-metric-sources.md) records the sources and the availability/freshness contract.
+
+## Scope
+
+| Area | Current and planned capability |
 | --- | --- |
-| System monitoring | CPU utilization, RAM usage, GPU utilization, GPU VRAM usage, and CPU/GPU temperatures where the hardware and drivers expose them |
-| AI subscriptions | Claude Code, Codex, Antigravity, and OpenCode Go accounts; remaining quota, reset time, provider-specific quota windows, banked or manually available resets where supported, account aliases, and last successful synchronization |
-| Windows integration | Persistent taskbar metrics (final goal), tray icon, compact tray popup, configurable metric visibility and ordering, startup with Windows, and resource or quota notifications |
+| System monitoring | Current: CPU utilization and physical RAM usage. Planned: GPU utilization, GPU VRAM usage, and CPU/GPU temperatures where the hardware and drivers expose them |
+| AI subscriptions | Planned: Claude Code, Codex, Antigravity, and OpenCode Go accounts; remaining quota, reset time, provider-specific quota windows, banked or manually available resets where supported, account aliases, and last successful synchronization |
+| Windows integration | Current: Tray Icon and compact Tray Popup. Planned: persistent taskbar metrics (final goal), configurable metric visibility and ordering, startup with Windows, and resource or quota notifications |
 
 This is product intent, not a promise that every provider exposes every field. Provider-specific limitations will be documented with each adapter. The initial Alpha is tray-first and does not include the taskbar readout; [ADR-0003](docs/adr/0003-taskbar-integration-strategy.md) records the taskbar deferral and the final goal.
 
@@ -31,7 +41,7 @@ This is product intent, not a promise that every provider exposes every field. P
 
 - Windows 10 version 2004 (build 19041) or later, or Windows 11.
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build from source.
-- No administrator rights are required by the current host.
+- No administrator rights are required.
 
 GPU and temperature readings depend on hardware, drivers, and vendor support. They are not guaranteed on every machine.
 
@@ -46,7 +56,7 @@ dotnet build BaboJUPulse.slnx -c Release
 
 WSL and Linux contributors can compile the Windows-targeted projects with `./scripts/setup-dev.sh` and the same `dotnet build` command. The WPF executable still only runs on Windows.
 
-The foundation host exits immediately after startup because there is no tray or taskbar host yet. The build and test commands are the current smoke check.
+After building, start the tray process with `dotnet run --project src/BaboJUPulse -c Release` or the published executable. There is no startup main window; find the **Tray Icon** in the notification area or its overflow, use it to open the **Tray Popup**, and use **Exit** to stop the process. The build and test commands remain the required smoke check on platforms that cannot run WPF.
 
 ## Quality gates
 

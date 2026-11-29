@@ -34,7 +34,7 @@ dotnet build BaboJUPulse.slnx -c Release
 dotnet run --project src/BaboJUPulse -c Release
 ```
 
-The foundation build has no tray or taskbar host, so it exits immediately after startup. This is expected until the first host feature lands. The build is the current smoke test.
+The walking skeleton creates a **Tray Icon** and a compact **Tray Popup**. It has no startup main window and stays alive until Exit from the **Tray Icon** menu. CPU utilization and physical RAM are sampled independently about once per second while the process runs; closing the popup does not stop sampling. Windows may place the icon in the notification-area overflow.
 
 ## Quality gates
 
@@ -117,8 +117,8 @@ The separate [documentation workflow](../.github/workflows/docs.yml) runs the sa
 
 ## Tests
 
-- `tests/BaboJUPulse.ArchitectureTests/` protects repository and configuration invariants: target framework, no startup window, quality-gate settings, CI commands, analyzer configuration, source suppressions, documentation validation, and local-only content.
-- Product tests belong in the layer that owns the behavior. Add a test project when the first product behavior exists; do not create a broad test pyramid in advance.
+- `tests/BaboJUPulse.Core.Tests/` — pure product tests for CPU and RAM calculation, invalid and failure paths, stale retention, sampling independence, same-collector non-overlap, cancellation, late-result suppression, and popup placement. They run on Windows and on Linux/WSL.
+- `tests/BaboJUPulse.ArchitectureTests/` protects repository and configuration invariants: target framework, no startup window, quality-gate settings, CI commands, analyzer configuration, source suppressions, documentation validation, local-only content, and ArchUnitNET dependency boundaries for the Core assembly.
 - A bug fix needs a regression test that fails before the fix.
 - Tests must not depend on machine load, GPU presence, network access, locale, or wall-clock time.
 
@@ -153,7 +153,10 @@ The internal sequence is defined in [Development workflow](agents/development-wo
 
 ## Windows-specific validation
 
-- Run the app on Windows to verify startup, shutdown, DPI behavior, and any host integration.
+- Run the app on Windows to verify startup, shutdown, DPI behavior, and host integration. The walking skeleton has no startup main window; find the **Tray Icon** in the notification area or its overflow and use its menu to open the **Tray Popup** or exit.
+- Verify that CPU and physical RAM readings update independently at approximately one-second intervals, that closing and reopening the popup does not stop sampling, and that Escape, outside-focus dismissal, and Exit behave as specified.
+- Compare CPU and RAM with Windows tools approximately; exact Task Manager parity is not promised. Exercise one temporary CPU workload and confirm the reading responds, then let the workload end.
+- Restart Explorer only with explicit authorization and verify that one **Tray Icon** returns without restarting the application.
 - Test at 100%, 125%, 150%, and mixed-DPI configurations when touching UI.
 - Test with the taskbar on each monitor edge when taskbar behavior is involved.
 - Do not assume a GPU or temperature sensor exists. Test the unavailable path as well as the available path.
@@ -167,7 +170,7 @@ The internal sequence is defined in [Development workflow](agents/development-wo
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `NETSDK1100` on Linux/WSL | Windows targeting is disabled | Confirm `EnableWindowsTargeting` is `true` in `Directory.Build.props` |
-| The app exits immediately | Expected in the foundation build; no host exists | Use build and tests until the tray host lands |
+| The app exits immediately | Tray initialization failed or the process is shutting down | Read the startup message; do not replace a visible failure with an inaccessible background process |
 | `dotnet format` reports changes | Code does not match `.editorconfig` | Format only the changed files, review the diff, and commit the formatting |
 | Commit rejected by `commit-msg` | Invalid Conventional Commit, too-long subject, or local-only reference | Fix the message; do not use `--no-verify` |
 | CI cannot find the SDK | `global.json` pins an unavailable patch | Update `global.json` in a dedicated PR |

@@ -1,17 +1,19 @@
 # Architecture
 
-> **Status:** working boundaries for the foundation. No collector, provider adapter, settings store, tray host, or taskbar host exists yet. [ADR-0003](adr/0003-taskbar-integration-strategy.md) makes the tray surface the first host and defers the taskbar technique; [ADR-0004](adr/0004-system-metric-sources.md) decides the initial CPU and RAM sources and defers GPU and temperature sources. Product-specific vocabulary is in [GLOSSARY.md](../GLOSSARY.md); this document uses those terms.
+> **Status:** implemented tray-first walking skeleton. CPU utilization and physical RAM usage are sampled by the application and shown in a WPF **Tray Popup** opened from a **Tray Icon**. The taskbar technique remains deferred by [ADR-0003](adr/0003-taskbar-integration-strategy.md); GPU, temperature, provider, settings, and persistence work is not implemented. [ADR-0004](adr/0004-system-metric-sources.md) decides the initial CPU and RAM sources and defers GPU and temperature sources. Product-specific vocabulary is in [GLOSSARY.md](../GLOSSARY.md); this document uses those terms.
 
 ## Current shape
 
 The repository contains:
 
-- `src/BaboJUPulse/` — a WPF executable with no window and no product features. It is the process host that future tray and taskbar surfaces will attach to.
-- `tests/BaboJUPulse.ArchitectureTests/` — repository and configuration invariants: target framework, no startup window, quality-gate settings, analyzer configuration, source suppressions, CI gates, documentation validation, and local-only content. The operating policy is in [Quality gates](agents/quality-gates.md).
+- `src/BaboJUPulse/` — the WPF executable. It hosts the **Tray Icon**, the compact **Tray Popup**, the Windows CPU and memory adapters, and composition of the continuous sampling application.
+- `src/BaboJUPulse.Core/` — pure metric and sampling modules: CPU delta and baseline logic, physical-RAM validation, the **Metric Sample** availability/freshness contract, and independent metric sampling loops.
+- `tests/BaboJUPulse.Core.Tests/` — pure tests for CPU and RAM calculation, invalid and failure paths, stale retention, sampling independence, non-overlap, cancellation, and popup placement.
+- `tests/BaboJUPulse.ArchitectureTests/` — repository and configuration invariants plus ArchUnitNET dependency boundaries for the pure Core assembly.
 
-The current executable intentionally exits after startup. When the first host lands, it will keep the process alive and own the shutdown path. The first host is the tray surface: a **Tray Icon** built with the supported notification-area API and a WPF **Tray Popup** opened from it. The taskbar host remains a target surface, but no taskbar technique is selected and no taskbar host is part of the initial path.
+The tray process uses `OnExplicitShutdown` and no `StartupUri`. It creates one **Tray Icon**, keeps CPU and RAM sampling independent of **Tray Popup** visibility, and exits only through the **Tray Icon**'s Exit command or session ending. Explorer recreation re-registers the icon through the notification-area mechanism.
 
-Cross-assembly dependency tests are deliberately absent while the app is the only production assembly. [ADR-0002](adr/0002-static-analysis-and-architecture-enforcement.md) records the trigger and tool choice for adding them.
+[ADR-0002](adr/0002-static-analysis-and-architecture-enforcement.md)'s ArchUnitNET trigger applies now that the walking skeleton has a second production assembly. `DependencyBoundaryTests` enforces that Core does not depend on Windows UI or interop and that its namespaces remain cycle-free. Windows hosts and native adapters remain in the app assembly.
 
 ## Target boundaries
 
@@ -83,7 +85,7 @@ Do not create speculative interfaces, assemblies, dependency-injection container
 The accepted decisions are recorded in the ADRs. Unresolved items require a decision before implementation:
 
 - **Taskbar integration technique (deferred).** [ADR-0003](adr/0003-taskbar-integration-strategy.md) accepts a tray-first initial surface and defers taskbar hosting. The final **Taskbar Readout** remains required, but no technique is selected. Technical selection reopens only with a bounded, evidence-backed hypothesis that demonstrates visible persistence, non-activation, layout safety, normal-user execution, lifecycle recovery, and target-environment verification. Adoption requires a superseding ADR.
-- **System metric sources (CPU and RAM decided; GPU and temperatures open).** [ADR-0004](adr/0004-system-metric-sources.md) decides CPU utilization through `GetSystemTimes` and RAM usage through `GlobalMemoryStatusEx`, including **Availability** and **Freshness** semantics. GPU utilization, VRAM usage, and CPU/GPU temperatures remain deferred candidates. Licensing, normal-user access, runtime support, and precise **Metric** semantics must be established in a follow-up ADR or explicit continuation before implementation.
+- **System metric sources (CPU and RAM implemented; GPU and temperatures open).** [ADR-0004](adr/0004-system-metric-sources.md) decides CPU utilization through `GetSystemTimes` and RAM usage through `GlobalMemoryStatusEx`, including **Availability** and **Freshness** semantics. The tray-first walking skeleton implements these two metrics. GPU utilization, VRAM usage, and CPU/GPU temperatures remain deferred candidates. Licensing, normal-user access, runtime support, and precise **Metric** semantics must be established in a follow-up ADR or explicit continuation before implementation.
 - **Credential storage.** Windows Credential Manager versus DPAPI-protected local storage, and how accounts are identified without storing secrets in settings.
 - **Provider authentication.** How each provider's quota is obtained, what data leaves the machine, and how a failed or expired session is represented.
 - **Packaging and updates.** Installer, portable build, startup registration, and update channel.

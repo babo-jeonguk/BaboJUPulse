@@ -7,7 +7,18 @@
     <AssemblyName>BaboJUPulse</AssemblyName>
     <RootNamespace>BaboJUPulse</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\BaboJUPulse.ico</ApplicationIcon>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <!-- Generated LibraryImport marshalling for the small native boundary. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BaboJUPulse.Core\BaboJUPulse.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\BaboJUPulse.ico" />
+  </ItemGroup>
 
 </Project>

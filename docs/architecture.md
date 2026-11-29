@@ -1,6 +1,6 @@
 # Architecture
 
-> **Status:** working boundaries for the foundation. No collector, provider adapter, settings store, tray host, or taskbar host exists yet. Product-specific vocabulary is in [GLOSSARY.md](../GLOSSARY.md); this document uses those terms.
+> **Status:** working boundaries for the foundation. No collector, provider adapter, settings store, tray host, or taskbar host exists yet. [ADR-0003](adr/0003-taskbar-integration-strategy.md) makes the tray surface the first host and defers the taskbar technique; [ADR-0004](adr/0004-system-metric-sources.md) decides the initial CPU and RAM sources and defers GPU and temperature sources. Product-specific vocabulary is in [GLOSSARY.md](../GLOSSARY.md); this document uses those terms.
 
 ## Current shape
 
@@ -9,7 +9,7 @@ The repository contains:
 - `src/BaboJUPulse/` — a WPF executable with no window and no product features. It is the process host that future tray and taskbar surfaces will attach to.
 - `tests/BaboJUPulse.ArchitectureTests/` — repository and configuration invariants: target framework, no startup window, quality-gate settings, analyzer configuration, source suppressions, CI gates, documentation validation, and local-only content. The operating policy is in [Quality gates](agents/quality-gates.md).
 
-The current executable intentionally exits after startup. When the first host lands, it will keep the process alive and own the shutdown path.
+The current executable intentionally exits after startup. When the first host lands, it will keep the process alive and own the shutdown path. The first host is the tray surface: a **Tray Icon** built with the supported notification-area API and a WPF **Tray Popup** opened from it. The taskbar host remains a target surface, but no taskbar technique is selected and no taskbar host is part of the initial path.
 
 Cross-assembly dependency tests are deliberately absent while the app is the only production assembly. [ADR-0002](adr/0002-static-analysis-and-architecture-enforcement.md) records the trigger and tool choice for adding them.
 
@@ -40,12 +40,13 @@ Cross-assembly dependency tests are deliberately absent while the app is the onl
 └─────────────────────────────────────────────────────────┘
 ```
 
-The diagram is a dependency direction, not a file layout. Do not create all of these layers in advance.
+The diagram is a dependency direction, not a file layout. Do not create all of these layers in advance. The initial host path is the **Tray Icon** and **Tray Popup**. The **Taskbar Readout** remains in the target boundary but is not a dependency of application scheduling, and domain and application state must remain usable while the popup is closed.
 
 ## Rules
 
 - Domain types are pure. They do not reference WPF, Windows interop, HTTP, or provider SDKs.
 - Hosts render and forward intent. They do not collect metrics, parse provider payloads, or decide quota semantics.
+- Host visibility is not application lifetime. Closing the **Tray Popup** must not stop **Metric** sampling, and the taskbar host remains optional until its technique is selected.
 - Provider-specific capabilities stay in adapters. A missing capability is represented explicitly, not as a zero value.
 - Infrastructure is replaceable at its boundary. A hardware sensor, HTTP client, clock, or credential store must have a testable seam.
 - The application owns scheduling and failure isolation. A failed provider refresh must not stop system metrics, and a failed GPU probe must not stop CPU readings.
@@ -77,12 +78,12 @@ Avoid shallow pass-through abstractions: a wrapper that only forwards every call
 
 Do not create speculative interfaces, assemblies, dependency-injection containers, or domain layers for these principles. The smallest concrete design that keeps the dependency direction and test surface sound is the preferred one.
 
-## Open decisions
+## Decisions and open questions
 
-These require an ADR before implementation:
+The accepted decisions are recorded in the ADRs. Unresolved items require a decision before implementation:
 
-- **Taskbar integration technique.** Windows 11 does not support the legacy deskband model the same way earlier versions did. The supported approach, its limitations, and its fallback need a decision before UI work starts.
-- **GPU and temperature sources.** Vendor APIs, DXGI, WMI, and performance counters have different coverage and reliability. The first supported set needs a decision.
+- **Taskbar integration technique (deferred).** [ADR-0003](adr/0003-taskbar-integration-strategy.md) accepts a tray-first initial surface and defers taskbar hosting. The final **Taskbar Readout** remains required, but no technique is selected. Technical selection reopens only with a bounded, evidence-backed hypothesis that demonstrates visible persistence, non-activation, layout safety, normal-user execution, lifecycle recovery, and target-environment verification. Adoption requires a superseding ADR.
+- **System metric sources (CPU and RAM decided; GPU and temperatures open).** [ADR-0004](adr/0004-system-metric-sources.md) decides CPU utilization through `GetSystemTimes` and RAM usage through `GlobalMemoryStatusEx`, including **Availability** and **Freshness** semantics. GPU utilization, VRAM usage, and CPU/GPU temperatures remain deferred candidates. Licensing, normal-user access, runtime support, and precise **Metric** semantics must be established in a follow-up ADR or explicit continuation before implementation.
 - **Credential storage.** Windows Credential Manager versus DPAPI-protected local storage, and how accounts are identified without storing secrets in settings.
 - **Provider authentication.** How each provider's quota is obtained, what data leaves the machine, and how a failed or expired session is represented.
 - **Packaging and updates.** Installer, portable build, startup registration, and update channel.

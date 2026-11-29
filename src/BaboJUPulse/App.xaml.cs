@@ -90,7 +90,7 @@ public partial class App : System.Windows.Application, IDisposable
         {
             DataContext = _viewModel,
         };
-        _trayIcon = new TrayIconHost(TogglePopup, ExitApplication);
+        _trayIcon = new TrayIconHost(OpenPopup, ExitApplication);
         StartSampling();
         SessionEnding += OnSessionEnding;
     }
@@ -157,7 +157,7 @@ public partial class App : System.Windows.Application, IDisposable
         }
     }
 
-    private void TogglePopup()
+    private void OpenPopup()
     {
         if (_popup is null)
         {
@@ -166,7 +166,7 @@ public partial class App : System.Windows.Application, IDisposable
 
         if (_popup.IsVisible)
         {
-            _popup.Hide();
+            _popup.Activate();
         }
         else
         {

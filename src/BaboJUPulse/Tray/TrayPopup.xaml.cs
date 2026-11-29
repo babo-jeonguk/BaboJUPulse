@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Infrastructure;
 
@@ -11,6 +12,8 @@ public partial class TrayPopup : Window
 {
     private bool _isExitRequested;
     private bool _wasActivated;
+    private bool _canDismissOnDeactivate;
+    private DispatcherTimer? _activationTimer;
 
     public TrayPopup()
     {
@@ -32,9 +35,11 @@ public partial class TrayPopup : Window
 
         PositionNearCursor();
         _wasActivated = false;
+        _canDismissOnDeactivate = false;
         Show();
         Activate();
         CloseButton.Focus();
+        StartActivationGuard();
     }
 
     public void CloseForExit()
@@ -86,7 +91,7 @@ public partial class TrayPopup : Window
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
-        if (_isExitRequested || !_wasActivated)
+        if (_isExitRequested || !_wasActivated || !_canDismissOnDeactivate)
         {
             return;
         }
@@ -108,6 +113,7 @@ public partial class TrayPopup : Window
     {
         if (_isExitRequested)
         {
+            _activationTimer?.Stop();
             return;
         }
 
@@ -119,7 +125,35 @@ public partial class TrayPopup : Window
 
     private void HidePopup()
     {
+        _wasActivated = false;
+        _canDismissOnDeactivate = false;
+        _activationTimer?.Stop();
         Hide();
+    }
+
+    private void StartActivationGuard()
+    {
+        if (_activationTimer is null)
+        {
+            _activationTimer = new DispatcherTimer(DispatcherPriority.Normal)
+            {
+                Interval = TimeSpan.FromMilliseconds(400),
+            };
+            _activationTimer.Tick += OnActivationGuardTick;
+        }
+
+        _activationTimer.Stop();
+        _activationTimer.Start();
+    }
+
+    private void OnActivationGuardTick(object? sender, EventArgs e)
+    {
+        _activationTimer?.Stop();
+        _canDismissOnDeactivate = true;
+        if (IsVisible)
+        {
+            Activate();
+        }
     }
 
     private void PositionNearCursor()

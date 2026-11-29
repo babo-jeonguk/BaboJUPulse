@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Tray;
@@ -20,10 +21,13 @@ internal sealed class TrayIconHost : IDisposable
     private readonly Action _open;
     private readonly Action _exit;
     private readonly uint _taskbarCreatedMessage;
-    private readonly IntPtr _largeIcon;
-    private readonly IntPtr _smallIcon;
+    private readonly IconHandle _largeIcon;
+    private readonly IconHandle _smallIcon;
     private string _tip = "BaboJUPulse";
     private bool _iconAdded;
+    private bool _callbackVersion4;
+    private DispatcherTimer? _recoveryTimer;
+    private int _recoveryAttempts;
     private bool _disposed;
 
     public TrayIconHost(Action open, Action exit)
@@ -69,6 +73,12 @@ internal sealed class TrayIconHost : IDisposable
         }
 
         _disposed = true;
+        StopIconRecovery();
+        if (_recoveryTimer is not null)
+        {
+            _recoveryTimer.Tick -= OnRecoveryTick;
+        }
+
         if (_iconAdded)
         {
             var data = CreateData(0);
@@ -79,8 +89,8 @@ internal sealed class TrayIconHost : IDisposable
         _menu.Items.Clear();
         _source.RemoveHook(WindowProcedure);
         _source.Dispose();
-        DestroyIcon(_largeIcon);
-        DestroyIcon(_smallIcon);
+        _largeIcon.Dispose();
+        _smallIcon.Dispose();
     }
 
     private static HwndSource CreateCallbackWindow()
@@ -111,7 +121,7 @@ internal sealed class TrayIconHost : IDisposable
         return menu;
     }
 
-    private static (IntPtr Large, IntPtr Small) LoadIconHandles()
+    private static (IconHandle Large, IconHandle Small) LoadIconHandles()
     {
         var processPath = Environment.ProcessPath ??
             throw new InvalidOperationException("The process path is unavailable for tray icon loading.");
@@ -122,15 +132,7 @@ internal sealed class TrayIconHost : IDisposable
             throw new InvalidOperationException("The application icon could not be loaded for the tray icon.");
         }
 
-        return (large, small);
-    }
-
-    private static void DestroyIcon(IntPtr icon)
-    {
-        if (icon != IntPtr.Zero)
-        {
-            _ = NativeMethods.DestroyIcon(icon);
-        }
+        return (new IconHandle(large), new IconHandle(small));
     }
 
     private bool EnsureIcon()
@@ -153,7 +155,7 @@ internal sealed class TrayIconHost : IDisposable
         }
 
         data.TimeoutOrVersion = NativeMethods.NotifyIconVersion;
-        _ = NativeMethods.ShellNotifyIcon(NativeMethods.NotifyIconSetVersion, ref data);
+        _callbackVersion4 = NativeMethods.ShellNotifyIcon(NativeMethods.NotifyIconSetVersion, ref data);
         _iconAdded = true;
         return true;
     }
@@ -167,7 +169,7 @@ internal sealed class TrayIconHost : IDisposable
             Id = 1,
             Flags = flags,
             CallbackMessage = NativeMethods.TrayCallbackMessage,
-            Icon = _smallIcon != IntPtr.Zero ? _smallIcon : _largeIcon,
+            Icon = _smallIcon.IsInvalid ? _largeIcon.DangerousGetHandle() : _smallIcon.DangerousGetHandle(),
         };
 
         unsafe
@@ -195,12 +197,62 @@ internal sealed class TrayIconHost : IDisposable
         _menu.IsOpen = true;
     }
 
+    private void ScheduleIconRecovery()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_recoveryTimer is null)
+        {
+            _recoveryTimer = new DispatcherTimer(DispatcherPriority.Normal)
+            {
+                Interval = TimeSpan.FromSeconds(2),
+            };
+            _recoveryTimer.Tick += OnRecoveryTick;
+        }
+
+        _recoveryAttempts = 0;
+        _recoveryTimer.Start();
+    }
+
+    private void OnRecoveryTick(object? sender, EventArgs e)
+    {
+        if (_disposed)
+        {
+            StopIconRecovery();
+            return;
+        }
+
+        if (EnsureIcon())
+        {
+            StopIconRecovery();
+            return;
+        }
+
+        _recoveryAttempts++;
+        if (_recoveryAttempts < 10)
+        {
+            return;
+        }
+
+        StopIconRecovery();
+        _exit();
+    }
+
+    private void StopIconRecovery() => _recoveryTimer?.Stop();
+
     private IntPtr WindowProcedure(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         if (_taskbarCreatedMessage != 0 && message == (int)_taskbarCreatedMessage)
         {
             _iconAdded = false;
-            _ = EnsureIcon();
+            if (!EnsureIcon())
+            {
+                ScheduleIconRecovery();
+            }
+
             handled = true;
             return IntPtr.Zero;
         }
@@ -210,7 +262,10 @@ internal sealed class TrayIconHost : IDisposable
             return IntPtr.Zero;
         }
 
-        var mouseMessage = (int)lParam.ToInt64();
+        // NOTIFYICON_VERSION_4 packs the event in LOWORD and the icon id in HIWORD.
+        // Legacy callbacks pass the event directly, which still fits the low word.
+        var rawMouseMessage = lParam.ToInt64();
+        var mouseMessage = (int)(_callbackVersion4 ? rawMouseMessage & 0xFFFF : rawMouseMessage);
         switch (mouseMessage)
         {
             case NativeMethods.NotifyIconSelect:

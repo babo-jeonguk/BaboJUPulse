@@ -16,9 +16,9 @@ The product deliberately has no standalone main window. The taskbar readout, tra
 | --- | --- |
 | System monitoring | CPU utilization, RAM usage, GPU utilization, GPU VRAM usage, and CPU/GPU temperatures where the hardware and drivers expose them |
 | AI subscriptions | Claude Code, Codex, Antigravity, and OpenCode Go accounts; remaining quota, reset time, provider-specific quota windows, banked or manually available resets where supported, account aliases, and last successful synchronization |
-| Windows integration | Persistent taskbar metrics, tray icon, compact tray popup, configurable metric visibility and ordering, startup with Windows, and resource or quota notifications |
+| Windows integration | Persistent taskbar metrics (final goal), tray icon, compact tray popup, configurable metric visibility and ordering, startup with Windows, and resource or quota notifications |
 
-This is product intent, not a promise that every provider exposes every field. Provider-specific limitations will be documented with each adapter.
+This is product intent, not a promise that every provider exposes every field. Provider-specific limitations will be documented with each adapter. The initial Alpha is tray-first and does not include the taskbar readout; [ADR-0003](docs/adr/0003-taskbar-integration-strategy.md) records the taskbar deferral and the final goal.
 
 ## What it is not
 

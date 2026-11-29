@@ -11,15 +11,15 @@ A system resource that BaboJUPulse can report, such as CPU utilization, RAM usag
 _Avoid_: statistic, sensor reading, counter
 
 **Metric Sample**:
-A reading of one **Metric** at a point in time, including whether the reading was available and when it was observed.
+A reading of one **Metric** at a point in time, including whether the reading was available and when it was observed. The observation time is when the value was obtained, not when a later refresh was attempted; a retained last successful sample is stale and keeps its original observation time.
 _Avoid_: data point, measurement, value
 
 **Availability**:
-Whether a **Metric** or provider field can be read in the current environment. An unavailable reading is not zero.
+Whether a **Metric** or provider field can be read in the current environment. An unavailable reading is not zero; unsupported hardware or capability and a temporary read failure are both unavailable but remain distinguishable.
 _Avoid_: null value, missing value
 
 **Freshness**:
-How current a **Metric Sample** or **Quota Snapshot** is, expressed through its observation or synchronization time.
+How current a **Metric Sample** or **Quota Snapshot** is, expressed through its observation or synchronization time. **Availability** and **Freshness** are distinct, and a later refresh attempt does not make a retained sample fresh.
 _Avoid_: staleness, age
 
 ## Subscriptions
@@ -76,7 +76,8 @@ _Avoid_: tray window, flyout, dashboard
 
 ## Relationships
 
-- A **Metric** produces a sequence of **Metric Samples**. Each sample carries its own **Availability** and observation time.
+- A **Metric** produces a sequence of **Metric Samples**. Each sample carries its own **Availability**, **Freshness**, and observation time.
+- A failed current read does not become a fabricated value or a refreshed timestamp. If a last successful **Metric Sample** is retained, it is presented as stale with its original observation time.
 - An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.

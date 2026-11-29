@@ -10,12 +10,20 @@ BaboJUPulse should make those checks ambient. The information lives in the Windo
 
 ## Product shape
 
+The final product has:
+
 - A persistent taskbar readout for the metrics the user chooses.
 - A system tray icon that opens a compact detail popup.
 - Notifications for resource thresholds and quota events.
 - Configuration for metric visibility, ordering, accounts, and startup behavior.
 
 The taskbar and tray are the primary interface. A settings surface may exist, but it is secondary and should not become a general dashboard.
+
+### Initial Alpha and final goal
+
+The initial Application Walking Skeleton and Alpha are tray-first. They use a **Tray Icon** and a compact **Tray Popup**, and they do not include a **Taskbar Readout** or an experimental taskbar readout. CPU utilization and RAM usage are the initial system metrics. GPU utilization, VRAM usage, and temperatures remain unavailable until their sources are decided.
+
+The final product keeps the persistent taskbar readout as a goal. No supported taskbar technique has been selected; [ADR-0003](adr/0003-taskbar-integration-strategy.md) records the deferral and the conditions for reopening technical selection. The tray-first Alpha is a staged delivery decision, not a reduction of the final product scope.
 
 ## Intended capabilities
 
@@ -27,7 +35,7 @@ The taskbar and tray are the primary interface. A settings surface may exist, bu
 - GPU VRAM usage.
 - CPU and GPU temperatures where the hardware, driver, and vendor interfaces expose them.
 
-Readings must carry their own freshness and availability. A metric that cannot be read is shown as unavailable, not as zero.
+Readings must carry their own freshness and availability. A metric that cannot be read is shown as unavailable, not as zero. CPU utilization and RAM usage have decided initial sources in [ADR-0004](adr/0004-system-metric-sources.md). GPU utilization, VRAM usage, and CPU/GPU temperatures remain deferred candidates; their availability depends on the eventual source decision and on the hardware, drivers, and vendor interfaces.
 
 ### AI subscription monitoring
 
@@ -44,7 +52,7 @@ Provider support is not uniform. Each adapter must document which fields it can 
 
 ### Windows integration
 
-- Persistent taskbar metrics.
+- Persistent taskbar metrics (final goal; not part of the initial tray-first Alpha).
 - System tray icon.
 - Compact tray popup.
 - Configurable metric visibility and ordering.
@@ -67,7 +75,7 @@ Provider support is not uniform. Each adapter must document which fields it can 
 - The application should not require administrator rights for normal operation.
 - Credentials must stay on the local machine in a Windows-protected store.
 - Provider integrations must degrade independently. One unavailable provider must not blank the taskbar or prevent other metrics from updating.
-- Taskbar integration must use a supported technique. The technique is not decided yet; see [Architecture](architecture.md#open-decisions).
+- Taskbar integration must use a supported or explicitly accepted technique. No technique has been selected; [ADR-0003](adr/0003-taskbar-integration-strategy.md) accepts the tray-first initial surface and defers the final taskbar readout. See [Architecture](architecture.md#decisions-and-open-questions).
 
 ## Foundation exit criteria
 

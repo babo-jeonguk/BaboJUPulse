@@ -9,7 +9,7 @@ The repository contains:
 - `src/BaboJUPulse/` — a WPF executable with no window and no product features. It is the process host that future tray and taskbar surfaces will attach to.
 - `tests/BaboJUPulse.ArchitectureTests/` — repository and configuration invariants: target framework, no startup window, quality-gate settings, analyzer configuration, source suppressions, CI gates, documentation validation, and local-only content. The operating policy is in [Quality gates](agents/quality-gates.md).
 
-The current executable intentionally exits after startup. When the first host lands, it will keep the process alive and own the shutdown path. The first host is the tray surface: a **Tray Icon** and a **Tray Popup** built with the supported notification-area API. The taskbar host remains a target surface, but no taskbar technique is selected and no taskbar host is part of the initial path.
+The current executable intentionally exits after startup. When the first host lands, it will keep the process alive and own the shutdown path. The first host is the tray surface: a **Tray Icon** built with the supported notification-area API and a WPF **Tray Popup** opened from it. The taskbar host remains a target surface, but no taskbar technique is selected and no taskbar host is part of the initial path.
 
 Cross-assembly dependency tests are deliberately absent while the app is the only production assembly. [ADR-0002](adr/0002-static-analysis-and-architecture-enforcement.md) records the trigger and tool choice for adding them.
 

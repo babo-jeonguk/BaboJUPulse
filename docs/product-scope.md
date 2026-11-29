@@ -75,7 +75,7 @@ Provider support is not uniform. Each adapter must document which fields it can 
 - The application should not require administrator rights for normal operation.
 - Credentials must stay on the local machine in a Windows-protected store.
 - Provider integrations must degrade independently. One unavailable provider must not blank the taskbar or prevent other metrics from updating.
-- Taskbar integration must use a supported or explicitly accepted technique. No technique has been selected; [ADR-0003](adr/0003-taskbar-integration-strategy.md) accepts the tray-first initial surface and defers the final taskbar readout. See [Architecture](architecture.md#decisions-and-open-questions).
+- Taskbar integration must use a supported technique. No technique has been selected; [ADR-0003](adr/0003-taskbar-integration-strategy.md) accepts the tray-first initial surface and defers the final taskbar readout. See [Architecture](architecture.md#decisions-and-open-questions).
 
 ## Foundation exit criteria
 

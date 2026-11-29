@@ -23,7 +23,7 @@ The product cannot adopt a surface that silently loses its readout, steals focus
 
 ### Accept the deferral, not a technique
 
-Defer the taskbar hosting technique. No candidate from the current research is accepted for production. The final **Taskbar Readout** requirement remains part of the product goal, and taskbar integration must still use a supported or explicitly accepted technique before it ships.
+Defer the taskbar hosting technique. No candidate from the current research is accepted for production. The final **Taskbar Readout** requirement remains part of the product goal, and taskbar integration must still use a supported technique before it ships.
 
 ### Build the initial surface tray-first
 
@@ -50,7 +50,7 @@ Reopen taskbar technical selection only with a bounded, evidence-backed hypothes
 - **Visible persistence:** the readout remains visible and legible through normal shell use, including Start, application buttons, the notification area and flyouts, auto-hide transitions, and fullscreen or maximized applications. Handle, hit-test, or attachment evidence alone is insufficient.
 - **Non-activation:** showing and updating the readout does not steal focus, create a taskbar button, or add an Alt-Tab entry. Any interactive control is tested separately.
 - **Layout safety:** the readout uses a verified safe region rather than a fixed rectangle, does not cover taskbar controls, and hides or recovers safely when space or visibility is uncertain. It does not resize shell windows to claim support.
-- **Normal-user execution:** no elevation, no kernel driver, no Explorer injection or patching, and no undocumented window-band dependency without an explicit maintainer decision accepting the support risk.
+- **Normal-user execution:** no elevation, no kernel driver, no Explorer injection or patching, no undocumented window-band dependency, and no other unsupported shell contract.
 - **Lifecycle recovery:** the process survives Explorer restarts and transient taskbar unavailability, rediscovers the taskbar, reattaches or degrades safely, never leaves a stale or orphaned readout, and releases its native resources.
 - **Target-environment verification:** each supported OS version, DPI scale, display topology, theme, and taskbar configuration is either verified or explicitly marked unsupported. Windows 11 success is not Windows 10 proof.
 
@@ -80,7 +80,7 @@ Rejected for this surface. `SHAppBarMessage` is a documented Win32 shell API, bu
 
 ### Require further blocking research before any UI work
 
-Rejected. The research has produced four bounded experiments and a control without a candidate that satisfies the requirements. Blocking the walking skeleton on another open-ended proof would delay unrelated application work and still provide no guarantee. A bounded follow-up remains allowed under the re-entry conditions above.
+Rejected. The research has produced three bounded experiments and a control without a candidate that satisfies the requirements. Blocking the walking skeleton on another open-ended proof would delay unrelated application work and still provide no guarantee. A bounded follow-up remains allowed under the re-entry conditions above.
 
 ### Add a standalone dashboard or main window
 
@@ -109,7 +109,7 @@ Rejected. It contradicts the product invariant that the taskbar and tray are the
 - The notification-area API is supported, but its own behavior and lifecycle still need implementation and runtime verification.
 - This ADR is a documentation decision. It does not claim that a tray host or any collector exists.
 
-## Follow-up
+### Follow-up
 
 - Implement the tray-first walking skeleton under a separate implementation issue, using the supported notification-area API and the existing stack and OS target.
 - Reopen taskbar technical selection only with a bounded hypothesis that satisfies the re-entry conditions. Record adoption in a new ADR that supersedes this one.

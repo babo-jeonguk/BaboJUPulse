@@ -40,7 +40,7 @@ total       = deltaKernel + deltaUser
 utilization = 100 * (1 - deltaIdle / total)
 ```
 
-The first reading establishes a baseline and produces no utilization sample; it must not be reported as zero. A subsequent reading computes a sample from the delta since the previous successful baseline. An idle delta of zero is valid and represents a fully busy interval. A nonpositive total delta, a negative idle delta, an idle delta greater than the total delta, an arithmetic result outside the valid range caused by counter skew, or a failed API call makes that sample unavailable. Do not clamp or substitute a value to hide invalid input.
+The first reading establishes a baseline and produces no utilization sample; it must not be reported as zero. A subsequent reading computes a sample from the delta since the previous successful baseline. An idle delta of zero is valid and represents a fully busy interval. A nonpositive total delta, any negative component delta, a negative idle delta, an idle delta greater than the total delta, an arithmetic result outside the valid range caused by counter skew, or a failed API call makes that sample unavailable. This list is not exhaustive: any other invalid delta is also unavailable. Do not clamp or substitute a value to hide invalid input.
 
 `GetSystemTimes` sums all processors when the system has 64 or fewer processors. On systems with more than 64 processors, Microsoft documents that it returns only the primary processor group that the calling thread belongs to. Processor-group-only data must not be presented as system-wide CPU utilization. Detect that the API does not provide supported aggregate coverage, for example by checking the active processor-group count and total active processor count, and report the **Metric** as unavailable until a verified aggregate path exists. Do not silently relabel a group reading as system-wide.
 
@@ -152,7 +152,7 @@ Rejected. The immediate need is two concrete collectors with a small, testable s
 - The deferred sources may not provide acceptable coverage or licensing terms.
 - This ADR records a design decision, not runtime behavior.
 
-## Follow-up
+### Follow-up
 
 - Implement the CPU and RAM collectors and the tray-first walking skeleton in separate implementation work.
 - Verify the processor-group coverage rule on multi-group hardware before claiming system-wide CPU utilization there.

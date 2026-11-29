@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/BaboJUPulse/BaboJUPulse.csproj" />
+    <Project Path="src/BaboJUPulse.Core/BaboJUPulse.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/BaboJUPulse.ArchitectureTests/BaboJUPulse.ArchitectureTests.csproj" />
+    <Project Path="tests/BaboJUPulse.Core.Tests/BaboJUPulse.Core.Tests.csproj" />
   </Folder>
 </Solution>

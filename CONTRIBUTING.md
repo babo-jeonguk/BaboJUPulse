@@ -1,6 +1,6 @@
 # Contributing to BaboJUPulse
 
-Thanks for taking the time to improve BaboJUPulse. The project is currently a foundation build: the WPF host, engineering rules, and CI exist, but the tray and taskbar product features do not. Small, well-scoped contributions are easiest to review.
+Thanks for taking the time to improve BaboJUPulse. The project is currently a tray-first walking skeleton: the WPF host, the **Tray Icon**, the compact **Tray Popup**, live CPU and physical RAM readings, engineering rules, and CI exist. The taskbar readout, GPU and temperature metrics, providers, settings, and notifications do not. Small, well-scoped contributions are easiest to review.
 
 ## Before you start
 

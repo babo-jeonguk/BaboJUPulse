@@ -87,4 +87,4 @@ The foundation is complete when:
 - The stack decision is recorded in an ADR.
 - At least one product feature can be added without re-litigating the project structure.
 
-Feature work starts only after the foundation is accepted. The current build is a host shell, not a usable monitor.
+The foundation is accepted. The tray-first walking skeleton now implements CPU utilization and physical RAM usage behind a Tray Icon and compact Tray Popup. GPU, temperature, provider, settings, notification, packaging, and taskbar work remain future scope.

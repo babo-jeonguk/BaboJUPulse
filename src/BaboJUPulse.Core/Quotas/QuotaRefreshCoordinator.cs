@@ -265,9 +265,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         var cancellation = timeoutCancellation;
         try
         {
-            var readTask = Task.Run(
-                () => _provider.ReadQuotaAsync(_account, cancellation.Token),
-                cancellation.Token);
+            var readTask = ReadProviderAsync(cancellation.Token);
             var timeoutTask = Task.Delay(_policy.ReadTimeout, _timeProvider, cancellation.Token);
 
             var finished = await Task.WhenAny(readTask, timeoutTask).ConfigureAwait(false);
@@ -308,6 +306,9 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             timeoutCancellation?.Dispose();
         }
     }
+
+    private async Task<QuotaReadResult> ReadProviderAsync(CancellationToken cancellationToken) =>
+        await _provider.ReadQuotaAsync(_account, cancellationToken).ConfigureAwait(false);
 
     private async Task<bool> ObserveCleanupAsync(Task task)
     {

@@ -42,4 +42,15 @@ public sealed class DependencyBoundaryTests
         var violations = rule.Evaluate(CoreArchitecture);
         Assert.True(violations.All(result => result.Passed), violations.ToErrorMessage());
     }
+
+    [Fact]
+    public void SharedPresentationDoesNotDependOnProviderAdapter()
+    {
+        var rule = Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Presentation")
+            .Should().NotDependOnAny(
+                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Codex"));
+
+        var violations = rule.Evaluate(CoreArchitecture);
+        Assert.True(violations.All(result => result.Passed), violations.ToErrorMessage());
+    }
 }

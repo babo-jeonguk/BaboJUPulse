@@ -1,6 +1,7 @@
 using System.Windows.Threading;
 using BaboJUPulse.Core.Metrics;
 using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Tray;
 
@@ -16,6 +17,8 @@ internal sealed class TrayUiUpdater
     private readonly TrayIconHost _trayIcon;
     private readonly Dispatcher _dispatcher;
     private readonly LatestMetricPublicationBuffer _publications = new();
+    private readonly Func<QuotaAccountState?>? _quotaStateProvider;
+    private readonly Func<bool>? _quotaEnabledProvider;
     private readonly DispatcherTimer _freshnessTimer;
     private volatile bool _stopped;
 
@@ -23,7 +26,9 @@ internal sealed class TrayUiUpdater
         TrayPopupViewModel viewModel,
         TrayIconHost trayIcon,
         Dispatcher dispatcher,
-        TimeSpan freshnessTickInterval)
+        TimeSpan freshnessTickInterval,
+        Func<QuotaAccountState?>? quotaStateProvider = null,
+        Func<bool>? quotaEnabledProvider = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(trayIcon);
@@ -32,6 +37,8 @@ internal sealed class TrayUiUpdater
         _viewModel = viewModel;
         _trayIcon = trayIcon;
         _dispatcher = dispatcher;
+        _quotaStateProvider = quotaStateProvider;
+        _quotaEnabledProvider = quotaEnabledProvider;
         _freshnessTimer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher)
         {
             Interval = freshnessTickInterval,
@@ -85,6 +92,19 @@ internal sealed class TrayUiUpdater
         }
     }
 
+    public void PublishQuota(QuotaAccountState? state, bool isEnabled)
+    {
+        if (_stopped || _dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+
+        if (_publications.PublishQuota(state, isEnabled))
+        {
+            ScheduleDrain();
+        }
+    }
+
     /// <summary>
     /// Evaluates freshness and updates the tooltip immediately, for example when the
     /// Tray Popup is reopening after the dispatcher was busy.
@@ -97,6 +117,11 @@ internal sealed class TrayUiUpdater
         }
 
         _viewModel.RefreshFreshness();
+        if (_quotaStateProvider?.Invoke() is { } quotaState)
+        {
+            _viewModel.UpdateQuota(quotaState, _quotaEnabledProvider?.Invoke() ?? false);
+        }
+
         UpdateTooltip();
     }
 
@@ -151,6 +176,11 @@ internal sealed class TrayUiUpdater
         if (publications.Gpu is not null)
         {
             _viewModel.UpdateGpu(publications.Gpu);
+        }
+
+        if (publications.HasQuotaUpdate)
+        {
+            _viewModel.UpdateQuota(publications.Quota, publications.QuotaEnabled);
         }
 
         UpdateTooltip();

@@ -25,6 +25,20 @@ public partial class TrayPopup : Window
         DpiChanged += OnDpiChanged;
     }
 
+    public event EventHandler? AddAccountRequested;
+
+    public event EventHandler? RefreshQuotaRequested;
+
+    public event EventHandler? DisableAccountRequested;
+
+    public event EventHandler? EnableAccountRequested;
+
+    public event EventHandler? RebindAccountRequested;
+
+    public event EventHandler? RenameAccountRequested;
+
+    public event EventHandler? RemoveAccountRequested;
+
     public void ShowNearCursor()
     {
         if (IsVisible)
@@ -122,6 +136,27 @@ public partial class TrayPopup : Window
     }
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => HidePopup();
+
+    private void OnAddAccountClick(object sender, RoutedEventArgs e) =>
+        AddAccountRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnRefreshQuotaClick(object sender, RoutedEventArgs e) =>
+        RefreshQuotaRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnDisableAccountClick(object sender, RoutedEventArgs e) =>
+        DisableAccountRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnEnableAccountClick(object sender, RoutedEventArgs e) =>
+        EnableAccountRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnRebindAccountClick(object sender, RoutedEventArgs e) =>
+        RebindAccountRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnRenameAccountClick(object sender, RoutedEventArgs e) =>
+        RenameAccountRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnRemoveAccountClick(object sender, RoutedEventArgs e) =>
+        RemoveAccountRequested?.Invoke(this, EventArgs.Empty);
 
     private void HidePopup()
     {

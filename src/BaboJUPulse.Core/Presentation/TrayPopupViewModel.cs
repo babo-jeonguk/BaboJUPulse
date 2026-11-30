@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Globalization;
 using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Presentation;
 
@@ -59,6 +60,8 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public QuotaPopupViewModel Quota { get; } = new();
 
     public string CpuValue
     {
@@ -182,6 +185,10 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         ApplyGpu();
         UpdateTrayText();
     }
+
+    public void UpdateQuota(QuotaAccountState? state, bool isEnabled) => Quota.Update(state, isEnabled);
+
+    public void ShowQuotaUnavailable(string message) => Quota.ShowUnavailable(message);
 
     public void RefreshFreshness()
     {

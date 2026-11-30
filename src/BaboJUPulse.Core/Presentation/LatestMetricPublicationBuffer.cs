@@ -1,4 +1,5 @@
 using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Presentation;
 
@@ -15,6 +16,9 @@ public sealed class LatestMetricPublicationBuffer
     private CpuUtilizationReading? _cpu;
     private RamUsageReading? _ram;
     private GpuMetricsReading? _gpu;
+    private QuotaAccountState? _quota;
+    private bool _quotaEnabled;
+    private bool _quotaUpdated;
     private bool _drainPending;
     private bool _stopped;
 
@@ -80,8 +84,28 @@ public sealed class LatestMetricPublicationBuffer
     }
 
     /// <summary>
-    /// Takes the latest reading for each metric and re-arms the buffer for a later
-    /// publication. Once stopped, this returns an empty batch.
+    /// Stores the latest quota state. Returns <see langword="true"/> only when the
+    /// caller must schedule a drain.
+    /// </summary>
+    public bool PublishQuota(QuotaAccountState? state, bool isEnabled)
+    {
+        lock (_gate)
+        {
+            if (_stopped)
+            {
+                return false;
+            }
+
+            _quota = state;
+            _quotaEnabled = isEnabled;
+            _quotaUpdated = true;
+            return TryArmDrain();
+        }
+    }
+
+    /// <summary>
+    /// Takes the latest reading for each metric and quota state and re-arms the buffer
+    /// for a later publication. Once stopped, this returns an empty batch.
     /// </summary>
     public LatestMetricPublications Drain()
     {
@@ -92,10 +116,18 @@ public sealed class LatestMetricPublicationBuffer
                 return LatestMetricPublications.Empty;
             }
 
-            var publications = new LatestMetricPublications(_cpu, _ram, _gpu);
+            var publications = new LatestMetricPublications(
+                _cpu,
+                _ram,
+                _gpu,
+                _quota,
+                _quotaEnabled,
+                _quotaUpdated);
             _cpu = null;
             _ram = null;
             _gpu = null;
+            _quota = null;
+            _quotaUpdated = false;
             _drainPending = false;
             return publications;
         }
@@ -113,6 +145,8 @@ public sealed class LatestMetricPublicationBuffer
             _cpu = null;
             _ram = null;
             _gpu = null;
+            _quota = null;
+            _quotaUpdated = false;
             _drainPending = false;
         }
     }
@@ -132,9 +166,12 @@ public sealed class LatestMetricPublicationBuffer
 public readonly record struct LatestMetricPublications(
     CpuUtilizationReading? Cpu,
     RamUsageReading? Ram,
-    GpuMetricsReading? Gpu)
+    GpuMetricsReading? Gpu,
+    QuotaAccountState? Quota,
+    bool QuotaEnabled,
+    bool HasQuotaUpdate)
 {
     public static LatestMetricPublications Empty => default;
 
-    public bool IsEmpty => Cpu is null && Ram is null && Gpu is null;
+    public bool IsEmpty => Cpu is null && Ram is null && Gpu is null && !HasQuotaUpdate;
 }

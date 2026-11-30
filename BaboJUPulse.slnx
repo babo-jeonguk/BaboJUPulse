@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/BaboJUPulse.ArchitectureTests/BaboJUPulse.ArchitectureTests.csproj" />
+    <Project Path="tests/BaboJUPulse.Codex.TestChild/BaboJUPulse.Codex.TestChild.csproj" />
     <Project Path="tests/BaboJUPulse.Core.Tests/BaboJUPulse.Core.Tests.csproj" />
   </Folder>
 </Solution>

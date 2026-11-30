@@ -2,7 +2,7 @@
 
 A lightweight Windows tray utility that keeps system resource use and AI coding subscription quotas visible without a separate dashboard.
 
-> **Status: tray-first walking skeleton.** The application runs as a normal-user Windows tray process with a **Tray Icon** and a compact **Tray Popup** showing live CPU utilization, physical RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory. The GPU contract in [ADR-0005](docs/adr/0005-gpu-and-vram-metric-sources.md) supports one hardware adapter and one physical node; unsupported hardware and mapping states stay explicit. The taskbar readout, temperature metrics, providers, settings, notifications, packaging, and startup registration are not implemented. Do not install this build expecting a complete monitor.
+> **Status: tray-first walking skeleton.** The application runs as a normal-user Windows tray process with a **Tray Icon** and a compact **Tray Popup** showing live CPU utilization, physical RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory. The GPU contract in [ADR-0005](docs/adr/0005-gpu-and-vram-metric-sources.md) supports one hardware adapter and one physical node; unsupported hardware and mapping states stay explicit. The popup can also opt in to one explicitly configured Codex **Account** and show its provider-defined **Quota Windows**, **Banked Resets**, last sync, and explicit failure or stale state under [ADR-0006](docs/adr/0006-provider-quota-sources.md) and [ADR-0007](docs/adr/0007-account-identity-and-credential-ownership.md). The taskbar readout, temperature metrics, other providers, notifications, broader settings, packaging, and startup registration are not implemented. The Windows-native runtime and an authorized live Codex read remain separate verification gates. Do not install this build expecting a complete monitor.
 
 ## Why it exists
 
@@ -16,18 +16,20 @@ The product deliberately has no standalone main window. The taskbar readout, tra
 - A compact **Tray Popup** opened from the icon. It shows CPU busy-time percentage, physical RAM used/total GiB, GPU utilization, dedicated GPU memory, and shared GPU memory, with current availability and observation time for each reading.
 - CPU and physical RAM are sampled independently about once per second. GPU metrics are sampled independently about once every two seconds. Closing the popup does not stop sampling.
 - A reading that is not refreshed within its freshness window (three seconds for CPU/RAM, six seconds for each GPU metric) is shown as stale instead of current; explicit read failures, warm-up, unsupported coverage, genuine zero, and GPU saturation stay distinct. Only the latest result for each collector is queued for the UI.
+- Quota monitoring is disabled by default. The user explicitly selects a Windows-native Codex executable, optionally an existing Codex home, and an alias, then consents before the app-server can start. Quota refreshes about every ten minutes with jitter, retains the last verified snapshot with its original times, becomes stale after thirty minutes, and suspends polling on auth-required, unsupported, or account-mismatch states. A manual or popup-open refresh is allowed only when the last read is at least two minutes old and not under backoff.
+- Only a local account UUID, alias, selected paths, and a keyed binding fingerprint are persisted under local application data. The HMAC key lives in a namespaced Windows Credential Manager entry. No token, email, provider user or workspace identifier, or raw response is stored.
 - Sampling continues across an Explorer restart, and the icon is restored without restarting the application.
-- Exit stops UI delivery, requests sampling cancellation, and waits up to two seconds for running reads before closing. GPU native resources are released only after an in-flight read finishes.
-- No standalone main window, taskbar readout, temperature metric, provider, account, settings, persistence, notification, packaging, or startup-registration feature.
+- Exit stops UI delivery, requests metric and quota cancellation, and waits up to two seconds for running reads before closing. GPU native resources are released only after an in-flight read finishes; an owned Codex child is terminated on cancellation or timeout.
+- No standalone main window, taskbar readout, temperature metric, second provider, multi-account switching, notifications, broader settings, packaging, or startup-registration feature.
 
-CPU utilization comes from `GetSystemTimes`, RAM usage from `GlobalMemoryStatusEx`, and GPU metrics from documented PDH counters joined to DXGI adapter metadata; these readings are not promised to match Task Manager exactly. [ADR-0004](docs/adr/0004-system-metric-sources.md) records the CPU/RAM sources. [ADR-0005](docs/adr/0005-gpu-and-vram-metric-sources.md) records the conditional GPU contract: one non-software adapter, one physical node, busiest-engine utilization, and separately reported dedicated and shared memory.
+CPU utilization comes from `GetSystemTimes`, RAM usage from `GlobalMemoryStatusEx`, and GPU metrics from documented PDH counters joined to DXGI adapter metadata; these readings are not promised to match Task Manager exactly. [ADR-0004](docs/adr/0004-system-metric-sources.md) records the CPU/RAM sources. [ADR-0005](docs/adr/0005-gpu-and-vram-metric-sources.md) records the conditional GPU contract: one non-software adapter, one physical node, busiest-engine utilization, and separately reported dedicated and shared memory. Codex quota comes only from the documented local app-server reads after explicit consent; [ADR-0006](docs/adr/0006-provider-quota-sources.md) records the source and [ADR-0007](docs/adr/0007-account-identity-and-credential-ownership.md) records the account and credential boundary. Synthetic and controlled-child tests do not prove a live Windows Codex login or provider response.
 
 ## Scope
 
 | Area | Current and planned capability |
 | --- | --- |
 | System monitoring | Current: CPU utilization, physical RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory. GPU metrics support one hardware adapter and one physical node; multiple adapters, ambiguous mappings, and unsupported environments are explicit. Planned: CPU/GPU temperatures where the hardware and drivers expose them |
-| AI subscriptions | Planned: Claude Code, Codex, Antigravity, and OpenCode Go accounts; remaining quota, reset time, provider-specific quota windows, banked or manually available resets where supported, account aliases, and last successful synchronization |
+| AI subscriptions | Current: one explicitly configured Codex account with provider-defined quota windows, reset instants where supplied, authoritative banked-reset count where supplied, account alias, last successful sync, and explicit failure or stale state. Planned: Claude Code, Antigravity, and OpenCode Go; multiple accounts per provider; other provider-specific fields where documented |
 | Windows integration | Current: Tray Icon and compact Tray Popup. Planned: persistent taskbar metrics (final goal), configurable metric visibility and ordering, startup with Windows, and resource or quota notifications |
 
 This is product intent, not a promise that every provider exposes every field. Provider-specific limitations will be documented with each adapter. The initial Alpha is tray-first and does not include the taskbar readout; [ADR-0003](docs/adr/0003-taskbar-integration-strategy.md) records the taskbar deferral and the final goal.
@@ -106,7 +108,7 @@ The internal agent workflow is described in [Development workflow](docs/agents/d
 
 ## Security
 
-Do not commit credentials, tokens, account identifiers, local configuration, or references to local-only working artifacts. The product will eventually read AI provider credentials; those values must stay in Windows Credential Manager or a DPAPI-protected store, never in source, logs, crash reports, or fixtures.
+Do not commit credentials, tokens, account identifiers, local configuration, or references to local-only working artifacts. The implemented Codex path delegates login and refresh to the provider CLI and never reads its credential files. Its protected per-account HMAC key stays in Windows Credential Manager. Future user-supplied provider keys must stay in Windows Credential Manager or a user-scoped DPAPI store, never in source, logs, crash reports, or fixtures.
 
 Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in a public issue.
 

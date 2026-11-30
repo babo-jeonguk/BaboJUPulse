@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/BaboJUPulse.Core/BaboJUPulse.Core.csproj" />
+    <ProjectReference Include="../BaboJUPulse.Codex.TestChild/BaboJUPulse.Codex.TestChild.csproj" />
   </ItemGroup>
 
   <ItemGroup>

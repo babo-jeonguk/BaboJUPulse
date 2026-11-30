@@ -44,6 +44,50 @@ public sealed class AccountBindingWorkflowTests
     }
 
     [Fact]
+    public async Task CancellationDuringNewBindRemovesTheNewKeyAndConfiguration()
+    {
+        using var context = new AccountBindingTestContext();
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => context.Workflow.BindNewAsync(
+                context.Input,
+                AccountBindingTestContext.Enrollment("one"),
+                cancellation.Token));
+
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task CancellationDuringRebindRestoresThePreviousKeyAndConfiguration()
+    {
+        using var context = new AccountBindingTestContext();
+        _ = await context.Workflow.BindNewAsync(
+            context.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var oldConfiguration = await context.LoadAsync();
+        Assert.NotNull(oldConfiguration);
+        var oldTarget = AccountKeyTarget.Create(oldConfiguration.AccountId, oldConfiguration.BindingKeyId);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => context.Workflow.RebindAsync(
+                oldConfiguration,
+                AccountBindingTestContext.Enrollment("two"),
+                cancellation.Token));
+
+        var restored = await context.LoadAsync();
+        Assert.NotNull(restored);
+        Assert.Equal(oldConfiguration.BindingKeyId, restored.BindingKeyId);
+        Assert.True(context.Keys.Contains(oldTarget));
+        Assert.Equal(1, context.Keys.Count);
+    }
+
+    [Fact]
     public async Task RebindRotatesTheKeyAndDeletesTheOldOneOnlyAfterActivation()
     {
         using var context = new AccountBindingTestContext();

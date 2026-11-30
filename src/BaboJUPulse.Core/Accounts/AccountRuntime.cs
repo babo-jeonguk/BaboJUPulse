@@ -1,29 +1,30 @@
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
 
-namespace BaboJUPulse.Accounts;
+namespace BaboJUPulse.Core.Accounts;
 
 /// <summary>
 /// Holds the running quota runtime for one local account. It owns the Codex adapter
 /// instance, its protected binding verifier, the per-account refresh coordinator, and
-/// the publication guard that prevents an old account generation from reaching the UI.
+/// the publication gate that prevents an old account generation from reaching the UI.
 /// </summary>
-internal sealed class AccountRuntime : IDisposable, IAccountActivation
+public sealed class AccountRuntime : IDisposable, IAccountActivation
 {
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
 
     private readonly TimeProvider _timeProvider;
     private readonly QuotaRefreshPolicy _policy;
     private readonly Action<QuotaAccountState?, bool> _publish;
+    private readonly QuotaPublicationGate _publicationGate = new();
     private AccountConfiguration? _configuration;
     private QuotaAccount? _account;
     private QuotaRefreshCoordinator? _coordinator;
     private HmacQuotaBindingVerifier? _verifier;
+    private QuotaAccountState? _localState;
     private bool _enabled;
     private bool _disposed;
 
-    internal AccountRuntime(
+    public AccountRuntime(
         TimeProvider timeProvider,
         QuotaRefreshPolicy policy,
         Action<QuotaAccountState?, bool> publish)
@@ -37,41 +38,31 @@ internal sealed class AccountRuntime : IDisposable, IAccountActivation
         _publish = publish;
     }
 
-    internal bool IsEnabled => _enabled;
+    public bool IsEnabled => _enabled;
 
-    internal bool HasAccount => _configuration is not null;
+    public bool HasAccount => _configuration is not null;
 
-    internal AccountConfiguration? Configuration => _configuration;
+    public AccountConfiguration? Configuration => _configuration;
 
-    internal QuotaAccount? Account => _account;
+    public QuotaAccount? Account => _account;
 
-    internal QuotaAccountState? GetCurrentState()
-    {
-        var coordinator = _coordinator;
-        if (coordinator is not null)
-        {
-            return coordinator.GetState();
-        }
+    public QuotaAccountState? GetCurrentState() =>
+        _coordinator?.GetState() ?? _localState;
 
-        return _account is null
-            ? null
-            : new QuotaAccountState
-            {
-                Account = _account,
-                Status = QuotaRefreshStatus.Waiting,
-                IsSuspended = true,
-            };
-    }
-
-    internal bool TryRequestRefresh(QuotaRefreshTrigger trigger) =>
+    public bool TryRequestRefresh(QuotaRefreshTrigger trigger) =>
         _enabled && _coordinator?.RequestRefresh(trigger) == true;
 
-    internal void SetLocalAccount(AccountConfiguration configuration)
+    public void SetLocalAccount(AccountConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         _configuration = configuration;
         _account = configuration.CreateQuotaAccount();
         _enabled = false;
+        _localState = CreateLocalState(
+            _account,
+            QuotaRefreshStatus.Waiting,
+            failureKind: null,
+            suspended: true);
     }
 
     public async Task ActivateAsync(AccountConfiguration configuration, byte[] key)
@@ -79,7 +70,8 @@ internal sealed class AccountRuntime : IDisposable, IAccountActivation
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(key);
 
-        var (coordinator, verifier) = CreateComponents(configuration, key);
+        var generation = QuotaPublicationGate.CreateGeneration();
+        var (coordinator, verifier) = CreateComponents(configuration, key, generation);
         var previousCoordinator = _coordinator;
         var previousVerifier = _verifier;
         _enabled = false;
@@ -96,18 +88,20 @@ internal sealed class AccountRuntime : IDisposable, IAccountActivation
         _account = configuration.CreateQuotaAccount();
         _coordinator = coordinator;
         _verifier = verifier;
+        _localState = null;
+        _publicationGate.Activate(generation);
         _enabled = true;
         coordinator.Start();
     }
 
-    internal void UpdateConfiguration(AccountConfiguration configuration)
+    public void UpdateConfiguration(AccountConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         _configuration = configuration;
         _account = configuration.CreateQuotaAccount();
     }
 
-    internal void UpdateAccount(QuotaAccount account)
+    public void UpdateAccount(QuotaAccount account)
     {
         ArgumentNullException.ThrowIfNull(account);
         _account = account;
@@ -115,30 +109,37 @@ internal sealed class AccountRuntime : IDisposable, IAccountActivation
         if (coordinator is not null)
         {
             coordinator.UpdateAccount(account);
+            return;
         }
-        else
+
+        if (_localState is { } local)
         {
-            PublishLocalState(QuotaRefreshStatus.Waiting, failureKind: null, suspended: true);
+            _localState = local with { Account = account };
+            _publish(_localState, _enabled);
         }
     }
 
-    internal void PublishDisabled()
-    {
-        _enabled = false;
-        PublishLocalState(QuotaRefreshStatus.Waiting, failureKind: null, suspended: true);
-    }
-
-    internal void PublishBindingFailure()
+    public void PublishDisabled()
     {
         _enabled = false;
         PublishLocalState(
-            QuotaRefreshStatus.AccountMismatch,
-            QuotaFailureKind.AccountMismatch,
+            QuotaRefreshStatus.Waiting,
+            failureKind: null,
             suspended: true);
     }
 
-    internal async Task<bool> StopAsync()
+    public void PublishBindingFailure()
     {
+        _enabled = false;
+        PublishLocalState(
+            QuotaRefreshStatus.BindingUnavailable,
+            failureKind: null,
+            suspended: true);
+    }
+
+    public async Task<bool> StopAsync()
+    {
+        _publicationGate.Invalidate();
         var coordinator = _coordinator;
         if (coordinator is null)
         {
@@ -155,8 +156,9 @@ internal sealed class AccountRuntime : IDisposable, IAccountActivation
         return result.Outcome == QuotaRefreshShutdownOutcome.TimedOut;
     }
 
-    internal async Task RemoveAsync()
+    public async Task RemoveAsync()
     {
+        _publicationGate.Invalidate();
         var coordinator = _coordinator;
         _coordinator = null;
         _enabled = false;
@@ -170,6 +172,7 @@ internal sealed class AccountRuntime : IDisposable, IAccountActivation
         _verifier = null;
         _configuration = null;
         _account = null;
+        _localState = null;
         _publish(null, false);
     }
 
@@ -187,12 +190,13 @@ internal sealed class AccountRuntime : IDisposable, IAccountActivation
 
     private (QuotaRefreshCoordinator Coordinator, HmacQuotaBindingVerifier Verifier) CreateComponents(
         AccountConfiguration configuration,
-        byte[] key)
+        byte[] key,
+        object generation)
     {
         var verifier = new HmacQuotaBindingVerifier(key, configuration.BindingFingerprint);
         try
         {
-            return (CreateCoordinator(configuration, verifier), verifier);
+            return (CreateCoordinator(configuration, verifier, generation), verifier);
         }
         catch
         {
@@ -203,24 +207,24 @@ internal sealed class AccountRuntime : IDisposable, IAccountActivation
 
     private QuotaRefreshCoordinator CreateCoordinator(
         AccountConfiguration configuration,
-        HmacQuotaBindingVerifier verifier)
+        HmacQuotaBindingVerifier verifier,
+        object generation)
     {
-        var options = new CodexProviderOptions(configuration.ExecutablePath, configuration.CodexHome);
-        var provider = new CodexQuotaProvider(options, _timeProvider, verifier);
-        QuotaRefreshCoordinator? coordinator = null;
-        coordinator = new QuotaRefreshCoordinator(
+        var provider = CreateProvider(configuration, verifier);
+        return new QuotaRefreshCoordinator(
             configuration.CreateQuotaAccount(),
             provider,
             _policy,
             _timeProvider,
-            state =>
-            {
-                if (ReferenceEquals(_coordinator, coordinator))
-                {
-                    _publish(state, _enabled);
-                }
-            });
-        return coordinator;
+            state => _publicationGate.TryPublish(generation, () => _publish(state, _enabled)));
+    }
+
+    private CodexQuotaProvider CreateProvider(
+        AccountConfiguration configuration,
+        HmacQuotaBindingVerifier verifier)
+    {
+        var options = new CodexProviderOptions(configuration.ExecutablePath, configuration.CodexHome);
+        return new CodexQuotaProvider(options, _timeProvider, verifier);
     }
 
     private void PublishLocalState(
@@ -234,14 +238,21 @@ internal sealed class AccountRuntime : IDisposable, IAccountActivation
             return;
         }
 
-        _publish(
-            new QuotaAccountState
-            {
-                Account = account,
-                Failure = failureKind is { } kind ? new QuotaReadFailure(kind) : null,
-                Status = status,
-                IsSuspended = suspended,
-            },
-            _enabled);
+        _localState = CreateLocalState(account, status, failureKind, suspended);
+        _publish(_localState, _enabled);
     }
+
+    private static QuotaAccountState CreateLocalState(
+        QuotaAccount account,
+        QuotaRefreshStatus status,
+        QuotaFailureKind? failureKind,
+        bool suspended) =>
+        new()
+        {
+            Account = account,
+            Failure = failureKind is { } kind ? new QuotaReadFailure(kind) : null,
+            Status = status,
+            IsSuspended = suspended,
+            CanRequestManualRefresh = false,
+        };
 }

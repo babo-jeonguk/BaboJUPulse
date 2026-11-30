@@ -202,7 +202,9 @@ internal sealed class AccountUiController : IDisposable
 
         var message = result.IsStorageFailure
             ? "The local account configuration or protected binding key could not be updated."
-            : DescribeQuotaFailure(result.Failure);
+            : result.IsLocalBindingFailure
+                ? "The local account binding is missing. Rebind or remove the account."
+                : DescribeQuotaFailure(result.Failure);
         System.Windows.MessageBox.Show(
             _popup,
             message,

@@ -117,8 +117,8 @@ public sealed class QuotaPopupViewModelTests
     {
         var viewModel = new QuotaPopupViewModel();
         var state = EmptyState(
-            QuotaRefreshStatus.AccountMismatch,
-            failure: new QuotaReadFailure(QuotaFailureKind.AccountMismatch),
+            QuotaRefreshStatus.BindingUnavailable,
+            failure: null,
             suspended: true);
         viewModel.Update(state, isEnabled: false);
 
@@ -128,7 +128,7 @@ public sealed class QuotaPopupViewModelTests
         Assert.True(viewModel.IsConfigured);
         Assert.True(viewModel.HasNotice);
         Assert.Contains("Rebind or remove", viewModel.NoticeText, StringComparison.Ordinal);
-        Assert.Contains("no longer matches", viewModel.StatusText, StringComparison.Ordinal);
+        Assert.Contains("local account binding is unavailable", viewModel.StatusText, StringComparison.Ordinal);
     }
 
     [Fact]

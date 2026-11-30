@@ -18,7 +18,7 @@
       <TextBlock Margin="0,8,0,0"
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                 Text="BaboJUPulse starts the selected Codex executable as a short-lived local app-server and reads only the signed-in account and rate-limit snapshots. Starting it can contact OpenAI through your existing Codex login. No token, email, user ID, workspace ID, or raw provider response is stored. Only an alias, the selected paths, and a keyed fingerprint are kept locally." />
+                 Text="BaboJUPulse starts the selected Codex executable as a short-lived local app-server and reads only the signed-in account and rate-limit snapshots. Starting it can contact OpenAI through your existing Codex login. No token, email, user ID, workspace ID, or raw provider response is stored. Only an alias, the selected paths, and a keyed fingerprint are kept locally. Protection is at the Windows user boundary: same-user malware, administrators, and profile backups or sync tools are outside it." />
 
       <TextBlock Margin="0,14,0,4"
                  Text="Codex executable"
@@ -33,7 +33,8 @@
                  Grid.Column="0"
                  Padding="4"
                  VerticalContentAlignment="Center" />
-        <Button Grid.Column="1"
+        <Button x:Name="BrowseExecutableButton"
+                Grid.Column="1"
                 Content="Browse..."
                 Margin="8,0,0,0"
                 Padding="10,3"
@@ -57,7 +58,8 @@
                  Grid.Column="0"
                  Padding="4"
                  VerticalContentAlignment="Center" />
-        <Button Grid.Column="1"
+        <Button x:Name="BrowseHomeButton"
+                Grid.Column="1"
                 Content="Browse..."
                 Margin="8,0,0,0"
                 Padding="10,3"

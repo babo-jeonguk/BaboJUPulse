@@ -28,4 +28,5 @@ public enum QuotaRefreshStatus
     TransientFailure,
     Malformed,
     AccountMismatch,
+    BindingUnavailable,
 }

@@ -71,6 +71,12 @@ public sealed class AccountBindingWorkflow
 
             return AccountOperationResult.Success;
         }
+        catch (OperationCanceledException)
+        {
+            AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
+            _ = await AccountBindingService.TrySaveAsync(_store, null, CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
             AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
@@ -108,6 +114,12 @@ public sealed class AccountBindingWorkflow
 
             AccountBindingService.DeleteTargetQuietly(KeyStore, oldTarget);
             return AccountOperationResult.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
+            _ = await AccountBindingService.TrySaveAsync(_store, configuration, CancellationToken.None).ConfigureAwait(false);
+            throw;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
@@ -176,6 +188,11 @@ public sealed class AccountBindingWorkflow
             }
 
             return AccountOperationResult.Success;
+        }
+        catch (OperationCanceledException)
+        {
+            _ = await AccountBindingService.TrySaveAsync(_store, null, CancellationToken.None).ConfigureAwait(false);
+            throw;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {

@@ -106,7 +106,7 @@ internal sealed class AccountSettingsService
             if (key is null)
             {
                 _runtime.PublishBindingFailure();
-                return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.AccountMismatch));
+                return AccountOperationResult.LocalBindingFailure;
             }
 
             try
@@ -121,9 +121,20 @@ internal sealed class AccountSettingsService
                 {
                     await _runtime.ActivateAsync(updated, key).ConfigureAwait(false);
                 }
+                catch (OperationCanceledException)
+                {
+                    _ = await AccountBindingService.TrySaveAsync(
+                        _store,
+                        configuration,
+                        CancellationToken.None).ConfigureAwait(false);
+                    throw;
+                }
                 catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
                 {
-                    _ = await AccountBindingService.TrySaveAsync(_store, configuration, cancellationToken).ConfigureAwait(false);
+                    _ = await AccountBindingService.TrySaveAsync(
+                        _store,
+                        configuration,
+                        CancellationToken.None).ConfigureAwait(false);
                     return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
                 }
 

@@ -17,6 +17,12 @@ public partial class CodexAccountDialog : Window
         ConsentText.Text = isRebind
             ? "I consent to start the selected Codex app server again and re-read quota for this account."
             : "I consent to start the selected Codex app server and read quota for this account.";
+
+        ExecutablePathTextBox.IsReadOnly = isRebind;
+        CodexHomeTextBox.IsReadOnly = isRebind;
+        AliasTextBox.IsReadOnly = isRebind;
+        BrowseExecutableButton.IsEnabled = !isRebind;
+        BrowseHomeButton.IsEnabled = !isRebind;
     }
 
     public string ExecutablePath => ExecutablePathTextBox.Text.Trim();

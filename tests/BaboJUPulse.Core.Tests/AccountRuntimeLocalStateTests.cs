@@ -1,0 +1,69 @@
+using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Quotas;
+
+namespace BaboJUPulse.Core.Tests;
+
+public sealed class AccountRuntimeLocalStateTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void BindingFailureSurvivesRepeatedFreshnessReads()
+    {
+        var published = new List<QuotaAccountState?>();
+        using var runtime = new AccountRuntime(
+            new ManualTimeProvider(Start),
+            QuotaRefreshPolicy.Default,
+            (state, _) => published.Add(state));
+        runtime.SetLocalAccount(Configuration("Work account"));
+
+        runtime.PublishBindingFailure();
+
+        var first = runtime.GetCurrentState();
+        var second = runtime.GetCurrentState();
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, first.Status);
+        Assert.Null(first.Failure);
+        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, second.Status);
+        Assert.Null(second.Failure);
+        Assert.True(second.IsSuspended);
+    }
+
+    [Fact]
+    public void AliasUpdateKeepsTheBindingFailureState()
+    {
+        var published = new List<QuotaAccountState?>();
+        using var runtime = new AccountRuntime(
+            new ManualTimeProvider(Start),
+            QuotaRefreshPolicy.Default,
+            (state, _) => published.Add(state));
+        runtime.SetLocalAccount(Configuration("Old alias"));
+        runtime.PublishBindingFailure();
+
+        runtime.UpdateAccount(new QuotaAccount(
+            new QuotaAccountId(Guid.Parse("11111111-1111-1111-1111-111111111111")),
+            new ProviderId(AccountConfiguration.CodexProvider),
+            "New alias",
+            QuotaAuthorizationKind.DelegatedProviderLogin));
+
+        var state = runtime.GetCurrentState();
+        Assert.NotNull(state);
+        Assert.Equal("New alias", state.Account.Alias);
+        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, state.Status);
+        Assert.Null(state.Failure);
+    }
+
+    private static AccountConfiguration Configuration(string alias) =>
+        new()
+        {
+            AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111"),
+            ProviderId = AccountConfiguration.CodexProvider,
+            Alias = alias,
+            Enabled = true,
+            ExecutablePath = Path.Combine(Path.GetTempPath(), "codex.exe"),
+            BindingKeyId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
+            BindingFingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+            AuthorizationKind = AccountConfiguration.DelegatedAuthorization,
+        };
+}

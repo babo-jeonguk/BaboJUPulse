@@ -15,14 +15,16 @@ public partial class App : System.Windows.Application, IDisposable
     private static readonly TimeSpan SamplingInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan FreshnessExpiry = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan FreshnessTickInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
 
-    private readonly CancellationTokenSource _shutdown = new();
+    private readonly object _shutdownGate = new();
     private readonly TimeProvider _timeProvider = TimeProvider.System;
     private TrayPopup? _popup;
     private TrayPopupViewModel? _viewModel;
     private TrayIconHost? _trayIcon;
     private TrayUiUpdater? _uiUpdater;
-    private Task? _samplingTask;
+    private SystemMetricsMonitor? _monitor;
+    private Task<SamplingShutdownResult>? _shutdownTask;
     private volatile bool _isShuttingDown;
     private bool _disposed;
 
@@ -80,13 +82,12 @@ public partial class App : System.Windows.Application, IDisposable
             _isShuttingDown = true;
             _uiUpdater?.Stop();
             _uiUpdater = null;
-            _shutdown.Cancel();
+            _ = BeginShutdownAsync();
+            _monitor?.Dispose();
             _trayIcon?.Dispose();
             _trayIcon = null;
             _popup?.CloseForExit();
             _popup = null;
-            _ = _samplingTask?.Exception;
-            _shutdown.Dispose();
         }
 
         _disposed = true;
@@ -114,14 +115,14 @@ public partial class App : System.Windows.Application, IDisposable
         var cpuSource = new WindowsCpuTimesSource(_timeProvider);
         var memorySource = new WindowsMemoryStatusSource(_timeProvider);
 
-        var monitor = new SystemMetricsMonitor(
+        _monitor = new SystemMetricsMonitor(
             _ => Task.FromResult(cpuSource.Read()),
             _ => Task.FromResult(memorySource.Read()),
             SamplingInterval,
             PublishCpu,
-            PublishRam);
-
-        _samplingTask = Task.Run(() => monitor.RunAsync(_shutdown.Token), CancellationToken.None);
+            PublishRam,
+            timeProvider: _timeProvider);
+        _monitor.Start();
     }
 
     private void PublishCpu(CpuUtilizationReading reading) => _uiUpdater?.PublishCpu(reading);
@@ -147,7 +148,7 @@ public partial class App : System.Windows.Application, IDisposable
         }
     }
 
-    private void ExitApplication()
+    private async void ExitApplication()
     {
         if (_isShuttingDown)
         {
@@ -155,11 +156,48 @@ public partial class App : System.Windows.Application, IDisposable
         }
 
         _isShuttingDown = true;
-        _shutdown.Cancel();
+        var outcome = SamplingShutdownOutcome.Completed;
+        try
+        {
+            outcome = (await BeginShutdownAsync()).Outcome;
+        }
+        finally
+        {
+            Shutdown(outcome == SamplingShutdownOutcome.TimedOut ? 1 : 0);
+        }
+    }
+
+    private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e)
+    {
+        if (_isShuttingDown)
+        {
+            return;
+        }
+
+        _isShuttingDown = true;
+        _ = BeginShutdownAsync();
         Shutdown();
     }
 
-    private void OnSessionEnding(object sender, SessionEndingCancelEventArgs e) => ExitApplication();
+    private Task<SamplingShutdownResult> BeginShutdownAsync()
+    {
+        lock (_shutdownGate)
+        {
+            return _shutdownTask ??= StopSamplingAsync();
+        }
+    }
+
+    private async Task<SamplingShutdownResult> StopSamplingAsync()
+    {
+        _uiUpdater?.Stop();
+        var monitor = _monitor;
+        if (monitor is null)
+        {
+            return SamplingShutdownResult.Completed;
+        }
+
+        return await monitor.StopAsync(ShutdownGrace);
+    }
 
     private void FailStartup()
     {

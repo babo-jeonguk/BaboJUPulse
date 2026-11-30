@@ -1,12 +1,13 @@
 namespace BaboJUPulse.Core.Tests;
 
 /// <summary>
-/// A deterministic clock for tests. Timers are added when the shutdown tests need
-/// them; freshness tests only advance the wall clock and monotonic timestamp.
+/// A deterministic clock and timer source for tests. Advancing the clock fires due
+/// timers synchronously; no wall-clock waiting or sleeping is involved.
 /// </summary>
 internal sealed class ManualTimeProvider : TimeProvider
 {
     private readonly object _gate = new();
+    private readonly List<ManualTimer> _timers = new();
     private DateTimeOffset _utcNow;
     private long _timestamp;
 
@@ -33,14 +34,30 @@ internal sealed class ManualTimeProvider : TimeProvider
         }
     }
 
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+
+        var timer = new ManualTimer(this, callback, state);
+        timer.Change(dueTime, period);
+        return timer;
+    }
+
     public void Advance(TimeSpan duration)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(duration, TimeSpan.Zero);
 
+        List<ManualTimer> due;
         lock (_gate)
         {
             _utcNow = _utcNow.Add(duration);
             _timestamp += duration.Ticks;
+            due = CollectDueTimers();
+        }
+
+        foreach (var timer in due)
+        {
+            timer.Fire();
         }
     }
 
@@ -50,5 +67,99 @@ internal sealed class ManualTimeProvider : TimeProvider
         {
             _utcNow = value;
         }
+    }
+
+    private List<ManualTimer> CollectDueTimers()
+    {
+        var due = new List<ManualTimer>();
+        foreach (var timer in _timers.ToArray())
+        {
+            if (!timer.IsDue(_timestamp))
+            {
+                continue;
+            }
+
+            if (timer.Reschedule(_timestamp))
+            {
+                continue;
+            }
+
+            _timers.Remove(timer);
+            due.Add(timer);
+        }
+
+        return due;
+    }
+
+    private sealed class ManualTimer : ITimer
+    {
+        private readonly ManualTimeProvider _owner;
+        private readonly TimerCallback _callback;
+        private readonly object? _state;
+        private long _dueTimestamp;
+        private long _periodTicks;
+        private bool _disposed;
+
+        public ManualTimer(ManualTimeProvider owner, TimerCallback callback, object? state)
+        {
+            _owner = owner;
+            _callback = callback;
+            _state = state;
+        }
+
+        public bool Change(TimeSpan dueTime, TimeSpan period)
+        {
+            lock (_owner._gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+
+                _periodTicks = period == Timeout.InfiniteTimeSpan ? 0 : period.Ticks;
+                _dueTimestamp = dueTime == Timeout.InfiniteTimeSpan
+                    ? long.MaxValue
+                    : _owner._timestamp + dueTime.Ticks;
+
+                if (!_owner._timers.Contains(this))
+                {
+                    _owner._timers.Add(this);
+                }
+
+                return true;
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (_owner._gate)
+            {
+                _disposed = true;
+                _owner._timers.Remove(this);
+            }
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            Dispose();
+            return ValueTask.CompletedTask;
+        }
+
+        public bool IsDue(long timestamp) => timestamp >= _dueTimestamp;
+
+        public bool Reschedule(long timestamp)
+        {
+            if (_periodTicks <= 0)
+            {
+                return false;
+            }
+
+            do
+            {
+                _dueTimestamp += _periodTicks;
+            }
+            while (_dueTimestamp <= timestamp);
+
+            return true;
+        }
+
+        public void Fire() => _callback(_state);
     }
 }

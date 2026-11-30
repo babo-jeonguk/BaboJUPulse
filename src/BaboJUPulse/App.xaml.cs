@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Markup;
 using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Sampling;
 using BaboJUPulse.Infrastructure;
 using BaboJUPulse.Tray;
@@ -11,10 +12,16 @@ namespace BaboJUPulse;
 
 public partial class App : System.Windows.Application, IDisposable
 {
+    private static readonly TimeSpan SamplingInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan FreshnessExpiry = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan FreshnessTickInterval = TimeSpan.FromSeconds(1);
+
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly TimeProvider _timeProvider = TimeProvider.System;
     private TrayPopup? _popup;
     private TrayPopupViewModel? _viewModel;
     private TrayIconHost? _trayIcon;
+    private TrayUiUpdater? _uiUpdater;
     private Task? _samplingTask;
     private volatile bool _isShuttingDown;
     private bool _disposed;
@@ -71,6 +78,8 @@ public partial class App : System.Windows.Application, IDisposable
         if (disposing)
         {
             _isShuttingDown = true;
+            _uiUpdater?.Stop();
+            _uiUpdater = null;
             _shutdown.Cancel();
             _trayIcon?.Dispose();
             _trayIcon = null;
@@ -85,77 +94,39 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void Start()
     {
-        _viewModel = new TrayPopupViewModel();
+        _viewModel = new TrayPopupViewModel(_timeProvider, FreshnessExpiry);
         _popup = new TrayPopup
         {
             DataContext = _viewModel,
         };
         _trayIcon = new TrayIconHost(OpenPopup, ExitApplication);
+        _uiUpdater = new TrayUiUpdater(
+            _viewModel,
+            _trayIcon,
+            Dispatcher,
+            FreshnessTickInterval);
         StartSampling();
         SessionEnding += OnSessionEnding;
     }
 
     private void StartSampling()
     {
-        var timeProvider = TimeProvider.System;
-        var cpuSource = new WindowsCpuTimesSource(timeProvider);
-        var memorySource = new WindowsMemoryStatusSource(timeProvider);
+        var cpuSource = new WindowsCpuTimesSource(_timeProvider);
+        var memorySource = new WindowsMemoryStatusSource(_timeProvider);
 
         var monitor = new SystemMetricsMonitor(
             _ => Task.FromResult(cpuSource.Read()),
             _ => Task.FromResult(memorySource.Read()),
-            TimeSpan.FromSeconds(1),
+            SamplingInterval,
             PublishCpu,
             PublishRam);
 
         _samplingTask = Task.Run(() => monitor.RunAsync(_shutdown.Token), CancellationToken.None);
     }
 
-    private void PublishCpu(CpuUtilizationReading reading)
-    {
-        if (_isShuttingDown || Dispatcher.HasShutdownStarted)
-        {
-            return;
-        }
+    private void PublishCpu(CpuUtilizationReading reading) => _uiUpdater?.PublishCpu(reading);
 
-        _ = Dispatcher.InvokeAsync(() =>
-        {
-            if (_isShuttingDown)
-            {
-                return;
-            }
-
-            _viewModel?.UpdateCpu(reading);
-            UpdateTrayTooltip();
-        });
-    }
-
-    private void PublishRam(RamUsageReading reading)
-    {
-        if (_isShuttingDown || Dispatcher.HasShutdownStarted)
-        {
-            return;
-        }
-
-        _ = Dispatcher.InvokeAsync(() =>
-        {
-            if (_isShuttingDown)
-            {
-                return;
-            }
-
-            _viewModel?.UpdateRam(reading);
-            UpdateTrayTooltip();
-        });
-    }
-
-    private void UpdateTrayTooltip()
-    {
-        if (_viewModel is not null)
-        {
-            _trayIcon?.UpdateTooltip(_viewModel.TrayText);
-        }
-    }
+    private void PublishRam(RamUsageReading reading) => _uiUpdater?.PublishRam(reading);
 
     private void OpenPopup()
     {
@@ -163,6 +134,8 @@ public partial class App : System.Windows.Application, IDisposable
         {
             return;
         }
+
+        _uiUpdater?.RefreshNow();
 
         if (_popup.IsVisible)
         {

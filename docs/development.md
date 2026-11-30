@@ -36,6 +36,8 @@ dotnet run --project src/BaboJUPulse -c Release
 
 The walking skeleton creates a **Tray Icon** and a compact **Tray Popup**. It has no startup main window and stays alive until Exit from the **Tray Icon** menu. CPU utilization and physical RAM are sampled independently about once per second while the process runs; closing the popup does not stop sampling. Windows may place the icon in the notification-area overflow.
 
+Only the latest result for each metric is queued for the UI. A reading not refreshed within the initial three-second freshness window is displayed as stale in both the popup and tooltip, while its original observation time and any explicit failure state are preserved. Exit stops UI delivery, requests cancellation, and waits up to two seconds for in-flight reads. A synchronous native read that outlives that grace period is reported as a timeout; cancellation cannot interrupt arbitrary P/Invoke, and its cancellation source is not released until the work finishes.
+
 ## Quality gates
 
 Run these before opening a PR and after the final change:
@@ -117,7 +119,7 @@ The separate [documentation workflow](../.github/workflows/docs.yml) runs the sa
 
 ## Tests
 
-- `tests/BaboJUPulse.Core.Tests/` — pure product tests for CPU and RAM calculation, invalid and failure paths, stale retention, sampling independence, same-collector non-overlap, cancellation, late-result suppression, and popup placement. They run on Windows and on Linux/WSL.
+- `tests/BaboJUPulse.Core.Tests/` — pure product tests for CPU and RAM calculation, invalid and failure paths, stale retention and expiry with a deterministic clock, independent startup including synchronous blocking reads, same-collector non-overlap, bounded latest-value publication, cancellation, bounded shutdown, late-result suppression, and popup placement. They run on Windows and on Linux/WSL.
 - `tests/BaboJUPulse.ArchitectureTests/` protects repository and configuration invariants: target framework, no startup window, quality-gate settings, CI commands, analyzer configuration, source suppressions, documentation validation, local-only content, and ArchUnitNET dependency boundaries for the Core assembly.
 - A bug fix needs a regression test that fails before the fix.
 - Tests must not depend on machine load, GPU presence, network access, locale, or wall-clock time.
@@ -155,6 +157,7 @@ The internal sequence is defined in [Development workflow](agents/development-wo
 
 - Run the app on Windows to verify startup, shutdown, DPI behavior, and host integration. The walking skeleton has no startup main window; find the **Tray Icon** in the notification area or its overflow and use its menu to open the **Tray Popup** or exit.
 - Verify that CPU and physical RAM readings update independently at approximately one-second intervals, that closing and reopening the popup does not stop sampling, and that Escape, outside-focus dismissal, and Exit behave as specified.
+- Confirm that the popup and tooltip both stop presenting a reading as current when no new result arrives within the three-second freshness window, and that a new result restores the current value. Forcing an uncooperative native read usually requires fault injection and is not part of normal smoke testing.
 - Compare CPU and RAM with Windows tools approximately; exact Task Manager parity is not promised. Exercise one temporary CPU workload and confirm the reading responds, then let the workload end.
 - Restart Explorer only with explicit authorization and verify that one **Tray Icon** returns without restarting the application.
 - Test at 100%, 125%, 150%, and mixed-DPI configurations when touching UI.

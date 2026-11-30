@@ -60,7 +60,13 @@ internal sealed class TrayIconHost : IDisposable
             return;
         }
 
-        _tip = text.Length > 127 ? text[..127] : text;
+        var tip = text.Length > 127 ? text[..127] : text;
+        if (string.Equals(_tip, tip, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _tip = tip;
         var data = CreateData(NativeMethods.NotifyIconTip | NativeMethods.NotifyIconShowTip);
         _ = NativeMethods.ShellNotifyIcon(NativeMethods.NotifyIconModify, ref data);
     }

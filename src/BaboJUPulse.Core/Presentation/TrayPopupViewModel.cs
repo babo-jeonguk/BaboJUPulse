@@ -2,12 +2,14 @@ using System.ComponentModel;
 using System.Globalization;
 using BaboJUPulse.Core.Metrics;
 
-namespace BaboJUPulse.Tray;
+namespace BaboJUPulse.Core.Presentation;
 
-internal sealed class TrayPopupViewModel : INotifyPropertyChanged
+public sealed class TrayPopupViewModel : INotifyPropertyChanged
 {
     private const double Gibibyte = 1024.0 * 1024 * 1024;
 
+    private readonly TimeProvider _timeProvider;
+    private readonly TimeSpan _freshnessExpiry;
     private string _cpuValue = "Warming up";
     private string _cpuStatus = "Waiting for the first CPU baseline.";
     private string _cpuRetained = string.Empty;
@@ -18,8 +20,24 @@ internal sealed class TrayPopupViewModel : INotifyPropertyChanged
     private string _ramRetained = string.Empty;
     private string _ramAccessibleName = "RAM usage not yet available";
     private string _trayText = "BaboJUPulse";
+    private CpuUtilizationReading? _cpuReading;
+    private RamUsageReading? _ramReading;
     private bool _cpuHasCurrent;
     private bool _ramHasCurrent;
+    private bool _cpuIsStale;
+    private bool _ramIsStale;
+
+    public TrayPopupViewModel(TimeProvider timeProvider, TimeSpan freshnessExpiry)
+    {
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        if (freshnessExpiry <= TimeSpan.Zero)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(freshnessExpiry, TimeSpan.Zero);
+        }
+
+        _timeProvider = timeProvider;
+        _freshnessExpiry = freshnessExpiry;
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -87,16 +105,63 @@ internal sealed class TrayPopupViewModel : INotifyPropertyChanged
     {
         ArgumentNullException.ThrowIfNull(reading);
 
-        _cpuHasCurrent = reading.Availability == CpuUtilizationAvailability.Available && reading.Current is not null;
+        _cpuReading = reading;
+        ApplyCpu();
+        UpdateTrayText();
+    }
+
+    public void UpdateRam(RamUsageReading reading)
+    {
+        ArgumentNullException.ThrowIfNull(reading);
+
+        _ramReading = reading;
+        ApplyRam();
+        UpdateTrayText();
+    }
+
+    public void RefreshFreshness()
+    {
+        ApplyCpu();
+        ApplyRam();
+        UpdateTrayText();
+    }
+
+    private void ApplyCpu()
+    {
+        var reading = _cpuReading;
+        if (reading is null)
+        {
+            return;
+        }
+
         CpuRetained = FormatRetainedCpu(reading.Retained);
+        _cpuHasCurrent = false;
+        _cpuIsStale = false;
         switch (reading.Availability)
         {
             case CpuUtilizationAvailability.Available when reading.Current is not null:
-                CpuValue = FormatPercent(reading.Current.Percent);
-                CpuStatus = FormatObserved(reading.Current.ObservedAt);
-                CpuAccessibleName = string.Create(
-                    CultureInfo.CurrentCulture,
-                    $"CPU utilization {reading.Current.Percent:0.0} percent, observed {reading.Current.ObservedAt.ToLocalTime():HH:mm:ss}");
+                var current = reading.Current;
+                if (IsFresh(current.ObservedAt))
+                {
+                    _cpuHasCurrent = true;
+                    CpuRetained = string.Empty;
+                    CpuValue = FormatPercent(current.Percent);
+                    CpuStatus = FormatObserved(current.ObservedAt);
+                    CpuAccessibleName = string.Create(
+                        CultureInfo.CurrentCulture,
+                        $"CPU utilization {current.Percent:0.0} percent, observed {current.ObservedAt.ToLocalTime():HH:mm:ss}");
+                }
+                else
+                {
+                    _cpuIsStale = true;
+                    CpuValue = "Stale";
+                    CpuStatus = "No current CPU reading.";
+                    CpuRetained = FormatRetainedCpu(current);
+                    CpuAccessibleName = string.Create(
+                        CultureInfo.CurrentCulture,
+                        $"CPU utilization stale, last sample {current.Percent:0.0} percent at {current.ObservedAt.ToLocalTime():HH:mm:ss}");
+                }
+
                 break;
             case CpuUtilizationAvailability.WarmingUp:
                 CpuValue = "Warming up";
@@ -119,26 +184,46 @@ internal sealed class TrayPopupViewModel : INotifyPropertyChanged
                 CpuAccessibleName = "CPU utilization unavailable";
                 break;
         }
-
-        UpdateTrayText();
     }
 
-    public void UpdateRam(RamUsageReading reading)
+    private void ApplyRam()
     {
-        ArgumentNullException.ThrowIfNull(reading);
+        var reading = _ramReading;
+        if (reading is null)
+        {
+            return;
+        }
 
-        _ramHasCurrent = reading.Availability == RamUsageAvailability.Available && reading.Current is not null;
         RamRetained = FormatRetainedRam(reading.Retained);
+        _ramHasCurrent = false;
+        _ramIsStale = false;
         if (reading.Availability == RamUsageAvailability.Available && reading.Current is not null)
         {
-            RamValue = FormatPercent(reading.Current.UsedPercent);
-            RamDetail = string.Create(
-                CultureInfo.CurrentCulture,
-                $"{reading.Current.UsedBytes / Gibibyte:0.0} / {reading.Current.TotalBytes / Gibibyte:0.0} GiB used");
-            RamStatus = FormatObserved(reading.Current.ObservedAt);
-            RamAccessibleName = string.Create(
-                CultureInfo.CurrentCulture,
-                $"RAM usage {reading.Current.UsedPercent:0.0} percent, {reading.Current.UsedBytes / Gibibyte:0.0} of {reading.Current.TotalBytes / Gibibyte:0.0} GiB used, observed {reading.Current.ObservedAt.ToLocalTime():HH:mm:ss}");
+            var current = reading.Current;
+            if (IsFresh(current.ObservedAt))
+            {
+                _ramHasCurrent = true;
+                RamRetained = string.Empty;
+                RamValue = FormatPercent(current.UsedPercent);
+                RamDetail = string.Create(
+                    CultureInfo.CurrentCulture,
+                    $"{current.UsedBytes / Gibibyte:0.0} / {current.TotalBytes / Gibibyte:0.0} GiB used");
+                RamStatus = FormatObserved(current.ObservedAt);
+                RamAccessibleName = string.Create(
+                    CultureInfo.CurrentCulture,
+                    $"RAM usage {current.UsedPercent:0.0} percent, {current.UsedBytes / Gibibyte:0.0} of {current.TotalBytes / Gibibyte:0.0} GiB used, observed {current.ObservedAt.ToLocalTime():HH:mm:ss}");
+            }
+            else
+            {
+                _ramIsStale = true;
+                RamValue = "Stale";
+                RamDetail = "Physical memory";
+                RamStatus = "No current RAM reading.";
+                RamRetained = FormatRetainedRam(current);
+                RamAccessibleName = string.Create(
+                    CultureInfo.CurrentCulture,
+                    $"RAM usage stale, last sample {current.UsedBytes / Gibibyte:0.0} of {current.TotalBytes / Gibibyte:0.0} GiB at {current.ObservedAt.ToLocalTime():HH:mm:ss}");
+            }
         }
         else
         {
@@ -147,14 +232,18 @@ internal sealed class TrayPopupViewModel : INotifyPropertyChanged
             RamStatus = "RAM read failed.";
             RamAccessibleName = "RAM usage unavailable, read failed";
         }
+    }
 
-        UpdateTrayText();
+    private bool IsFresh(DateTimeOffset observedAt)
+    {
+        var age = _timeProvider.GetUtcNow() - observedAt;
+        return age < _freshnessExpiry;
     }
 
     private void UpdateTrayText()
     {
-        var cpu = _cpuHasCurrent ? $"CPU {CpuValue}" : "CPU n/a";
-        var ram = _ramHasCurrent ? $"RAM {RamValue}" : "RAM n/a";
+        var cpu = _cpuHasCurrent ? $"CPU {CpuValue}" : _cpuIsStale ? "CPU Stale" : "CPU n/a";
+        var ram = _ramHasCurrent ? $"RAM {RamValue}" : _ramIsStale ? "RAM Stale" : "RAM n/a";
         TrayText = string.Create(CultureInfo.CurrentCulture, $"BaboJUPulse  {cpu}  {ram}");
     }
 

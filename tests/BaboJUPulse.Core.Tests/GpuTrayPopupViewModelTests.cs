@@ -136,8 +136,8 @@ public sealed class GpuTrayPopupViewModelTests
 
         Assert.Equal("Unavailable", viewModel.GpuValue);
         Assert.Contains("Last utilization 42.0%", viewModel.GpuRetained, StringComparison.Ordinal);
-        Assert.Contains("Dedicated", viewModel.GpuDetail, StringComparison.Ordinal);
-        Assert.Contains("(stale)", viewModel.GpuDetail, StringComparison.Ordinal);
+        Assert.Contains("Dedicated 10 B / 128.0 MiB (0.0%) (stale)", viewModel.GpuDetail, StringComparison.Ordinal);
+        Assert.Contains("Shared 20 B (stale)", viewModel.GpuDetail, StringComparison.Ordinal);
     }
 
     [Fact]

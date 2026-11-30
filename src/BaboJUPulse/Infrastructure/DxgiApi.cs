@@ -199,7 +199,12 @@ internal static class DxgiAdapterEnumerator
                 return null;
             }
 
-            var label = Marshal.PtrToStringUni(buffer, 128) ?? string.Empty;
+            string label;
+            unsafe
+            {
+                label = BoundedText.ReadNullTerminated(new ReadOnlySpan<char>((void*)buffer, 128));
+            }
+
             var native = Marshal.PtrToStructure<DxgiAdapterDesc1>(buffer);
             return new GpuAdapterDescriptor(
                 label,

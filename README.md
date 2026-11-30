@@ -2,7 +2,7 @@
 
 A lightweight Windows tray utility that keeps system resource use and AI coding subscription quotas visible without a separate dashboard.
 
-> **Status: tray-first walking skeleton.** The application runs as a normal-user Windows tray process with a **Tray Icon** and a compact **Tray Popup** showing live CPU utilization and physical RAM usage. The taskbar readout, GPU and temperature metrics, providers, settings, notifications, packaging, and startup registration are not implemented. Do not install this build expecting a complete monitor.
+> **Status: tray-first walking skeleton.** The application runs as a normal-user Windows tray process with a **Tray Icon** and a compact **Tray Popup** showing live CPU utilization and physical RAM usage. [ADR-0005](docs/adr/0005-gpu-and-vram-metric-sources.md) accepts a conditional GPU utilization and GPU memory source; its implementation is tracked by [Issue #28](https://github.com/babo-jeonguk/BaboJUPulse/issues/28). The taskbar readout, temperature metrics, providers, settings, notifications, packaging, and startup registration are not implemented. Do not install this build expecting a complete monitor.
 
 ## Why it exists
 
@@ -18,15 +18,15 @@ The product deliberately has no standalone main window. The taskbar readout, tra
 - A reading that is not refreshed within three seconds is shown as stale instead of current; explicit read failures, warm-up, unsupported coverage, and a genuine zero stay distinct. Only the latest result for each metric is queued for the UI.
 - Sampling continues across an Explorer restart, and the icon is restored without restarting the application.
 - Exit stops UI delivery, requests sampling cancellation, and waits up to two seconds for running reads before closing.
-- No standalone main window, taskbar readout, GPU or temperature metric, provider, account, settings, persistence, notification, packaging, or startup-registration feature.
+- No standalone main window, taskbar readout, temperature metric, provider, account, settings, persistence, notification, packaging, or startup-registration feature.
 
-CPU utilization comes from `GetSystemTimes` and RAM usage from `GlobalMemoryStatusEx`; these readings are not promised to match Task Manager exactly. [ADR-0004](docs/adr/0004-system-metric-sources.md) records the sources and the availability/freshness contract.
+CPU utilization comes from `GetSystemTimes` and RAM usage from `GlobalMemoryStatusEx`; these readings are not promised to match Task Manager exactly. [ADR-0004](docs/adr/0004-system-metric-sources.md) records the sources and the availability/freshness contract. GPU utilization and dedicated/shared GPU memory have a conditional source decision in [ADR-0005](docs/adr/0005-gpu-and-vram-metric-sources.md) for one hardware adapter; that implementation is tracked by [Issue #28](https://github.com/babo-jeonguk/BaboJUPulse/issues/28).
 
 ## Scope
 
 | Area | Current and planned capability |
 | --- | --- |
-| System monitoring | Current: CPU utilization and physical RAM usage. Planned: GPU utilization, GPU VRAM usage, and CPU/GPU temperatures where the hardware and drivers expose them |
+| System monitoring | Current: CPU utilization and physical RAM usage. Decided conditionally for one hardware adapter: GPU utilization, dedicated GPU memory, and shared GPU memory. Planned: CPU/GPU temperatures where the hardware and drivers expose them |
 | AI subscriptions | Planned: Claude Code, Codex, Antigravity, and OpenCode Go accounts; remaining quota, reset time, provider-specific quota windows, banked or manually available resets where supported, account aliases, and last successful synchronization |
 | Windows integration | Current: Tray Icon and compact Tray Popup. Planned: persistent taskbar metrics (final goal), configurable metric visibility and ordering, startup with Windows, and resource or quota notifications |
 

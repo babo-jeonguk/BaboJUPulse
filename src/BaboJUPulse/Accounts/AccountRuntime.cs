@@ -9,7 +9,7 @@ namespace BaboJUPulse.Accounts;
 /// instance, its protected binding verifier, the per-account refresh coordinator, and
 /// the publication guard that prevents an old account generation from reaching the UI.
 /// </summary>
-internal sealed class AccountRuntime : IDisposable
+internal sealed class AccountRuntime : IDisposable, IAccountActivation
 {
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
 
@@ -74,7 +74,7 @@ internal sealed class AccountRuntime : IDisposable
         _enabled = false;
     }
 
-    internal async Task ActivateAsync(AccountConfiguration configuration, byte[] key)
+    public async Task ActivateAsync(AccountConfiguration configuration, byte[] key)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(key);

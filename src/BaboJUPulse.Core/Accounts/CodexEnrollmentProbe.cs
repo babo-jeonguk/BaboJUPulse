@@ -1,19 +1,20 @@
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
 
-namespace BaboJUPulse.Accounts;
+namespace BaboJUPulse.Core.Accounts;
 
-internal sealed record PreparedEnrollment(QuotaEnrollment Enrollment);
+public sealed record PreparedEnrollment(QuotaEnrollment Enrollment);
 
-internal sealed record EnrollmentAttempt(PreparedEnrollment? Prepared, AccountOperationResult? Failure);
+public sealed record EnrollmentAttempt(PreparedEnrollment? Prepared, AccountOperationResult? Failure);
 
 /// <summary>
 /// Creates the Codex-specific enrollment read and returns only the shared enrollment
-/// result or a provider-independent failure.
+/// result or a provider-independent failure. Consent is checked before any provider
+/// process can be started.
 /// </summary>
-internal static class CodexEnrollmentProbe
+public static class CodexEnrollmentProbe
 {
-    internal static CodexProviderOptions? TryCreateOptions(string executablePath, string? codexHome)
+    public static CodexProviderOptions? TryCreateOptions(string executablePath, string? codexHome)
     {
         try
         {
@@ -25,13 +26,20 @@ internal static class CodexEnrollmentProbe
         }
     }
 
-    internal static async Task<EnrollmentAttempt> TryPrepareAsync(
-        string executablePath,
-        string? codexHome,
+    public static async Task<EnrollmentAttempt> TryPrepareAsync(
+        CodexEnrollmentInput input,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
-        var options = TryCreateOptions(executablePath, codexHome);
+        ArgumentNullException.ThrowIfNull(input);
+        if (!input.ConsentGranted)
+        {
+            return new EnrollmentAttempt(
+                null,
+                AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported)));
+        }
+
+        var options = TryCreateOptions(input.ExecutablePath, input.CodexHome);
         if (options is null)
         {
             return new EnrollmentAttempt(

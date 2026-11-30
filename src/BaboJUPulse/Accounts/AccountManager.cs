@@ -1,31 +1,8 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Accounts;
-
-internal sealed record CodexEnrollmentInput(string ExecutablePath, string? CodexHome, string Alias);
-
-internal sealed record AccountOperationResult
-{
-    private AccountOperationResult(bool isSuccess, QuotaReadFailure? failure, bool isStorageFailure)
-    {
-        IsSuccess = isSuccess;
-        Failure = failure;
-        IsStorageFailure = isStorageFailure;
-    }
-
-    internal bool IsSuccess { get; }
-
-    internal QuotaReadFailure? Failure { get; }
-
-    internal bool IsStorageFailure { get; }
-
-    internal static AccountOperationResult Success { get; } = new(true, null, false);
-
-    internal static AccountOperationResult ProviderFailure(QuotaReadFailure failure) => new(false, failure, false);
-
-    internal static AccountOperationResult StorageFailure { get; } = new(false, null, true);
-}
 
 /// <summary>
 /// Facade for one explicitly configured Codex account. Enrollment, local settings, and
@@ -52,8 +29,20 @@ internal sealed class AccountManager : IDisposable
         ArgumentNullException.ThrowIfNull(showMessage);
 
         _runtime = new AccountRuntime(timeProvider, QuotaRefreshPolicy.Default, publish);
-        _enrollment = new AccountEnrollmentWorkflow(store, timeProvider, _runtime, _operationGate);
-        _settings = new AccountSettingsService(store, _runtime, showMessage, _operationGate);
+        var binding = new AccountBindingService(new WindowsAccountKeyStore(), timeProvider);
+        var bindingWorkflow = new AccountBindingWorkflow(store, binding, _runtime);
+        _enrollment = new AccountEnrollmentWorkflow(
+            timeProvider,
+            _runtime,
+            bindingWorkflow,
+            _operationGate);
+        _settings = new AccountSettingsService(
+            store,
+            _runtime,
+            binding,
+            bindingWorkflow,
+            showMessage,
+            _operationGate);
     }
 
     internal bool IsEnabled => _runtime.IsEnabled;

@@ -75,6 +75,15 @@ internal static class Program
             }
 
             var method = methodElement.GetString();
+            if (method is null)
+            {
+                continue;
+            }
+
+            await File.AppendAllTextAsync(
+                Path.Combine(codexHome, "methods.txt"),
+                method + Environment.NewLine).ConfigureAwait(false);
+
             if (string.Equals(method, "initialized", StringComparison.Ordinal))
             {
                 continue;
@@ -126,6 +135,15 @@ internal static class Program
             return;
         }
 
+        if (string.Equals(mode, "longplan", StringComparison.Ordinal))
+        {
+            var longPlan = new string('p', 200);
+            await WriteResultAsync(
+                id,
+                $$"""{"account":{"type":"chatgpt","email":null,"planType":"{{longPlan}}","workspaceName":"Example"},"requiresOpenaiAuth":true,"userId":"user-1"}""").ConfigureAwait(false);
+            return;
+        }
+
         if (string.Equals(mode, "mismatch", StringComparison.Ordinal) && count >= 2)
         {
             await WriteResultAsync(id, AlternateAccount).ConfigureAwait(false);
@@ -146,6 +164,7 @@ internal static class Program
         switch (mode)
         {
             case "hang":
+            case "hangread":
                 await Task.Delay(TimeSpan.FromMinutes(5)).ConfigureAwait(false);
                 return;
             case "exit":
@@ -185,6 +204,10 @@ internal static class Program
                 await Console.Out.WriteLineAsync("""{"method":"account/rateLimits/updated","params":{"rateLimits":{}}}""").ConfigureAwait(false);
                 await WriteResultAsync(id, NormalRateLimits).ConfigureAwait(false);
                 return;
+            case "workspacerouting":
+                await Console.Out.WriteLineAsync("""{"method":"account/updated","params":{"reason":"workspaceRoutingReady"}}""").ConfigureAwait(false);
+                await WriteResultAsync(id, NormalRateLimits).ConfigureAwait(false);
+                return;
             case "accountchange":
                 await Console.Out.WriteLineAsync("""{"method":"account/updated"}""").ConfigureAwait(false);
                 await WriteResultAsync(id, NormalRateLimits).ConfigureAwait(false);
@@ -195,6 +218,7 @@ internal static class Program
                 await WriteResultAsync(id, NormalRateLimits).ConfigureAwait(false);
                 return;
             case "alternate":
+            case "sameuserotheraccount":
                 await WriteResultAsync(id, NormalRateLimits.Replace("account-1", "account-2", StringComparison.Ordinal)).ConfigureAwait(false);
                 return;
             default:

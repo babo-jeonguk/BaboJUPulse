@@ -1,7 +1,7 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using BaboJUPulse.Core.Accounts;
 
 namespace BaboJUPulse.Infrastructure;
 
@@ -12,11 +12,7 @@ namespace BaboJUPulse.Infrastructure;
 /// </summary>
 internal static class WindowsCredentialStore
 {
-    internal const string TargetNamespace = "BaboJUPulse/Codex/";
     private const int MaximumSecretBytes = 4096;
-
-    internal static string CreateTargetName(Guid accountId, Guid keyId) =>
-        string.Create(CultureInfo.InvariantCulture, $"{TargetNamespace}{accountId:D}/{keyId:D}");
 
     internal static void Write(string targetName, ReadOnlySpan<byte> secret)
     {
@@ -134,7 +130,7 @@ internal static class WindowsCredentialStore
     private static void ValidateTarget(string targetName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetName);
-        if (!targetName.StartsWith(TargetNamespace, StringComparison.Ordinal))
+        if (!AccountKeyTarget.IsInNamespace(targetName))
         {
             throw new ArgumentException("The credential target is outside the BaboJUPulse namespace.", nameof(targetName));
         }

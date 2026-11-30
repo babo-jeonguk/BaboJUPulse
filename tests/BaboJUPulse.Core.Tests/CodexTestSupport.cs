@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using BaboJUPulse.Codex.TestChild;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
 
@@ -42,7 +43,13 @@ internal static class CodexTestSupport
             string.Create(CultureInfo.InvariantCulture, $"Enrollment failed: {result.Failure?.Kind}."));
     }
 
-    internal static async Task<QuotaReadResult> ReadAsync(TempCodexHome home, QuotaEnrollment enrollment)
+    internal static Task<QuotaReadResult> ReadAsync(TempCodexHome home, QuotaEnrollment enrollment) =>
+        ReadAsync(home, enrollment, CancellationToken.None);
+
+    internal static async Task<QuotaReadResult> ReadAsync(
+        TempCodexHome home,
+        QuotaEnrollment enrollment,
+        CancellationToken cancellationToken)
     {
         var key = RandomNumberGenerator.GetBytes(32);
         var fingerprint = QuotaBindingFingerprint.Create(key, enrollment.BindingMaterial);
@@ -53,8 +60,11 @@ internal static class CodexTestSupport
             Codex,
             "Codex account",
             QuotaAuthorizationKind.DelegatedProviderLogin);
-        return await provider.ReadQuotaAsync(account, CancellationToken.None);
+        return await provider.ReadQuotaAsync(account, cancellationToken);
     }
+
+    internal static CodexEnrollmentInput CreateInput(TempCodexHome home, bool consentGranted) =>
+        new(ChildExecutablePath(), home.Path, "Codex account", consentGranted);
 
     internal static CodexProviderOptions CreateOptions(
         TempCodexHome home,

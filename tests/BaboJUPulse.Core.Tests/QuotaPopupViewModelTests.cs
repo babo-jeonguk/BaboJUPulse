@@ -113,6 +113,25 @@ public sealed class QuotaPopupViewModelTests
     }
 
     [Fact]
+    public void NoticeDoesNotHideConfiguredAccountOrItsRebindAffordances()
+    {
+        var viewModel = new QuotaPopupViewModel();
+        var state = EmptyState(
+            QuotaRefreshStatus.AccountMismatch,
+            failure: new QuotaReadFailure(QuotaFailureKind.AccountMismatch),
+            suspended: true);
+        viewModel.Update(state, isEnabled: false);
+
+        viewModel.ShowNotice("The protected account binding key is missing. Rebind or remove the account.");
+        viewModel.Update(state, isEnabled: false);
+
+        Assert.True(viewModel.IsConfigured);
+        Assert.True(viewModel.HasNotice);
+        Assert.Contains("Rebind or remove", viewModel.NoticeText, StringComparison.Ordinal);
+        Assert.Contains("no longer matches", viewModel.StatusText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OffStateAndExplicitMessageAreDistinct()
     {
         var viewModel = new QuotaPopupViewModel();
@@ -167,6 +186,23 @@ public sealed class QuotaPopupViewModelTests
             Failure = failure,
             Status = status,
             IsStale = isStale,
+            IsSuspended = suspended,
+            CanRequestManualRefresh = !suspended,
+        };
+
+    private static QuotaAccountState EmptyState(
+        QuotaRefreshStatus status,
+        QuotaReadFailure? failure = null,
+        bool suspended = false) =>
+        new()
+        {
+            Account = new QuotaAccount(
+                QuotaAccountId.New(),
+                new ProviderId("fake"),
+                "Work account",
+                QuotaAuthorizationKind.DelegatedProviderLogin),
+            Failure = failure,
+            Status = status,
             IsSuspended = suspended,
         };
 }

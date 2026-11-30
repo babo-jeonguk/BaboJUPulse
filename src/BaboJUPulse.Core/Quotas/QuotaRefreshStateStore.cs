@@ -148,16 +148,6 @@ internal sealed class QuotaRefreshStateStore
         }
     }
 
-    internal bool IsUnderBackoff(DateTimeOffset now)
-    {
-        lock (_gate)
-        {
-            return _failure is { Kind: QuotaFailureKind.Transient or QuotaFailureKind.Malformed } &&
-                _nextRefreshAt is { } next &&
-                now < next;
-        }
-    }
-
     internal bool CanManualRefresh(DateTimeOffset now, TimeSpan minimumAge)
     {
         lock (_gate)

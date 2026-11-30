@@ -1,31 +1,29 @@
-using System.Security.Cryptography;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Accounts;
 
 /// <summary>
-/// Implements explicit enrollment and rebind. It performs the provider read before any
-/// new binding is written, writes the new credential before swapping the configuration
-/// reference, and activates the new account generation only after persistence succeeds.
+/// Implements explicit enrollment and rebind. The provider read happens before any new
+/// binding is written; the shared binding workflow owns persistence and rollback, and
+/// activation only happens after the new state is stored.
 /// </summary>
 internal sealed class AccountEnrollmentWorkflow
 {
-    private readonly LocalAccountStore _store;
     private readonly TimeProvider _timeProvider;
     private readonly AccountRuntime _runtime;
+    private readonly AccountBindingWorkflow _bindingWorkflow;
     private readonly SemaphoreSlim _operationGate;
 
     internal AccountEnrollmentWorkflow(
-        LocalAccountStore store,
         TimeProvider timeProvider,
         AccountRuntime runtime,
+        AccountBindingWorkflow bindingWorkflow,
         SemaphoreSlim operationGate)
     {
-        _store = store;
         _timeProvider = timeProvider;
         _runtime = runtime;
+        _bindingWorkflow = bindingWorkflow;
         _operationGate = operationGate;
     }
 
@@ -43,7 +41,7 @@ internal sealed class AccountEnrollmentWorkflow
             }
 
             var attempt = await CodexEnrollmentProbe
-                .TryPrepareAsync(input.ExecutablePath, input.CodexHome, _timeProvider, cancellationToken)
+                .TryPrepareAsync(input, _timeProvider, cancellationToken)
                 .ConfigureAwait(false);
             if (attempt.Failure is { } failure)
             {
@@ -56,13 +54,9 @@ internal sealed class AccountEnrollmentWorkflow
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Malformed));
             }
 
-            return await AccountBinder.BindNewAsync(
-                _store,
-                input,
-                prepared,
-                _timeProvider,
-                _runtime,
-                cancellationToken).ConfigureAwait(false);
+            return await _bindingWorkflow
+                .BindNewAsync(input, prepared.Enrollment, cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -80,8 +74,13 @@ internal sealed class AccountEnrollmentWorkflow
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
             }
 
+            var input = new CodexEnrollmentInput(
+                configuration.ExecutablePath,
+                configuration.CodexHome,
+                configuration.Alias,
+                ConsentGranted: true);
             var attempt = await CodexEnrollmentProbe
-                .TryPrepareAsync(configuration.ExecutablePath, configuration.CodexHome, _timeProvider, cancellationToken)
+                .TryPrepareAsync(input, _timeProvider, cancellationToken)
                 .ConfigureAwait(false);
             if (attempt.Failure is { } failure)
             {
@@ -94,13 +93,9 @@ internal sealed class AccountEnrollmentWorkflow
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Malformed));
             }
 
-            return await AccountBinder.RebindAsync(
-                _store,
-                configuration,
-                prepared,
-                _timeProvider,
-                _runtime,
-                cancellationToken).ConfigureAwait(false);
+            return await _bindingWorkflow
+                .RebindAsync(configuration, prepared.Enrollment, cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {

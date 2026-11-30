@@ -23,5 +23,7 @@ public sealed record QuotaAccountState
 
     public bool IsStale { get; init; }
 
+    public bool CanRequestManualRefresh { get; init; }
+
     public DateTimeOffset? LastSuccessfulSyncAt => Observation?.AcquiredAt;
 }

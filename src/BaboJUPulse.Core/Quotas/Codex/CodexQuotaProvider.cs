@@ -8,7 +8,7 @@ namespace BaboJUPulse.Core.Quotas.Codex;
 /// verification, response mapping, and child cleanup. Provider DTOs, process handles,
 /// and raw identity values do not leave this module.
 /// </summary>
-public sealed class CodexQuotaProvider : IQuotaProvider, IQuotaProviderEnrollment
+public sealed class CodexQuotaProvider : IQuotaProvider
 {
     private readonly CodexProviderOptions _options;
     private readonly TimeProvider _timeProvider;

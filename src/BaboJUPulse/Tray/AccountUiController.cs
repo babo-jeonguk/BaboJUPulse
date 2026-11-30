@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using BaboJUPulse.Accounts;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
@@ -18,6 +19,7 @@ internal sealed class AccountUiController : IDisposable
     private readonly TrayPopup _popup;
     private readonly TrayPopupViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
+    private readonly CancellationTokenSource _lifetime = new();
 
     internal static AccountUiController? TryCreate(
         TimeProvider timeProvider,
@@ -72,8 +74,11 @@ internal sealed class AccountUiController : IDisposable
 
     internal QuotaAccountState? GetCurrentState() => _accountManager.GetCurrentState();
 
-    internal Task LoadAsync(CancellationToken cancellationToken) =>
-        _accountManager.LoadAsync(cancellationToken);
+    internal async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+        await _accountManager.LoadAsync(linked.Token);
+    }
 
     internal Task<bool> StopAsync() => _accountManager.StopAsync();
 
@@ -81,9 +86,14 @@ internal sealed class AccountUiController : IDisposable
         _accountManager.TryRequestRefresh(QuotaRefreshTrigger.PopupOpen);
 
     internal void ShowMessage(string message) =>
-        _ = _dispatcher.InvokeAsync(() => _viewModel.Quota.ShowUnavailable(message));
+        _ = _dispatcher.InvokeAsync(() => _viewModel.ShowQuotaNotice(message));
 
-    public void Dispose() => _accountManager.Dispose();
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _accountManager.Dispose();
+        _lifetime.Dispose();
+    }
 
     private async void OnAddAccountRequested(object? sender, EventArgs e)
     {
@@ -96,10 +106,13 @@ internal sealed class AccountUiController : IDisposable
             return;
         }
 
-        var result = await _accountManager.EnrollAsync(
-            new CodexEnrollmentInput(dialog.ExecutablePath, dialog.CodexHome, dialog.Alias),
-            CancellationToken.None);
-        ShowAccountResult(result);
+        await RunAccountOperationAsync(() => _accountManager.EnrollAsync(
+            new CodexEnrollmentInput(
+                dialog.ExecutablePath,
+                dialog.CodexHome,
+                dialog.Alias,
+                ConsentGranted: true),
+            _lifetime.Token));
     }
 
     private async void OnRebindAccountRequested(object? sender, EventArgs e)
@@ -119,7 +132,7 @@ internal sealed class AccountUiController : IDisposable
             return;
         }
 
-        ShowAccountResult(await _accountManager.RebindAsync(CancellationToken.None));
+        await RunAccountOperationAsync(() => _accountManager.RebindAsync(_lifetime.Token));
     }
 
     private async void OnRenameAccountRequested(object? sender, EventArgs e)
@@ -138,14 +151,14 @@ internal sealed class AccountUiController : IDisposable
             return;
         }
 
-        ShowAccountResult(await _accountManager.UpdateAliasAsync(dialog.Alias, CancellationToken.None));
+        await RunAccountOperationAsync(() => _accountManager.UpdateAliasAsync(dialog.Alias, _lifetime.Token));
     }
 
     private async void OnDisableAccountRequested(object? sender, EventArgs e) =>
-        ShowAccountResult(await _accountManager.DisableAsync(CancellationToken.None));
+        await RunAccountOperationAsync(() => _accountManager.DisableAsync(_lifetime.Token));
 
     private async void OnEnableAccountRequested(object? sender, EventArgs e) =>
-        ShowAccountResult(await _accountManager.EnableAsync(CancellationToken.None));
+        await RunAccountOperationAsync(() => _accountManager.EnableAsync(_lifetime.Token));
 
     private async void OnRemoveAccountRequested(object? sender, EventArgs e)
     {
@@ -159,11 +172,26 @@ internal sealed class AccountUiController : IDisposable
             return;
         }
 
-        ShowAccountResult(await _accountManager.RemoveAsync(CancellationToken.None));
+        await RunAccountOperationAsync(() => _accountManager.RemoveAsync(_lifetime.Token));
     }
 
     private void OnRefreshQuotaRequested(object? sender, EventArgs e) =>
         _accountManager.TryRequestRefresh(QuotaRefreshTrigger.Manual);
+
+    private async Task RunAccountOperationAsync(Func<Task<AccountOperationResult>> operation)
+    {
+        try
+        {
+            ShowAccountResult(await operation());
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+        {
+            ShowAccountResult(AccountOperationResult.StorageFailure);
+        }
+    }
 
     private void ShowAccountResult(AccountOperationResult result)
     {

@@ -257,36 +257,11 @@ internal static class CodexResponseMapper
             throw Malformed("The Codex banked-reset count was invalid.");
         }
 
-        DateTimeOffset? earliestExpiry = null;
-        if (summary.TryGetProperty("credits", out var credits) && credits.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var credit in credits.EnumerateArray())
-            {
-                if (credit.ValueKind != JsonValueKind.Object ||
-                    !credit.TryGetProperty("expiresAt", out var expiryElement) ||
-                    expiryElement.ValueKind != JsonValueKind.Number ||
-                    !expiryElement.TryGetInt64(out var expirySeconds))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    var expiry = DateTimeOffset.FromUnixTimeSeconds(expirySeconds);
-                    if (earliestExpiry is null || expiry < earliestExpiry)
-                    {
-                        earliestExpiry = expiry;
-                    }
-                }
-                catch (ArgumentOutOfRangeException)
-                {
-                }
-            }
-        }
-
         try
         {
-            return new BankedResets(count, earliestExpiry);
+            // Only the authoritative count is used. Detail rows can be capped, stale, or
+            // include redeemed credits, and banked-reset ownership is provider-specific.
+            return new BankedResets(count, earliestExpiry: null);
         }
         catch (ArgumentOutOfRangeException exception)
         {
@@ -318,7 +293,7 @@ internal static class CodexResponseMapper
         }
 
         var normalized = planType.Trim();
-        return normalized switch
+        var formatted = normalized switch
         {
             "free" => "Free",
             "go" => "Go",
@@ -338,6 +313,10 @@ internal static class CodexResponseMapper
             _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(
                 normalized.Replace('_', ' ').ToLowerInvariant()),
         };
+
+        return formatted.Length > QuotaObservation.MaximumPlanLabelLength
+            ? formatted[..QuotaObservation.MaximumPlanLabelLength]
+            : formatted;
     }
 
     private static string ReadRequiredString(JsonElement element, string name)

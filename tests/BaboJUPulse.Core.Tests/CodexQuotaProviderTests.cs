@@ -42,7 +42,7 @@ public sealed class CodexQuotaProviderTests
         Assert.NotNull(primary.ResetsAt);
         Assert.Equal(TimeSpan.Zero, primary.ResetsAt.Value.Offset);
         Assert.Equal(2, observation.BankedResets?.AvailableCount);
-        Assert.NotNull(observation.BankedResets?.EarliestExpiry);
+        Assert.Null(observation.BankedResets?.EarliestExpiry);
         Assert.Equal("Plus", observation.PlanLabel);
     }
 
@@ -54,6 +54,30 @@ public sealed class CodexQuotaProviderTests
         using var alternateHome = new CodexTestSupport.TempCodexHome("alternate");
 
         var result = await CodexTestSupport.ReadAsync(alternateHome, enrollment);
+
+        Assert.Equal(QuotaFailureKind.AccountMismatch, result.Failure?.Kind);
+    }
+
+    [Fact]
+    public async Task OverlongPlanLabelIsBoundedInsteadOfFaultingTheRead()
+    {
+        using var home = new CodexTestSupport.TempCodexHome("longplan");
+
+        var result = await CodexTestSupport.EnrollAsync(home);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Enrollment?.PlanLabel);
+        Assert.True(result.Enrollment.PlanLabel.Length <= 64);
+    }
+
+    [Fact]
+    public async Task SameUserWithDifferentBackendAccountFailsBinding()
+    {
+        using var home = new CodexTestSupport.TempCodexHome("normal");
+        var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
+        using var otherWorkspaceHome = new CodexTestSupport.TempCodexHome("sameuserotheraccount");
+
+        var result = await CodexTestSupport.ReadAsync(otherWorkspaceHome, enrollment);
 
         Assert.Equal(QuotaFailureKind.AccountMismatch, result.Failure?.Kind);
     }
@@ -111,6 +135,39 @@ public sealed class CodexQuotaProviderTests
         var responsePath = Path.Combine(home.Path, "server-request-response.txt");
         Assert.True(File.Exists(responsePath));
         Assert.Equal("error", await File.ReadAllTextAsync(responsePath));
+    }
+
+    [Fact]
+    public async Task NormalReadUsesOnlyAllowlistedMethodsAndCleansUpTheChild()
+    {
+        using var home = new CodexTestSupport.TempCodexHome("normal");
+        var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
+
+        var result = await CodexTestSupport.ReadAsync(home, enrollment);
+
+        Assert.True(result.IsSuccess);
+        var methods = await File.ReadAllLinesAsync(Path.Combine(home.Path, "methods.txt"));
+        var allowed = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "initialize",
+            "initialized",
+            "account/read",
+            "account/rateLimits/read",
+        };
+        Assert.All(methods, method => Assert.Contains(method, allowed));
+        await CodexTestSupport.AssertProcessGoneAsync(home.Path);
+    }
+
+    [Fact]
+    public async Task WorkspaceRoutingReadyNotificationDoesNotRejectTheSameOwner()
+    {
+        using var home = new CodexTestSupport.TempCodexHome("workspacerouting");
+        var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
+
+        var result = await CodexTestSupport.ReadAsync(home, enrollment);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(3, result.Observation?.Windows.Count);
     }
 
     [Fact]

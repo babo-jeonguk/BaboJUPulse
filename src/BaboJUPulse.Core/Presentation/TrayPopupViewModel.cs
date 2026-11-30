@@ -190,6 +190,8 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
     public void ShowQuotaUnavailable(string message) => Quota.ShowUnavailable(message);
 
+    public void ShowQuotaNotice(string message) => Quota.ShowNotice(message);
+
     public void RefreshFreshness()
     {
         ApplyCpu();

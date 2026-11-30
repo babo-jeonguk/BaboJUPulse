@@ -1,30 +1,36 @@
 using System.Security.Cryptography;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Accounts;
 
 /// <summary>
 /// Handles loading, enabling, disabling, alias changes, and removal for the local
-/// account. These operations change local state only; a provider read happens only when
-/// an activation needs a new refresh runtime.
+/// account. These operations change local state only; activation starts a provider
+/// refresh runtime, and a failed activation leaves the saved state disabled or
+/// unchanged.
 /// </summary>
 internal sealed class AccountSettingsService
 {
     private readonly LocalAccountStore _store;
     private readonly AccountRuntime _runtime;
+    private readonly AccountBindingService _binding;
+    private readonly AccountBindingWorkflow _bindingWorkflow;
     private readonly Action<string> _showMessage;
     private readonly SemaphoreSlim _operationGate;
 
     internal AccountSettingsService(
         LocalAccountStore store,
         AccountRuntime runtime,
+        AccountBindingService binding,
+        AccountBindingWorkflow bindingWorkflow,
         Action<string> showMessage,
         SemaphoreSlim operationGate)
     {
         _store = store;
         _runtime = runtime;
+        _binding = binding;
+        _bindingWorkflow = bindingWorkflow;
         _showMessage = showMessage;
         _operationGate = operationGate;
     }
@@ -53,7 +59,7 @@ internal sealed class AccountSettingsService
                 return;
             }
 
-            var key = AccountBindingFactory.ReadKey(configuration);
+            var key = _binding.ReadKey(configuration);
             if (key is null)
             {
                 _runtime.PublishBindingFailure();
@@ -65,12 +71,17 @@ internal sealed class AccountSettingsService
             {
                 await _runtime.ActivateAsync(configuration, key).ConfigureAwait(false);
             }
+            catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+            {
+                _runtime.PublishBindingFailure();
+                _showMessage("The saved account could not be started. Rebind or remove the account.");
+            }
             finally
             {
                 CryptographicOperations.ZeroMemory(key);
             }
         }
-        catch (Exception exception) when (AccountBindingFactory.IsExpectedLocalFailure(exception))
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
             _runtime.PublishBindingFailure();
             _showMessage("The saved account could not be started. Rebind or remove the account.");
@@ -91,7 +102,7 @@ internal sealed class AccountSettingsService
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
             }
 
-            var key = AccountBindingFactory.ReadKey(configuration);
+            var key = _binding.ReadKey(configuration);
             if (key is null)
             {
                 _runtime.PublishBindingFailure();
@@ -101,12 +112,21 @@ internal sealed class AccountSettingsService
             try
             {
                 var updated = configuration with { Enabled = true };
-                if (!await AccountBindingFactory.TrySaveAsync(_store, updated, cancellationToken).ConfigureAwait(false))
+                if (!await AccountBindingService.TrySaveAsync(_store, updated, cancellationToken).ConfigureAwait(false))
                 {
                     return AccountOperationResult.StorageFailure;
                 }
 
-                await _runtime.ActivateAsync(updated, key).ConfigureAwait(false);
+                try
+                {
+                    await _runtime.ActivateAsync(updated, key).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+                {
+                    _ = await AccountBindingService.TrySaveAsync(_store, configuration, cancellationToken).ConfigureAwait(false);
+                    return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+                }
+
                 return AccountOperationResult.Success;
             }
             finally
@@ -131,7 +151,7 @@ internal sealed class AccountSettingsService
             }
 
             var updated = configuration with { Enabled = false };
-            if (!await AccountBindingFactory.TrySaveAsync(_store, updated, cancellationToken).ConfigureAwait(false))
+            if (!await AccountBindingService.TrySaveAsync(_store, updated, cancellationToken).ConfigureAwait(false))
             {
                 return AccountOperationResult.StorageFailure;
             }
@@ -167,7 +187,7 @@ internal sealed class AccountSettingsService
             }
 
             var updated = configuration with { Alias = updatedAccount.Alias };
-            if (!await AccountBindingFactory.TrySaveAsync(_store, updated, cancellationToken).ConfigureAwait(false))
+            if (!await AccountBindingService.TrySaveAsync(_store, updated, cancellationToken).ConfigureAwait(false))
             {
                 return AccountOperationResult.StorageFailure;
             }
@@ -193,15 +213,10 @@ internal sealed class AccountSettingsService
                 return AccountOperationResult.Success;
             }
 
-            var target = WindowsCredentialStore.CreateTargetName(configuration.AccountId, configuration.BindingKeyId);
-            try
+            var result = await _bindingWorkflow.RemoveAsync(configuration, cancellationToken).ConfigureAwait(false);
+            if (!result.IsSuccess)
             {
-                WindowsCredentialStore.Delete(target);
-                await _store.SaveAsync(null, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (AccountBindingFactory.IsExpectedLocalFailure(exception))
-            {
-                return AccountOperationResult.StorageFailure;
+                return result;
             }
 
             await _runtime.RemoveAsync().ConfigureAwait(false);

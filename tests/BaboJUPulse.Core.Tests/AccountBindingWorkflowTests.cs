@@ -1,0 +1,116 @@
+using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Quotas;
+
+namespace BaboJUPulse.Core.Tests;
+
+public sealed class AccountBindingWorkflowTests
+{
+    [Fact]
+    public async Task BindNewWritesOneKeyAndConfigurationThenActivates()
+    {
+        using var context = new AccountBindingTestContext();
+        var enrollment = AccountBindingTestContext.Enrollment("one");
+
+        var result = await context.Workflow.BindNewAsync(context.Input, enrollment, CancellationToken.None);
+        var configuration = await context.LoadAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(configuration);
+        Assert.Equal(1, context.Keys.Count);
+        Assert.Equal(1, context.Activation.Calls);
+        Assert.NotNull(context.Activation.LastKey);
+        var target = AccountKeyTarget.Create(configuration.AccountId, configuration.BindingKeyId);
+        Assert.True(context.Keys.Contains(target));
+        Assert.Equal(
+            QuotaBindingFingerprint.Create(context.Activation.LastKey, enrollment.BindingMaterial),
+            configuration.BindingFingerprint);
+    }
+
+    [Fact]
+    public async Task BindNewActivationFailureRemovesTheNewKeyAndConfiguration()
+    {
+        using var context = new AccountBindingTestContext();
+        context.Activation.Fail = true;
+
+        var result = await context.Workflow.BindNewAsync(
+            context.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+
+        Assert.True(result.IsStorageFailure);
+        Assert.Null(await context.LoadAsync());
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Equal(1, context.Activation.Calls);
+    }
+
+    [Fact]
+    public async Task RebindRotatesTheKeyAndDeletesTheOldOneOnlyAfterActivation()
+    {
+        using var context = new AccountBindingTestContext();
+        _ = await context.Workflow.BindNewAsync(
+            context.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var oldConfiguration = await context.LoadAsync();
+        Assert.NotNull(oldConfiguration);
+        var oldTarget = AccountKeyTarget.Create(oldConfiguration.AccountId, oldConfiguration.BindingKeyId);
+
+        var result = await context.Workflow.RebindAsync(
+            oldConfiguration,
+            AccountBindingTestContext.Enrollment("two"),
+            CancellationToken.None);
+        var updated = await context.LoadAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(updated);
+        Assert.NotEqual(oldConfiguration.BindingKeyId, updated.BindingKeyId);
+        Assert.False(context.Keys.Contains(oldTarget));
+        Assert.True(context.Keys.Contains(AccountKeyTarget.Create(updated.AccountId, updated.BindingKeyId)));
+        Assert.Equal(2, context.Activation.Calls);
+    }
+
+    [Fact]
+    public async Task RebindActivationFailureRestoresThePreviousConfigurationAndKey()
+    {
+        using var context = new AccountBindingTestContext();
+        _ = await context.Workflow.BindNewAsync(
+            context.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var oldConfiguration = await context.LoadAsync();
+        Assert.NotNull(oldConfiguration);
+        var oldTarget = AccountKeyTarget.Create(oldConfiguration.AccountId, oldConfiguration.BindingKeyId);
+        context.Activation.Fail = true;
+
+        var result = await context.Workflow.RebindAsync(
+            oldConfiguration,
+            AccountBindingTestContext.Enrollment("two"),
+            CancellationToken.None);
+        var restored = await context.LoadAsync();
+
+        Assert.True(result.IsStorageFailure);
+        Assert.NotNull(restored);
+        Assert.Equal(oldConfiguration.BindingKeyId, restored.BindingKeyId);
+        Assert.True(context.Keys.Contains(oldTarget));
+        Assert.Equal(1, context.Keys.Count);
+    }
+
+    [Fact]
+    public async Task RemoveDeletesTheCurrentKeyAndLocalRecord()
+    {
+        using var context = new AccountBindingTestContext();
+        _ = await context.Workflow.BindNewAsync(
+            context.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var configuration = await context.LoadAsync();
+        Assert.NotNull(configuration);
+
+        var result = await context.Workflow.RemoveAsync(configuration, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(await context.LoadAsync());
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(context.Binding.ReadKey(configuration));
+    }
+}

@@ -1,4 +1,5 @@
 using System.IO;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
 
@@ -29,6 +30,20 @@ public sealed class CodexQuotaFailureTests
     }
 
     [Fact]
+    public async Task ConsentIsRequiredBeforeAnyProviderProcessStarts()
+    {
+        using var home = new CodexTestSupport.TempCodexHome("normal");
+
+        var attempt = await CodexEnrollmentProbe.TryPrepareAsync(
+            CodexTestSupport.CreateInput(home, consentGranted: false),
+            TimeProvider.System,
+            CancellationToken.None);
+
+        Assert.NotNull(attempt.Failure);
+        Assert.False(File.Exists(Path.Combine(home.Path, "pid.txt")));
+    }
+
+    [Fact]
     public async Task TimeoutReturnsTransientAndTerminatesTheOwnedChild()
     {
         using var home = new CodexTestSupport.TempCodexHome("hang");
@@ -39,6 +54,20 @@ public sealed class CodexQuotaFailureTests
 
         Assert.Equal(QuotaFailureKind.Transient, result.Failure?.Kind);
         await CodexTestSupport.AssertProcessGoneAsync(home.Path);
+    }
+
+    [Fact]
+    public async Task CancellationTerminatesTheOwnedChild()
+    {
+        using var normalHome = new CodexTestSupport.TempCodexHome("normal");
+        var enrollment = await CodexTestSupport.RequireEnrollmentAsync(normalHome);
+        using var hangHome = new CodexTestSupport.TempCodexHome("hangread");
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => CodexTestSupport.ReadAsync(hangHome, enrollment, cancellation.Token));
+
+        await CodexTestSupport.AssertProcessGoneAsync(hangHome.Path);
     }
 
     [Fact]

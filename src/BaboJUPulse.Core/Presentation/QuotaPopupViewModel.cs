@@ -19,6 +19,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     private string _observationText = string.Empty;
     private string _bankedResetsText = string.Empty;
     private string _sourceText = string.Empty;
+    private string _noticeText = string.Empty;
     private string _accessibleName = "Quota monitoring is off";
     private IReadOnlyList<QuotaWindowView> _windows = NoWindows;
     private bool _isConfigured;
@@ -26,7 +27,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     private bool _canRefresh;
     private bool _isStale;
     private bool _isSuspended;
-    private bool _hasWindows;
+    private bool _hasNotice;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -78,6 +79,18 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         private set => SetField(ref _accessibleName, value);
     }
 
+    public string NoticeText
+    {
+        get => _noticeText;
+        private set => SetField(ref _noticeText, value);
+    }
+
+    public bool HasNotice
+    {
+        get => _hasNotice;
+        private set => SetField(ref _hasNotice, value);
+    }
+
     public IReadOnlyList<QuotaWindowView> Windows
     {
         get => _windows;
@@ -114,18 +127,18 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         private set => SetField(ref _isSuspended, value);
     }
 
-    public bool HasWindows
-    {
-        get => _hasWindows;
-        private set => SetField(ref _hasWindows, value);
-    }
-
     public void Update(QuotaAccountState? state, bool isEnabled)
     {
         if (state is null)
         {
             Clear();
             return;
+        }
+
+        if (state.Observation is not null ||
+            state.Status is QuotaRefreshStatus.Waiting or QuotaRefreshStatus.Refreshing or QuotaRefreshStatus.Ready)
+        {
+            ClearNotice();
         }
 
         var observation = state.Observation;
@@ -137,7 +150,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         IsEnabled = isEnabled;
         IsStale = state.IsStale;
         IsSuspended = state.IsSuspended;
-        CanRefresh = isEnabled && !state.IsSuspended;
+        CanRefresh = isEnabled && state.CanRequestManualRefresh;
         Alias = state.Account.Alias;
         Plan = observation?.PlanLabel ?? "Plan unavailable";
         LastSyncText = observation is null
@@ -152,7 +165,6 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             Windows = windows;
         }
 
-        HasWindows = windows.Count > 0;
         AccessibleName = BuildAccessibleName(state, isEnabled, windows.Count);
     }
 
@@ -162,6 +174,19 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         Clear();
         StatusText = statusText;
         AccessibleName = statusText;
+    }
+
+    public void ShowNotice(string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        NoticeText = message;
+        HasNotice = true;
+    }
+
+    public void ClearNotice()
+    {
+        NoticeText = string.Empty;
+        HasNotice = false;
     }
 
     public void Clear()
@@ -178,14 +203,14 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         ObservationText = string.Empty;
         BankedResetsText = string.Empty;
         SourceText = string.Empty;
+        ClearNotice();
         Windows = NoWindows;
-        HasWindows = false;
         AccessibleName = "Quota monitoring is off";
     }
 
     private static string FormatStatus(QuotaAccountState state, bool isEnabled)
     {
-        if (!isEnabled)
+        if (!isEnabled && state.Failure is null)
         {
             return state.Observation is null
                 ? "Quota monitoring is paused."

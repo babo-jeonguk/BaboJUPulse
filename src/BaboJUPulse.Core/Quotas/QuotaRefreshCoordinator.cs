@@ -9,8 +9,6 @@ namespace BaboJUPulse.Core.Quotas;
 /// </summary>
 public sealed class QuotaRefreshCoordinator : IDisposable
 {
-    private static readonly TimeSpan DefaultShutdownGrace = TimeSpan.FromSeconds(2);
-
     private QuotaAccount _account;
     private readonly IQuotaProvider _provider;
     private readonly QuotaRefreshPolicy _policy;
@@ -19,16 +17,11 @@ public sealed class QuotaRefreshCoordinator : IDisposable
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly Func<double> _jitterSample;
     private readonly QuotaRefreshStateStore _state = new();
-    private readonly SemaphoreSlim _wake = new(0, 1);
-    private readonly CancellationTokenSource _cancellation = new();
+    private readonly QuotaRefreshLifetime _lifetime = new();
     private readonly object _gate = new();
     private bool _started;
     private bool _stopRequested;
-    private bool _disposedWake;
-    private bool _disposedCancellation;
     private bool _disposed;
-    private Task? _completion;
-    private Task<QuotaRefreshShutdownResult>? _stopTask;
 
     public QuotaRefreshCoordinator(
         QuotaAccount account,
@@ -58,10 +51,6 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         _delay = delay ?? ((duration, cancellationToken) => Task.Delay(duration, timeProvider, cancellationToken));
         _jitterSample = jitterSample ?? Random.Shared.NextDouble;
     }
-
-    public QuotaAccount Account => _account;
-
-    public QuotaRefreshPolicy Policy => _policy;
 
     /// <summary>
     /// Replaces the display-only account metadata, for example after an alias change.
@@ -96,11 +85,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             }
 
             _started = true;
-            _completion = Task.Factory.StartNew(
-                () => RunAsync(_cancellation.Token),
-                CancellationToken.None,
-                TaskCreationOptions.LongRunning,
-                TaskScheduler.Default).Unwrap();
+            _lifetime.Start(RunAsync);
         }
 
         Publish(GetState());
@@ -133,14 +118,25 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             }
         }
 
-        SignalWake();
+        _lifetime.SignalWake();
         return true;
     }
 
     /// <summary>
-    /// Returns the current state with freshness evaluated at the current time.
+    /// Returns the current state with freshness and manual-refresh availability
+    /// evaluated at the current time.
     /// </summary>
-    public QuotaAccountState GetState() => _state.GetState(_account, _timeProvider.GetUtcNow(), _policy.StaleAfter);
+    public QuotaAccountState GetState()
+    {
+        var now = _timeProvider.GetUtcNow();
+        var state = _state.GetState(_account, now, _policy.StaleAfter);
+        var canRequest = _started &&
+            !_stopRequested &&
+            !state.IsSuspended &&
+            !_state.IsRefreshInFlight &&
+            _state.CanManualRefresh(now, _policy.MinimumManualRefreshAge);
+        return state with { CanRequestManualRefresh = canRequest };
+    }
 
     /// <summary>
     /// Requests cancellation and waits at most <paramref name="grace"/> for the loop to
@@ -156,14 +152,11 @@ public sealed class QuotaRefreshCoordinator : IDisposable
 
         lock (_gate)
         {
-            if (_stopTask is null)
-            {
-                _stopRequested = true;
-                _stopTask = StopCoreAsync(grace);
-            }
-
-            return _stopTask;
+            _stopRequested = true;
         }
+
+        _lifetime.SignalWake();
+        return _lifetime.StopAsync(grace, _timeProvider);
     }
 
     public void Dispose()
@@ -174,7 +167,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         }
 
         _disposed = true;
-        _ = StopAsync(DefaultShutdownGrace);
+        _lifetime.Dispose();
     }
 
     private async Task RunAsync(CancellationToken cancellationToken)
@@ -185,7 +178,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             {
                 if (_state.IsSuspended)
                 {
-                    await _wake.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    await _lifetime.WaitForSuspendedAsync(cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
@@ -203,7 +196,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
                     continue;
                 }
 
-                _ = await WaitForWakeAsync(delay, cancellationToken).ConfigureAwait(false);
+                _ = await _lifetime.WaitForWakeAsync(delay, _delay, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -275,7 +268,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
 
     private async Task ObserveCleanupAsync(Task task)
     {
-        var cleanupTimeout = Task.Delay(DefaultShutdownGrace, _timeProvider);
+        var cleanupTimeout = Task.Delay(TimeSpan.FromSeconds(2), _timeProvider);
         var finished = await Task.WhenAny(task, cleanupTimeout).ConfigureAwait(false);
         if (finished != task)
         {
@@ -292,26 +285,6 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         }
     }
 
-    private async Task<bool> WaitForWakeAsync(TimeSpan delay, CancellationToken cancellationToken)
-    {
-        using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var delayTask = _delay(delay, waitCancellation.Token);
-        var wakeTask = _wake.WaitAsync(waitCancellation.Token);
-        var completed = await Task.WhenAny(delayTask, wakeTask).ConfigureAwait(false);
-        await waitCancellation.CancelAsync().ConfigureAwait(false);
-
-        if (completed == wakeTask)
-        {
-            Observe(delayTask);
-            await wakeTask.ConfigureAwait(false);
-            return true;
-        }
-
-        Observe(wakeTask);
-        await delayTask.ConfigureAwait(false);
-        return false;
-    }
-
     private void Publish(QuotaAccountState state)
     {
         lock (_gate)
@@ -322,72 +295,6 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             }
 
             _publish(state);
-        }
-    }
-
-    private void SignalWake()
-    {
-        try
-        {
-            _wake.Release();
-        }
-        catch (SemaphoreFullException)
-        {
-        }
-    }
-
-    private async Task<QuotaRefreshShutdownResult> StopCoreAsync(TimeSpan grace)
-    {
-        await _cancellation.CancelAsync().ConfigureAwait(false);
-
-        Task? completion;
-        lock (_gate)
-        {
-            completion = _completion;
-        }
-
-        if (completion is null)
-        {
-            DisposeResources();
-            return QuotaRefreshShutdownResult.Completed;
-        }
-
-        var timeout = Task.Delay(grace, _timeProvider);
-        var finished = await Task.WhenAny(completion, timeout).ConfigureAwait(false);
-        if (finished != completion)
-        {
-            _ = completion.ContinueWith(
-                task =>
-                {
-                    _ = task.Exception;
-                    DisposeResources();
-                },
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-            return QuotaRefreshShutdownResult.TimedOut;
-        }
-
-        var result = completion.IsFaulted
-            ? QuotaRefreshShutdownResult.Faulted(completion.Exception?.GetBaseException() ??
-                new InvalidOperationException("Quota refresh faulted without an exception."))
-            : QuotaRefreshShutdownResult.Completed;
-        DisposeResources();
-        return result;
-    }
-
-    private void DisposeResources()
-    {
-        if (!_disposedWake)
-        {
-            _disposedWake = true;
-            _wake.Dispose();
-        }
-
-        if (!_disposedCancellation)
-        {
-            _disposedCancellation = true;
-            _cancellation.Dispose();
         }
     }
 

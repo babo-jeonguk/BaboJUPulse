@@ -178,6 +178,11 @@
             <TextBlock Text="Quota"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+            <TextBlock Text="{Binding Quota.NoticeText}"
+                       Margin="0,4,0,0"
+                       Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                       TextWrapping="Wrap"
+                       Visibility="{Binding Quota.HasNotice, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
             <Button Content="Add Codex account"
                     Margin="0,8,0,0"

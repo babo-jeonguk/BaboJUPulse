@@ -100,7 +100,7 @@ internal sealed class CodexProtocolClient
                     }
                     else
                     {
-                        HandleNotification(notificationMethod);
+                        HandleNotification(root, notificationMethod);
                     }
 
                     continue;
@@ -165,7 +165,7 @@ internal sealed class CodexProtocolClient
         await SendAsync(response, cancellationToken).ConfigureAwait(false);
     }
 
-    private void HandleNotification(JsonElement methodElement)
+    private void HandleNotification(JsonElement root, JsonElement methodElement)
     {
         if (methodElement.ValueKind != JsonValueKind.String)
         {
@@ -173,13 +173,30 @@ internal sealed class CodexProtocolClient
         }
 
         var method = methodElement.GetString();
-        if (string.Equals(method, "account/updated", StringComparison.Ordinal) ||
-            string.Equals(method, "account/login/completed", StringComparison.Ordinal) ||
+        if (string.Equals(method, "account/updated", StringComparison.Ordinal))
+        {
+            if (IsWorkspaceRoutingReady(root))
+            {
+                return;
+            }
+
+            AccountChanged = true;
+            return;
+        }
+
+        if (string.Equals(method, "account/login/completed", StringComparison.Ordinal) ||
             string.Equals(method, "account/gatewayOAuth/changed", StringComparison.Ordinal))
         {
             AccountChanged = true;
         }
     }
+
+    private static bool IsWorkspaceRoutingReady(JsonElement root) =>
+        root.TryGetProperty("params", out var parameters) &&
+        parameters.ValueKind == JsonValueKind.Object &&
+        parameters.TryGetProperty("reason", out var reason) &&
+        reason.ValueKind == JsonValueKind.String &&
+        string.Equals(reason.GetString(), "workspaceRoutingReady", StringComparison.Ordinal);
 
     private static CodexProtocolException CreateError(JsonElement error)
     {

@@ -30,14 +30,3 @@ public sealed class QuotaEnrollmentResult
         return new QuotaEnrollmentResult(null, failure);
     }
 }
-
-/// <summary>
-/// An optional narrow enrollment seam for a provider that can verify a subscription
-/// binding. A provider is not required to implement it merely to serve quota reads.
-/// </summary>
-public interface IQuotaProviderEnrollment
-{
-    ProviderId ProviderId { get; }
-
-    Task<QuotaEnrollmentResult> EnrollAsync(CancellationToken cancellationToken);
-}

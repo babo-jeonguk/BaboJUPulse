@@ -27,8 +27,10 @@ public sealed class QuotaRefreshCoordinatorTests
         scenario.StartScenario();
         _ = await scenario.WaitAsync();
 
+        Assert.False(scenario.GetState().CanRequestManualRefresh);
         Assert.False(scenario.RequestManual());
         scenario.Advance(TimeSpan.FromMinutes(2));
+        Assert.True(scenario.GetState().CanRequestManualRefresh);
         Assert.True(scenario.RequestManual());
         await scenario.Provider.WaitForCallsAsync(2);
         await scenario.StopAsync();
@@ -41,6 +43,7 @@ public sealed class QuotaRefreshCoordinatorTests
         scenario.Provider.Blocks();
         scenario.StartScenario();
         _ = await scenario.WaitAsync();
+        await scenario.Provider.WaitForCallsAsync(1);
 
         Assert.False(scenario.RequestManual());
         Assert.Equal(1, scenario.Calls);
@@ -67,6 +70,29 @@ public sealed class QuotaRefreshCoordinatorTests
         Assert.Equal(scenario.Start, state.Observation?.ObservedAt);
         Assert.Equal(scenario.Start, state.LastSuccessfulSyncAt);
         await scenario.StopAsync();
+    }
+
+    [Fact]
+    public async Task ReplacedGenerationCannotPublishIntoTheNewAccountRuntime()
+    {
+        using var oldScenario = new QuotaRefreshScenario(waitForStatus: QuotaRefreshStatus.Refreshing);
+        oldScenario.Provider.Blocks();
+        oldScenario.StartScenario();
+        _ = await oldScenario.WaitAsync();
+
+        using var newScenario = new QuotaRefreshScenario();
+        newScenario.Provider.ReturnsSuccess();
+        newScenario.StartScenario();
+        var newState = await newScenario.WaitAsync();
+        Assert.NotNull(newState.Observation);
+
+        oldScenario.MarkStopRequested();
+        var stopTask = oldScenario.StopAsync();
+        oldScenario.Provider.ReleaseSuccess();
+        await stopTask;
+
+        Assert.False(oldScenario.PublishedAfterStop);
+        await newScenario.StopAsync();
     }
 
     [Fact]

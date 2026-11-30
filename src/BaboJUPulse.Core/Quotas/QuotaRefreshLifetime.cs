@@ -11,6 +11,7 @@ internal sealed class QuotaRefreshLifetime : IDisposable
 
     private readonly CancellationTokenSource _cancellation = new();
     private readonly SemaphoreSlim _wake = new(0, 1);
+    private readonly IDisposable? _ownedResource;
     private readonly object _gate = new();
     private Task? _completion;
     private Task<QuotaRefreshShutdownResult>? _stopTask;
@@ -18,7 +19,13 @@ internal sealed class QuotaRefreshLifetime : IDisposable
     private bool _stopRequested;
     private bool _disposedWake;
     private bool _disposedCancellation;
+    private bool _disposedOwnedResource;
     private bool _disposed;
+
+    internal QuotaRefreshLifetime(IDisposable? ownedResource)
+    {
+        _ownedResource = ownedResource;
+    }
 
     internal CancellationToken Token => _cancellation.Token;
 
@@ -29,6 +36,9 @@ internal sealed class QuotaRefreshLifetime : IDisposable
             _wake.Release();
         }
         catch (SemaphoreFullException)
+        {
+        }
+        catch (ObjectDisposedException)
         {
         }
     }
@@ -87,6 +97,11 @@ internal sealed class QuotaRefreshLifetime : IDisposable
 
         lock (_gate)
         {
+            if (_disposed)
+            {
+                return Task.FromResult(QuotaRefreshShutdownResult.Completed);
+            }
+
             _stopRequested = true;
             _stopTask ??= StopCoreAsync(grace, timeProvider);
             return _stopTask;
@@ -156,6 +171,12 @@ internal sealed class QuotaRefreshLifetime : IDisposable
         {
             _disposedCancellation = true;
             _cancellation.Dispose();
+        }
+
+        if (!_disposedOwnedResource)
+        {
+            _disposedOwnedResource = true;
+            _ownedResource?.Dispose();
         }
     }
 

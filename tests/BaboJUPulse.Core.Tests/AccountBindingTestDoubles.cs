@@ -1,6 +1,55 @@
 using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
+
+internal sealed class FixedTestQuotaProvider : IQuotaProvider
+{
+    private readonly QuotaObservation _observation;
+
+    internal FixedTestQuotaProvider(ProviderId providerId, QuotaObservation observation)
+    {
+        ProviderId = providerId;
+        _observation = observation;
+    }
+
+    public ProviderId ProviderId { get; }
+
+    public Task<QuotaReadResult> ReadQuotaAsync(QuotaAccount account, CancellationToken cancellationToken)
+    {
+        _ = account;
+        _ = cancellationToken;
+        return Task.FromResult(QuotaReadResult.Success(_observation));
+    }
+}
+
+internal sealed class FakeQuotaProviderComposition : IQuotaProviderComposition
+{
+    internal Func<AccountConfiguration, IQuotaBindingVerifier, IQuotaProvider>? ProviderFactory { get; set; }
+
+    public ProviderId ProviderId { get; } = new("fake");
+
+    public Task<QuotaEnrollmentResult> EnrollAsync(
+        AccountEnrollmentRequest request,
+        CancellationToken cancellationToken)
+    {
+        _ = cancellationToken;
+        var enrollment = new QuotaEnrollment(
+            ProviderId,
+            QuotaAuthorizationKind.DelegatedProviderLogin,
+            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+            QuotaBindingMaterial.FromStableParts("fake", request.Alias),
+            "Fake plan",
+            request.ProviderSettings);
+        return Task.FromResult(QuotaEnrollmentResult.Success(enrollment));
+    }
+
+    public IQuotaProvider CreateProvider(
+        AccountConfiguration configuration,
+        IQuotaBindingVerifier bindingVerifier) =>
+        ProviderFactory?.Invoke(configuration, bindingVerifier) ??
+        throw new ArgumentException("The test composition has no provider factory.", nameof(configuration));
+}
 
 internal sealed class InMemoryAccountKeyStore : IAccountKeyStore
 {

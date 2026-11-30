@@ -1,12 +1,12 @@
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Core.Quotas.Codex;
 
 namespace BaboJUPulse.Core.Accounts;
 
 /// <summary>
-/// Holds the running quota runtime for one local account. It owns the Codex adapter
-/// instance, its protected binding verifier, the per-account refresh coordinator, and
-/// the publication gate that prevents an old account generation from reaching the UI.
+/// Holds the running quota runtime for one local account. Provider construction comes
+/// from the injected composition; this type owns the per-account refresh coordinator,
+/// retained local state, and the publication gate that prevents an old account
+/// generation from reaching the UI.
 /// </summary>
 public sealed class AccountRuntime : IDisposable, IAccountActivation
 {
@@ -14,12 +14,12 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     private readonly TimeProvider _timeProvider;
     private readonly QuotaRefreshPolicy _policy;
+    private readonly IQuotaProviderComposition _composition;
     private readonly Action<QuotaAccountState?, bool> _publish;
     private readonly QuotaPublicationGate _publicationGate = new();
     private AccountConfiguration? _configuration;
     private QuotaAccount? _account;
     private QuotaRefreshCoordinator? _coordinator;
-    private HmacQuotaBindingVerifier? _verifier;
     private QuotaAccountState? _localState;
     private bool _enabled;
     private bool _disposed;
@@ -27,14 +27,17 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     public AccountRuntime(
         TimeProvider timeProvider,
         QuotaRefreshPolicy policy,
+        IQuotaProviderComposition composition,
         Action<QuotaAccountState?, bool> publish)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(policy);
+        ArgumentNullException.ThrowIfNull(composition);
         ArgumentNullException.ThrowIfNull(publish);
 
         _timeProvider = timeProvider;
         _policy = policy;
+        _composition = composition;
         _publish = publish;
     }
 
@@ -54,6 +57,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     public void SetLocalAccount(AccountConfiguration configuration)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(configuration);
         _configuration = configuration;
         _account = configuration.CreateQuotaAccount();
@@ -67,35 +71,41 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     public async Task ActivateAsync(AccountConfiguration configuration, byte[] key)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(key);
 
         var generation = QuotaPublicationGate.CreateGeneration();
-        var (coordinator, verifier) = CreateComponents(configuration, key, generation);
+        var coordinator = CreateCoordinator(configuration, key, generation);
         var previousCoordinator = _coordinator;
-        var previousVerifier = _verifier;
         _enabled = false;
 
-        if (previousCoordinator is not null)
+        try
         {
-            _ = await previousCoordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
-            previousCoordinator.Dispose();
+            if (previousCoordinator is not null)
+            {
+                _ = await previousCoordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
+                previousCoordinator.Dispose();
+            }
+
+            _configuration = configuration;
+            _account = configuration.CreateQuotaAccount();
+            _coordinator = coordinator;
+            _localState = null;
+            _publicationGate.Activate(generation);
+            _enabled = true;
+            coordinator.Start();
         }
-
-        previousVerifier?.Dispose();
-
-        _configuration = configuration;
-        _account = configuration.CreateQuotaAccount();
-        _coordinator = coordinator;
-        _verifier = verifier;
-        _localState = null;
-        _publicationGate.Activate(generation);
-        _enabled = true;
-        coordinator.Start();
+        catch
+        {
+            coordinator.Dispose();
+            throw;
+        }
     }
 
     public void UpdateConfiguration(AccountConfiguration configuration)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(configuration);
         _configuration = configuration;
         _account = configuration.CreateQuotaAccount();
@@ -103,6 +113,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     public void UpdateAccount(QuotaAccount account)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(account);
         _account = account;
         var coordinator = _coordinator;
@@ -121,6 +132,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     public void PublishDisabled()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         _enabled = false;
         PublishLocalState(
             QuotaRefreshStatus.Waiting,
@@ -130,6 +142,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     public void PublishBindingFailure()
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         _enabled = false;
         PublishLocalState(
             QuotaRefreshStatus.BindingUnavailable,
@@ -139,25 +152,31 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     public async Task<bool> StopAsync()
     {
+        if (_disposed)
+        {
+            return false;
+        }
+
         _publicationGate.Invalidate();
         var coordinator = _coordinator;
         if (coordinator is null)
         {
             _enabled = false;
-            _verifier?.Dispose();
-            _verifier = null;
             return false;
         }
 
         _enabled = false;
         var result = await coordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
-        _verifier?.Dispose();
-        _verifier = null;
         return result.Outcome == QuotaRefreshShutdownOutcome.TimedOut;
     }
 
     public async Task RemoveAsync()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _publicationGate.Invalidate();
         var coordinator = _coordinator;
         _coordinator = null;
@@ -168,8 +187,6 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             coordinator.Dispose();
         }
 
-        _verifier?.Dispose();
-        _verifier = null;
         _configuration = null;
         _account = null;
         _localState = null;
@@ -184,11 +201,10 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         }
 
         _disposed = true;
-        _verifier?.Dispose();
         _coordinator?.Dispose();
     }
 
-    private (QuotaRefreshCoordinator Coordinator, HmacQuotaBindingVerifier Verifier) CreateComponents(
+    private QuotaRefreshCoordinator CreateCoordinator(
         AccountConfiguration configuration,
         byte[] key,
         object generation)
@@ -196,7 +212,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         var verifier = new HmacQuotaBindingVerifier(key, configuration.BindingFingerprint);
         try
         {
-            return (CreateCoordinator(configuration, verifier, generation), verifier);
+            return CreateCoordinator(configuration, verifier, generation);
         }
         catch
         {
@@ -210,21 +226,14 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         HmacQuotaBindingVerifier verifier,
         object generation)
     {
-        var provider = CreateProvider(configuration, verifier);
+        var provider = _composition.CreateProvider(configuration, verifier);
         return new QuotaRefreshCoordinator(
             configuration.CreateQuotaAccount(),
             provider,
             _policy,
             _timeProvider,
-            state => _publicationGate.TryPublish(generation, () => _publish(state, _enabled)));
-    }
-
-    private CodexQuotaProvider CreateProvider(
-        AccountConfiguration configuration,
-        HmacQuotaBindingVerifier verifier)
-    {
-        var options = new CodexProviderOptions(configuration.ExecutablePath, configuration.CodexHome);
-        return new CodexQuotaProvider(options, _timeProvider, verifier);
+            state => _publicationGate.TryPublish(generation, () => _publish(state, _enabled)),
+            ownedResource: verifier);
     }
 
     private void PublishLocalState(

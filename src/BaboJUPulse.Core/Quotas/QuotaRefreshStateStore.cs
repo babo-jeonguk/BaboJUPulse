@@ -87,6 +87,29 @@ internal sealed class QuotaRefreshStateStore
     {
         lock (_gate)
         {
+            if (observation.Account.AccountId != account.AccountId ||
+                observation.Account.ProviderId != account.ProviderId)
+            {
+                return ApplyFailure(
+                    account,
+                    new QuotaReadFailure(QuotaFailureKind.AccountMismatch),
+                    now,
+                    policy,
+                    jitterSample,
+                    staleAfter);
+            }
+
+            if (_observation is { } existing &&
+                (observation.ObservedAt < existing.ObservedAt ||
+                 (observation.ObservedAt == existing.ObservedAt &&
+                  observation.AcquiredAt < existing.AcquiredAt)))
+            {
+                _refreshInFlight = false;
+                _status = QuotaRefreshStatus.Ready;
+                _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                return CreateStateLocked(account, now, staleAfter);
+            }
+
             _refreshInFlight = false;
             _observation = observation;
             _failure = null;

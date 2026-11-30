@@ -33,6 +33,8 @@ The Codex adapter owns a short-lived owned child per read, the documented `initi
 
 The first provider is opt-in and disabled by default. The user selects a trusted Windows-native Codex executable, optionally an existing Codex home, and an alias, and explicitly consents before the first app-server start. Minimal versioned non-secret configuration lives under the current user's local application data. A per-account HMAC key in a namespaced Windows Credential Manager entry protects only a keyed fingerprint of the verified binding; raw user or workspace identifiers are not persisted. Missing or corrupt local state requires explicit re-confirmation. [ADR-0006](adr/0006-provider-quota-sources.md) and [ADR-0007](adr/0007-account-identity-and-credential-ownership.md) own the source and credential decisions.
 
+Provider-specific settings and adapter construction stay in a provider composition module. Shared account activation, refresh, persistence, and quota presentation see only an opaque enrollment request/settings dictionary and the provider composition seam; adding another provider must not require edits to those shared modules. The Codex composition owns its executable/home keys, consent-to-enrollment validation, and `CodexQuotaProvider` construction.
+
 ## Target boundaries
 
 ```text

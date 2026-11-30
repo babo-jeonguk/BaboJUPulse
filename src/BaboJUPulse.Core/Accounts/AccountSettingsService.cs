@@ -61,6 +61,11 @@ public sealed class AccountSettingsService
             var key = _binding.ReadKey(configuration);
             if (key is null || !AccountBindingService.IsValidKey(key))
             {
+                if (key is not null)
+                {
+                    CryptographicOperations.ZeroMemory(key);
+                }
+
                 _runtime.PublishBindingFailure();
                 _showMessage("The protected account binding key is missing or invalid. Rebind or remove the account.");
                 return;
@@ -104,6 +109,11 @@ public sealed class AccountSettingsService
             var key = _binding.ReadKey(configuration);
             if (key is null || !AccountBindingService.IsValidKey(key))
             {
+                if (key is not null)
+                {
+                    CryptographicOperations.ZeroMemory(key);
+                }
+
                 _runtime.PublishBindingFailure();
                 return AccountOperationResult.LocalBindingFailure;
             }

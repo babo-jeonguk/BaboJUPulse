@@ -1,13 +1,14 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Accounts;
 
 /// <summary>
-/// Facade for one explicitly configured Codex account. Enrollment, local settings, and
-/// the running refresh runtime are separate modules with their own responsibilities; the
-/// shared operation gate keeps their local state transitions serialized.
+/// Facade for one explicitly configured provider account. The provider composition,
+/// local settings, and running refresh runtime are separate modules; the shared
+/// operation gate keeps their local state transitions serialized.
 /// </summary>
 internal sealed class AccountManager : IDisposable
 {
@@ -20,21 +21,23 @@ internal sealed class AccountManager : IDisposable
     internal AccountManager(
         LocalAccountStore store,
         TimeProvider timeProvider,
+        IQuotaProviderComposition composition,
         Action<QuotaAccountState?, bool> publish,
         Action<string> showMessage)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(composition);
         ArgumentNullException.ThrowIfNull(publish);
         ArgumentNullException.ThrowIfNull(showMessage);
 
-        _runtime = new AccountRuntime(timeProvider, QuotaRefreshPolicy.Default, publish);
+        _runtime = new AccountRuntime(timeProvider, QuotaRefreshPolicy.Default, composition, publish);
         var binding = new AccountBindingService(new WindowsAccountKeyStore(), timeProvider);
         var bindingWorkflow = new AccountBindingWorkflow(store, binding, _runtime);
         _enrollment = new AccountEnrollmentWorkflow(
-            timeProvider,
             _runtime,
             bindingWorkflow,
+            composition,
             _operationGate);
         _settings = new AccountSettingsService(
             store,
@@ -56,11 +59,12 @@ internal sealed class AccountManager : IDisposable
     internal Task LoadAsync(CancellationToken cancellationToken) => _settings.LoadAsync(cancellationToken);
 
     internal Task<AccountOperationResult> EnrollAsync(
-        CodexEnrollmentInput input,
-        CancellationToken cancellationToken) => _enrollment.EnrollAsync(input, cancellationToken);
+        AccountEnrollmentRequest request,
+        CancellationToken cancellationToken) => _enrollment.EnrollAsync(request, cancellationToken);
 
-    internal Task<AccountOperationResult> RebindAsync(CancellationToken cancellationToken) =>
-        _enrollment.RebindAsync(cancellationToken);
+    internal Task<AccountOperationResult> RebindAsync(
+        AccountEnrollmentRequest request,
+        CancellationToken cancellationToken) => _enrollment.RebindAsync(request, cancellationToken);
 
     internal Task<AccountOperationResult> EnableAsync(CancellationToken cancellationToken) =>
         _settings.EnableAsync(cancellationToken);
@@ -82,7 +86,12 @@ internal sealed class AccountManager : IDisposable
         TimeProvider timeProvider,
         Action<QuotaAccountState?, bool> publish,
         Action<string> showMessage) =>
-        new(new LocalAccountStore(), timeProvider, publish, showMessage);
+        new(
+            new LocalAccountStore(),
+            timeProvider,
+            new CodexProviderComposition(timeProvider),
+            publish,
+            showMessage);
 
     public void Dispose()
     {

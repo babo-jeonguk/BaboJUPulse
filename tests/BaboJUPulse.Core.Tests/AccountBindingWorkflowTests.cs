@@ -11,7 +11,7 @@ public sealed class AccountBindingWorkflowTests
         using var context = new AccountBindingTestContext();
         var enrollment = AccountBindingTestContext.Enrollment("one");
 
-        var result = await context.Workflow.BindNewAsync(context.Input, enrollment, CancellationToken.None);
+        var result = await context.Workflow.BindNewAsync(AccountBindingTestContext.Input, enrollment, CancellationToken.None);
         var configuration = await context.LoadAsync();
 
         Assert.True(result.IsSuccess);
@@ -19,7 +19,7 @@ public sealed class AccountBindingWorkflowTests
         Assert.Equal(1, context.Keys.Count);
         Assert.Equal(1, context.Activation.Calls);
         Assert.NotNull(context.Activation.LastKey);
-        var target = AccountKeyTarget.Create(configuration.AccountId, configuration.BindingKeyId);
+        var target = AccountKeyTarget.Create(configuration.ProviderId, configuration.AccountId, configuration.BindingKeyId);
         Assert.True(context.Keys.Contains(target));
         Assert.Equal(
             QuotaBindingFingerprint.Create(context.Activation.LastKey, enrollment.BindingMaterial),
@@ -33,7 +33,7 @@ public sealed class AccountBindingWorkflowTests
         context.Activation.Fail = true;
 
         var result = await context.Workflow.BindNewAsync(
-            context.Input,
+            AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("one"),
             CancellationToken.None);
 
@@ -52,7 +52,7 @@ public sealed class AccountBindingWorkflowTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => context.Workflow.BindNewAsync(
-                context.Input,
+                AccountBindingTestContext.Input,
                 AccountBindingTestContext.Enrollment("one"),
                 cancellation.Token));
 
@@ -65,18 +65,19 @@ public sealed class AccountBindingWorkflowTests
     {
         using var context = new AccountBindingTestContext();
         _ = await context.Workflow.BindNewAsync(
-            context.Input,
+            AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("one"),
             CancellationToken.None);
         var oldConfiguration = await context.LoadAsync();
         Assert.NotNull(oldConfiguration);
-        var oldTarget = AccountKeyTarget.Create(oldConfiguration.AccountId, oldConfiguration.BindingKeyId);
+        var oldTarget = AccountKeyTarget.Create(oldConfiguration.ProviderId, oldConfiguration.AccountId, oldConfiguration.BindingKeyId);
         using var cancellation = new CancellationTokenSource();
         await cancellation.CancelAsync();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => context.Workflow.RebindAsync(
                 oldConfiguration,
+                AccountBindingTestContext.Input,
                 AccountBindingTestContext.Enrollment("two"),
                 cancellation.Token));
 
@@ -92,15 +93,16 @@ public sealed class AccountBindingWorkflowTests
     {
         using var context = new AccountBindingTestContext();
         _ = await context.Workflow.BindNewAsync(
-            context.Input,
+            AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("one"),
             CancellationToken.None);
         var oldConfiguration = await context.LoadAsync();
         Assert.NotNull(oldConfiguration);
-        var oldTarget = AccountKeyTarget.Create(oldConfiguration.AccountId, oldConfiguration.BindingKeyId);
+        var oldTarget = AccountKeyTarget.Create(oldConfiguration.ProviderId, oldConfiguration.AccountId, oldConfiguration.BindingKeyId);
 
         var result = await context.Workflow.RebindAsync(
             oldConfiguration,
+            AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("two"),
             CancellationToken.None);
         var updated = await context.LoadAsync();
@@ -109,7 +111,7 @@ public sealed class AccountBindingWorkflowTests
         Assert.NotNull(updated);
         Assert.NotEqual(oldConfiguration.BindingKeyId, updated.BindingKeyId);
         Assert.False(context.Keys.Contains(oldTarget));
-        Assert.True(context.Keys.Contains(AccountKeyTarget.Create(updated.AccountId, updated.BindingKeyId)));
+        Assert.True(context.Keys.Contains(AccountKeyTarget.Create(updated.ProviderId, updated.AccountId, updated.BindingKeyId)));
         Assert.Equal(2, context.Activation.Calls);
     }
 
@@ -118,16 +120,17 @@ public sealed class AccountBindingWorkflowTests
     {
         using var context = new AccountBindingTestContext();
         _ = await context.Workflow.BindNewAsync(
-            context.Input,
+            AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("one"),
             CancellationToken.None);
         var oldConfiguration = await context.LoadAsync();
         Assert.NotNull(oldConfiguration);
-        var oldTarget = AccountKeyTarget.Create(oldConfiguration.AccountId, oldConfiguration.BindingKeyId);
+        var oldTarget = AccountKeyTarget.Create(oldConfiguration.ProviderId, oldConfiguration.AccountId, oldConfiguration.BindingKeyId);
         context.Activation.Fail = true;
 
         var result = await context.Workflow.RebindAsync(
             oldConfiguration,
+            AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("two"),
             CancellationToken.None);
         var restored = await context.LoadAsync();
@@ -144,7 +147,7 @@ public sealed class AccountBindingWorkflowTests
     {
         using var context = new AccountBindingTestContext();
         _ = await context.Workflow.BindNewAsync(
-            context.Input,
+            AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("one"),
             CancellationToken.None);
         var configuration = await context.LoadAsync();

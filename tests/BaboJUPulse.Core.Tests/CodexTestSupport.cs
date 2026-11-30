@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
 using BaboJUPulse.Codex.TestChild;
@@ -63,8 +62,15 @@ internal static class CodexTestSupport
         return await provider.ReadQuotaAsync(account, cancellationToken);
     }
 
-    internal static CodexEnrollmentInput CreateInput(TempCodexHome home, bool consentGranted) =>
-        new(ChildExecutablePath(), home.Path, "Codex account", consentGranted);
+    internal static AccountEnrollmentRequest CreateRequest(TempCodexHome home, bool consentGranted) =>
+        new(
+            "Codex account",
+            consentGranted,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [CodexProviderComposition.ExecutablePathKey] = ChildExecutablePath(),
+                [CodexProviderComposition.CodexHomeKey] = home.Path,
+            });
 
     internal static CodexProviderOptions CreateOptions(
         TempCodexHome home,
@@ -75,25 +81,6 @@ internal static class CodexTestSupport
             operationTimeout ?? TimeSpan.FromSeconds(10),
             maximumMessageChars: 4096,
             shutdownGrace: TimeSpan.FromSeconds(1));
-
-    internal static async Task AssertProcessGoneAsync(string homePath)
-    {
-        var pidPath = Path.Combine(homePath, "pid.txt");
-        Assert.True(File.Exists(pidPath), "The child did not record its process identifier.");
-        var pid = int.Parse(await File.ReadAllTextAsync(pidPath), CultureInfo.InvariantCulture);
-
-        for (var attempt = 0; attempt < 60; attempt++)
-        {
-            if (!IsProcessAlive(pid))
-            {
-                return;
-            }
-
-            await Task.Delay(50);
-        }
-
-        Assert.Fail("The owned Codex child process was still alive after the timeout.");
-    }
 
     private static string ChildExecutablePath()
     {
@@ -106,49 +93,4 @@ internal static class CodexTestSupport
         return Path.Combine(directory, fileName);
     }
 
-    private static bool IsProcessAlive(int pid)
-    {
-        try
-        {
-            using var process = Process.GetProcessById(pid);
-            return !process.HasExited;
-        }
-        catch (ArgumentException)
-        {
-            return false;
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
-    }
-
-    internal sealed class TempCodexHome : IDisposable
-    {
-        internal TempCodexHome(string mode)
-        {
-            Path = System.IO.Path.Combine(
-                System.IO.Path.GetTempPath(),
-                "BaboJUPulseCodexTests",
-                Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path);
-            File.WriteAllText(System.IO.Path.Combine(Path, "mode.txt"), mode);
-        }
-
-        internal string Path { get; }
-
-        public void Dispose()
-        {
-            try
-            {
-                Directory.Delete(Path, recursive: true);
-            }
-            catch (IOException)
-            {
-            }
-            catch (UnauthorizedAccessException)
-            {
-            }
-        }
-    }
 }

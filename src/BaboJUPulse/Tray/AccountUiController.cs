@@ -107,11 +107,11 @@ internal sealed class AccountUiController : IDisposable
         }
 
         await RunAccountOperationAsync(() => _accountManager.EnrollAsync(
-            new CodexEnrollmentInput(
+            CodexAccountEnrollmentRequests.Create(
                 dialog.ExecutablePath,
                 dialog.CodexHome,
                 dialog.Alias,
-                ConsentGranted: true),
+                consentGranted: true),
             _lifetime.Token));
     }
 
@@ -126,13 +126,18 @@ internal sealed class AccountUiController : IDisposable
         {
             Owner = _popup,
         };
-        dialog.Prefill(configuration.ExecutablePath, configuration.CodexHome, configuration.Alias);
+        dialog.Prefill(
+            CodexAccountEnrollmentRequests.GetExecutablePath(configuration) ?? string.Empty,
+            CodexAccountEnrollmentRequests.GetCodexHome(configuration),
+            configuration.Alias);
         if (dialog.ShowDialog() != true)
         {
             return;
         }
 
-        await RunAccountOperationAsync(() => _accountManager.RebindAsync(_lifetime.Token));
+        await RunAccountOperationAsync(() => _accountManager.RebindAsync(
+            CodexAccountEnrollmentRequests.FromConfiguration(configuration),
+            _lifetime.Token));
     }
 
     private async void OnRenameAccountRequested(object? sender, EventArgs e)

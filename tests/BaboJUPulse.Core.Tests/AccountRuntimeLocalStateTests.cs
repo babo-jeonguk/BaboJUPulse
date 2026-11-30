@@ -14,6 +14,7 @@ public sealed class AccountRuntimeLocalStateTests
         using var runtime = new AccountRuntime(
             new ManualTimeProvider(Start),
             QuotaRefreshPolicy.Default,
+            new FakeQuotaProviderComposition(),
             (state, _) => published.Add(state));
         runtime.SetLocalAccount(Configuration("Work account"));
 
@@ -37,13 +38,14 @@ public sealed class AccountRuntimeLocalStateTests
         using var runtime = new AccountRuntime(
             new ManualTimeProvider(Start),
             QuotaRefreshPolicy.Default,
+            new FakeQuotaProviderComposition(),
             (state, _) => published.Add(state));
         runtime.SetLocalAccount(Configuration("Old alias"));
         runtime.PublishBindingFailure();
 
         runtime.UpdateAccount(new QuotaAccount(
             new QuotaAccountId(Guid.Parse("11111111-1111-1111-1111-111111111111")),
-            new ProviderId(AccountConfiguration.CodexProvider),
+            new ProviderId("fake"),
             "New alias",
             QuotaAuthorizationKind.DelegatedProviderLogin));
 
@@ -58,12 +60,12 @@ public sealed class AccountRuntimeLocalStateTests
         new()
         {
             AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-            ProviderId = AccountConfiguration.CodexProvider,
+            ProviderId = "fake",
             Alias = alias,
             Enabled = true,
-            ExecutablePath = Path.Combine(Path.GetTempPath(), "codex.exe"),
+            ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal),
             BindingKeyId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
             BindingFingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            AuthorizationKind = AccountConfiguration.DelegatedAuthorization,
+            AuthorizationKind = QuotaAuthorizationKind.DelegatedProviderLogin,
         };
 }

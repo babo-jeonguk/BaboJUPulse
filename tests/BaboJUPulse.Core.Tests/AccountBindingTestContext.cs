@@ -1,7 +1,6 @@
 using System.Globalization;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Core.Quotas.Codex;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -21,15 +20,9 @@ internal sealed class AccountBindingTestContext : IDisposable
         Activation = new RecordingAccountActivation();
         Binding = new AccountBindingService(Keys, new ManualTimeProvider(Start));
         Workflow = new AccountBindingWorkflow(Store, Binding, Activation);
-        Runtime = CreateRuntime();
-        Settings = CreateSettings();
     }
 
     internal string Directory { get; }
-
-    internal SemaphoreSlim OperationGate { get; } = new(1, 1);
-
-    internal List<QuotaAccountState?> Published { get; } = [];
 
     internal LocalAccountStore Store { get; }
 
@@ -41,41 +34,21 @@ internal sealed class AccountBindingTestContext : IDisposable
 
     internal AccountBindingWorkflow Workflow { get; }
 
-    internal AccountRuntime Runtime { get; }
-
-    internal AccountSettingsService Settings { get; }
-
-    internal CodexEnrollmentInput Input => new(
-        Path.Combine(Directory, "codex.exe"),
-        Directory,
+    internal static AccountEnrollmentRequest Input { get; } = new(
         "Work account",
-        ConsentGranted: true);
-
-    private AccountRuntime CreateRuntime() =>
-        new(
-            new ManualTimeProvider(Start),
-            QuotaRefreshPolicy.Default,
-            (state, _) => Published.Add(state));
-
-    private AccountSettingsService CreateSettings() =>
-        new(
-            Store,
-            Runtime,
-            Binding,
-            Workflow,
-            _ => { },
-            OperationGate);
+        consentGranted: true,
+        new Dictionary<string, string>(StringComparer.Ordinal));
 
     internal static QuotaEnrollment Enrollment(string suffix) =>
         new(
-            CodexQuotaProvider.CodexProviderId,
+            new ProviderId("fake"),
             QuotaAuthorizationKind.DelegatedProviderLogin,
-            new QuotaSource("Codex app-server", "test", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Fake provider", "test", QuotaDeliveryMode.OnDemand),
             QuotaBindingMaterial.FromStableParts(
-                "codex.chatgpt",
+                "fake",
                 string.Create(CultureInfo.InvariantCulture, $"user-{suffix}"),
                 string.Create(CultureInfo.InvariantCulture, $"account-{suffix}")),
-            "Plus");
+            "Fake plan");
 
     internal async Task<AccountConfiguration?> LoadAsync()
     {
@@ -85,8 +58,6 @@ internal sealed class AccountBindingTestContext : IDisposable
 
     public void Dispose()
     {
-        Runtime.Dispose();
-        OperationGate.Dispose();
         try
         {
             System.IO.Directory.Delete(Directory, recursive: true);

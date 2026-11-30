@@ -14,6 +14,7 @@ public sealed record QuotaRefreshPolicy
         TimeSpan? staleAfter = null,
         TimeSpan? minimumManualRefreshAge = null,
         TimeSpan? readTimeout = null,
+        TimeSpan? cleanupGrace = null,
         TimeSpan? transientBackoffBase = null,
         TimeSpan? transientBackoffCap = null,
         double jitterFraction = 0.2)
@@ -22,6 +23,7 @@ public sealed record QuotaRefreshPolicy
         StaleAfter = staleAfter ?? TimeSpan.FromMinutes(30);
         MinimumManualRefreshAge = minimumManualRefreshAge ?? TimeSpan.FromMinutes(2);
         ReadTimeout = readTimeout ?? TimeSpan.FromSeconds(30);
+        CleanupGrace = cleanupGrace ?? TimeSpan.FromSeconds(2);
         TransientBackoffBase = transientBackoffBase ?? TimeSpan.FromMinutes(1);
         TransientBackoffCap = transientBackoffCap ?? TimeSpan.FromMinutes(30);
         JitterFraction = jitterFraction;
@@ -44,6 +46,11 @@ public sealed record QuotaRefreshPolicy
         if (ReadTimeout <= TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(readTimeout), "The read timeout must be positive.");
+        }
+
+        if (CleanupGrace <= TimeSpan.Zero || CleanupGrace > TimeSpan.FromSeconds(30))
+        {
+            throw new ArgumentOutOfRangeException(nameof(cleanupGrace), "The cleanup grace must be positive and bounded.");
         }
 
         if (TransientBackoffBase <= TimeSpan.Zero)
@@ -69,6 +76,8 @@ public sealed record QuotaRefreshPolicy
     public TimeSpan MinimumManualRefreshAge { get; }
 
     public TimeSpan ReadTimeout { get; }
+
+    public TimeSpan CleanupGrace { get; }
 
     public TimeSpan TransientBackoffBase { get; }
 

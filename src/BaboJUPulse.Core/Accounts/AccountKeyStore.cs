@@ -8,10 +8,12 @@ namespace BaboJUPulse.Core.Accounts;
 /// </summary>
 public static class AccountKeyTarget
 {
-    public const string Namespace = "BaboJUPulse/Codex/";
+    public const string Namespace = "BaboJUPulse/";
 
-    public static string Create(Guid accountId, Guid keyId) =>
-        string.Create(CultureInfo.InvariantCulture, $"{Namespace}{accountId:D}/{keyId:D}");
+    public static string Create(string providerId, Guid accountId, Guid keyId) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{Namespace}{providerId}/{accountId:D}/{keyId:D}");
 
     public static bool IsInNamespace(string target)
     {

@@ -33,9 +33,3 @@ public sealed record AccountOperationResult
 
     public static AccountOperationResult LocalBindingFailure { get; } = new(false, null, false, true);
 }
-
-public sealed record CodexEnrollmentInput(
-    string ExecutablePath,
-    string? CodexHome,
-    string Alias,
-    bool ConsentGranted);

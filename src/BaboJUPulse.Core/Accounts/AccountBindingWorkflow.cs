@@ -39,33 +39,30 @@ public sealed class AccountBindingWorkflow
     }
 
     public async Task<AccountOperationResult> BindNewAsync(
-        CodexEnrollmentInput input,
+        AccountEnrollmentRequest request,
         QuotaEnrollment enrollment,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(enrollment);
 
         var accountId = QuotaAccountId.New();
-        var secret = AccountBindingService.CreateSecret(accountId, enrollment.BindingMaterial);
+        var secret = AccountBindingService.CreateSecret(enrollment.ProviderId, accountId, enrollment.BindingMaterial);
         try
         {
-            _binding.WriteKey(secret);
-            var configuration = _binding.CreateConfiguration(input, accountId, secret);
-            if (!await AccountBindingService.TrySaveAsync(_store, configuration, cancellationToken).ConfigureAwait(false))
+            var configuration = await TryStoreNewAsync(
+                request,
+                enrollment,
+                accountId,
+                secret,
+                cancellationToken).ConfigureAwait(false);
+            if (configuration is null)
             {
-                AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
                 return AccountOperationResult.StorageFailure;
             }
 
-            try
+            if (!await TryActivateNewAsync(configuration, secret, cancellationToken).ConfigureAwait(false))
             {
-                await _activation.ActivateAsync(configuration, secret.KeyData).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
-            {
-                AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
-                _ = await AccountBindingService.TrySaveAsync(_store, null, cancellationToken).ConfigureAwait(false);
                 return AccountOperationResult.StorageFailure;
             }
 
@@ -88,20 +85,63 @@ public sealed class AccountBindingWorkflow
         }
     }
 
+    private async Task<AccountConfiguration?> TryStoreNewAsync(
+        AccountEnrollmentRequest request,
+        QuotaEnrollment enrollment,
+        QuotaAccountId accountId,
+        BindingSecret secret,
+        CancellationToken cancellationToken)
+    {
+        _binding.WriteKey(secret);
+        var configuration = _binding.CreateConfiguration(request, enrollment, accountId, secret);
+        if (await AccountBindingService.TrySaveAsync(_store, configuration, cancellationToken).ConfigureAwait(false))
+        {
+            return configuration;
+        }
+
+        AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
+        return null;
+    }
+
+    private async Task<bool> TryActivateNewAsync(
+        AccountConfiguration configuration,
+        BindingSecret secret,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _activation.ActivateAsync(configuration, secret.KeyData).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+        {
+            AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
+            _ = await AccountBindingService.TrySaveAsync(_store, null, cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+    }
+
     public async Task<AccountOperationResult> RebindAsync(
         AccountConfiguration configuration,
+        AccountEnrollmentRequest request,
         QuotaEnrollment enrollment,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(enrollment);
 
         var accountId = new QuotaAccountId(configuration.AccountId);
-        var secret = AccountBindingService.CreateSecret(accountId, enrollment.BindingMaterial);
-        var oldTarget = AccountKeyTarget.Create(configuration.AccountId, configuration.BindingKeyId);
+        var secret = AccountBindingService.CreateSecret(enrollment.ProviderId, accountId, enrollment.BindingMaterial);
+        var oldTarget = AccountKeyTarget.Create(configuration.ProviderId, configuration.AccountId, configuration.BindingKeyId);
         try
         {
-            var updated = await TryStoreRebindAsync(configuration, secret, cancellationToken).ConfigureAwait(false);
+            var updated = await TryStoreRebindAsync(
+                configuration,
+                request,
+                enrollment,
+                secret,
+                cancellationToken).ConfigureAwait(false);
             if (updated is null)
             {
                 return AccountOperationResult.StorageFailure;
@@ -134,17 +174,13 @@ public sealed class AccountBindingWorkflow
 
     private async Task<AccountConfiguration?> TryStoreRebindAsync(
         AccountConfiguration configuration,
+        AccountEnrollmentRequest request,
+        QuotaEnrollment enrollment,
         BindingSecret secret,
         CancellationToken cancellationToken)
     {
         _binding.WriteKey(secret);
-        var updated = configuration with
-        {
-            Enabled = true,
-            BindingKeyId = secret.KeyId,
-            BindingFingerprint = secret.Fingerprint,
-            LastVerifiedAt = _binding.GetUtcNow(),
-        };
+        var updated = CreateRebindConfiguration(configuration, request, enrollment, secret);
         if (await AccountBindingService.TrySaveAsync(_store, updated, cancellationToken).ConfigureAwait(false))
         {
             return updated;
@@ -153,6 +189,25 @@ public sealed class AccountBindingWorkflow
         AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
         return null;
     }
+
+    private AccountConfiguration CreateRebindConfiguration(
+        AccountConfiguration configuration,
+        AccountEnrollmentRequest request,
+        QuotaEnrollment enrollment,
+        BindingSecret secret) =>
+        configuration with
+        {
+            Enabled = true,
+            ProviderId = enrollment.ProviderId.Value,
+            Alias = request.Alias,
+            ProviderSettings = new Dictionary<string, string>(
+                enrollment.ProviderSettings,
+                StringComparer.Ordinal),
+            BindingKeyId = secret.KeyId,
+            BindingFingerprint = secret.Fingerprint,
+            AuthorizationKind = enrollment.AuthorizationKind,
+            LastVerifiedAt = _binding.GetUtcNow(),
+        };
 
     private async Task<bool> TryActivateRebindAsync(
         AccountConfiguration previous,

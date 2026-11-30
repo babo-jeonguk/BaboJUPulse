@@ -51,7 +51,10 @@ public sealed class AccountBindingService
 
     public DateTimeOffset GetUtcNow() => _timeProvider.GetUtcNow();
 
-    public static BindingSecret CreateSecret(QuotaAccountId accountId, QuotaBindingMaterial material)
+    public static BindingSecret CreateSecret(
+        ProviderId providerId,
+        QuotaAccountId accountId,
+        QuotaBindingMaterial material)
     {
         var keyId = Guid.NewGuid();
         var key = RandomNumberGenerator.GetBytes(BindingKeyBytes);
@@ -59,28 +62,31 @@ public sealed class AccountBindingService
             keyId,
             key,
             QuotaBindingFingerprint.Create(key, material),
-            AccountKeyTarget.Create(accountId.Value, keyId));
+            AccountKeyTarget.Create(providerId.Value, accountId.Value, keyId));
     }
 
     public AccountConfiguration CreateConfiguration(
-        CodexEnrollmentInput input,
+        AccountEnrollmentRequest request,
+        QuotaEnrollment enrollment,
         QuotaAccountId accountId,
         BindingSecret secret)
     {
-        ArgumentNullException.ThrowIfNull(input);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(enrollment);
         ArgumentNullException.ThrowIfNull(secret);
 
         return new AccountConfiguration
         {
             AccountId = accountId.Value,
-            ProviderId = AccountConfiguration.CodexProvider,
-            Alias = input.Alias,
+            ProviderId = enrollment.ProviderId.Value,
+            Alias = request.Alias,
             Enabled = true,
-            ExecutablePath = Path.GetFullPath(input.ExecutablePath),
-            CodexHome = input.CodexHome is null ? null : Path.GetFullPath(input.CodexHome),
+            ProviderSettings = new Dictionary<string, string>(
+                enrollment.ProviderSettings,
+                StringComparer.Ordinal),
             BindingKeyId = secret.KeyId,
             BindingFingerprint = secret.Fingerprint,
-            AuthorizationKind = AccountConfiguration.DelegatedAuthorization,
+            AuthorizationKind = enrollment.AuthorizationKind,
             LastVerifiedAt = _timeProvider.GetUtcNow(),
         };
     }
@@ -88,7 +94,10 @@ public sealed class AccountBindingService
     public byte[]? ReadKey(AccountConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return _keyStore.Read(AccountKeyTarget.Create(configuration.AccountId, configuration.BindingKeyId));
+        return _keyStore.Read(AccountKeyTarget.Create(
+            configuration.ProviderId,
+            configuration.AccountId,
+            configuration.BindingKeyId));
     }
 
     public static bool IsValidKey(ReadOnlySpan<byte> key) =>
@@ -104,7 +113,10 @@ public sealed class AccountBindingService
     public void DeleteKey(AccountConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        DeleteTarget(AccountKeyTarget.Create(configuration.AccountId, configuration.BindingKeyId));
+        DeleteTarget(AccountKeyTarget.Create(
+            configuration.ProviderId,
+            configuration.AccountId,
+            configuration.BindingKeyId));
     }
 
     public void DeleteTarget(string target) => _keyStore.Delete(target);

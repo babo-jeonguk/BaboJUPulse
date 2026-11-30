@@ -1,0 +1,68 @@
+using System.Collections.ObjectModel;
+using BaboJUPulse.Core.Quotas;
+
+namespace BaboJUPulse.Core.Accounts;
+
+/// <summary>
+/// Provider-independent enrollment input for one local account. Provider-specific
+/// values travel only as opaque settings consumed by that provider's composition.
+/// </summary>
+public sealed record AccountEnrollmentRequest
+{
+    public AccountEnrollmentRequest(
+        string alias,
+        bool consentGranted,
+        IReadOnlyDictionary<string, string> providerSettings)
+    {
+        if (string.IsNullOrWhiteSpace(alias))
+        {
+            throw new ArgumentException("An account alias is required.", nameof(alias));
+        }
+
+        var trimmed = alias.Trim();
+        if (trimmed.Length > QuotaAccount.MaximumAliasLength)
+        {
+            throw new ArgumentException("The account alias is too long.", nameof(alias));
+        }
+
+        ArgumentNullException.ThrowIfNull(providerSettings);
+        var copied = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var pair in providerSettings)
+        {
+            if (string.IsNullOrWhiteSpace(pair.Key))
+            {
+                throw new ArgumentException("Provider setting keys cannot be empty.", nameof(providerSettings));
+            }
+
+            copied.Add(pair.Key, pair.Value);
+        }
+
+        Alias = trimmed;
+        ConsentGranted = consentGranted;
+        ProviderSettings = new ReadOnlyDictionary<string, string>(copied);
+    }
+
+    public string Alias { get; }
+
+    public bool ConsentGranted { get; }
+
+    public IReadOnlyDictionary<string, string> ProviderSettings { get; }
+}
+
+/// <summary>
+/// Composition-owned provider operations. The shared account runtime and enrollment
+/// workflow use this seam; a provider module owns its settings, enrollment read, and
+/// adapter construction.
+/// </summary>
+public interface IQuotaProviderComposition
+{
+    ProviderId ProviderId { get; }
+
+    Task<QuotaEnrollmentResult> EnrollAsync(
+        AccountEnrollmentRequest request,
+        CancellationToken cancellationToken);
+
+    IQuotaProvider CreateProvider(
+        AccountConfiguration configuration,
+        IQuotaBindingVerifier bindingVerifier);
+}

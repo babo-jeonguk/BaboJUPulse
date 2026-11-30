@@ -28,8 +28,9 @@ public sealed class LocalAccountStoreTests
         Assert.NotNull(configuration);
         Assert.True(load.RequiresReconfirmation == false);
         Assert.Equal("Work account", configuration.Alias);
-        Assert.Equal(AccountConfiguration.CodexProvider, configuration.ProviderId);
-        Assert.Equal(AccountConfiguration.DelegatedAuthorization, configuration.AuthorizationKind);
+        Assert.Equal("codex", configuration.ProviderId);
+        Assert.Equal(QuotaAuthorizationKind.DelegatedProviderLogin, configuration.AuthorizationKind);
+        Assert.Equal(Path.Combine(temp.Directory, "codex.exe"), configuration.ProviderSettings["executablePath"]);
         Assert.NotEqual(Guid.Empty, configuration.BindingKeyId);
         Assert.False(string.IsNullOrWhiteSpace(configuration.BindingFingerprint));
 
@@ -67,7 +68,7 @@ public sealed class LocalAccountStoreTests
     [Theory]
     [InlineData("{")]
     [InlineData("""{"version":99,"account":null}""")]
-    [InlineData("""{"version":1,"account":{"accountId":"00000000-0000-0000-0000-000000000000","providerId":"codex","alias":"x","enabled":true,"executablePath":"C:\\codex.exe","bindingKeyId":"00000000-0000-0000-0000-000000000000","bindingFingerprint":"","authorizationKind":"delegated"}}""")]
+    [InlineData("""{"version":2,"account":{"accountId":"00000000-0000-0000-0000-000000000000","providerId":"codex","alias":"x","enabled":true,"providerSettings":{},"bindingKeyId":"00000000-0000-0000-0000-000000000000","bindingFingerprint":"","authorizationKind":0}}""")]
     public async Task CorruptOrUnsupportedLocalStateRequiresReconfirmation(string json)
     {
         using var temp = new AccountStoreTestSupport.TempStore();
@@ -104,14 +105,17 @@ internal static class AccountStoreTestSupport
             new()
             {
                 AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                ProviderId = AccountConfiguration.CodexProvider,
+                ProviderId = "codex",
                 Alias = alias,
                 Enabled = true,
-                ExecutablePath = Path.Combine(Directory, "codex.exe"),
-                CodexHome = Directory,
+                ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["executablePath"] = Path.Combine(Directory, "codex.exe"),
+                    ["codexHome"] = Directory,
+                },
                 BindingKeyId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
                 BindingFingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-                AuthorizationKind = AccountConfiguration.DelegatedAuthorization,
+                AuthorizationKind = QuotaAuthorizationKind.DelegatedProviderLogin,
                 LastVerifiedAt = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero),
             };
 

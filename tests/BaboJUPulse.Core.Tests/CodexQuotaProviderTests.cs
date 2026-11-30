@@ -7,7 +7,7 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task EnrollmentVerifiesSubscriptionIdentityAndReturnsPlan()
     {
-        using var home = new CodexTestSupport.TempCodexHome("normal");
+        using var home = new TempCodexHome("normal");
 
         var result = await CodexTestSupport.EnrollAsync(home);
 
@@ -24,7 +24,7 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task MatchingBindingReturnsQuotaWindowsAndBankedResets()
     {
-        using var home = new CodexTestSupport.TempCodexHome("normal");
+        using var home = new TempCodexHome("normal");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
 
         var result = await CodexTestSupport.ReadAsync(home, enrollment);
@@ -49,9 +49,9 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task DifferentProviderIdentityFailsBindingVerification()
     {
-        using var home = new CodexTestSupport.TempCodexHome("normal");
+        using var home = new TempCodexHome("normal");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
-        using var alternateHome = new CodexTestSupport.TempCodexHome("alternate");
+        using var alternateHome = new TempCodexHome("alternate");
 
         var result = await CodexTestSupport.ReadAsync(alternateHome, enrollment);
 
@@ -61,7 +61,7 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task OverlongPlanLabelIsBoundedInsteadOfFaultingTheRead()
     {
-        using var home = new CodexTestSupport.TempCodexHome("longplan");
+        using var home = new TempCodexHome("longplan");
 
         var result = await CodexTestSupport.EnrollAsync(home);
 
@@ -73,9 +73,9 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task SameUserWithDifferentBackendAccountFailsBinding()
     {
-        using var home = new CodexTestSupport.TempCodexHome("normal");
+        using var home = new TempCodexHome("normal");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
-        using var otherWorkspaceHome = new CodexTestSupport.TempCodexHome("sameuserotheraccount");
+        using var otherWorkspaceHome = new TempCodexHome("sameuserotheraccount");
 
         var result = await CodexTestSupport.ReadAsync(otherWorkspaceHome, enrollment);
 
@@ -85,7 +85,7 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task EmptyKeyedViewIsPreferredOverLegacyMirror()
     {
-        using var home = new CodexTestSupport.TempCodexHome("emptykeyed");
+        using var home = new TempCodexHome("emptykeyed");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
 
         var result = await CodexTestSupport.ReadAsync(home, enrollment);
@@ -97,12 +97,12 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task ZeroBankedCountIsValidAndAbsentSummaryIsUnavailable()
     {
-        using var zeroHome = new CodexTestSupport.TempCodexHome("zeroreset");
+        using var zeroHome = new TempCodexHome("zeroreset");
         var zeroEnrollment = await CodexTestSupport.RequireEnrollmentAsync(zeroHome);
         var zero = await CodexTestSupport.ReadAsync(zeroHome, zeroEnrollment);
         Assert.Equal(0, zero.Observation?.BankedResets?.AvailableCount);
 
-        using var absentHome = new CodexTestSupport.TempCodexHome("nobanked");
+        using var absentHome = new TempCodexHome("nobanked");
         var absentEnrollment = await CodexTestSupport.RequireEnrollmentAsync(absentHome);
         var absent = await CodexTestSupport.ReadAsync(absentHome, absentEnrollment);
         Assert.Null(absent.Observation?.BankedResets);
@@ -111,7 +111,7 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task InvalidOptionalResetAndDurationAreOmittedWithoutDiscardingWindow()
     {
-        using var home = new CodexTestSupport.TempCodexHome("badreset");
+        using var home = new TempCodexHome("badreset");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
 
         var result = await CodexTestSupport.ReadAsync(home, enrollment);
@@ -126,7 +126,7 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task UnexpectedServerRequestIsAnsweredWithoutExecutingAnAction()
     {
-        using var home = new CodexTestSupport.TempCodexHome("serverrequest");
+        using var home = new TempCodexHome("serverrequest");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
 
         var result = await CodexTestSupport.ReadAsync(home, enrollment);
@@ -140,7 +140,7 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task NormalReadUsesOnlyAllowlistedMethodsAndCleansUpTheChild()
     {
-        using var home = new CodexTestSupport.TempCodexHome("normal");
+        using var home = new TempCodexHome("normal");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
 
         var result = await CodexTestSupport.ReadAsync(home, enrollment);
@@ -155,13 +155,13 @@ public sealed class CodexQuotaProviderTests
             "account/rateLimits/read",
         };
         Assert.All(methods, method => Assert.Contains(method, allowed));
-        await CodexTestSupport.AssertProcessGoneAsync(home.Path);
+        await CodexProcessTestSupport.AssertProcessGoneAsync(home.Path);
     }
 
     [Fact]
     public async Task WorkspaceRoutingReadyNotificationDoesNotRejectTheSameOwner()
     {
-        using var home = new CodexTestSupport.TempCodexHome("workspacerouting");
+        using var home = new TempCodexHome("workspacerouting");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
 
         var result = await CodexTestSupport.ReadAsync(home, enrollment);
@@ -173,7 +173,7 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task SparseQuotaNotificationIsIgnoredAsASnapshot()
     {
-        using var home = new CodexTestSupport.TempCodexHome("sparse");
+        using var home = new TempCodexHome("sparse");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
 
         var result = await CodexTestSupport.ReadAsync(home, enrollment);
@@ -185,7 +185,7 @@ public sealed class CodexQuotaProviderTests
     [Fact]
     public async Task StderrFloodIsDrainedWithoutChangingTheResult()
     {
-        using var home = new CodexTestSupport.TempCodexHome("stderrflood");
+        using var home = new TempCodexHome("stderrflood");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(home);
 
         var result = await CodexTestSupport.ReadAsync(home, enrollment);

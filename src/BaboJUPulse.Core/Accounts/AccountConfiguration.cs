@@ -1,4 +1,3 @@
-using System.IO;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Accounts;
@@ -12,9 +11,7 @@ public sealed record AccountConfigurationFile
 
 public sealed record AccountConfiguration
 {
-    public const int CurrentVersion = 1;
-    public const string CodexProvider = "codex";
-    public const string DelegatedAuthorization = "delegated";
+    public const int CurrentVersion = 2;
 
     public required Guid AccountId { get; init; }
 
@@ -24,15 +21,14 @@ public sealed record AccountConfiguration
 
     public required bool Enabled { get; init; }
 
-    public required string ExecutablePath { get; init; }
-
-    public string? CodexHome { get; init; }
+    public IReadOnlyDictionary<string, string> ProviderSettings { get; init; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
 
     public required Guid BindingKeyId { get; init; }
 
     public required string BindingFingerprint { get; init; }
 
-    public required string AuthorizationKind { get; init; }
+    public required QuotaAuthorizationKind AuthorizationKind { get; init; }
 
     public DateTimeOffset? LastVerifiedAt { get; init; }
 
@@ -44,9 +40,9 @@ public sealed record AccountConfiguration
             return false;
         }
 
-        if (!string.Equals(ProviderId, CodexProvider, StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(ProviderId))
         {
-            reason = "The account provider is not supported.";
+            reason = "The account provider is missing.";
             return false;
         }
 
@@ -56,9 +52,9 @@ public sealed record AccountConfiguration
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(ExecutablePath) || !Path.IsPathFullyQualified(ExecutablePath))
+        if (ProviderSettings is null)
         {
-            reason = "The account executable path is invalid.";
+            reason = "The provider configuration is missing.";
             return false;
         }
 
@@ -68,7 +64,7 @@ public sealed record AccountConfiguration
             return false;
         }
 
-        if (!string.Equals(AuthorizationKind, DelegatedAuthorization, StringComparison.Ordinal))
+        if (!Enum.IsDefined(AuthorizationKind))
         {
             reason = "The account authorization kind is not supported.";
             return false;
@@ -83,5 +79,5 @@ public sealed record AccountConfiguration
             new QuotaAccountId(AccountId),
             new ProviderId(ProviderId),
             Alias,
-            QuotaAuthorizationKind.DelegatedProviderLogin);
+            AuthorizationKind);
 }

@@ -22,7 +22,7 @@ public sealed class CodexQuotaFailureTests
     [InlineData("exit", QuotaFailureKind.Transient)]
     public async Task FailureModesAreExplicitAndProviderIndependent(string mode, QuotaFailureKind expected)
     {
-        using var home = new CodexTestSupport.TempCodexHome(mode);
+        using var home = new TempCodexHome(mode);
 
         var result = await CodexTestSupport.EnrollAsync(home);
 
@@ -32,48 +32,48 @@ public sealed class CodexQuotaFailureTests
     [Fact]
     public async Task ConsentIsRequiredBeforeAnyProviderProcessStarts()
     {
-        using var home = new CodexTestSupport.TempCodexHome("normal");
+        using var home = new TempCodexHome("normal");
 
-        var attempt = await CodexEnrollmentProbe.TryPrepareAsync(
-            CodexTestSupport.CreateInput(home, consentGranted: false),
-            TimeProvider.System,
+        var composition = new CodexProviderComposition(TimeProvider.System);
+        var result = await composition.EnrollAsync(
+            CodexTestSupport.CreateRequest(home, consentGranted: false),
             CancellationToken.None);
 
-        Assert.NotNull(attempt.Failure);
+        Assert.False(result.IsSuccess);
         Assert.False(File.Exists(Path.Combine(home.Path, "pid.txt")));
     }
 
     [Fact]
     public async Task TimeoutReturnsTransientAndTerminatesTheOwnedChild()
     {
-        using var home = new CodexTestSupport.TempCodexHome("hang");
+        using var home = new TempCodexHome("hang");
         var options = CodexTestSupport.CreateOptions(home, operationTimeout: TimeSpan.FromMilliseconds(300));
         var provider = new CodexQuotaProvider(options, TimeProvider.System);
 
         var result = await provider.EnrollAsync(CancellationToken.None);
 
         Assert.Equal(QuotaFailureKind.Transient, result.Failure?.Kind);
-        await CodexTestSupport.AssertProcessGoneAsync(home.Path);
+        await CodexProcessTestSupport.AssertProcessGoneAsync(home.Path);
     }
 
     [Fact]
     public async Task CancellationTerminatesTheOwnedChild()
     {
-        using var normalHome = new CodexTestSupport.TempCodexHome("normal");
+        using var normalHome = new TempCodexHome("normal");
         var enrollment = await CodexTestSupport.RequireEnrollmentAsync(normalHome);
-        using var hangHome = new CodexTestSupport.TempCodexHome("hangread");
+        using var hangHome = new TempCodexHome("hangread");
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => CodexTestSupport.ReadAsync(hangHome, enrollment, cancellation.Token));
 
-        await CodexTestSupport.AssertProcessGoneAsync(hangHome.Path);
+        await CodexProcessTestSupport.AssertProcessGoneAsync(hangHome.Path);
     }
 
     [Fact]
     public async Task ShellAndWslExecutableNamesAreRejected()
     {
-        using var home = new CodexTestSupport.TempCodexHome("normal");
+        using var home = new TempCodexHome("normal");
         var wslPath = Path.Combine(home.Path, "wsl.exe");
         await File.WriteAllTextAsync(wslPath, string.Empty);
 

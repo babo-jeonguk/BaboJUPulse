@@ -11,6 +11,8 @@ public sealed class CpuUtilizationTracker
     private CpuTimes? _baseline;
     private CpuUtilizationSample? _lastAvailable;
 
+    public CpuUtilizationSample? LastAvailable => _lastAvailable;
+
     public CpuUtilizationReading Observe(CpuTimesReadResult result)
     {
         ArgumentNullException.ThrowIfNull(result);

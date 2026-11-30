@@ -107,6 +107,155 @@ public sealed class MetricSamplingTests
     }
 
     [Fact]
+    public async Task SynchronousCpuBlockDoesNotDelayRamStartup()
+    {
+        using var cpuEntered = new ManualResetEventSlim();
+        using var cpuRelease = new ManualResetEventSlim();
+        using var cancellation = new CancellationTokenSource();
+        var ramPublished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cpuPublishCount = 0;
+
+        var monitor = CreateSynchronousMonitor(
+            token =>
+            {
+                cpuEntered.Set();
+                cpuRelease.Wait(token);
+                return Task.FromResult(SuccessfulCpuTimes());
+            },
+            _ => Task.FromResult(SuccessfulMemoryStatus()),
+            _ => Interlocked.Increment(ref cpuPublishCount),
+            _ => ramPublished.TrySetResult());
+
+        var run = Task.Run(() => monitor.RunAsync(cancellation.Token));
+        try
+        {
+            Assert.True(cpuEntered.Wait(TimeSpan.FromSeconds(5)));
+            await ramPublished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(0, Volatile.Read(ref cpuPublishCount));
+        }
+        finally
+        {
+            cpuRelease.Set();
+            await cancellation.CancelAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task SynchronousRamBlockDoesNotDelayCpuStartup()
+    {
+        using var ramEntered = new ManualResetEventSlim();
+        using var ramRelease = new ManualResetEventSlim();
+        using var cancellation = new CancellationTokenSource();
+        var cpuPublished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var ramPublishCount = 0;
+
+        var monitor = CreateSynchronousMonitor(
+            _ => Task.FromResult(SuccessfulCpuTimes()),
+            token =>
+            {
+                ramEntered.Set();
+                ramRelease.Wait(token);
+                return Task.FromResult(SuccessfulMemoryStatus());
+            },
+            _ => cpuPublished.TrySetResult(),
+            _ => Interlocked.Increment(ref ramPublishCount));
+
+        var run = Task.Run(() => monitor.RunAsync(cancellation.Token));
+        try
+        {
+            Assert.True(ramEntered.Wait(TimeSpan.FromSeconds(5)));
+            await cpuPublished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(0, Volatile.Read(ref ramPublishCount));
+        }
+        finally
+        {
+            ramRelease.Set();
+            await cancellation.CancelAsync();
+            await run.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+    }
+
+    [Fact]
+    public async Task UnexpectedCpuFaultPublishesFailedReadingAndIsObserved()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var ramPublished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cpuReadings = new CpuReadingCollector();
+        var ramPublishCount = 0;
+
+        var monitor = CreateSynchronousMonitor(
+            UnexpectedCpuFault,
+            _ => Task.FromResult(SuccessfulMemoryStatus()),
+            cpuReadings.Publish,
+            _ =>
+            {
+                if (Interlocked.Increment(ref ramPublishCount) == 3)
+                {
+                    ramPublished.TrySetResult();
+                    cancellation.Cancel();
+                }
+            });
+
+        var run = monitor.RunAsync(cancellation.Token);
+        try
+        {
+            await ramPublished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(Volatile.Read(ref ramPublishCount) >= 3);
+            cpuReadings.AssertSingleFailedReading();
+        }
+        finally
+        {
+            await cancellation.CancelAsync();
+        }
+
+        await AssertUnexpectedFaultObserved(run);
+    }
+
+    private static Task<CpuTimesReadResult> UnexpectedCpuFault(CancellationToken _) =>
+        throw new InvalidOperationException("Unexpected CPU collector defect.");
+
+    private static async Task AssertUnexpectedFaultObserved(Task run) =>
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => run.WaitAsync(TimeSpan.FromSeconds(5)));
+
+    private sealed class CpuReadingCollector
+    {
+        private readonly System.Collections.Concurrent.ConcurrentQueue<CpuUtilizationReading> _readings = new();
+
+        public void Publish(CpuUtilizationReading reading) => _readings.Enqueue(reading);
+
+        public void AssertSingleFailedReading()
+        {
+            var failed = Assert.Single(_readings);
+            Assert.Equal(CpuUtilizationAvailability.Failed, failed.Availability);
+        }
+    }
+
+    private static readonly DateTimeOffset SampleTime =
+        new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private static CpuTimesReadResult SuccessfulCpuTimes() =>
+        CpuTimesReadResult.Success(new CpuTimes(100, 200, 100, SampleTime));
+
+    private static MemoryStatusReadResult SuccessfulMemoryStatus() =>
+        MemoryStatusReadResult.Success(
+            new MemoryStatus(16UL * 1024 * 1024 * 1024, 4UL * 1024 * 1024 * 1024, SampleTime));
+
+    private static SystemMetricsMonitor CreateSynchronousMonitor(
+        Func<CancellationToken, Task<CpuTimesReadResult>> readCpuTimes,
+        Func<CancellationToken, Task<MemoryStatusReadResult>> readMemoryStatus,
+        Action<CpuUtilizationReading> publishCpu,
+        Action<RamUsageReading> publishRam) =>
+        new(
+            readCpuTimes,
+            readMemoryStatus,
+            TimeSpan.FromSeconds(1),
+            publishCpu,
+            publishRam,
+            (_, _) => Task.CompletedTask);
+
+    [Fact]
     public async Task SlowCpuDoesNotBlockRamAndCancellationStopsBoth()
     {
         var cpuStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

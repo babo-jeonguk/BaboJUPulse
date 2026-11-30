@@ -33,16 +33,34 @@ public sealed class SystemMetricsMonitor
             async cancellationToken => cpuTracker.Observe(
                 await readCpuTimes(cancellationToken).ConfigureAwait(false)),
             publishCpu,
-            delay);
+            delay,
+            _ => CpuUtilizationReading.Failed(cpuTracker.LastAvailable));
 
         _ramLoop = new MetricSamplingLoop<RamUsageReading>(
             interval,
             async cancellationToken => ramTracker.Observe(
                 await readMemoryStatus(cancellationToken).ConfigureAwait(false)),
             publishRam,
-            delay);
+            delay,
+            _ => RamUsageReading.Failed(ramTracker.LastAvailable));
     }
 
-    public Task RunAsync(CancellationToken cancellationToken) =>
-        Task.WhenAll(_cpuLoop.RunAsync(cancellationToken), _ramLoop.RunAsync(cancellationToken));
+    public Task RunAsync(CancellationToken cancellationToken)
+    {
+        var cpu = StartLoop(_cpuLoop, cancellationToken);
+        var ram = StartLoop(_ramLoop, cancellationToken);
+        return Task.WhenAll(cpu, ram);
+    }
+
+    /// <summary>
+    /// Each loop starts on its own long-running task. The synchronous portion of a
+    /// native read can therefore block only its own loop, and neither loop can wait
+    /// for the other to reach its first await.
+    /// </summary>
+    private static Task StartLoop<T>(MetricSamplingLoop<T> loop, CancellationToken cancellationToken) =>
+        Task.Factory.StartNew(
+            () => loop.RunAsync(cancellationToken),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default).Unwrap();
 }

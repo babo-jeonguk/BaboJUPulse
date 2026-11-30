@@ -8,6 +8,8 @@ public sealed class RamUsageTracker
 {
     private RamUsageSample? _lastAvailable;
 
+    public RamUsageSample? LastAvailable => _lastAvailable;
+
     public RamUsageReading Observe(MemoryStatusReadResult result)
     {
         ArgumentNullException.ThrowIfNull(result);

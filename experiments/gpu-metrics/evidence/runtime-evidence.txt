@@ -1,0 +1,199 @@
+# Issue #27 runtime evidence
+
+Sanitized observation record for the GPU utilization and VRAM source research. Raw process IDs, raw LUIDs, machine names, user paths, and process inventories are intentionally omitted. The probe output below uses session-local adapter indexes and aggregate values.
+
+## Environment
+
+- Windows 11 Pro 24H2, build 26100.9711, x64. The registry `ProductName` value reports "Windows 10 Pro"; `dxdiag` and the build number identify Windows 11 24H2.
+- Locale: ko-KR. Performance counter names exposed by this system were English; no localized-only counter name was available to exercise.
+- CPU: Intel Core i7-10510U, 8 logical processors.
+- RAM: 16 GiB.
+- GPU: Intel UHD Graphics (integrated/UMA), driver 30.0.101.1338 dated 2022-01-20, WDDM 3.0, DirectX 12, display 3840x2160.
+- DXGI adapters: 2.
+  - Hardware: Intel UHD Graphics, vendor 0x8086, device 0x9B41, flags None.
+  - Software: Microsoft Basic Render Driver, vendor 0x1414, device 0x008C, flags Software.
+- DXGI capacities for the hardware adapter: `DedicatedVideoMemory=134217728` (128 MiB), `DedicatedSystemMemory=0`, `SharedSystemMemory=8461398016`.
+- Execution: normal user, no elevation. An elevated Task Manager instance was already running and could not be captured or controlled by the normal-user probe.
+
+## Commands used
+
+```text
+GpuMetricsProbe.exe --self-test
+GpuMetricsProbe.exe --samples 6 --interval-ms 2000
+GpuMetricsProbe.exe --samples 12 --interval-ms 2000 --workload-seconds 8 --workload-warmup-samples 2
+GpuMetricsProbe.exe --samples 12 --interval-ms 2000   # while two headless Edge workloads were running
+```
+
+The workload is the repository's `Workload.html`, run by headless Microsoft Edge with `--enable-gpu --use-angle=d3d11`. Two-workload runs start two independent Edge instances with separate temporary profiles.
+
+## Self-test
+
+```text
+self-test: PASS (24/24)
+```
+
+The self-test covers observed and malformed instance shapes, same-engine process summing, distinct-engine maximum, separate adapters, invalid status, over-range rejection, saturation tolerance, available zero, duplicate names, empty instances, engine-type conflict, dedicated/shared separation, zero capacity, usage above capacity, missing/ambiguous/invalid memory instances, and software-adapter detection.
+
+## Observed counter schema
+
+```text
+GPU Engine
+  counters: Utilization Percentage, Running Time
+  shape: pid_<n>_luid_<hi>_<lo>_phys_<n>_eng_<n>_engtype_<type>
+  types observed: 3D, Copy, VideoDecode, VideoProcessing, GDI Render, LegacyOverlay, empty
+GPU Adapter Memory
+  counters: Dedicated Usage, Shared Usage, Total Committed
+  shape: luid_<hi>_<lo>_phys_<n>
+GPU Local Adapter Memory
+  counter: Local Usage; shape adds part_<n>
+GPU Non Local Adapter Memory
+  counter: Non Local Usage; instance shape is the literal wildcard in the observed listing
+GPU Process Memory
+  counters: Dedicated Usage, Local Usage, Non Local Usage, Shared Usage, Total Committed
+  shape: pid_<n>_luid_<hi>_<lo>_phys_<n>
+```
+
+- Engine instances: 326-365 depending on running processes; 13 physical-engine groups; 2 LUIDs (hardware and software).
+- Adapter memory instances: 2 (one per LUID).
+- English counter addition: `0x00000000` for engine, dedicated, and shared paths.
+- The localized API (`PdhAddCounterW`) also accepted the English GPU and Processor paths on this ko-KR system. This system did not expose a localized-only name, so localization fallback was not exercised.
+- First collection: the engine array returned `0xC0000BBA (PDH_CSTATUS_INVALID_DATA)`; the dedicated and shared memory arrays returned valid data. The engine values became valid after the next collection.
+- Invalid counter name: `0xC0000BB9 (PDH_CSTATUS_NO_COUNTER)`.
+- Invalid object name: `0xC0000BB8 (PDH_CSTATUS_NO_OBJECT)`.
+- Wildcard dynamic instances were returned by `PdhGetFormattedCounterArrayW` after `PdhAddEnglishCounterW` with a wildcard path; the documented expansion procedure was not required in this observed case.
+
+## Runtime excerpts
+
+### A. Baseline with no GPU workload rendering (earlier session)
+
+```text
+sample[0] utilization=0.00% engine=phys0/eng0/3D contributors=24 maxProcess=0.00%
+         dedicatedUsedBytes=0 dedicatedCapacityBytes=134217728 dedicatedPercent=0.00%
+         sharedUsedBytes=452874240
+sample[1] utilization=0.00% ...
+event: workload=started sample=2
+sample[3] engineItems=352 engineValid=339 engineInvalid=13
+         utilization=unavailable reason=engine instance status 0xC0000BBA
+sample[4] utilization=63.13% maxProcess=62.99% sharedUsedBytes=708812800
+sample[5] utilization=84.57% maxProcess=84.55% sharedUsedBytes=729686016
+event: workload=stopped sample=6 cleanup=ok
+sample[6] utilization=0.01% engineItems=339 sharedUsedBytes=464478208
+sample[7] utilization=0.00% ...
+```
+
+This run started with no measurable 3D-engine activity, rose during the workload, and returned to zero after the workload stopped. The 13 new Edge engine instances were invalid for one collection and were reported unavailable, not zero.
+
+### B. Baseline with the interactive desktop/agent UI active
+
+```text
+sample[0] utilization=38.18% maxProcess=38.18% sharedUsedBytes=628994048
+sample[1] utilization=39.77% maxProcess=39.72% sharedUsedBytes=628994048
+event: workload=started sample=2
+sample[3] engineItems=339 engineValid=326 engineInvalid=13
+         utilization=unavailable reason=engine instance status 0xC0000BBA
+sample[4] utilization=70.81% maxProcess=38.45% sharedUsedBytes=892051456
+sample[5] utilization=71.47% maxProcess=40.87% sharedUsedBytes=889372672
+event: workload=stopped sample=6 cleanup=ok
+sample[6] utilization=31.49% maxProcess=31.33% sharedUsedBytes=629116928
+sample[8] utilization=39.64% maxProcess=39.57% sharedUsedBytes=629116928
+```
+
+The desktop compositor and the interactive agent UI contribute to the same 3D engine. A true idle state is not always available on an interactive desktop, so both baseline shapes are recorded.
+
+### C. Two independent workloads sharing the same 3D engine
+
+```text
+sample[0] utilization=88.76% engine=phys0/eng0/3D contributors=25 maxProcess=30.59%
+sample[1] utilization=82.16% ... maxProcess=28.67%
+sample[5] utilization=84.50% ... maxProcess=29.23%
+sample[11] utilization=78.73% ... maxProcess=27.83%
+sample[n].mapping: engineLuids=2 unmatchedEngine=0 memoryLuids=2 unmatchedMemory=0
+dedicatedUsedBytes=0 dedicatedCapacityBytes=134217728 sharedUsedBytes=1118089216..1137242112
+```
+
+The busiest engine's summed utilization is roughly 2.7-3.0 times the largest single-process contribution. This is direct evidence that using the per-process maximum would undercount a shared engine.
+
+### D. Saturation behavior
+
+A stricter 1.0-point over-range tolerance produced one unavailable sample out of 20 saturated two-workload samples:
+
+```text
+utilization=unavailable reason=summed engine utilization 101.83 is outside the measurement tolerance
+```
+
+Other saturated samples retained raw values such as 100.01%, 100.04%, 100.39%, and 100.48% with `saturated=true`. The probe now uses a documented 2.0-point measurement tolerance and retains the raw value plus the saturation flag; values clearly above the tolerance, such as the controlled 70% + 60% example, remain unavailable.
+
+### E. WMI performance-provider cross-check
+
+WMI exposes the same performance provider through a different API. A time-aligned sample during two workloads gave:
+
+```text
+WMI GPUAdapterMemory hardware adapter: dedicated=0 shared=1263472640 totalCommitted=3295305728
+PDH GPUAdapterMemory hardware adapter: dedicated=0 shared=1259429888
+WMI top GPUEngine 3D contributors: 27%, 27%, 25%
+```
+
+The dedicated and shared values agree closely. `TotalCommitted` is much larger than dedicated plus shared and was not used as VRAM usage. This is a same-provider cross-check, not an independent source.
+
+### F. DXGI process usage versus adapter-wide usage
+
+```text
+DXGI QueryVideoMemoryInfo for the probe process: local CurrentUsage=0 bytes, non-local CurrentUsage=0 bytes
+PDH GPU Adapter Memory shared usage: 452874240 .. 1263472640 bytes depending on activity
+```
+
+`QueryVideoMemoryInfo` reported the probe process's own zero usage while the adapter-wide shared usage was hundreds of megabytes. It is not a system-wide VRAM source.
+
+## Overhead observations
+
+These are observations, not benchmarks. They include probe parsing, console output, and (for workload runs) probe-managed Edge startup/cleanup where applicable.
+
+| Run | Samples / interval | Total PDH latency (min/avg/max) | Probe CPU | Working set | Private bytes |
+| --- | --- | --- | --- | --- | --- |
+| No workload | 6 / 2000 ms | 1.80 / 4.13 / 13.69 ms | 453 ms over 10.16 s | 42.9 MB | 18.7 MB |
+| One workload | 12 / 2000 ms | 1.51 / 3.19 / 10.73 ms | 1672 ms over 23.15 s | 50.2 MB | 22.5 MB |
+| Two workloads | 12 / 2000 ms | 1.79 / 4.40 / 18.80 ms | 953 ms over 24.3 s | 44.9 MB | 20.3 MB |
+
+An earlier two-workload run observed a maximum total latency of 53.19 ms (collection 4.46 ms, formatting 50.22 ms) with 365 engine instances. Logical CPU count: 8. Workload cleanup reported `cleanup=ok`; the probe closed its PDH query and exited with status 0. The probe process's interval CPU varied with console output, GC, and workload lifecycle, so the CPU column is approximate.
+
+## Scenario matrix
+
+| Scenario | Result | Notes |
+| --- | --- | --- |
+| Normal-user PDH GPU counter access | PASS | Engine and adapter-memory counters added and collected without elevation. |
+| English counter paths via `PdhAddEnglishCounterW` | PASS | All three candidate paths added with status 0. |
+| Localized-name behavior | NOT TESTED | ko-KR system exposed English names; a localized-only name was not available. |
+| Wildcard dynamic instance enumeration | PASS | 326-365 engine instances, 2 memory instances, changes with workload. |
+| First rate-counter baseline | PASS | Engine array `PDH_CSTATUS_INVALID_DATA` after one collection; valid after the next. |
+| Buffer sizing and retry | PASS | Two-call size/data pattern with 184-byte memory arrays and 339-365 engine items. |
+| Per-item status checking | PASS | 13 new workload instances invalid for one collection; reported unavailable. |
+| DXGI-to-PDH LUID mapping | PASS | 2/2 LUIDs matched; 0 unmatched engine or memory instances. |
+| Software-adapter exclusion | PASS | DXGI software flag recognized; software adapter excluded. |
+| Busiest-engine utilization response | PASS | 0% baseline -> 63-85%; desktop-active baseline -> 71%; two workloads -> 77-89%. |
+| Multiple processes on one engine | PASS | Summed engine ~77-89% versus maximum process ~28-31%. |
+| Distinct engines not summed | PASS | Controlled examples; runtime had 13 groups and 3D as the busiest. |
+| Adapters not merged | PASS | Controlled examples; runtime had one hardware adapter. |
+| Invalid/missing instances | PASS | Runtime invalid status and invalid paths; controlled missing/ambiguous cases. |
+| Zero versus unavailable | PASS | Dedicated usage 0 available; invalid status/missing instance unavailable. |
+| Saturation/over-range handling | PASS, CONDITIONAL | Observed sums up to 101.83; raw value + saturation flag within 2.0 tolerance; larger values unavailable. |
+| Dedicated VRAM system-wide semantics | PASS, LIMITATION | Dedicated usage remained 0 on the UMA iGPU; capacity 128 MiB is a reservation, not overall GPU memory use. |
+| Shared memory kept separate | PASS | Shared usage 452 MB-1.26 GB; never added to dedicated. |
+| Dedicated percentage eligibility | PASS | 0/128 MiB = 0%; controlled usage-above-capacity and zero-capacity cases withhold percentage. |
+| DXGI process-scoped memory | PASS | Probe process usage 0 bytes while adapter shared usage was hundreds of MB. |
+| Task Manager parity | NOT TESTED (BLOCKED) | Existing elevated Task Manager could not be captured/controlled without elevation. |
+| WMI cross-check | PASS (same provider) | Shared values 1.263 GB vs 1.259 GB. |
+| Two-second sampling cost | PASS, OBSERVED | Typical total PDH latency 1.5-19 ms; observed maximum 53 ms; ample headroom at 2 s. |
+| Cleanup and process exit | PASS | Edge tree and temporary profile removed; PDH query closed; exit 0. |
+| Windows 10 | NOT TESTED | Only Windows 11 24H2 was available. |
+| Discrete GPU / multi-GPU / hybrid | NOT TESTED | Only one Intel iGPU plus the software adapter. |
+| Other locales with localized-only names | NOT TESTED | ko-KR exposed English counter names. |
+| Device/driver change, reboot, LUID persistence | NOT TESTED | LUID was used only as a session-local join key. |
+
+## Limitations and blockers
+
+- Task Manager parity was not measured because an elevated Task Manager instance was already running. The normal-user probe did not elevate, capture, or control it. The WMI cross-check uses the same underlying performance provider and is not independent.
+- The tested hardware is a single Intel UMA iGPU with one software adapter. No discrete GPU, multi-GPU, linked-GPU, hybrid/MUX, Windows 10, or device-change coverage is claimed.
+- `GPU Engine` and `GPU Adapter Memory` are documented only indirectly through the PDH consumption model and the Task Manager GPU article. The instance naming and per-engine grouping are observed behavior, not a stable public contract.
+- The exact accounting of `Shared Usage` and the meaning of `Total Committed` were not established from primary documentation; `Total Committed` was not used as VRAM usage.
+- Summed per-process engine utilization can exceed 100 slightly because the values are independently sampled/rounded. The probe retains the raw value and a saturation flag within a 2.0-point tolerance; the display policy for saturated values is a product decision.
+- The probe's own process CPU observation varied with console output, GC, and workload lifecycle; it is not a production benchmark.

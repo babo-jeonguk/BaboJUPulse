@@ -1,0 +1,87 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>gpu-metrics-probe-workload</title>
+<style>
+html, body { margin: 0; background: #000; overflow: hidden; }
+canvas { display: block; width: 100vw; height: 100vh; }
+</style>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, powerPreference: 'high-performance' });
+if (!gl) {
+  document.title = 'gpu-metrics-probe-no-webgl2';
+} else {
+  const vertexSource = `#version 300 es
+  in vec2 p;
+  void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
+  const fragmentSource = `#version 300 es
+  precision highp float;
+  uniform float t;
+  uniform sampler2D s0;
+  uniform sampler2D s1;
+  out vec4 o;
+  void main() {
+    vec2 uv = gl_FragCoord.xy / vec2(1280.0, 720.0);
+    float a = 0.0;
+    for (int i = 0; i < 96; i++) {
+      float f = float(i) * 0.031 + t;
+      a += sin(uv.x * f) * cos(uv.y * f);
+    }
+    vec4 x = texture(s0, uv + a * 0.001);
+    vec4 y = texture(s1, uv - a * 0.001);
+    o = vec4(0.5 + 0.5 * sin(a + x.r + y.g), 0.5 + 0.5 * cos(a + y.b), 0.5, 1.0);
+  }`;
+
+  function compile(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(shader));
+    }
+    return shader;
+  }
+
+  const program = gl.createProgram();
+  gl.attachShader(program, compile(gl.VERTEX_SHADER, vertexSource));
+  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragmentSource));
+  gl.linkProgram(program);
+  gl.useProgram(program);
+
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const location = gl.getAttribLocation(program, 'p');
+  gl.enableVertexAttribArray(location);
+  gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
+
+  function createTexture(unit) {
+    const texture = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 4096, 4096, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    return texture;
+  }
+
+  createTexture(0);
+  createTexture(1);
+  gl.uniform1i(gl.getUniformLocation(program, 's0'), 0);
+  gl.uniform1i(gl.getUniformLocation(program, 's1'), 1);
+  canvas.width = 1280;
+  canvas.height = 720;
+  const start = performance.now();
+
+  function frame() {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    gl.uniform1f(gl.getUniformLocation(program, 't'), (performance.now() - start) * 0.001);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+  document.title = 'gpu-metrics-probe-webgl2-running';
+}
+</script>

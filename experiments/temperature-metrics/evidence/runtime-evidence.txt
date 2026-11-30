@@ -1,0 +1,81 @@
+Issue #30 runtime evidence
+Date: 2026-11-30
+Probe: experiments/temperature-metrics/TemperatureMetricsProbe
+Build: .NET SDK 10.0.404, win-x64 self-contained, Release
+Base: 0ee636e8d332b20711bf1d23fc6054477a06ce45
+
+Environment
+- Windows 11 Pro, build 26100 (24H2), x64.
+- Normal user: admin=False. The probe did not elevate.
+- CPU: Intel Core i7-10510U, 4 cores / 8 logical processors.
+- GPU: Intel UHD Graphics, driver 30.0.101.1338, PCI vendor/device 0x8086/0x9B41.
+- Intel Level Zero loader: 1.7.4 (installed by the graphics driver).
+- NVIDIA NVML runtime: absent.
+- AMD ADLX runtime: absent.
+- PawnIO driver: not installed (no uninstall registry key, no service).
+- ACPI MSAcpi_ThermalZoneTemperature instances: 0.
+- Win32_TemperatureProbe instances: 0.
+
+Self-test
+All 22 native-layout and pure-conversion checks passed.
+selfTest.failures=0
+
+Command
+TemperatureMetricsProbe.exe --samples 6 --interval-ms 3000 --workload-seconds 12 --recovery-samples 2
+
+Output
+temperature-metrics probe (read-only)
+environment os=Microsoft Windows 10.0.26100 build=26100 processArch=X64 admin=False
+cpu.identifier=Intel64 Family 6 Model 142 Stepping 12, GenuineIntel logicalProcessors=8
+vendor.nvml=absent vendor.adlx=absent vendor.levelZeroLoader=present
+thermalZone.initMs=927.02
+thermalZone.counter=available counterSet=Thermal Zone Information source=ACPI thermal zone (not CPU package)
+levelZero.initMs=38.81
+levelZero.runtime=available devices=1
+levelZero.device[0] vendor=0x8086 device=0x9B41 name=Intel(R) Graphics [0x9b41] temperatureSensors=0 sensorError=none
+sample[0] phase=baseline elapsedS=0.0 thermalReadMs=10.93 levelZeroReadMs=0.79 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=332K/58.85C highPrecision=3322tenthsK/59.05C passive=100.0% throttle=0
+sample[1] phase=baseline elapsedS=3.0 thermalReadMs=3.41 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=330K/56.85C highPrecision=3302tenthsK/57.05C passive=100.0% throttle=0
+sample[2] phase=baseline elapsedS=6.0 thermalReadMs=4.57 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=330K/56.85C highPrecision=3302tenthsK/57.05C passive=100.0% throttle=0
+sample[3] phase=baseline elapsedS=9.1 thermalReadMs=3.41 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=328K/54.85C highPrecision=3282tenthsK/55.05C passive=100.0% throttle=0
+sample[4] phase=baseline elapsedS=12.1 thermalReadMs=3.35 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=328K/54.85C highPrecision=3282tenthsK/55.05C passive=100.0% throttle=0
+sample[5] phase=baseline elapsedS=15.1 thermalReadMs=4.89 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=328K/54.85C highPrecision=3282tenthsK/55.05C passive=100.0% throttle=0
+sample[6] phase=workload elapsedS=15.1 thermalReadMs=4.32 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=328K/54.85C highPrecision=3282tenthsK/55.05C passive=100.0% throttle=0
+sample[7] phase=workload elapsedS=23.3 thermalReadMs=2.36 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=334K/60.85C highPrecision=3342tenthsK/61.05C passive=100.0% throttle=0
+sample[8] phase=workload elapsedS=26.3 thermalReadMs=2.32 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=335K/61.85C highPrecision=3352tenthsK/62.05C passive=100.0% throttle=0
+sample[9] phase=workload elapsedS=29.3 thermalReadMs=3.34 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=335K/61.85C highPrecision=3352tenthsK/62.05C passive=100.0% throttle=0
+workload.stopped requestedSeconds=12 safetyStop=False
+sample[10] phase=recovery elapsedS=29.3 thermalReadMs=3.40 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=335K/61.85C highPrecision=3352tenthsK/62.05C passive=100.0% throttle=0
+sample[11] phase=recovery elapsedS=32.3 thermalReadMs=3.59 levelZeroReadMs=0.00 thermal=ok zones=1 levelZeroTempReadings=0
+  zone name=\_TZ.THM0 temperature=333K/59.85C highPrecision=3332tenthsK/60.05C passive=100.0% throttle=0
+summary samples=12 elapsedS=32.4 readLatencyMs=min=2.32 median=3.41 max=10.93 processCpuMs=89188 workingSetDeltaBytes=5079040
+exit=0
+
+Supplemental checks
+- PDH counter set paths observed on the tested system:
+  \Thermal Zone Information(*)\High Precision Temperature
+  \Thermal Zone Information(*)\Throttle Reasons
+  \Thermal Zone Information(*)\% Passive Limit
+  \Thermal Zone Information(*)\Temperature
+- Get-Counter on the same PDH provider returned the same shape and units (a same-source check, not independent verification): Temperature near 327-329 K, High Precision Temperature near 3272-3292, % Passive Limit 100, Throttle Reasons 0.
+- WMI MSAcpi_ThermalZoneTemperature class exists but had no instances.
+- WMI Win32_TemperatureProbe had no instances; Microsoft documents that current WMI implementations do not populate CurrentReading.
+- LibreHardwareMonitor was not initialized or executed. Source review found that its Intel CPU package sensor reads IA32_PACKAGE_THERM_STATUS through the PawnIO kernel driver. PawnIO is not installed on the tested system, and installing or loading it is outside the research constraints.
+- Intel Level Zero initialized as a normal user and enumerated the expected Intel device, but reported zero temperature sensors and zero frequency, power, engine, and memory Sysman components.
+
+Limitations
+- The ACPI zone responded to CPU load (about 54.85 C idle, 62.05 C during the bounded workload, 59.85 C during recovery), but this does not prove that the zone is a CPU package sensor.
+- No independent CPU package reference was available because no safe normal-user package source existed.
+- No GPU temperature reference was available because the installed Intel runtime exposed no temperature sensor, and NVIDIA/AMD hardware and runtimes were absent.
+- The test covers one Intel UHD laptop, one driver version, and one Windows build. It does not establish coverage for other Intel, NVIDIA, or AMD hardware, or for Windows 10.
+- Timings are observations from one run, not a benchmark.

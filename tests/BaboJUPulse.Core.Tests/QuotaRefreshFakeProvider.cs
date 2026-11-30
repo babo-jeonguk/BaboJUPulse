@@ -6,6 +6,8 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
 {
     private readonly QuotaObservation _observation;
     private readonly Queue<QuotaObservation> _queued = new();
+    private readonly object _callGate = new();
+    private readonly List<(int Count, TaskCompletionSource Completion)> _callWaiters = [];
     private TaskCompletionSource<QuotaReadResult>? _release;
     private bool _throws;
     private bool _throwsSynchronously;
@@ -55,11 +57,19 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
 
     internal async Task WaitForCallsAsync(int count)
     {
-        for (var attempt = 0; attempt < 500 && Calls < count; attempt++)
+        TaskCompletionSource completion;
+        lock (_callGate)
         {
-            await Task.Delay(10).ConfigureAwait(false);
+            if (Calls >= count)
+            {
+                return;
+            }
+
+            completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _callWaiters.Add((count, completion));
         }
 
+        await completion.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
         Assert.True(Calls >= count);
     }
 
@@ -67,7 +77,20 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
     {
         _ = account;
         _ = cancellationToken;
-        _ = Interlocked.Increment(ref _calls);
+        var calls = Interlocked.Increment(ref _calls);
+        lock (_callGate)
+        {
+            for (var index = _callWaiters.Count - 1; index >= 0; index--)
+            {
+                if (_callWaiters[index].Count > calls)
+                {
+                    continue;
+                }
+
+                _callWaiters[index].Completion.TrySetResult();
+                _callWaiters.RemoveAt(index);
+            }
+        }
 
         if (_throwsSynchronously)
         {

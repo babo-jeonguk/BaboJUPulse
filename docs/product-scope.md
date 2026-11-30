@@ -32,7 +32,7 @@ The final product keeps the persistent taskbar readout as a goal. No supported t
 - CPU utilization.
 - RAM usage.
 - GPU utilization.
-- GPU VRAM usage.
+- GPU dedicated and shared memory.
 - CPU and GPU temperatures where the hardware, driver, and vendor interfaces expose them.
 
 Readings must carry their own freshness and availability. A metric that cannot be read is shown as unavailable, not as zero. CPU utilization and RAM usage have decided initial sources in [ADR-0004](adr/0004-system-metric-sources.md). GPU utilization and dedicated/shared GPU memory have a conditional source decision in [ADR-0005](adr/0005-gpu-and-vram-metric-sources.md) for one hardware adapter and one physical node; unsupported adapters and mappings stay explicit. CPU and GPU temperatures remain deferred candidates; their availability depends on the eventual source decision and on the hardware, drivers, and vendor interfaces.

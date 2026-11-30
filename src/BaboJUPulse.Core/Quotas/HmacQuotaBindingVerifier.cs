@@ -17,6 +17,12 @@ public sealed class HmacQuotaBindingVerifier : IQuotaBindingVerifier, IDisposabl
             throw new ArgumentException("A binding fingerprint is required.", nameof(expectedFingerprint));
         }
 
+        if (key.Length < QuotaBindingFingerprint.MinimumKeyBytes ||
+            key.Length > QuotaBindingFingerprint.MaximumKeyBytes)
+        {
+            throw new ArgumentException("The binding key length is outside the supported range.", nameof(key));
+        }
+
         _key = key.ToArray();
         _expectedFingerprint = expectedFingerprint;
     }

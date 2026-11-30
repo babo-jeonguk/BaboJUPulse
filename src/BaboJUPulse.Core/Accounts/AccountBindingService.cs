@@ -91,6 +91,10 @@ public sealed class AccountBindingService
         return _keyStore.Read(AccountKeyTarget.Create(configuration.AccountId, configuration.BindingKeyId));
     }
 
+    public static bool IsValidKey(ReadOnlySpan<byte> key) =>
+        key.Length >= QuotaBindingFingerprint.MinimumKeyBytes &&
+        key.Length <= QuotaBindingFingerprint.MaximumKeyBytes;
+
     public void WriteKey(BindingSecret secret)
     {
         ArgumentNullException.ThrowIfNull(secret);

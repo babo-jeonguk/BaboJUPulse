@@ -1,8 +1,7 @@
 using System.Security.Cryptography;
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
 
-namespace BaboJUPulse.Accounts;
+namespace BaboJUPulse.Core.Accounts;
 
 /// <summary>
 /// Handles loading, enabling, disabling, alias changes, and removal for the local
@@ -10,7 +9,7 @@ namespace BaboJUPulse.Accounts;
 /// refresh runtime, and a failed activation leaves the saved state disabled or
 /// unchanged.
 /// </summary>
-internal sealed class AccountSettingsService
+public sealed class AccountSettingsService
 {
     private readonly LocalAccountStore _store;
     private readonly AccountRuntime _runtime;
@@ -19,7 +18,7 @@ internal sealed class AccountSettingsService
     private readonly Action<string> _showMessage;
     private readonly SemaphoreSlim _operationGate;
 
-    internal AccountSettingsService(
+    public AccountSettingsService(
         LocalAccountStore store,
         AccountRuntime runtime,
         AccountBindingService binding,
@@ -35,7 +34,7 @@ internal sealed class AccountSettingsService
         _operationGate = operationGate;
     }
 
-    internal async Task LoadAsync(CancellationToken cancellationToken)
+    public async Task LoadAsync(CancellationToken cancellationToken)
     {
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -60,10 +59,10 @@ internal sealed class AccountSettingsService
             }
 
             var key = _binding.ReadKey(configuration);
-            if (key is null)
+            if (key is null || !AccountBindingService.IsValidKey(key))
             {
                 _runtime.PublishBindingFailure();
-                _showMessage("The protected account binding key is missing. Rebind or remove the account.");
+                _showMessage("The protected account binding key is missing or invalid. Rebind or remove the account.");
                 return;
             }
 
@@ -92,7 +91,7 @@ internal sealed class AccountSettingsService
         }
     }
 
-    internal async Task<AccountOperationResult> EnableAsync(CancellationToken cancellationToken)
+    public async Task<AccountOperationResult> EnableAsync(CancellationToken cancellationToken)
     {
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -103,7 +102,7 @@ internal sealed class AccountSettingsService
             }
 
             var key = _binding.ReadKey(configuration);
-            if (key is null)
+            if (key is null || !AccountBindingService.IsValidKey(key))
             {
                 _runtime.PublishBindingFailure();
                 return AccountOperationResult.LocalBindingFailure;
@@ -151,7 +150,7 @@ internal sealed class AccountSettingsService
         }
     }
 
-    internal async Task<AccountOperationResult> DisableAsync(CancellationToken cancellationToken)
+    public async Task<AccountOperationResult> DisableAsync(CancellationToken cancellationToken)
     {
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -168,6 +167,7 @@ internal sealed class AccountSettingsService
             }
 
             _ = await _runtime.StopAsync().ConfigureAwait(false);
+            _runtime.UpdateConfiguration(updated);
             _runtime.PublishDisabled();
             return AccountOperationResult.Success;
         }
@@ -177,7 +177,7 @@ internal sealed class AccountSettingsService
         }
     }
 
-    internal async Task<AccountOperationResult> UpdateAliasAsync(string alias, CancellationToken cancellationToken)
+    public async Task<AccountOperationResult> UpdateAliasAsync(string alias, CancellationToken cancellationToken)
     {
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -213,7 +213,7 @@ internal sealed class AccountSettingsService
         }
     }
 
-    internal async Task<AccountOperationResult> RemoveAsync(CancellationToken cancellationToken)
+    public async Task<AccountOperationResult> RemoveAsync(CancellationToken cancellationToken)
     {
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

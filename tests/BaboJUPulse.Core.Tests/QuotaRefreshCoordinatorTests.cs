@@ -73,7 +73,7 @@ public sealed class QuotaRefreshCoordinatorTests
     }
 
     [Fact]
-    public async Task ReplacedGenerationCannotPublishIntoTheNewAccountRuntime()
+    public async Task StoppedScenarioDoesNotPublishWhenAnotherScenarioStarts()
     {
         using var oldScenario = new QuotaRefreshScenario(waitForStatus: QuotaRefreshStatus.Refreshing);
         oldScenario.Provider.Blocks();

@@ -21,9 +21,15 @@ internal sealed class AccountBindingTestContext : IDisposable
         Activation = new RecordingAccountActivation();
         Binding = new AccountBindingService(Keys, new ManualTimeProvider(Start));
         Workflow = new AccountBindingWorkflow(Store, Binding, Activation);
+        Runtime = CreateRuntime();
+        Settings = CreateSettings();
     }
 
     internal string Directory { get; }
+
+    internal SemaphoreSlim OperationGate { get; } = new(1, 1);
+
+    internal List<QuotaAccountState?> Published { get; } = [];
 
     internal LocalAccountStore Store { get; }
 
@@ -35,11 +41,30 @@ internal sealed class AccountBindingTestContext : IDisposable
 
     internal AccountBindingWorkflow Workflow { get; }
 
+    internal AccountRuntime Runtime { get; }
+
+    internal AccountSettingsService Settings { get; }
+
     internal CodexEnrollmentInput Input => new(
         Path.Combine(Directory, "codex.exe"),
         Directory,
         "Work account",
         ConsentGranted: true);
+
+    private AccountRuntime CreateRuntime() =>
+        new(
+            new ManualTimeProvider(Start),
+            QuotaRefreshPolicy.Default,
+            (state, _) => Published.Add(state));
+
+    private AccountSettingsService CreateSettings() =>
+        new(
+            Store,
+            Runtime,
+            Binding,
+            Workflow,
+            _ => { },
+            OperationGate);
 
     internal static QuotaEnrollment Enrollment(string suffix) =>
         new(
@@ -60,6 +85,8 @@ internal sealed class AccountBindingTestContext : IDisposable
 
     public void Dispose()
     {
+        Runtime.Dispose();
+        OperationGate.Dispose();
         try
         {
             System.IO.Directory.Delete(Directory, recursive: true);

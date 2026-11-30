@@ -105,7 +105,10 @@ internal sealed class QuotaRefreshStateStore
                   observation.AcquiredAt < existing.AcquiredAt)))
             {
                 _refreshInFlight = false;
+                _failure = null;
                 _status = QuotaRefreshStatus.Ready;
+                _consecutiveTransientFailures = 0;
+                _suspended = false;
                 _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
                 return CreateStateLocked(account, now, staleAfter);
             }

@@ -28,7 +28,7 @@ public sealed record AccountConfiguration
 
     public required string BindingFingerprint { get; init; }
 
-    public required QuotaAuthorizationKind AuthorizationKind { get; init; }
+    public QuotaAuthorizationKind? AuthorizationKind { get; init; }
 
     public DateTimeOffset? LastVerifiedAt { get; init; }
 
@@ -64,7 +64,7 @@ public sealed record AccountConfiguration
             return false;
         }
 
-        if (!Enum.IsDefined(AuthorizationKind))
+        if (AuthorizationKind is not { } authorizationKind || !Enum.IsDefined(authorizationKind))
         {
             reason = "The account authorization kind is not supported.";
             return false;
@@ -79,5 +79,6 @@ public sealed record AccountConfiguration
             new QuotaAccountId(AccountId),
             new ProviderId(ProviderId),
             Alias,
-            AuthorizationKind);
+            AuthorizationKind ?? throw new InvalidOperationException(
+                "The account authorization kind is unavailable."));
 }

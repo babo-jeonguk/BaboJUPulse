@@ -29,6 +29,17 @@ internal sealed class QuotaRefreshLifetime : IDisposable
 
     internal CancellationToken Token => _cancellation.Token;
 
+    internal Task Completion
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _completion ?? Task.CompletedTask;
+            }
+        }
+    }
+
     internal void SignalWake()
     {
         try
@@ -110,13 +121,17 @@ internal sealed class QuotaRefreshLifetime : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        lock (_gate)
         {
-            return;
-        }
+            if (_disposed)
+            {
+                return;
+            }
 
-        _disposed = true;
-        _ = StopAsync(DefaultShutdownGrace, TimeProvider.System);
+            _disposed = true;
+            _stopRequested = true;
+            _stopTask ??= StopCoreAsync(DefaultShutdownGrace, TimeProvider.System);
+        }
     }
 
     private async Task<QuotaRefreshShutdownResult> StopCoreAsync(TimeSpan grace, TimeProvider timeProvider)

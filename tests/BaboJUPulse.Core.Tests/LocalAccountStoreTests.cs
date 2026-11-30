@@ -69,6 +69,7 @@ public sealed class LocalAccountStoreTests
     [InlineData("{")]
     [InlineData("""{"version":99,"account":null}""")]
     [InlineData("""{"version":2,"account":{"accountId":"00000000-0000-0000-0000-000000000000","providerId":"codex","alias":"x","enabled":true,"providerSettings":{},"bindingKeyId":"00000000-0000-0000-0000-000000000000","bindingFingerprint":"","authorizationKind":0}}""")]
+    [InlineData("""{"version":2,"account":{"accountId":"11111111-1111-1111-1111-111111111111","providerId":"fake","alias":"x","enabled":true,"providerSettings":{},"bindingKeyId":"22222222-2222-2222-2222-222222222222","bindingFingerprint":"abc"}}""")]
     public async Task CorruptOrUnsupportedLocalStateRequiresReconfirmation(string json)
     {
         using var temp = new AccountStoreTestSupport.TempStore();

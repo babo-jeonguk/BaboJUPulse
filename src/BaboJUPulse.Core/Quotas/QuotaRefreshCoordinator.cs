@@ -144,6 +144,12 @@ public sealed class QuotaRefreshCoordinator : IDisposable
     }
 
     /// <summary>
+    /// The refresh loop completion. It completes only after any outstanding provider
+    /// read has finished, so owned resources are not released before the work ends.
+    /// </summary>
+    public Task Completion => _lifetime.Completion;
+
+    /// <summary>
     /// Requests cancellation and waits at most <paramref name="grace"/> for the loop to
     /// finish. A timed-out result does not claim that the work or its resources were
     /// released; the late result is still suppressed by the stop request.
@@ -212,6 +218,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            await WaitForOutstandingReadAsync().ConfigureAwait(false);
         }
     }
 
@@ -251,7 +258,9 @@ public sealed class QuotaRefreshCoordinator : IDisposable
     private async Task<QuotaReadResult> ReadWithTimeoutAsync(CancellationToken cancellationToken)
     {
         using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var readTask = _provider.ReadQuotaAsync(_account, timeoutCancellation.Token);
+        var readTask = Task.Run(
+            () => _provider.ReadQuotaAsync(_account, timeoutCancellation.Token),
+            timeoutCancellation.Token);
         var timeoutTask = Task.Delay(_policy.ReadTimeout, _timeProvider, timeoutCancellation.Token);
 
         var finished = await Task.WhenAny(readTask, timeoutTask).ConfigureAwait(false);
@@ -274,8 +283,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         }
 
         await timeoutCancellation.CancelAsync().ConfigureAwait(false);
-        if (!await ObserveCleanupAsync(readTask).ConfigureAwait(false) &&
-            !cancellationToken.IsCancellationRequested)
+        if (!await ObserveCleanupAsync(readTask).ConfigureAwait(false))
         {
             lock (_gate)
             {

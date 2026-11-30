@@ -8,6 +8,7 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
     private readonly Queue<QuotaObservation> _queued = new();
     private TaskCompletionSource<QuotaReadResult>? _release;
     private bool _throws;
+    private bool _throwsSynchronously;
     private QuotaFailureKind? _failure;
     private bool _blocked;
     private int _calls;
@@ -38,6 +39,8 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
 
     internal void ThrowsUnexpectedException() => _throws = true;
 
+    internal void ThrowsSynchronously() => _throwsSynchronously = true;
+
     internal void Blocks()
     {
         _blocked = true;
@@ -64,7 +67,12 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
     {
         _ = account;
         _ = cancellationToken;
-        var call = Interlocked.Increment(ref _calls);
+        _ = Interlocked.Increment(ref _calls);
+
+        if (_throwsSynchronously)
+        {
+            throw new InvalidOperationException("Synchronous test provider failure.");
+        }
 
         if (_blocked)
         {

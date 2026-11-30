@@ -96,6 +96,19 @@ public sealed class QuotaRefreshCorrectnessTests
     }
 
     [Fact]
+    public async Task SynchronousProviderExceptionPublishesATransientFailure()
+    {
+        using var scenario = new QuotaRefreshScenario();
+        scenario.Provider.ThrowsSynchronously();
+        scenario.StartScenario();
+
+        var state = await scenario.WaitForStatusAsync(QuotaRefreshStatus.TransientFailure);
+
+        Assert.Equal(QuotaFailureKind.Transient, state.Failure?.Kind);
+        await scenario.StopAsync();
+    }
+
+    [Fact]
     public async Task RepeatedStopAndDisposeDoNotTouchADisposedWakeSemaphore()
     {
         var scenario = new QuotaRefreshScenario();

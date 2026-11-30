@@ -47,7 +47,7 @@ The workload mode starts headless Microsoft Edge with [Workload.html](Workload.h
 To compare two processes sharing one physical engine, start two headless Edge instances with the same workload page before running the probe without `--workload-seconds`. Example shape (use a Windows-local copy of the publish output):
 
 ```powershell
-$edge = "$env:ProgramFiles(x86)\Microsoft\Edge\Application\msedge.exe"
+$edge = Join-Path ${env:ProgramFiles(x86)} "Microsoft\Edge\Application\msedge.exe"
 $page = (Resolve-Path .\Workload.html).Path
 $profile = Join-Path $env:TEMP ("gpu-probe-" + [guid]::NewGuid().ToString("N"))
 Start-Process $edge -ArgumentList @(

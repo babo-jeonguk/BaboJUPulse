@@ -71,7 +71,7 @@ public sealed class GpuTrayPopupViewModelTests
         time.Advance(TimeSpan.FromSeconds(2));
         viewModel.RefreshFreshness();
 
-        Assert.Equal("Stale", viewModel.GpuValue);
+        Assert.Equal("38.2% (stale)", viewModel.GpuValue);
         Assert.Contains("GPU Stale", viewModel.TrayText, StringComparison.Ordinal);
     }
 
@@ -136,7 +136,7 @@ public sealed class GpuTrayPopupViewModelTests
 
         Assert.Equal("Unavailable", viewModel.GpuValue);
         Assert.Contains("Last utilization 42.0%", viewModel.GpuRetained, StringComparison.Ordinal);
-        Assert.Contains("Last dedicated", viewModel.GpuRetained, StringComparison.Ordinal);
+        Assert.Contains("Dedicated", viewModel.GpuDetail, StringComparison.Ordinal);
         Assert.Contains("(stale)", viewModel.GpuDetail, StringComparison.Ordinal);
     }
 

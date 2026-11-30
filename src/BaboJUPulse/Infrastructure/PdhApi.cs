@@ -60,6 +60,7 @@ internal sealed class PdhQuery : IDisposable
     private const int MaximumAttempts = 4;
     private const int MaximumItems = 16_384;
     private const int MaximumBufferBytes = 16 * 1024 * 1024;
+    private const int MaximumInstanceNameLength = 1024;
     private readonly SafePdhQueryHandle _handle;
     private bool _disposed;
 
@@ -217,7 +218,7 @@ internal sealed class PdhQuery : IDisposable
             var pointer = IntPtr.Add(buffer, checked((int)(index * (uint)itemSize)));
             var native = Marshal.PtrToStructure<PdhFormattedItemNative>(pointer);
             parsed.Add(new PdhFormattedItem(
-                Marshal.PtrToStringUni(native.Name) ?? string.Empty,
+                Marshal.PtrToStringUni(native.Name, MaximumInstanceNameLength) ?? string.Empty,
                 native.Value.CStatus,
                 native.Value.DoubleValue,
                 native.Value.LargeValue));

@@ -3,9 +3,9 @@ using BaboJUPulse.Core.Metrics;
 namespace BaboJUPulse.Core.Sampling;
 
 /// <summary>
-/// Runs CPU and RAM sampling as independent loops and publishes each reading through
-/// its own callback. A slow or failing CPU read cannot delay the RAM loop, and a
-/// cancellation stops both without publishing an in-flight result.
+/// Runs CPU, RAM, and optional GPU sampling as independent loops and publishes each
+/// reading through its own callback. A slow or failing collector cannot delay its
+/// siblings, and cancellation stops all loops without publishing an in-flight result.
 /// </summary>
 public sealed class SystemMetricsMonitor : IDisposable
 {
@@ -123,9 +123,9 @@ public sealed class SystemMetricsMonitor : IDisposable
     }
 
     /// <summary>
-    /// Starts both loops on independent long-running tasks. The synchronous portion of
-    /// a native read can therefore block only its own loop, and neither loop can wait
-    /// for the other to reach its first await.
+    /// Starts every configured loop on an independent long-running task. The synchronous
+    /// portion of a native read can therefore block only its own loop, and no loop can
+    /// wait for another to reach its first await.
     /// </summary>
     public void Start()
     {
@@ -148,7 +148,7 @@ public sealed class SystemMetricsMonitor : IDisposable
 
     /// <summary>
     /// Requests cancellation asynchronously and waits at most <paramref name="grace"/>
-    /// for both loops to finish. The result reports whether completion was observed, a
+    /// for all loops to finish. The result reports whether completion was observed, a
     /// fault occurred, or uncooperative work outlived the grace period. Work that is
     /// still running keeps ownership of its cancellation source; cleanup is deferred
     /// until it completes, and late publications are suppressed by the loop.

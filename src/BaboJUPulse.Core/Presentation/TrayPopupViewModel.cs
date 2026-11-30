@@ -336,7 +336,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
             }
 
             return new GpuMetricDescription(
-                "Stale",
+                FormatStaleGpuUtilization(sample),
                 string.Empty,
                 $"Utilization stale; last {FormatClock(sample.ObservedAt)}",
                 HasCurrent: false,
@@ -492,23 +492,12 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
     private static string BuildGpuRetained(GpuMetricsReading reading)
     {
-        var parts = new List<string>(3);
         if (reading.Utilization.Current is null && reading.Utilization.Retained is { } utilization)
         {
-            parts.Add($"Last utilization {FormatGpuUtilization(utilization)} at {FormatClock(utilization.ObservedAt)}");
+            return $"Last utilization {FormatGpuUtilization(utilization)} at {FormatClock(utilization.ObservedAt)}";
         }
 
-        if (reading.Dedicated.Current is null && reading.Dedicated.Retained is { } dedicated)
-        {
-            parts.Add($"Last dedicated {FormatDedicated(dedicated)} at {FormatClock(dedicated.ObservedAt)}");
-        }
-
-        if (reading.Shared.Current is null && reading.Shared.Retained is { } shared)
-        {
-            parts.Add($"Last shared {FormatBytes(shared.UsedBytes)} at {FormatClock(shared.ObservedAt)}");
-        }
-
-        return string.Join("; ", parts);
+        return string.Empty;
     }
 
     private static string BuildGpuAccessibleName(
@@ -559,6 +548,11 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         sample.IsSaturated
             ? string.Create(CultureInfo.CurrentCulture, $"{sample.Percent:0.0}% (sat.)")
             : FormatPercent(sample.Percent);
+
+    private static string FormatStaleGpuUtilization(GpuUtilizationSample sample) =>
+        sample.IsSaturated
+            ? string.Create(CultureInfo.CurrentCulture, $"{sample.Percent:0.0}% (sat., stale)")
+            : string.Create(CultureInfo.CurrentCulture, $"{sample.Percent:0.0}% (stale)");
 
     private static string FormatBytes(ulong bytes)
     {

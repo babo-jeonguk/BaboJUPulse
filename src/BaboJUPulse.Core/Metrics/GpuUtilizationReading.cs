@@ -1,5 +1,14 @@
 namespace BaboJUPulse.Core.Metrics;
 
+/// <summary>
+/// The accepted raw utilization ceiling. Values above 100 through this bound are
+/// retained as saturated measurements; values above it are unavailable.
+/// </summary>
+public static class GpuUtilizationLimits
+{
+    public const double MaximumPercent = 102.0;
+}
+
 public enum GpuMetricAvailability
 {
     Available,
@@ -16,7 +25,7 @@ public sealed record GpuUtilizationSample
 {
     public GpuUtilizationSample(double percent, DateTimeOffset observedAt)
     {
-        if (!double.IsFinite(percent) || percent is < 0 or > 102)
+        if (!double.IsFinite(percent) || percent is < 0 or > GpuUtilizationLimits.MaximumPercent)
         {
             throw new ArgumentOutOfRangeException(nameof(percent));
         }

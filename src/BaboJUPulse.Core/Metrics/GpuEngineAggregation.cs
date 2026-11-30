@@ -12,7 +12,7 @@ public sealed record GpuEngineAggregation
         uint engineIndex,
         string engineType)
     {
-        if (!double.IsFinite(percent) || percent is < 0 or > 102)
+        if (!double.IsFinite(percent) || percent is < 0 or > GpuUtilizationLimits.MaximumPercent)
         {
             throw new ArgumentOutOfRangeException(nameof(percent));
         }

@@ -7,8 +7,8 @@ namespace BaboJUPulse.Core.Metrics;
 /// </summary>
 public static class GpuEngineEvaluator
 {
-    private const double MaximumAcceptedEngineSum = 102.0;
-    private const double MaximumAcceptedItemValue = 102.0;
+    private const double MaximumAcceptedEngineSum = GpuUtilizationLimits.MaximumPercent;
+    private const double MaximumAcceptedItemValue = GpuUtilizationLimits.MaximumPercent;
 
     public static GpuEngineEvaluation Evaluate(
         GpuAdapterSelection selection,

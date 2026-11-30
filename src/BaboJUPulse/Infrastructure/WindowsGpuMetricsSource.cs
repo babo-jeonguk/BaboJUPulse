@@ -7,7 +7,9 @@ namespace BaboJUPulse.Infrastructure;
 /// Owns one PDH query with the GPU Engine and GPU Adapter Memory wildcard counters,
 /// plus per-read DXGI adapter metadata. English counter paths and dynamic instances
 /// are used; a missing counter is isolated from its siblings. The source is called
-/// from the dedicated GPU sampling loop, which is not the WPF STA thread.
+/// from the dedicated GPU sampling loop, which is not the WPF STA thread. DXGI COM
+/// objects are created, used, and released synchronously within one read; only pure
+/// metadata crosses the boundary, so no thread-affine COM object survives an await.
 /// </summary>
 internal sealed class WindowsGpuMetricsSource : IDisposable
 {

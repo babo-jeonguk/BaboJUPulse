@@ -70,6 +70,21 @@ internal sealed class TrayUiUpdater
         }
     }
 
+    public void PublishGpu(GpuMetricsReading reading)
+    {
+        ArgumentNullException.ThrowIfNull(reading);
+
+        if (_stopped || _dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+
+        if (_publications.PublishGpu(reading))
+        {
+            ScheduleDrain();
+        }
+    }
+
     /// <summary>
     /// Evaluates freshness and updates the tooltip immediately, for example when the
     /// Tray Popup is reopening after the dispatcher was busy.
@@ -131,6 +146,11 @@ internal sealed class TrayUiUpdater
         if (publications.Ram is not null)
         {
             _viewModel.UpdateRam(publications.Ram);
+        }
+
+        if (publications.Gpu is not null)
+        {
+            _viewModel.UpdateGpu(publications.Gpu);
         }
 
         UpdateTooltip();

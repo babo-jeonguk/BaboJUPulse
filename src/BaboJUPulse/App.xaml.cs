@@ -14,6 +14,8 @@ public partial class App : System.Windows.Application, IDisposable
 {
     private static readonly TimeSpan SamplingInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan FreshnessExpiry = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan GpuSamplingInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan GpuFreshnessExpiry = TimeSpan.FromSeconds(6);
     private static readonly TimeSpan FreshnessTickInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
 
@@ -95,7 +97,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void Start()
     {
-        _viewModel = new TrayPopupViewModel(_timeProvider, FreshnessExpiry);
+        _viewModel = new TrayPopupViewModel(_timeProvider, FreshnessExpiry, GpuFreshnessExpiry);
         _popup = new TrayPopup
         {
             DataContext = _viewModel,
@@ -112,22 +114,21 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void StartSampling()
     {
-        var cpuSource = new WindowsCpuTimesSource(_timeProvider);
-        var memorySource = new WindowsMemoryStatusSource(_timeProvider);
-
-        _monitor = new SystemMetricsMonitor(
-            _ => Task.FromResult(cpuSource.Read()),
-            _ => Task.FromResult(memorySource.Read()),
+        _monitor = SystemMetricsComposition.Create(
+            _timeProvider,
             SamplingInterval,
+            GpuSamplingInterval,
             PublishCpu,
             PublishRam,
-            timeProvider: _timeProvider);
+            PublishGpu);
         _monitor.Start();
     }
 
     private void PublishCpu(CpuUtilizationReading reading) => _uiUpdater?.PublishCpu(reading);
 
     private void PublishRam(RamUsageReading reading) => _uiUpdater?.PublishRam(reading);
+
+    private void PublishGpu(GpuMetricsReading reading) => _uiUpdater?.PublishGpu(reading);
 
     private void OpenPopup()
     {

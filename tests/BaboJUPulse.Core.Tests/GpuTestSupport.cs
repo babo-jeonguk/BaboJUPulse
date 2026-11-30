@@ -73,6 +73,32 @@ internal static class GpuTestSupport
             _ => throw new ArgumentOutOfRangeException(nameof(status)),
         };
 
+    internal static GpuMetricsReading GpuAvailable(
+        double utilizationPercent,
+        ulong? dedicatedUsed = null,
+        ulong? dedicatedCapacity = null,
+        ulong? sharedUsed = null,
+        DateTimeOffset? observedAt = null,
+        string label = "Intel UHD Graphics")
+    {
+        var time = observedAt ?? Time;
+        var utilization = GpuUtilizationReading.Available(new GpuUtilizationSample(utilizationPercent, time));
+        var dedicated = dedicatedUsed is ulong used && dedicatedCapacity is ulong capacity
+            ? GpuDedicatedMemoryReading.Available(new GpuDedicatedMemorySample(used, capacity, time))
+            : GpuDedicatedMemoryReading.Unavailable(GpuUnavailableReason.CounterUnavailable, null);
+        var sharedReading = sharedUsed is ulong sharedBytes
+            ? GpuSharedMemoryReading.Available(new GpuSharedMemorySample(sharedBytes, time))
+            : GpuSharedMemoryReading.Unavailable(GpuUnavailableReason.CounterUnavailable, null);
+        return new GpuMetricsReading(label, utilization, dedicated, sharedReading);
+    }
+
+    internal static GpuMetricsReading GpuUnsupported(GpuUnavailableReason reason, string? label = null) =>
+        new(
+            label,
+            GpuUtilizationReading.Unsupported(reason, null),
+            GpuDedicatedMemoryReading.Unsupported(reason, null),
+            GpuSharedMemoryReading.Unsupported(reason, null));
+
     internal static GpuAcquisitionResult Success(
         IReadOnlyList<GpuEngineCounterItem>? engine = null,
         IReadOnlyList<GpuMemoryCounterItem>? dedicated = null,

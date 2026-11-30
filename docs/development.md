@@ -34,9 +34,9 @@ dotnet build BaboJUPulse.slnx -c Release
 dotnet run --project src/BaboJUPulse -c Release
 ```
 
-The walking skeleton creates a **Tray Icon** and a compact **Tray Popup**. It has no startup main window and stays alive until Exit from the **Tray Icon** menu. CPU utilization and physical RAM are sampled independently about once per second while the process runs; closing the popup does not stop sampling. Windows may place the icon in the notification-area overflow.
+The walking skeleton creates a **Tray Icon** and a compact **Tray Popup**. It has no startup main window and stays alive until Exit from the **Tray Icon** menu. CPU utilization and physical RAM are sampled independently about once per second; GPU utilization, dedicated GPU memory, and shared GPU memory are sampled about once every two seconds. Closing the popup does not stop sampling. Windows may place the icon in the notification-area overflow.
 
-Only the latest result for each metric is queued for the UI. A reading not refreshed within the initial three-second freshness window is displayed as stale in both the popup and tooltip, while its original observation time and any explicit failure state are preserved. Exit stops UI delivery, requests cancellation, and waits up to two seconds for in-flight reads. A synchronous native read that outlives that grace period is reported as a timeout; cancellation cannot interrupt arbitrary P/Invoke, and its cancellation source is not released until the work finishes.
+Only the latest result for each collector is queued for the UI. CPU/RAM readings not refreshed within the initial three-second freshness window, and GPU readings not refreshed within six seconds, are displayed as stale in both the popup and tooltip, while their original observation time and any explicit failure state are preserved. GPU utilization, dedicated memory, and shared memory keep independent availability and freshness. Exit stops UI delivery, requests cancellation, and waits up to two seconds for in-flight reads. A synchronous native read that outlives that grace period is reported as a timeout; cancellation cannot interrupt arbitrary P/Invoke, and its cancellation source and owned GPU resources are not released until the work finishes.
 
 ## Quality gates
 
@@ -119,7 +119,7 @@ The separate [documentation workflow](../.github/workflows/docs.yml) runs the sa
 
 ## Tests
 
-- `tests/BaboJUPulse.Core.Tests/` — pure product tests for CPU and RAM calculation, invalid and failure paths, stale retention and expiry with a deterministic clock, independent startup including synchronous blocking reads, same-collector non-overlap, bounded latest-value publication, cancellation, bounded shutdown, late-result suppression, and popup placement. They run on Windows and on Linux/WSL.
+- `tests/BaboJUPulse.Core.Tests/` — pure product tests for CPU, RAM, and GPU calculation, invalid and failure paths, GPU identity and per-engine aggregation, exact GPU memory bytes and percentage eligibility, saturation, stale retention and expiry with a deterministic clock, independent startup including synchronous blocking reads, same-collector non-overlap, bounded latest-value publication, cancellation, bounded shutdown with owned GPU resources, late-result suppression, and popup placement. They run on Windows and on Linux/WSL.
 - `tests/BaboJUPulse.ArchitectureTests/` protects repository and configuration invariants: target framework, no startup window, quality-gate settings, CI commands, analyzer configuration, source suppressions, documentation validation, local-only content, and ArchUnitNET dependency boundaries for the Core assembly.
 - A bug fix needs a regression test that fails before the fix.
 - Tests must not depend on machine load, GPU presence, network access, locale, or wall-clock time.
@@ -156,9 +156,11 @@ The internal sequence is defined in [Development workflow](agents/development-wo
 ## Windows-specific validation
 
 - Run the app on Windows to verify startup, shutdown, DPI behavior, and host integration. The walking skeleton has no startup main window; find the **Tray Icon** in the notification area or its overflow and use its menu to open the **Tray Popup** or exit.
-- Verify that CPU and physical RAM readings update independently at approximately one-second intervals, that closing and reopening the popup does not stop sampling, and that Escape, outside-focus dismissal, and Exit behave as specified.
-- Confirm that the popup and tooltip both stop presenting a reading as current when no new result arrives within the three-second freshness window, and that a new result restores the current value. Forcing an uncooperative native read usually requires fault injection and is not part of normal smoke testing.
-- Compare CPU and RAM with Windows tools approximately; exact Task Manager parity is not promised. Exercise one temporary CPU workload and confirm the reading responds, then let the workload end.
+- Verify that CPU and physical RAM readings update independently at approximately one-second intervals, that GPU readings update approximately every two seconds, that closing and reopening the popup does not stop sampling, and that Escape, outside-focus dismissal, and Exit behave as specified.
+- Confirm that the popup and tooltip stop presenting a reading as current when no new result arrives within its freshness window (three seconds for CPU/RAM, six seconds for each GPU metric), and that a new result restores the current value. Forcing an uncooperative native read usually requires fault injection and is not part of normal smoke testing.
+- Compare CPU, RAM, and GPU readings with Windows tools approximately; exact Task Manager parity is not promised. Exercise one temporary CPU workload and one bounded GPU workload, confirm the readings respond, then let the workloads end.
+- Verify GPU behavior on the available hardware: the adapter label, utilization response, dedicated used/capacity and any eligible percentage, shared bytes, a valid zero dedicated value on UMA, and an explicit unavailable or unsupported state when the one-adapter/one-node contract is not met. A saturated reading above 100 must remain visibly marked.
+- Do not claim discrete-GPU, multi-GPU, multi-node, Windows 10, or localized-only counter coverage without an actual run on that environment.
 - Restart Explorer only with explicit authorization and verify that one **Tray Icon** returns without restarting the application.
 - Test at 100%, 125%, 150%, and mixed-DPI configurations when touching UI.
 - Test with the taskbar on each monitor edge when taskbar behavior is involved.

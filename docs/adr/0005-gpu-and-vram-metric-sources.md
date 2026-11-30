@@ -110,6 +110,8 @@ The research handoff in Issue #27 reported normal-user Windows 11 24H2 x64 cover
 
 The research verified the single-adapter, single-node, software-exclusion, LUID-join, baseline, per-item status, buffer sizing, busiest-engine response, and dedicated/shared separation paths. Multi-GPU, discrete GPU, Windows 10, localized-only counter names, device changes, persistent identity, and direct Task Manager parity were not verified. This ADR records a conditional decision and does not claim universal compatibility.
 
+The implementation in Issue #28 uses the pure Core contract, the Windows PDH/DXGI source, an independent two-second GPU loop, bounded latest-value publication, per-metric GPU freshness, and the compact **Tray Popup** presentation. An actual normal-user Windows 11 24H2 x64 check on the available Intel UHD system observed the adapter label, utilization, dedicated bytes/capacity with a valid zero dedicated value, shared bytes, workload response, recovery after the workload, popup close/reopen, and a clean Exit. That check does not establish discrete-GPU, multi-GPU, multi-node, Windows 10, localized-only counter, device-change, or Task Manager parity coverage. Detailed runtime evidence belongs in the issue and pull request, not in this decision record.
+
 ## References
 
 - [Issue #27 research handoff](https://github.com/babo-jeonguk/BaboJUPulse/issues/27#issuecomment-7268548351) and the immutable diagnostic record at commit `b7c87caa9c44ca7b6012f33e2471b604d2ffb53e` under `experiments/gpu-metrics/`.

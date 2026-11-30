@@ -69,7 +69,46 @@ public sealed class LatestMetricPublicationBufferTests
 
         Assert.False(buffer.PublishCpu(Cpu(20)));
         Assert.False(buffer.PublishRam(Ram(5)));
+        Assert.False(buffer.PublishGpu(Gpu(30)));
         Assert.True(buffer.Drain().IsEmpty);
+    }
+
+    [Fact]
+    public void GpuPublicationCoalescesWithCpuAndRamAndDeliversLatest()
+    {
+        var buffer = new LatestMetricPublicationBuffer();
+
+        Assert.True(buffer.PublishGpu(Gpu(10)));
+        Assert.False(buffer.PublishCpu(Cpu(20)));
+        Assert.False(buffer.PublishGpu(Gpu(30)));
+        Assert.False(buffer.PublishRam(Ram(4)));
+
+        var batch = buffer.Drain();
+
+        Assert.Equal(20, Percent(batch));
+        Assert.Equal(4UL, UsedGib(batch));
+        Assert.Equal(30, GpuPercent(batch));
+        Assert.True(buffer.PublishGpu(Gpu(40)));
+        Assert.False(buffer.PublishCpu(Cpu(50)));
+
+        var next = buffer.Drain();
+        Assert.Equal(50, Percent(next));
+        Assert.Equal(40, GpuPercent(next));
+    }
+
+    [Fact]
+    public void GpuOnlyDrainDoesNotRequireOrLoseAnotherPublication()
+    {
+        var buffer = new LatestMetricPublicationBuffer();
+        Assert.True(buffer.PublishGpu(Gpu(10)));
+
+        var batch = buffer.Drain();
+        Assert.Null(batch.Cpu);
+        Assert.Null(batch.Ram);
+        Assert.Equal(10, GpuPercent(batch));
+
+        Assert.True(buffer.PublishGpu(Gpu(20)));
+        Assert.Equal(20, GpuPercent(buffer.Drain()));
     }
 
     private static CpuUtilizationReading Cpu(double percent) =>
@@ -81,9 +120,14 @@ public sealed class LatestMetricPublicationBufferTests
             16UL * 1024 * 1024 * 1024,
             Start));
 
+    private static GpuMetricsReading Gpu(double percent) => GpuTestSupport.GpuAvailable(percent);
+
     private static double? Percent(LatestMetricPublications publications) =>
         publications.Cpu?.Current?.Percent;
 
     private static ulong? UsedGib(LatestMetricPublications publications) =>
         publications.Ram?.Current?.UsedBytes / (1024UL * 1024 * 1024);
+
+    private static double? GpuPercent(LatestMetricPublications publications) =>
+        publications.Gpu?.Utilization.Current?.Percent;
 }

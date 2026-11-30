@@ -14,6 +14,7 @@ public sealed class LatestMetricPublicationBuffer
     private readonly object _gate = new();
     private CpuUtilizationReading? _cpu;
     private RamUsageReading? _ram;
+    private GpuMetricsReading? _gpu;
     private bool _drainPending;
     private bool _stopped;
 
@@ -59,6 +60,26 @@ public sealed class LatestMetricPublicationBuffer
     }
 
     /// <summary>
+    /// Stores the latest GPU reading. Returns <see langword="true"/> only when the
+    /// caller must schedule a drain.
+    /// </summary>
+    public bool PublishGpu(GpuMetricsReading reading)
+    {
+        ArgumentNullException.ThrowIfNull(reading);
+
+        lock (_gate)
+        {
+            if (_stopped)
+            {
+                return false;
+            }
+
+            _gpu = reading;
+            return TryArmDrain();
+        }
+    }
+
+    /// <summary>
     /// Takes the latest reading for each metric and re-arms the buffer for a later
     /// publication. Once stopped, this returns an empty batch.
     /// </summary>
@@ -71,9 +92,10 @@ public sealed class LatestMetricPublicationBuffer
                 return LatestMetricPublications.Empty;
             }
 
-            var publications = new LatestMetricPublications(_cpu, _ram);
+            var publications = new LatestMetricPublications(_cpu, _ram, _gpu);
             _cpu = null;
             _ram = null;
+            _gpu = null;
             _drainPending = false;
             return publications;
         }
@@ -90,6 +112,7 @@ public sealed class LatestMetricPublicationBuffer
             _stopped = true;
             _cpu = null;
             _ram = null;
+            _gpu = null;
             _drainPending = false;
         }
     }
@@ -108,9 +131,10 @@ public sealed class LatestMetricPublicationBuffer
 
 public readonly record struct LatestMetricPublications(
     CpuUtilizationReading? Cpu,
-    RamUsageReading? Ram)
+    RamUsageReading? Ram,
+    GpuMetricsReading? Gpu)
 {
     public static LatestMetricPublications Empty => default;
 
-    public bool IsEmpty => Cpu is null && Ram is null;
+    public bool IsEmpty => Cpu is null && Ram is null && Gpu is null;
 }

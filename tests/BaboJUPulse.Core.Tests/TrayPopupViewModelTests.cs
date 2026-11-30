@@ -99,7 +99,8 @@ public sealed class TrayPopupViewModelTests
         Assert.Equal("0.0%", viewModel.CpuValue);
         Assert.Equal("0.0%", viewModel.RamValue);
         Assert.DoesNotContain("Unavailable", viewModel.CpuValue, StringComparison.Ordinal);
-        Assert.DoesNotContain("n/a", viewModel.TrayText, StringComparison.Ordinal);
+        Assert.DoesNotContain("CPU n/a", viewModel.TrayText, StringComparison.Ordinal);
+        Assert.DoesNotContain("RAM n/a", viewModel.TrayText, StringComparison.Ordinal);
     }
 
     [Fact]

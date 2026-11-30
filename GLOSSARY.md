@@ -7,7 +7,7 @@ Use the bold term as the canonical name. The `_Avoid_` list names synonyms that 
 ## Monitoring
 
 **Metric**:
-A system resource that BaboJUPulse can report, such as CPU utilization, RAM usage, GPU utilization, VRAM usage, or a temperature.
+A system resource that BaboJUPulse can report, such as CPU utilization, RAM usage, GPU utilization, dedicated or shared GPU memory, or a temperature.
 _Avoid_: statistic, sensor reading, counter
 
 **Metric Sample**:
@@ -21,6 +21,22 @@ _Avoid_: null value, missing value
 **Freshness**:
 How current a **Metric Sample** or **Quota Snapshot** is, expressed through its observation or synchronization time. **Availability** and **Freshness** are distinct, and a later refresh attempt does not make a retained sample fresh. A **Metric Sample** that has not been replaced within its bounded freshness age is stale; expiry does not change its availability, fabricate a failed acquisition, or replace its original observation time.
 _Avoid_: staleness, age
+
+**GPU Adapter**:
+A graphics adapter reported for the current Windows session. Its identity is session-local and is not persisted across sessions. The adapter description is only a label.
+_Avoid_: GPU, graphics card, hardware ID
+
+**GPU Utilization**:
+A **Metric** that estimates how busy a **GPU Adapter** is from the busiest physical engine rather than from an average or a sum of different engines. It is not a per-process utilization and is not guaranteed to match another monitoring tool exactly.
+_Avoid_: GPU usage, GPU load
+
+**Dedicated GPU Memory**:
+Memory reserved for a **GPU Adapter** separately from shared system memory. Its capacity is not overall GPU memory utilization, especially on an integrated adapter.
+_Avoid_: VRAM, video RAM, GPU memory
+
+**Shared GPU Memory**:
+System memory used by a **GPU Adapter** in addition to dedicated GPU memory. It is a distinct quantity and is never added to dedicated GPU memory to produce a combined percentage.
+_Avoid_: system VRAM, shared VRAM
 
 ## Subscriptions
 
@@ -78,6 +94,9 @@ _Avoid_: tray window, flyout, dashboard
 
 - A **Metric** produces a sequence of **Metric Samples**. Each sample carries its own **Availability**, **Freshness**, and observation time.
 - A failed current read does not become a fabricated value or a refreshed timestamp. If a last successful **Metric Sample** is retained, it is presented as stale with its original observation time. A sample that exceeds its freshness age is likewise presented as stale without becoming an unavailable or failed reading.
+- GPU utilization, dedicated GPU memory, and shared GPU memory are **Metrics** associated with a **GPU Adapter**. They keep independent **Availability** and **Freshness** even when one acquisition produces them together.
+- **Dedicated GPU Memory** and **Shared GPU Memory** are separate quantities. Their bytes are separate, and only dedicated memory has a capacity that can support a percentage.
+- A **GPU Adapter** identity is session-local. It is not a stable identity across sessions and does not select a default adapter when more than one hardware adapter is present.
 - An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.
@@ -95,6 +114,9 @@ These points remain open. Do not resolve them by assumption in a specification, 
 - **"Usage."** The word can mean consumed capacity or remaining capacity. Prefer **Quota** plus an explicit direction instead of the bare word.
 - **Taskbar quota display.** Product scope describes a taskbar readout for selected metrics and a tray popup for detail. A taskbar quota readout is not established.
 - **Account identity.** How an account is identified, authenticated, and stored is an architecture and security decision, not a settled domain relationship.
+- **GPU selection and aggregation.** How to select or combine multiple **GPU Adapters**, and how to handle multiple physical nodes, is not established. The initial GPU decision supports one hardware adapter and one physical node.
+- **GPU temperature.** A GPU temperature **Metric** and its relationship to a **GPU Adapter** remain unresolved until a source decision exists.
+- **Shared GPU memory percentage.** Shared GPU memory is a byte quantity with no established denominator or percentage.
 
 ## Maintaining this glossary
 

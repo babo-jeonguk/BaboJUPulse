@@ -21,7 +21,7 @@ The taskbar and tray are the primary interface. A settings surface may exist, bu
 
 ### Initial Alpha and final goal
 
-The initial Application Walking Skeleton and Alpha are tray-first. They use a **Tray Icon** and a compact **Tray Popup**, and they do not include a **Taskbar Readout** or an experimental taskbar readout. CPU utilization and RAM usage are the initial system metrics. GPU utilization, VRAM usage, and temperatures remain unavailable until their sources are decided.
+The initial Application Walking Skeleton and Alpha are tray-first. They use a **Tray Icon** and a compact **Tray Popup**, and they do not include a **Taskbar Readout** or an experimental taskbar readout. CPU utilization, RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory are the initial system metrics. [ADR-0005](adr/0005-gpu-and-vram-metric-sources.md) limits GPU support to one hardware adapter and one physical node; unsupported adapters and mappings stay explicit. CPU and GPU temperatures remain unavailable until their sources are decided.
 
 The final product keeps the persistent taskbar readout as a goal. No supported taskbar technique has been selected; [ADR-0003](adr/0003-taskbar-integration-strategy.md) records the deferral and the conditions for reopening technical selection. The tray-first Alpha is a staged delivery decision, not a reduction of the final product scope.
 
@@ -32,10 +32,10 @@ The final product keeps the persistent taskbar readout as a goal. No supported t
 - CPU utilization.
 - RAM usage.
 - GPU utilization.
-- GPU VRAM usage.
+- GPU dedicated and shared memory.
 - CPU and GPU temperatures where the hardware, driver, and vendor interfaces expose them.
 
-Readings must carry their own freshness and availability. A metric that cannot be read is shown as unavailable, not as zero. CPU utilization and RAM usage have decided initial sources in [ADR-0004](adr/0004-system-metric-sources.md). GPU utilization, VRAM usage, and CPU/GPU temperatures remain deferred candidates; their availability depends on the eventual source decision and on the hardware, drivers, and vendor interfaces.
+Readings must carry their own freshness and availability. A metric that cannot be read is shown as unavailable, not as zero. CPU utilization and RAM usage have decided initial sources in [ADR-0004](adr/0004-system-metric-sources.md). GPU utilization and dedicated/shared GPU memory have a conditional source decision in [ADR-0005](adr/0005-gpu-and-vram-metric-sources.md) for one hardware adapter and one physical node; unsupported adapters and mappings stay explicit. CPU and GPU temperatures remain deferred candidates; their availability depends on the eventual source decision and on the hardware, drivers, and vendor interfaces.
 
 ### AI subscription monitoring
 
@@ -87,4 +87,4 @@ The foundation is complete when:
 - The stack decision is recorded in an ADR.
 - At least one product feature can be added without re-litigating the project structure.
 
-The foundation is accepted. The tray-first walking skeleton now implements CPU utilization and physical RAM usage behind a Tray Icon and compact Tray Popup. GPU, temperature, provider, settings, notification, packaging, and taskbar work remain future scope.
+The foundation is accepted. The tray-first walking skeleton now implements CPU utilization, physical RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory behind a Tray Icon and compact Tray Popup. GPU coverage follows the conditional one-adapter, one-node contract in [ADR-0005](adr/0005-gpu-and-vram-metric-sources.md). Temperature, provider, settings, notification, packaging, and taskbar work remain future scope.

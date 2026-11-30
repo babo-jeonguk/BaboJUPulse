@@ -2,7 +2,7 @@
 
 A lightweight Windows tray utility that keeps system resource use and AI coding subscription quotas visible without a separate dashboard.
 
-> **Status: tray-first walking skeleton.** The application runs as a normal-user Windows tray process with a **Tray Icon** and a compact **Tray Popup** showing live CPU utilization and physical RAM usage. The taskbar readout, GPU and temperature metrics, providers, settings, notifications, packaging, and startup registration are not implemented. Do not install this build expecting a complete monitor.
+> **Status: tray-first walking skeleton.** The application runs as a normal-user Windows tray process with a **Tray Icon** and a compact **Tray Popup** showing live CPU utilization, physical RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory. The GPU contract in [ADR-0005](docs/adr/0005-gpu-and-vram-metric-sources.md) supports one hardware adapter and one physical node; unsupported hardware and mapping states stay explicit. The taskbar readout, temperature metrics, providers, settings, notifications, packaging, and startup registration are not implemented. Do not install this build expecting a complete monitor.
 
 ## Why it exists
 
@@ -13,20 +13,20 @@ The product deliberately has no standalone main window. The taskbar readout, tra
 ## Current walking skeleton
 
 - One **Tray Icon** per running instance, with an Open command and an Exit command. Windows may place the icon in the notification-area overflow.
-- A compact **Tray Popup** opened from the icon. It shows CPU busy-time percentage and physical RAM used/total GiB, with current availability and observation time for each reading.
-- CPU and physical RAM are sampled independently about once per second while the process runs. Closing the popup does not stop sampling.
-- A reading that is not refreshed within three seconds is shown as stale instead of current; explicit read failures, warm-up, unsupported coverage, and a genuine zero stay distinct. Only the latest result for each metric is queued for the UI.
+- A compact **Tray Popup** opened from the icon. It shows CPU busy-time percentage, physical RAM used/total GiB, GPU utilization, dedicated GPU memory, and shared GPU memory, with current availability and observation time for each reading.
+- CPU and physical RAM are sampled independently about once per second. GPU metrics are sampled independently about once every two seconds. Closing the popup does not stop sampling.
+- A reading that is not refreshed within its freshness window (three seconds for CPU/RAM, six seconds for each GPU metric) is shown as stale instead of current; explicit read failures, warm-up, unsupported coverage, genuine zero, and GPU saturation stay distinct. Only the latest result for each collector is queued for the UI.
 - Sampling continues across an Explorer restart, and the icon is restored without restarting the application.
-- Exit stops UI delivery, requests sampling cancellation, and waits up to two seconds for running reads before closing.
-- No standalone main window, taskbar readout, GPU or temperature metric, provider, account, settings, persistence, notification, packaging, or startup-registration feature.
+- Exit stops UI delivery, requests sampling cancellation, and waits up to two seconds for running reads before closing. GPU native resources are released only after an in-flight read finishes.
+- No standalone main window, taskbar readout, temperature metric, provider, account, settings, persistence, notification, packaging, or startup-registration feature.
 
-CPU utilization comes from `GetSystemTimes` and RAM usage from `GlobalMemoryStatusEx`; these readings are not promised to match Task Manager exactly. [ADR-0004](docs/adr/0004-system-metric-sources.md) records the sources and the availability/freshness contract.
+CPU utilization comes from `GetSystemTimes`, RAM usage from `GlobalMemoryStatusEx`, and GPU metrics from documented PDH counters joined to DXGI adapter metadata; these readings are not promised to match Task Manager exactly. [ADR-0004](docs/adr/0004-system-metric-sources.md) records the CPU/RAM sources. [ADR-0005](docs/adr/0005-gpu-and-vram-metric-sources.md) records the conditional GPU contract: one non-software adapter, one physical node, busiest-engine utilization, and separately reported dedicated and shared memory.
 
 ## Scope
 
 | Area | Current and planned capability |
 | --- | --- |
-| System monitoring | Current: CPU utilization and physical RAM usage. Planned: GPU utilization, GPU VRAM usage, and CPU/GPU temperatures where the hardware and drivers expose them |
+| System monitoring | Current: CPU utilization, physical RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory. GPU metrics support one hardware adapter and one physical node; multiple adapters, ambiguous mappings, and unsupported environments are explicit. Planned: CPU/GPU temperatures where the hardware and drivers expose them |
 | AI subscriptions | Planned: Claude Code, Codex, Antigravity, and OpenCode Go accounts; remaining quota, reset time, provider-specific quota windows, banked or manually available resets where supported, account aliases, and last successful synchronization |
 | Windows integration | Current: Tray Icon and compact Tray Popup. Planned: persistent taskbar metrics (final goal), configurable metric visibility and ordering, startup with Windows, and resource or quota notifications |
 
@@ -45,7 +45,7 @@ This is product intent, not a promise that every provider exposes every field. P
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build from source.
 - No administrator rights are required.
 
-GPU and temperature readings depend on hardware, drivers, and vendor support. They are not guaranteed on every machine.
+GPU readings depend on hardware, drivers, and the available performance counters. They are not guaranteed on every machine; unsupported adapters and mappings are reported explicitly. Temperature readings remain future scope.
 
 ## Build from source
 

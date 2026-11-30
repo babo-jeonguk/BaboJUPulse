@@ -19,7 +19,7 @@ Whether a **Metric** or provider field can be read in the current environment. A
 _Avoid_: null value, missing value
 
 **Freshness**:
-How current a **Metric Sample** or **Quota Snapshot** is, expressed through its observation or synchronization time. **Availability** and **Freshness** are distinct, and a later refresh attempt does not make a retained sample fresh.
+How current a **Metric Sample** or **Quota Snapshot** is, expressed through its observation or synchronization time. **Availability** and **Freshness** are distinct, and a later refresh attempt does not make a retained sample fresh. A **Metric Sample** that has not been replaced within its bounded freshness age is stale; expiry does not change its availability, fabricate a failed acquisition, or replace its original observation time.
 _Avoid_: staleness, age
 
 ## Subscriptions
@@ -77,7 +77,7 @@ _Avoid_: tray window, flyout, dashboard
 ## Relationships
 
 - A **Metric** produces a sequence of **Metric Samples**. Each sample carries its own **Availability**, **Freshness**, and observation time.
-- A failed current read does not become a fabricated value or a refreshed timestamp. If a last successful **Metric Sample** is retained, it is presented as stale with its original observation time.
+- A failed current read does not become a fabricated value or a refreshed timestamp. If a last successful **Metric Sample** is retained, it is presented as stale with its original observation time. A sample that exceeds its freshness age is likewise presented as stale without becoming an unavailable or failed reading.
 - An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.

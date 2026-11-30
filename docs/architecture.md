@@ -7,13 +7,23 @@
 The repository contains:
 
 - `src/BaboJUPulse/` — the WPF executable. It hosts the **Tray Icon**, the compact **Tray Popup**, the Windows CPU and memory adapters, and composition of the continuous sampling application.
-- `src/BaboJUPulse.Core/` — pure metric and sampling modules: CPU delta and baseline logic, physical-RAM validation, the **Metric Sample** availability/freshness contract, and independent metric sampling loops.
-- `tests/BaboJUPulse.Core.Tests/` — pure tests for CPU and RAM calculation, invalid and failure paths, stale retention, sampling independence, non-overlap, cancellation, and popup placement.
+- `src/BaboJUPulse.Core/` — pure metric, sampling, and presentation-state modules: CPU delta and baseline logic, physical-RAM validation, the **Metric Sample** availability/freshness contract, independent metric sampling loops with an owned start/stop lifetime, bounded latest-value publication, and Tray Popup view state.
+- `tests/BaboJUPulse.Core.Tests/` — pure tests for CPU and RAM calculation, invalid and failure paths, stale retention and time-based expiry, sampling independence, non-overlap, bounded publication, cancellation, bounded shutdown, and popup placement.
 - `tests/BaboJUPulse.ArchitectureTests/` — repository and configuration invariants plus ArchUnitNET dependency boundaries for the pure Core assembly.
 
 The tray process uses `OnExplicitShutdown` and no `StartupUri`. It creates one **Tray Icon**, keeps CPU and RAM sampling independent of **Tray Popup** visibility, and exits only through the **Tray Icon**'s Exit command or session ending. Explorer recreation re-registers the icon through the notification-area mechanism.
 
 [ADR-0002](adr/0002-static-analysis-and-architecture-enforcement.md)'s ArchUnitNET trigger applies now that the walking skeleton has a second production assembly. `DependencyBoundaryTests` enforces that Core does not depend on Windows UI or interop and that its namespaces remain cycle-free. Windows hosts and native adapters remain in the app assembly.
+
+## Sampling lifetime, delivery, and freshness
+
+CPU and RAM loops start on independent long-running tasks, so the synchronous part of a native read blocks only its own metric. Each loop allows one acquisition in flight, reports documented read failures as unavailable outcomes, and publishes an explicit failed reading before faulting on an unexpected exception.
+
+Sampling callbacks never touch WPF directly. They store the latest reading for each metric in a bounded buffer and ask for at most one dispatcher drain. A delayed drain delivers both latest values without queueing one callback per sample, and a stopped buffer makes a queued drain a no-op so a late result cannot reach released UI resources.
+
+**Freshness** is evaluated when state is rendered, using the sample's original observation time and an injectable clock. The initial local default is three nominal sampling intervals: three seconds for the current one-second CPU/RAM cadence. This is a starting value, not an architectural invariant. A reading at or beyond that age is shown as stale in both the **Tray Popup** and **Tray Icon** tooltip; it is not rewritten as a failed acquisition. A reading observed in the future because the wall clock moved backward is treated as current rather than stale. Delayed dispatch is measured from the original observation time, so it cannot make old data look new.
+
+Shutdown stops UI delivery first, requests cancellation, observes completion and faults, and waits at most two seconds for the loops. If a synchronous native read outlives that grace period, the result is a timeout, the process does not claim completion, and the cancellation source stays owned by the still-running work until it finishes. Cancellation cannot interrupt arbitrary synchronous P/Invoke; a deferred cleanup or process exit releases it. A repeated Exit or session ending reuses the same shutdown operation.
 
 ## Target boundaries
 

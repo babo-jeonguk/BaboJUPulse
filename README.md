@@ -15,7 +15,9 @@ The product deliberately has no standalone main window. The taskbar readout, tra
 - One **Tray Icon** per running instance, with an Open command and an Exit command. Windows may place the icon in the notification-area overflow.
 - A compact **Tray Popup** opened from the icon. It shows CPU busy-time percentage and physical RAM used/total GiB, with current availability and observation time for each reading.
 - CPU and physical RAM are sampled independently about once per second while the process runs. Closing the popup does not stop sampling.
+- A reading that is not refreshed within three seconds is shown as stale instead of current; explicit read failures, warm-up, unsupported coverage, and a genuine zero stay distinct. Only the latest result for each metric is queued for the UI.
 - Sampling continues across an Explorer restart, and the icon is restored without restarting the application.
+- Exit stops UI delivery, requests sampling cancellation, and waits up to two seconds for running reads before closing.
 - No standalone main window, taskbar readout, GPU or temperature metric, provider, account, settings, persistence, notification, packaging, or startup-registration feature.
 
 CPU utilization comes from `GetSystemTimes` and RAM usage from `GlobalMemoryStatusEx`; these readings are not promised to match Task Manager exactly. [ADR-0004](docs/adr/0004-system-metric-sources.md) records the sources and the availability/freshness contract.

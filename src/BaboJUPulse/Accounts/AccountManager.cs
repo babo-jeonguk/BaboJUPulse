@@ -17,6 +17,7 @@ internal sealed class AccountManager : IDisposable
     private readonly AccountSettingsService _settings;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private bool _disposed;
+    private bool _stopped;
 
     internal AccountManager(
         LocalAccountStore store,
@@ -78,7 +79,22 @@ internal sealed class AccountManager : IDisposable
     internal Task<AccountOperationResult> RemoveAsync(CancellationToken cancellationToken) =>
         _settings.RemoveAsync(cancellationToken);
 
-    internal Task<bool> StopAsync() => _runtime.StopAsync();
+    internal async Task<bool> StopAsync()
+    {
+        var timedOut = false;
+        await _operationGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            timedOut = await _runtime.StopAsync().ConfigureAwait(false);
+            _stopped = true;
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+
+        return timedOut;
+    }
 
     internal AccountConfiguration? Configuration => _runtime.Configuration;
 
@@ -102,6 +118,9 @@ internal sealed class AccountManager : IDisposable
 
         _disposed = true;
         _runtime.Dispose();
-        _operationGate.Dispose();
+        if (_stopped)
+        {
+            _operationGate.Dispose();
+        }
     }
 }

@@ -20,6 +20,9 @@ internal sealed class AccountUiController : IDisposable
     private readonly TrayPopupViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly object _lifetimeGate = new();
+    private bool _stopped;
+    private bool _lifetimeDisposed;
 
     internal static AccountUiController? TryCreate(
         TimeProvider timeProvider,
@@ -80,7 +83,13 @@ internal sealed class AccountUiController : IDisposable
         await _accountManager.LoadAsync(linked.Token);
     }
 
-    internal Task<bool> StopAsync() => _accountManager.StopAsync();
+    internal async Task<bool> StopAsync()
+    {
+        var timedOut = await _accountManager.StopAsync();
+        _stopped = true;
+        DisposeLifetime();
+        return timedOut;
+    }
 
     internal void RequestPopupOpenRefresh() =>
         _accountManager.TryRequestRefresh(QuotaRefreshTrigger.PopupOpen);
@@ -90,9 +99,33 @@ internal sealed class AccountUiController : IDisposable
 
     public void Dispose()
     {
-        _lifetime.Cancel();
+        lock (_lifetimeGate)
+        {
+            if (!_lifetimeDisposed)
+            {
+                _lifetime.Cancel();
+            }
+        }
+
         _accountManager.Dispose();
-        _lifetime.Dispose();
+        if (_stopped)
+        {
+            DisposeLifetime();
+        }
+    }
+
+    private void DisposeLifetime()
+    {
+        lock (_lifetimeGate)
+        {
+            if (_lifetimeDisposed)
+            {
+                return;
+            }
+
+            _lifetimeDisposed = true;
+            _lifetime.Dispose();
+        }
     }
 
     private async void OnAddAccountRequested(object? sender, EventArgs e)

@@ -17,6 +17,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     private readonly IQuotaProviderComposition _composition;
     private readonly Action<QuotaAccountState?, bool> _publish;
     private readonly QuotaPublicationGate _publicationGate = new();
+    private readonly object _stateGate = new();
     private AccountConfiguration? _configuration;
     private QuotaAccount? _account;
     private QuotaRefreshCoordinator? _coordinator;
@@ -88,13 +89,22 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 previousCoordinator.Dispose();
             }
 
-            _configuration = configuration;
-            _account = configuration.CreateQuotaAccount();
-            _coordinator = coordinator;
-            _localState = null;
-            _publicationGate.Activate(generation);
-            _enabled = true;
-            coordinator.Start();
+            lock (_stateGate)
+            {
+                if (_disposed)
+                {
+                    coordinator.Dispose();
+                    return;
+                }
+
+                _configuration = configuration;
+                _account = configuration.CreateQuotaAccount();
+                _coordinator = coordinator;
+                _localState = null;
+                _publicationGate.Activate(generation);
+                _enabled = true;
+                coordinator.Start();
+            }
         }
         catch
         {
@@ -152,56 +162,73 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     public async Task<bool> StopAsync()
     {
-        if (_disposed)
+        QuotaRefreshCoordinator? coordinator;
+        lock (_stateGate)
         {
-            return false;
+            if (_disposed)
+            {
+                return false;
+            }
+
+            _publicationGate.Invalidate();
+            coordinator = _coordinator;
+            _enabled = false;
         }
 
-        _publicationGate.Invalidate();
-        var coordinator = _coordinator;
         if (coordinator is null)
         {
-            _enabled = false;
             return false;
         }
 
-        _enabled = false;
         var result = await coordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
         return result.Outcome == QuotaRefreshShutdownOutcome.TimedOut;
     }
 
     public async Task RemoveAsync()
     {
-        if (_disposed)
+        QuotaRefreshCoordinator? coordinator;
+        lock (_stateGate)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _publicationGate.Invalidate();
+            coordinator = _coordinator;
+            _coordinator = null;
+            _enabled = false;
+            _configuration = null;
+            _account = null;
+            _localState = null;
         }
 
-        _publicationGate.Invalidate();
-        var coordinator = _coordinator;
-        _coordinator = null;
-        _enabled = false;
         if (coordinator is not null)
         {
             _ = await coordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
             coordinator.Dispose();
         }
 
-        _configuration = null;
-        _account = null;
-        _localState = null;
         _publish(null, false);
     }
 
     public void Dispose()
     {
-        if (_disposed)
+        QuotaRefreshCoordinator? coordinator;
+        lock (_stateGate)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            coordinator = _coordinator;
+            _coordinator = null;
+            _enabled = false;
         }
 
-        _disposed = true;
-        _coordinator?.Dispose();
+        coordinator?.Dispose();
     }
 
     private QuotaRefreshCoordinator CreateCoordinator(

@@ -19,7 +19,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
     private readonly QuotaRefreshStateStore _state = new();
     private readonly QuotaRefreshLifetime _lifetime;
     private readonly object _gate = new();
-    private Task? _outstandingRead;
+    private OutstandingRead? _outstandingRead;
     private bool _started;
     private bool _stopRequested;
     private bool _disposed;
@@ -218,6 +218,9 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+        }
+        finally
+        {
             await WaitForOutstandingReadAsync().ConfigureAwait(false);
         }
     }
@@ -257,42 +260,53 @@ public sealed class QuotaRefreshCoordinator : IDisposable
 
     private async Task<QuotaReadResult> ReadWithTimeoutAsync(CancellationToken cancellationToken)
     {
-        using var timeoutCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var readTask = Task.Run(
-            () => _provider.ReadQuotaAsync(_account, timeoutCancellation.Token),
-            timeoutCancellation.Token);
-        var timeoutTask = Task.Delay(_policy.ReadTimeout, _timeProvider, timeoutCancellation.Token);
-
-        var finished = await Task.WhenAny(readTask, timeoutTask).ConfigureAwait(false);
-        if (finished == readTask)
+        CancellationTokenSource? timeoutCancellation =
+            CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var cancellation = timeoutCancellation;
+        try
         {
-            await timeoutCancellation.CancelAsync().ConfigureAwait(false);
-            if (readTask.IsFaulted)
+            var readTask = Task.Run(
+                () => _provider.ReadQuotaAsync(_account, cancellation.Token),
+                cancellation.Token);
+            var timeoutTask = Task.Delay(_policy.ReadTimeout, _timeProvider, cancellation.Token);
+
+            var finished = await Task.WhenAny(readTask, timeoutTask).ConfigureAwait(false);
+            if (finished == readTask)
             {
-                _ = readTask.Exception;
-                return QuotaReadResult.Failed(new QuotaReadFailure(QuotaFailureKind.Transient));
+                await cancellation.CancelAsync().ConfigureAwait(false);
+                if (readTask.IsFaulted)
+                {
+                    _ = readTask.Exception;
+                    return QuotaReadResult.Failed(new QuotaReadFailure(QuotaFailureKind.Transient));
+                }
+
+                if (readTask.IsCanceled)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    return QuotaReadResult.Failed(new QuotaReadFailure(QuotaFailureKind.Transient));
+                }
+
+                return await readTask.ConfigureAwait(false);
             }
 
-            if (readTask.IsCanceled)
+            await cancellation.CancelAsync().ConfigureAwait(false);
+            if (!await ObserveCleanupAsync(readTask).ConfigureAwait(false))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                return QuotaReadResult.Failed(new QuotaReadFailure(QuotaFailureKind.Transient));
+                lock (_gate)
+                {
+                    _outstandingRead = new OutstandingRead(readTask, cancellation);
+                }
+
+                timeoutCancellation = null;
             }
 
-            return await readTask.ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            return QuotaReadResult.Failed(new QuotaReadFailure(QuotaFailureKind.Transient));
         }
-
-        await timeoutCancellation.CancelAsync().ConfigureAwait(false);
-        if (!await ObserveCleanupAsync(readTask).ConfigureAwait(false))
+        finally
         {
-            lock (_gate)
-            {
-                _outstandingRead = readTask;
-            }
+            timeoutCancellation?.Dispose();
         }
-
-        cancellationToken.ThrowIfCancellationRequested();
-        return QuotaReadResult.Failed(new QuotaReadFailure(QuotaFailureKind.Transient));
     }
 
     private async Task<bool> ObserveCleanupAsync(Task task)
@@ -321,7 +335,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
 
     private async Task WaitForOutstandingReadAsync()
     {
-        Task? outstanding;
+        OutstandingRead? outstanding;
         lock (_gate)
         {
             outstanding = _outstandingRead;
@@ -332,7 +346,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             return;
         }
 
-        await outstanding.ContinueWith(
+        await outstanding.Task.ContinueWith(
             static completed => _ = completed.Exception,
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
@@ -345,10 +359,12 @@ public sealed class QuotaRefreshCoordinator : IDisposable
                 _outstandingRead = null;
             }
         }
+
+        outstanding.Cancellation.Dispose();
     }
 
     private bool IsOutstandingReadActiveLocked() =>
-        _outstandingRead is { IsCompleted: false };
+        _outstandingRead is { } outstanding && !outstanding.Task.IsCompleted;
 
     private void Publish(QuotaAccountState state)
     {
@@ -369,4 +385,6 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
+
+    private sealed record OutstandingRead(Task Task, CancellationTokenSource Cancellation);
 }

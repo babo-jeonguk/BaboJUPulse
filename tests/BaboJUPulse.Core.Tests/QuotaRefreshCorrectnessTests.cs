@@ -31,6 +31,36 @@ public sealed class QuotaRefreshCorrectnessTests
     }
 
     [Fact]
+    public async Task OlderObservationAfterTransientFailureClearsFailureState()
+    {
+        using var scenario = new QuotaRefreshScenario(
+            failure: QuotaFailureKind.Transient,
+            waitForStatus: QuotaRefreshStatus.TransientFailure,
+            intervalMinutes: 1,
+            minimumManualMinutes: 0);
+        scenario.StartScenario();
+        _ = await scenario.WaitAsync();
+        scenario.Provider.ReturnsSuccess();
+        var publishedBefore = scenario.PublishedCount;
+        scenario.Provider.EnqueueObservation(
+            QuotaRefreshObservationFactory.Create(
+                scenario.Account,
+                scenario.Start,
+                scenario.Start.AddHours(-1),
+                scenario.Start));
+
+        Assert.True(scenario.RequestScheduled());
+        await scenario.Provider.WaitForCallsAsync(2);
+        await scenario.WaitForPublishedCountAsync(publishedBefore + 2);
+
+        var state = scenario.GetState();
+        Assert.Null(state.Failure);
+        Assert.True(state.IsStale);
+        Assert.Equal(QuotaRefreshStatus.Stale, state.Status);
+        await scenario.StopAsync();
+    }
+
+    [Fact]
     public async Task CrossAccountObservationFailsClosedAndKeepsThePreviousSnapshot()
     {
         using var scenario = new QuotaRefreshScenario(intervalMinutes: 1, minimumManualMinutes: 0);
@@ -106,6 +136,28 @@ public sealed class QuotaRefreshCorrectnessTests
 
         Assert.Equal(QuotaFailureKind.Transient, state.Failure?.Kind);
         await scenario.StopAsync();
+    }
+
+    [Fact]
+    public async Task CancellationAfterTimeoutFailureWaitsForTheOutstandingRead()
+    {
+        using var scenario = new QuotaRefreshScenario(
+            waitForStatus: QuotaRefreshStatus.TransientFailure,
+            intervalMinutes: 1,
+            minimumManualMinutes: 0,
+            readTimeoutMilliseconds: 50,
+            cleanupGraceMilliseconds: 50,
+            timeProvider: TimeProvider.System);
+        scenario.Provider.Blocks();
+        scenario.StartScenario();
+        _ = await scenario.WaitAsync();
+
+        var stopTask = scenario.StopAsync();
+        await Task.Delay(100);
+        Assert.False(stopTask.IsCompleted);
+
+        scenario.Provider.ReleaseSuccess();
+        await stopTask.WaitAsync(TimeSpan.FromSeconds(5));
     }
 
     [Fact]

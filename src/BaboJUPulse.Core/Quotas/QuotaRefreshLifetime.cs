@@ -130,7 +130,16 @@ internal sealed class QuotaRefreshLifetime : IDisposable
 
             _disposed = true;
             _stopRequested = true;
-            _stopTask ??= StopCoreAsync(DefaultShutdownGrace, TimeProvider.System);
+            if (_stopTask is not null)
+            {
+                return;
+            }
+        }
+
+        var stopTask = StopCoreAsync(DefaultShutdownGrace, TimeProvider.System);
+        lock (_gate)
+        {
+            _stopTask ??= stopTask;
         }
     }
 

@@ -193,7 +193,10 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 : coordinator.StopAsync(ShutdownGrace));
         lock (_stateGate)
         {
-            _stopTask ??= stopTask;
+            if (ReferenceEquals(_coordinator, coordinator))
+            {
+                _stopTask ??= stopTask;
+            }
         }
 
         var result = await stopTask.ConfigureAwait(false);

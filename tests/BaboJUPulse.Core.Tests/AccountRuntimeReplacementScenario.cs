@@ -35,6 +35,7 @@ internal static class AccountRuntimeReplacementScenario
 
         await ActivateAsync(runtime, second).WaitAsync(TimeSpan.FromSeconds(10));
         await probe.SecondPublished.WaitAsync(TimeSpan.FromSeconds(5));
+        await secondProvider.FirstCall.WaitAsync(TimeSpan.FromSeconds(5));
         var replacementCalls = secondProvider.Calls;
 
         firstProvider.ReleaseSuccess();

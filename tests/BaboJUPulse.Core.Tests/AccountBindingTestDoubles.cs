@@ -6,6 +6,8 @@ namespace BaboJUPulse.Core.Tests;
 internal sealed class FixedTestQuotaProvider : IQuotaProvider
 {
     private readonly QuotaObservation _observation;
+    private readonly TaskCompletionSource _firstCall =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _calls;
 
     internal FixedTestQuotaProvider(ProviderId providerId, QuotaObservation observation)
@@ -18,11 +20,14 @@ internal sealed class FixedTestQuotaProvider : IQuotaProvider
 
     internal int Calls => Volatile.Read(ref _calls);
 
+    internal Task FirstCall => _firstCall.Task;
+
     public Task<QuotaReadResult> ReadQuotaAsync(QuotaAccount account, CancellationToken cancellationToken)
     {
         _ = account;
         _ = cancellationToken;
         _ = Interlocked.Increment(ref _calls);
+        _firstCall.TrySetResult();
         return Task.FromResult(QuotaReadResult.Success(_observation));
     }
 }

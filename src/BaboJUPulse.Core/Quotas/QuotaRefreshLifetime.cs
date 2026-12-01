@@ -108,13 +108,18 @@ internal sealed class QuotaRefreshLifetime : IDisposable
 
         lock (_gate)
         {
+            if (_stopTask is not null)
+            {
+                return _stopTask;
+            }
+
             if (_disposed)
             {
                 return Task.FromResult(QuotaRefreshShutdownResult.Completed);
             }
 
             _stopRequested = true;
-            _stopTask ??= StopCoreAsync(grace, timeProvider);
+            _stopTask = StopCoreAsync(grace, timeProvider);
             return _stopTask;
         }
     }

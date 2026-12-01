@@ -21,6 +21,46 @@ public sealed class QuotaRefreshLifetimeTests
     }
 
     [Fact]
+    public async Task RepeatedStopAfterDisposalKeepsTheTimedOutOutcome()
+    {
+        var (coordinator, provider, owned) = CreateScenario();
+
+        coordinator.Start();
+        await provider.WaitForCallsAsync(1);
+        var first = await coordinator.StopAsync(TimeSpan.FromMilliseconds(200));
+        Assert.Equal(QuotaRefreshShutdownOutcome.TimedOut, first.Outcome);
+
+        coordinator.Dispose();
+        var second = await coordinator.StopAsync(TimeSpan.FromMilliseconds(200));
+        var third = await coordinator.StopAsync(TimeSpan.FromMilliseconds(200));
+
+        Assert.Equal(QuotaRefreshShutdownOutcome.TimedOut, second.Outcome);
+        Assert.Equal(QuotaRefreshShutdownOutcome.TimedOut, third.Outcome);
+        Assert.False(owned.Disposed);
+
+        provider.ReleaseSuccess();
+        await coordinator.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await WaitForDisposalAsync(owned);
+    }
+
+    [Fact]
+    public async Task RepeatedStopAfterCompletedDisposalStaysCompleted()
+    {
+        var (coordinator, provider, owned) = CreateScenario();
+        provider.ReturnsSuccess();
+
+        coordinator.Start();
+        await provider.WaitForCallsAsync(1);
+        var first = await coordinator.StopAsync(TimeSpan.FromSeconds(2));
+        coordinator.Dispose();
+        var second = await coordinator.StopAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Equal(QuotaRefreshShutdownOutcome.Completed, first.Outcome);
+        Assert.Equal(QuotaRefreshShutdownOutcome.Completed, second.Outcome);
+        await WaitForDisposalAsync(owned);
+    }
+
+    [Fact]
     public async Task CancellationKeepsOwnedResourceUntilOutstandingReadFinishes()
     {
         var (coordinator, provider, owned) = CreateScenario();

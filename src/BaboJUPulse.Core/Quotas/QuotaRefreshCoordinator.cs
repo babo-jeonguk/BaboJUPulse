@@ -161,11 +161,6 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(grace, TimeSpan.Zero);
         }
 
-        if (_disposed)
-        {
-            return Task.FromResult(QuotaRefreshShutdownResult.Completed);
-        }
-
         lock (_gate)
         {
             _stopRequested = true;

@@ -1,0 +1,24 @@
+namespace BaboJUPulse.Core.Tests;
+
+public sealed class AccountRuntimeLifecycleTests
+{
+    [Fact]
+    public async Task ReplacementActivationCompletesAfterThePreviousCoordinatorTimesOut()
+    {
+        var result = await AccountRuntimeReplacementScenario.RunAsync();
+
+        Assert.Equal("second", result.ActiveAlias);
+        Assert.True(result.ReplacementCalls >= 1);
+        Assert.Equal(0, result.LateFirstAccountPublications);
+        Assert.False(result.ReplacementStopTimedOut);
+    }
+
+    [Fact]
+    public async Task RepeatedStopAfterDisposalKeepsTheTimedOutResult()
+    {
+        var result = await AccountRuntimeDisposalScenario.RunAsync();
+
+        Assert.True(result.FirstTimedOut);
+        Assert.True(result.RepeatedTimedOut);
+    }
+}

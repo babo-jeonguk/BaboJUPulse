@@ -34,6 +34,25 @@ internal sealed class ManualTimeProvider : TimeProvider
         }
     }
 
+    internal bool HasPendingTimer(TimeSpan dueIn)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(dueIn, TimeSpan.Zero);
+
+        lock (_gate)
+        {
+            var target = _timestamp + dueIn.Ticks;
+            foreach (var timer in _timers)
+            {
+                if (timer.HasDueTimestamp(target))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         ArgumentNullException.ThrowIfNull(callback);
@@ -143,6 +162,8 @@ internal sealed class ManualTimeProvider : TimeProvider
         }
 
         public bool IsDue(long timestamp) => timestamp >= _dueTimestamp;
+
+        public bool HasDueTimestamp(long timestamp) => _dueTimestamp == timestamp;
 
         public bool Reschedule(long timestamp)
         {

@@ -26,6 +26,7 @@ public partial class App : System.Windows.Application, IDisposable
     private TrayIconHost? _trayIcon;
     private TrayUiUpdater? _uiUpdater;
     private SystemMetricsMonitor? _monitor;
+    private AccountUiController? _accountUiController;
     private Task<SamplingShutdownResult>? _shutdownTask;
     private volatile bool _isShuttingDown;
     private bool _disposed;
@@ -86,6 +87,8 @@ public partial class App : System.Windows.Application, IDisposable
             _uiUpdater = null;
             _ = BeginShutdownAsync();
             _monitor?.Dispose();
+            _accountUiController?.Dispose();
+            _accountUiController = null;
             _trayIcon?.Dispose();
             _trayIcon = null;
             _popup?.CloseForExit();
@@ -107,9 +110,23 @@ public partial class App : System.Windows.Application, IDisposable
             _viewModel,
             _trayIcon,
             Dispatcher,
-            FreshnessTickInterval);
+            FreshnessTickInterval,
+            () => _accountUiController?.GetCurrentState(),
+            () => _accountUiController?.IsEnabled ?? false);
+        _accountUiController = AccountUiController.TryCreate(
+            _timeProvider,
+            _uiUpdater.PublishQuota,
+            _popup,
+            _viewModel,
+            Dispatcher);
+        if (_accountUiController is null)
+        {
+            _viewModel.ShowQuotaUnavailable("Quota monitoring is unavailable on this system.");
+        }
+
         StartSampling();
         SessionEnding += OnSessionEnding;
+        LoadAccounts();
     }
 
     private void StartSampling()
@@ -138,6 +155,7 @@ public partial class App : System.Windows.Application, IDisposable
         }
 
         _uiUpdater?.RefreshNow();
+        _accountUiController?.RequestPopupOpenRefresh();
 
         if (_popup.IsVisible)
         {
@@ -146,6 +164,23 @@ public partial class App : System.Windows.Application, IDisposable
         else
         {
             _popup.ShowNearCursor();
+        }
+    }
+
+    private async void LoadAccounts()
+    {
+        var accountUiController = _accountUiController;
+        if (accountUiController is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await accountUiController.LoadAsync(CancellationToken.None);
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 
@@ -191,13 +226,15 @@ public partial class App : System.Windows.Application, IDisposable
     private async Task<SamplingShutdownResult> StopSamplingAsync()
     {
         _uiUpdater?.Stop();
+        var quotaTimedOut = _accountUiController is not null && await _accountUiController.StopAsync();
         var monitor = _monitor;
-        if (monitor is null)
-        {
-            return SamplingShutdownResult.Completed;
-        }
+        var metricResult = monitor is null
+            ? SamplingShutdownResult.Completed
+            : await monitor.StopAsync(ShutdownGrace);
 
-        return await monitor.StopAsync(ShutdownGrace);
+        return quotaTimedOut || metricResult.Outcome == SamplingShutdownOutcome.TimedOut
+            ? SamplingShutdownResult.TimedOut
+            : metricResult;
     }
 
     private void FailStartup()

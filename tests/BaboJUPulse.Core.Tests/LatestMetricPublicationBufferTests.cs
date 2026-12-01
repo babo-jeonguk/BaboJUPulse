@@ -1,5 +1,6 @@
 using BaboJUPulse.Core.Metrics;
 using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -97,6 +98,26 @@ public sealed class LatestMetricPublicationBufferTests
     }
 
     [Fact]
+    public void QuotaPublicationCoalescesAndCanExplicitlyClear()
+    {
+        var buffer = new LatestMetricPublicationBuffer();
+        var state = QuotaState();
+
+        Assert.True(buffer.PublishQuota(state, isEnabled: true));
+        Assert.False(buffer.PublishQuota(state, isEnabled: true));
+        var batch = buffer.Drain();
+        Assert.True(batch.HasQuotaUpdate);
+        Assert.True(batch.QuotaEnabled);
+        Assert.Same(state, batch.Quota);
+
+        Assert.True(buffer.PublishQuota(null, isEnabled: false));
+        var cleared = buffer.Drain();
+        Assert.True(cleared.HasQuotaUpdate);
+        Assert.Null(cleared.Quota);
+        Assert.False(cleared.QuotaEnabled);
+    }
+
+    [Fact]
     public void GpuOnlyDrainDoesNotRequireOrLoseAnotherPublication()
     {
         var buffer = new LatestMetricPublicationBuffer();
@@ -121,6 +142,17 @@ public sealed class LatestMetricPublicationBufferTests
             Start));
 
     private static GpuMetricsReading Gpu(double percent) => GpuTestSupport.GpuAvailable(percent);
+
+    private static QuotaAccountState QuotaState() =>
+        new()
+        {
+            Account = new QuotaAccount(
+                QuotaAccountId.New(),
+                new ProviderId("fake"),
+                "Fake",
+                QuotaAuthorizationKind.DelegatedProviderLogin),
+            Status = QuotaRefreshStatus.Ready,
+        };
 
     private static double? Percent(LatestMetricPublications publications) =>
         publications.Cpu?.Current?.Percent;

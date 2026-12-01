@@ -1,0 +1,158 @@
+using System.Security.Cryptography;
+using System.Windows;
+using BaboJUPulse.Accounts;
+using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.Codex;
+using BaboJUPulse.Core.Quotas.OpenCodeGo;
+
+namespace BaboJUPulse.Tray;
+
+/// <summary>
+/// Provider-specific local enrollment dialogs. The shared controller forwards user
+/// intent here; the flow returns only the provider-independent account request and
+/// keeps a provider secret out of fields, logs, and persisted settings.
+/// </summary>
+internal sealed class ProviderEnrollmentFlow
+{
+    private readonly AccountManager _accountManager;
+    private readonly Window _owner;
+    private readonly Func<Func<Task<AccountOperationResult>>, Task> _runOperation;
+    private readonly Action<string> _showMessage;
+
+    internal ProviderEnrollmentFlow(
+        AccountManager accountManager,
+        Window owner,
+        Func<Func<Task<AccountOperationResult>>, Task> runOperation,
+        Action<string> showMessage)
+    {
+        ArgumentNullException.ThrowIfNull(accountManager);
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(runOperation);
+        ArgumentNullException.ThrowIfNull(showMessage);
+
+        _accountManager = accountManager;
+        _owner = owner;
+        _runOperation = runOperation;
+        _showMessage = showMessage;
+    }
+
+    internal async Task EnrollAsync(ProviderId providerId, CancellationToken cancellationToken)
+    {
+        if (providerId == CodexQuotaProvider.CodexProviderId)
+        {
+            await EnrollCodexAsync(providerId, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        if (providerId == OpenCodeGoProvider.ProviderId)
+        {
+            await EnrollOpenCodeGoAsync(providerId, cancellationToken).ConfigureAwait(true);
+        }
+    }
+
+    internal async Task RebindAsync(CancellationToken cancellationToken)
+    {
+        if (_accountManager.Configuration is not { } configuration)
+        {
+            return;
+        }
+
+        var dialog = new CodexAccountDialog(isRebind: true)
+        {
+            Owner = _owner,
+        };
+        dialog.Prefill(
+            CodexAccountEnrollmentRequests.GetExecutablePath(configuration) ?? string.Empty,
+            CodexAccountEnrollmentRequests.GetCodexHome(configuration),
+            configuration.Alias);
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        await _runOperation(() => _accountManager.RebindAsync(
+            CodexAccountEnrollmentRequests.FromConfiguration(configuration),
+            cancellationToken)).ConfigureAwait(true);
+    }
+
+    internal async Task ReplaceKeyAsync(CancellationToken cancellationToken)
+    {
+        if (_accountManager.Configuration is not { } configuration ||
+            configuration.AuthorizationKind != QuotaAuthorizationKind.UserSuppliedKey)
+        {
+            return;
+        }
+
+        if (System.Windows.MessageBox.Show(
+            _owner,
+            "Replace this key? BaboJUPulse removes the current account, its protected key, and its saved observations, then asks for a new key and creates a new local account. The provider-side key is unchanged.",
+            "BaboJUPulse",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question) != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        var removed = await _accountManager.RemoveAsync(cancellationToken).ConfigureAwait(true);
+        if (!removed.IsSuccess)
+        {
+            await _runOperation(() => Task.FromResult(removed)).ConfigureAwait(true);
+            return;
+        }
+
+        await EnrollAsync(new ProviderId(configuration.ProviderId), cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task EnrollCodexAsync(ProviderId providerId, CancellationToken cancellationToken)
+    {
+        var dialog = new CodexAccountDialog(isRebind: false)
+        {
+            Owner = _owner,
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        await _runOperation(() => _accountManager.EnrollAsync(
+            providerId,
+            CodexAccountEnrollmentRequests.Create(
+                dialog.ExecutablePath,
+                dialog.CodexHome,
+                dialog.Alias,
+                consentGranted: true),
+            cancellationToken)).ConfigureAwait(true);
+    }
+
+    private async Task EnrollOpenCodeGoAsync(ProviderId providerId, CancellationToken cancellationToken)
+    {
+        var dialog = new OpenCodeGoAccountDialog
+        {
+            Owner = _owner,
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        if (!dialog.TryCopyKey(out var key))
+        {
+            _showMessage("Enter the OpenCode Go API key.");
+            return;
+        }
+
+        try
+        {
+            await _runOperation(() => _accountManager.EnrollAsync(
+                providerId,
+                OpenCodeGoAccountEnrollmentRequests.Create(dialog.Alias, consentGranted: true),
+                key,
+                cancellationToken)).ConfigureAwait(true);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+}

@@ -11,7 +11,7 @@ public sealed class AccountRuntimeLocalStateTests
     public void BindingFailureSurvivesRepeatedFreshnessReads()
     {
         var published = new List<QuotaAccountState?>();
-        using var runtime = new AccountRuntime(
+        using var runtime = AccountRuntimeFactory.Create(
             new ManualTimeProvider(Start),
             QuotaRefreshPolicy.Default,
             new FakeQuotaProviderComposition(),
@@ -35,7 +35,7 @@ public sealed class AccountRuntimeLocalStateTests
     public void AliasUpdateKeepsTheBindingFailureState()
     {
         var published = new List<QuotaAccountState?>();
-        using var runtime = new AccountRuntime(
+        using var runtime = AccountRuntimeFactory.Create(
             new ManualTimeProvider(Start),
             QuotaRefreshPolicy.Default,
             new FakeQuotaProviderComposition(),
@@ -43,11 +43,7 @@ public sealed class AccountRuntimeLocalStateTests
         runtime.SetLocalAccount(Configuration("Old alias"));
         runtime.PublishBindingFailure();
 
-        runtime.UpdateAccount(new QuotaAccount(
-            new QuotaAccountId(Guid.Parse("11111111-1111-1111-1111-111111111111")),
-            new ProviderId("fake"),
-            "New alias",
-            QuotaAuthorizationKind.DelegatedProviderLogin));
+        UpdateAlias(runtime, "New alias");
 
         var state = runtime.GetCurrentState();
         Assert.NotNull(state);
@@ -55,6 +51,13 @@ public sealed class AccountRuntimeLocalStateTests
         Assert.Equal(QuotaRefreshStatus.BindingUnavailable, state.Status);
         Assert.Null(state.Failure);
     }
+
+    private static void UpdateAlias(AccountRuntime runtime, string alias) =>
+        runtime.UpdateAccount(new QuotaAccount(
+            new QuotaAccountId(Guid.Parse("11111111-1111-1111-1111-111111111111")),
+            new ProviderId("fake"),
+            alias,
+            QuotaAuthorizationKind.DelegatedProviderLogin));
 
     private static AccountConfiguration Configuration(string alias) =>
         new()

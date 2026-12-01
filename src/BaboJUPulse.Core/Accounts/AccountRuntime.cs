@@ -14,9 +14,10 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     private readonly TimeProvider _timeProvider;
     private readonly QuotaRefreshPolicy _policy;
-    private readonly IQuotaProviderComposition _composition;
+    private readonly AccountProviderFactory _providerFactory;
     private readonly Action<QuotaAccountState?, bool> _publish;
     private readonly QuotaPublicationGate _publicationGate = new();
+    private readonly QuotaRetiredReads _retiredReads = new();
     private readonly object _stateGate = new();
     private AccountConfiguration? _configuration;
     private QuotaAccount? _account;
@@ -26,20 +27,20 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     private bool _enabled;
     private bool _disposed;
 
-    public AccountRuntime(
+    internal AccountRuntime(
         TimeProvider timeProvider,
         QuotaRefreshPolicy policy,
-        IQuotaProviderComposition composition,
+        AccountProviderFactory providerFactory,
         Action<QuotaAccountState?, bool> publish)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(policy);
-        ArgumentNullException.ThrowIfNull(composition);
+        ArgumentNullException.ThrowIfNull(providerFactory);
         ArgumentNullException.ThrowIfNull(publish);
 
         _timeProvider = timeProvider;
         _policy = policy;
-        _composition = composition;
+        _providerFactory = providerFactory;
         _publish = publish;
     }
 
@@ -70,7 +71,6 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         _localState = CreateLocalState(
             _account,
             QuotaRefreshStatus.Waiting,
-            failureKind: null,
             suspended: true);
     }
 
@@ -83,6 +83,12 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(key);
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (!await WaitForRetiredReadsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            PublishActivationDeferred();
+            return QuotaActivationOutcome.Deferred;
+        }
 
         var generation = QuotaPublicationGate.CreateGeneration();
         var coordinator = CreateCoordinator(configuration, key, generation);
@@ -160,10 +166,56 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         return true;
     }
 
+    /// <summary>
+    /// Stops the active coordinator and waits for every retired owned read before an
+    /// enrollment validation read or a replacement activation may start. Returns false
+    /// when a non-cooperative read is still running after the bounded grace; the caller
+    /// reports an explicit deferral instead of overlapping provider work.
+    /// </summary>
+    public async Task<bool> PrepareForEnrollmentAsync(CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        QuotaRefreshCoordinator? coordinator;
+        lock (_stateGate)
+        {
+            _enabled = false;
+            coordinator = _coordinator;
+        }
+
+        if (coordinator is not null)
+        {
+            if (!await StopPreviousCoordinatorAsync(coordinator, cancellationToken).ConfigureAwait(false))
+            {
+                return false;
+            }
+
+            lock (_stateGate)
+            {
+                if (ReferenceEquals(_coordinator, coordinator))
+                {
+                    _coordinator = null;
+                }
+            }
+        }
+
+        if (!await WaitForRetiredReadsAsync(cancellationToken).ConfigureAwait(false))
+        {
+            PublishActivationDeferred();
+            return false;
+        }
+
+        PublishDisabled();
+        return true;
+    }
+
+    private Task<bool> WaitForRetiredReadsAsync(CancellationToken cancellationToken) =>
+        _retiredReads.WaitAsync(_policy.ActivationCompletionGrace, _timeProvider, cancellationToken);
+
     private void PublishActivationDeferred() =>
         PublishLocalState(
             QuotaRefreshStatus.ActivationDeferred,
-            failureKind: null,
             suspended: true);
 
     private static void ObserveCompletion(Task completion) =>
@@ -211,7 +263,6 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         _enabled = false;
         PublishLocalState(
             QuotaRefreshStatus.Waiting,
-            failureKind: null,
             suspended: true);
     }
 
@@ -221,7 +272,6 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         _enabled = false;
         PublishLocalState(
             QuotaRefreshStatus.BindingUnavailable,
-            failureKind: null,
             suspended: true);
     }
 
@@ -286,8 +336,15 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
         if (coordinator is not null)
         {
-            _ = await coordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
-            coordinator.Dispose();
+            var stopResult = await coordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
+            if (stopResult.Outcome == QuotaRefreshShutdownOutcome.TimedOut)
+            {
+                _retiredReads.Add(coordinator);
+            }
+            else
+            {
+                coordinator.Dispose();
+            }
         }
 
         _publish(null, false);
@@ -345,20 +402,23 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         HmacQuotaBindingVerifier verifier,
         object generation)
     {
-        var provider = _composition.CreateProvider(configuration, verifier);
+        var provider = CreateProvider(configuration, verifier);
+        var ownedResource = new OwnedQuotaResources(verifier, provider as IDisposable);
         return new QuotaRefreshCoordinator(
             configuration.CreateQuotaAccount(),
             provider,
             _policy,
             _timeProvider,
             state => _publicationGate.TryPublish(generation, () => _publish(state, _enabled)),
-            ownedResource: verifier);
+            ownedResource: ownedResource);
     }
 
-    private void PublishLocalState(
-        QuotaRefreshStatus status,
-        QuotaFailureKind? failureKind,
-        bool suspended)
+    private IQuotaProvider CreateProvider(
+        AccountConfiguration configuration,
+        HmacQuotaBindingVerifier verifier) =>
+        _providerFactory.Create(configuration, verifier);
+
+    private void PublishLocalState(QuotaRefreshStatus status, bool suspended)
     {
         if (_account is not { } account)
         {
@@ -367,7 +427,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         }
 
         var observation = _coordinator?.GetState().Observation ?? _localState?.Observation;
-        _localState = CreateLocalState(account, status, failureKind, suspended) with
+        _localState = CreateLocalState(account, status, suspended) with
         {
             Observation = observation,
         };
@@ -377,14 +437,27 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     private static QuotaAccountState CreateLocalState(
         QuotaAccount account,
         QuotaRefreshStatus status,
-        QuotaFailureKind? failureKind,
         bool suspended) =>
         new()
         {
             Account = account,
-            Failure = failureKind is { } kind ? new QuotaReadFailure(kind) : null,
             Status = status,
             IsSuspended = suspended,
             CanRequestManualRefresh = false,
         };
+
+    private sealed class OwnedQuotaResources : IDisposable
+    {
+        private readonly IDisposable?[] _resources;
+
+        internal OwnedQuotaResources(params IDisposable?[] resources) => _resources = resources;
+
+        public void Dispose()
+        {
+            for (var index = _resources.Length - 1; index >= 0; index--)
+            {
+                _resources[index]?.Dispose();
+            }
+        }
+    }
 }

@@ -184,13 +184,13 @@
                        TextWrapping="Wrap"
                        Visibility="{Binding Quota.HasNotice, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
-            <Button Content="Add Codex account"
+            <Button Content="Add account"
                     Margin="0,8,0,0"
                     Padding="12,4"
                     HorizontalAlignment="Left"
                     Click="OnAddAccountClick"
                     Visibility="{Binding Quota.IsConfigured, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
-                    AutomationProperties.Name="Add Codex account" />
+                    AutomationProperties.Name="Add account" />
 
             <StackPanel Visibility="{Binding Quota.IsConfigured, Converter={StaticResource BooleanToVisibilityConverter}}">
               <TextBlock Text="{Binding Quota.Alias}"
@@ -287,7 +287,14 @@
                         Margin="0,0,6,6"
                         Padding="10,3"
                         Click="OnRebindAccountClick"
-                        AutomationProperties.Name="Rebind Codex account" />
+                        Visibility="{Binding Quota.CanRebind, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        AutomationProperties.Name="Rebind account" />
+                <Button Content="Replace key"
+                        Margin="0,0,6,6"
+                        Padding="10,3"
+                        Click="OnReplaceKeyClick"
+                        Visibility="{Binding Quota.CanReplaceKey, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        AutomationProperties.Name="Replace account key" />
                 <Button Content="Rename"
                         Margin="0,0,6,6"
                         Padding="10,3"
@@ -297,7 +304,7 @@
                         Margin="0,0,0,6"
                         Padding="10,3"
                         Click="OnRemoveAccountClick"
-                        AutomationProperties.Name="Remove Codex account" />
+                        AutomationProperties.Name="Remove account" />
               </WrapPanel>
             </StackPanel>
           </StackPanel>

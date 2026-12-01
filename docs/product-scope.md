@@ -21,7 +21,7 @@ The taskbar and tray are the primary interface. A settings surface may exist, bu
 
 ### Initial Alpha and final goal
 
-The initial Application Walking Skeleton and Alpha are tray-first. They use a **Tray Icon** and a compact **Tray Popup**, and they do not include a **Taskbar Readout** or an experimental taskbar readout. CPU utilization, RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory are the initial system metrics. [ADR-0005](adr/0005-gpu-and-vram-metric-sources.md) limits GPU support to one hardware adapter and one physical node; unsupported adapters and mappings stay explicit. The first provider slice implements one explicitly configured Codex **Account** through the opt-in [ADR-0006](adr/0006-provider-quota-sources.md) source and [ADR-0007](adr/0007-account-identity-and-credential-ownership.md) account boundary. Claude Code, Antigravity, and OpenCode Go remain future providers. CPU and GPU temperatures remain unavailable until their sources are decided.
+The initial Application Walking Skeleton and Alpha are tray-first. They use a **Tray Icon** and a compact **Tray Popup**, and they do not include a **Taskbar Readout** or an experimental taskbar readout. CPU utilization, RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory are the initial system metrics. [ADR-0005](adr/0005-gpu-and-vram-metric-sources.md) limits GPU support to one hardware adapter and one physical node; unsupported adapters and mappings stay explicit. The current account slice implements one explicitly configured Codex or OpenCode Go **Account** through the opt-in [ADR-0006](adr/0006-provider-quota-sources.md), [ADR-0007](adr/0007-account-identity-and-credential-ownership.md), and [ADR-0008](adr/0008-user-supplied-key-enrollment.md) boundaries. Claude Code and Antigravity remain future providers. CPU and GPU temperatures remain unavailable until their sources are decided.
 
 The final product keeps the persistent taskbar readout as a goal. No supported taskbar technique has been selected; [ADR-0003](adr/0003-taskbar-integration-strategy.md) records the deferral and the conditions for reopening technical selection. The tray-first Alpha is a staged delivery decision, not a reduction of the final product scope.
 
@@ -39,8 +39,8 @@ Readings must carry their own freshness and availability. A metric that cannot b
 
 ### AI subscription monitoring
 
-- Claude Code, Codex, Antigravity, and OpenCode Go. Codex is the first implemented provider; the others remain planned.
-- Multiple accounts per provider. The first Codex slice configures one account.
+- Claude Code, Codex, Antigravity, and OpenCode Go. Codex and OpenCode Go are implemented providers; Claude Code and Antigravity remain planned.
+- Multiple accounts per provider. The current slice configures one account total.
 - Remaining quota.
 - Quota reset time.
 - Provider-specific quota windows.
@@ -48,7 +48,7 @@ Readings must carry their own freshness and availability. A metric that cannot b
 - Custom account aliases.
 - Last successful synchronization time.
 
-Provider support is not uniform. Each adapter must document which fields it can supply and how it handles a provider that does not expose a field. The implemented Codex adapter reports ChatGPT subscription quota read through an owned app-server child, retains provider bucket and primary/secondary window identity, and reports the authoritative banked-reset count only when the provider supplies it. It does not assume a universal window schedule, infer a reset success, or consume a reset. Windows-native execution is the only supported provider environment; WSL integration is out of scope.
+Provider support is not uniform. Each adapter must document which fields it can supply and how it handles a provider that does not expose a field. The implemented Codex adapter reports ChatGPT subscription quota read through an owned app-server child, retains provider bucket and primary/secondary window identity, and reports the authoritative banked-reset count only when the provider supplies it. It does not assume a universal window schedule, infer a reset success, or consume a reset. The implemented OpenCode Go adapter reads the documented usage endpoint with a user-supplied key, reports rolling, weekly, and monthly consumed percentages, and explicitly leaves plan, banked resets, source time, and verified workspace identity unavailable. Windows-native execution is the only supported provider environment; WSL integration is out of scope.
 
 ### Windows integration
 
@@ -87,4 +87,4 @@ The foundation is complete when:
 - The stack decision is recorded in an ADR.
 - At least one product feature can be added without re-litigating the project structure.
 
-The foundation is accepted. The tray-first walking skeleton now implements CPU utilization, physical RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory behind a Tray Icon and compact Tray Popup. GPU coverage follows the conditional one-adapter, one-node contract in [ADR-0005](adr/0005-gpu-and-vram-metric-sources.md). The first provider slice adds one opt-in Codex account and shared quota presentation under [ADR-0006](adr/0006-provider-quota-sources.md) and [ADR-0007](adr/0007-account-identity-and-credential-ownership.md); other providers, temperature, broader settings, notifications, packaging, and taskbar work remain future scope. The Windows-native runtime and authorized live Codex read are separate runtime gates, not implied by build or synthetic-test success.
+The foundation is accepted. The tray-first walking skeleton now implements CPU utilization, physical RAM usage, GPU utilization, dedicated GPU memory, and shared GPU memory behind a Tray Icon and compact Tray Popup. GPU coverage follows the conditional one-adapter, one-node contract in [ADR-0005](adr/0005-gpu-and-vram-metric-sources.md). The current provider slice adds one opt-in Codex or OpenCode Go account and shared quota presentation under [ADR-0006](adr/0006-provider-quota-sources.md), [ADR-0007](adr/0007-account-identity-and-credential-ownership.md), and [ADR-0008](adr/0008-user-supplied-key-enrollment.md); concurrent accounts, other providers, temperature, broader settings, notifications, packaging, and taskbar work remain future scope. The Windows-native runtime, authorized live Codex read, and authorized live OpenCode Go read with its actual key scope are separate runtime gates, not implied by build or synthetic-test success.

@@ -38,8 +38,20 @@ public sealed class AccountEnrollmentWorkflow
         _operationGate = operationGate;
     }
 
-    public async Task<AccountOperationResult> EnrollAsync(
+    public Task<AccountOperationResult> EnrollAsync(
         AccountEnrollmentRequest request,
+        CancellationToken cancellationToken) =>
+        EnrollCoreAsync(request, providerSecret: null, cancellationToken);
+
+    public Task<AccountOperationResult> EnrollAsync(
+        AccountEnrollmentRequest request,
+        ReadOnlyMemory<byte> providerSecret,
+        CancellationToken cancellationToken) =>
+        EnrollCoreAsync(request, providerSecret, cancellationToken);
+
+    private async Task<AccountOperationResult> EnrollCoreAsync(
+        AccountEnrollmentRequest request,
+        ReadOnlyMemory<byte>? providerSecret,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -51,17 +63,43 @@ public sealed class AccountEnrollmentWorkflow
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
             }
 
-            var enrollmentResult = await _composition
-                .EnrollAsync(request, cancellationToken)
-                .ConfigureAwait(false);
+            if (!await _runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return AccountOperationResult.DeferredActivation;
+            }
+
+            QuotaEnrollmentResult enrollmentResult;
+            if (_composition is IUserSuppliedKeyEnrollment keyEnrollment)
+            {
+                if (providerSecret is not { IsEmpty: false } secret)
+                {
+                    return AccountOperationResult.ProviderFailure(
+                        new QuotaReadFailure(QuotaFailureKind.BindingUnavailable));
+                }
+
+                enrollmentResult = await keyEnrollment
+                    .EnrollAsync(request, secret, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                enrollmentResult = await _composition
+                    .EnrollAsync(request, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             if (enrollmentResult.Enrollment is not { } enrollment)
             {
                 return FailedEnrollment(enrollmentResult);
             }
 
-            return await _bindingWorkflow
-                .BindNewAsync(request, enrollment, cancellationToken)
-                .ConfigureAwait(false);
+            return providerSecret is { } value
+                ? await _bindingWorkflow
+                    .BindNewAsync(request, enrollment, value, cancellationToken)
+                    .ConfigureAwait(false)
+                : await _bindingWorkflow
+                    .BindNewAsync(request, enrollment, cancellationToken)
+                    .ConfigureAwait(false);
         }
         finally
         {
@@ -82,11 +120,23 @@ public sealed class AccountEnrollmentWorkflow
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
             }
 
+            if (configuration.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey)
+            {
+                return AccountOperationResult.ProviderFailure(
+                    new QuotaReadFailure(QuotaFailureKind.Unsupported));
+            }
+
+            if (!await _runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return AccountOperationResult.DeferredActivation;
+            }
+
             var enrollmentResult = await _composition
                 .EnrollAsync(request, cancellationToken)
                 .ConfigureAwait(false);
             if (enrollmentResult.Enrollment is not { } enrollment)
             {
+                _runtime.PublishDisabled();
                 return FailedEnrollment(enrollmentResult);
             }
 

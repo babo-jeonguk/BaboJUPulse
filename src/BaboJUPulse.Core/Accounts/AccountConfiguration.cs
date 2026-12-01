@@ -28,6 +28,12 @@ public sealed record AccountConfiguration
 
     public required string BindingFingerprint { get; init; }
 
+    /// <summary>
+    /// Opaque reference to the protected provider secret for a user-supplied-key
+    /// account. It is not the secret and is absent for delegated-login accounts.
+    /// </summary>
+    public Guid? ProviderSecretKeyId { get; init; }
+
     public QuotaAuthorizationKind? AuthorizationKind { get; init; }
 
     public DateTimeOffset? LastVerifiedAt { get; init; }
@@ -67,6 +73,13 @@ public sealed record AccountConfiguration
         if (AuthorizationKind is not { } authorizationKind || !Enum.IsDefined(authorizationKind))
         {
             reason = "The account authorization kind is not supported.";
+            return false;
+        }
+
+        if (authorizationKind == QuotaAuthorizationKind.UserSuppliedKey &&
+            (ProviderSecretKeyId is not { } providerSecretKeyId || providerSecretKeyId == Guid.Empty))
+        {
+            reason = "The protected provider secret reference is missing or invalid.";
             return false;
         }
 

@@ -1,19 +1,20 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Accounts;
 
+public sealed record AccountProviderChoice(ProviderId ProviderId, string DisplayName);
+
 /// <summary>
-/// Facade for one explicitly configured provider account. The provider composition,
-/// local settings, and running refresh runtime are separate modules; the shared
-/// operation gate keeps their local state transitions serialized.
+/// Facade for one explicitly configured provider account. Provider enrollment,
+/// composition resolution, local settings, and the running refresh runtime are separate
+/// modules; the shared operation gate keeps their local state transitions serialized.
 /// </summary>
 internal sealed class AccountManager : IDisposable
 {
     private readonly AccountRuntime _runtime;
-    private readonly AccountEnrollmentWorkflow _enrollment;
+    private readonly AccountEnrollmentCoordinator _enrollment;
     private readonly AccountSettingsService _settings;
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private bool _disposed;
@@ -22,32 +23,34 @@ internal sealed class AccountManager : IDisposable
     internal AccountManager(
         LocalAccountStore store,
         TimeProvider timeProvider,
-        IQuotaProviderComposition composition,
+        IReadOnlyList<IQuotaProviderComposition> compositions,
         Action<QuotaAccountState?, bool> publish,
         Action<string> showMessage)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(timeProvider);
-        ArgumentNullException.ThrowIfNull(composition);
+        ArgumentNullException.ThrowIfNull(compositions);
         ArgumentNullException.ThrowIfNull(publish);
         ArgumentNullException.ThrowIfNull(showMessage);
 
-        _runtime = new AccountRuntime(timeProvider, QuotaRefreshPolicy.Default, composition, publish);
-        var binding = new AccountBindingService(new WindowsAccountKeyStore(), timeProvider);
-        var bindingWorkflow = new AccountBindingWorkflow(store, binding, _runtime);
-        _enrollment = new AccountEnrollmentWorkflow(
-            _runtime,
-            bindingWorkflow,
-            composition,
-            _operationGate);
-        _settings = new AccountSettingsService(
+        if (compositions.Count == 0)
+        {
+            throw new ArgumentException("At least one provider composition is required.", nameof(compositions));
+        }
+
+        var components = AccountManagerComposition.Create(
             store,
-            _runtime,
-            binding,
-            bindingWorkflow,
-            showMessage,
-            _operationGate);
+            timeProvider,
+            compositions,
+            _operationGate,
+            publish,
+            showMessage);
+        _runtime = components.Runtime;
+        _enrollment = components.Enrollment;
+        _settings = components.Settings;
     }
+
+    internal IReadOnlyList<AccountProviderChoice> Providers => _enrollment.Providers;
 
     internal bool IsEnabled => _runtime.IsEnabled;
 
@@ -60,12 +63,22 @@ internal sealed class AccountManager : IDisposable
     internal Task LoadAsync(CancellationToken cancellationToken) => _settings.LoadAsync(cancellationToken);
 
     internal Task<AccountOperationResult> EnrollAsync(
+        ProviderId providerId,
         AccountEnrollmentRequest request,
-        CancellationToken cancellationToken) => _enrollment.EnrollAsync(request, cancellationToken);
+        CancellationToken cancellationToken) =>
+        _enrollment.EnrollAsync(providerId, request, cancellationToken);
+
+    internal Task<AccountOperationResult> EnrollAsync(
+        ProviderId providerId,
+        AccountEnrollmentRequest request,
+        ReadOnlyMemory<byte> providerSecret,
+        CancellationToken cancellationToken) =>
+        _enrollment.EnrollAsync(providerId, request, providerSecret, cancellationToken);
 
     internal Task<AccountOperationResult> RebindAsync(
         AccountEnrollmentRequest request,
-        CancellationToken cancellationToken) => _enrollment.RebindAsync(request, cancellationToken);
+        CancellationToken cancellationToken) =>
+        _enrollment.RebindAsync(request, cancellationToken);
 
     internal Task<AccountOperationResult> EnableAsync(CancellationToken cancellationToken) =>
         _settings.EnableAsync(cancellationToken);
@@ -97,17 +110,6 @@ internal sealed class AccountManager : IDisposable
     }
 
     internal AccountConfiguration? Configuration => _runtime.Configuration;
-
-    internal static AccountManager CreateDefault(
-        TimeProvider timeProvider,
-        Action<QuotaAccountState?, bool> publish,
-        Action<string> showMessage) =>
-        new(
-            new LocalAccountStore(),
-            timeProvider,
-            new CodexProviderComposition(timeProvider),
-            publish,
-            showMessage);
 
     public void Dispose()
     {

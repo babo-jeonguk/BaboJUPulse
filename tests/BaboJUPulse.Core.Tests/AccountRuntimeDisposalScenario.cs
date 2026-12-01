@@ -15,7 +15,7 @@ internal static class AccountRuntimeDisposalScenario
         {
             ProviderFactory = (_, _) => provider,
         };
-        var runtime = new AccountRuntime(
+        var runtime = AccountRuntimeFactory.Create(
             TimeProvider.System,
             CreatePolicy(),
             composition,

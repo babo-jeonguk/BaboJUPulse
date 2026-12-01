@@ -1,0 +1,79 @@
+using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Quotas;
+
+namespace BaboJUPulse.Tray;
+
+/// <summary>
+/// Presents the provider-independent account operation result. Messages do not expose
+/// keys, HTTP status, raw provider responses, or account identifiers.
+/// </summary>
+internal sealed class AccountOperationFeedback
+{
+    private readonly TrayPopup _popup;
+
+    internal AccountOperationFeedback(TrayPopup popup)
+    {
+        ArgumentNullException.ThrowIfNull(popup);
+        _popup = popup;
+    }
+
+    internal async Task RunAsync(Func<Task<AccountOperationResult>> operation)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+        try
+        {
+            Show(await operation().ConfigureAwait(true));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+        {
+            Show(AccountOperationResult.StorageFailure);
+        }
+    }
+
+    internal void Show(AccountOperationResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.IsSuccess)
+        {
+            return;
+        }
+
+        if (result.IsDeferredActivation)
+        {
+            System.Windows.MessageBox.Show(
+                _popup,
+                "The previous quota read is still finishing. Quota monitoring was not started; try again after it completes.",
+                "BaboJUPulse",
+                System.Windows.MessageBoxButton.OK,
+                System.Windows.MessageBoxImage.Information);
+            return;
+        }
+
+        var message = result.IsStorageFailure
+            ? "The local account configuration or protected credential could not be updated."
+            : result.IsLocalBindingFailure
+                ? "The local account binding is missing. Rebind, replace the key, or remove the account."
+                : DescribeQuotaFailure(result.Failure);
+        System.Windows.MessageBox.Show(
+            _popup,
+            message,
+            "BaboJUPulse",
+            System.Windows.MessageBoxButton.OK,
+            System.Windows.MessageBoxImage.Warning);
+    }
+
+    private static string DescribeQuotaFailure(QuotaReadFailure? failure) => failure?.Kind switch
+    {
+        QuotaFailureKind.AuthRequired => "The provider rejected or lost the saved authorization. Sign in with the provider CLI, or replace the key, then try again.",
+        QuotaFailureKind.PermissionDenied => "The provider denied quota access. Check the key permissions or subscription, then replace or remove the account.",
+        QuotaFailureKind.Unsupported => "This account does not expose a supported subscription quota.",
+        QuotaFailureKind.Transient => "The provider did not respond. Try again later.",
+        QuotaFailureKind.Malformed => "The provider returned an unsupported response.",
+        QuotaFailureKind.AccountMismatch => "The saved credential no longer matches this account. Rebind or replace the key, then try again.",
+        QuotaFailureKind.BindingUnavailable => "The protected provider key is missing or invalid. Replace the key or remove the account.",
+        _ => "The account operation could not be completed.",
+    };
+}

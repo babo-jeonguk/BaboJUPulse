@@ -12,6 +12,7 @@ public enum QuotaFailureKind
     Transient,
     Malformed,
     AccountMismatch,
+    BindingUnavailable,
 }
 
 /// <summary>

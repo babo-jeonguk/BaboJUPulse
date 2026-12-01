@@ -7,8 +7,8 @@ namespace BaboJUPulse.Infrastructure;
 
 /// <summary>
 /// Owns namespaced Windows Credential Manager generic entries used for per-account
-/// binding keys. Entries are local-machine persistent for the current Windows user,
-/// not roaming. The store never scans unrelated credential targets.
+/// binding keys and provider-owned secrets. Entries are local-machine persistent for the
+/// current Windows user, not roaming. The store never scans unrelated credential targets.
 /// </summary>
 internal static class WindowsCredentialStore
 {
@@ -39,7 +39,7 @@ internal static class WindowsCredentialStore
             {
                 Type = CredentialNativeMethods.CredentialTypeGeneric,
                 TargetName = targetName,
-                Comment = "BaboJUPulse account binding key",
+                Comment = "BaboJUPulse account secret",
                 CredentialBlobSize = (uint)secret.Length,
                 CredentialBlob = unmanaged,
                 Persist = CredentialNativeMethods.CredentialPersistLocalMachine,

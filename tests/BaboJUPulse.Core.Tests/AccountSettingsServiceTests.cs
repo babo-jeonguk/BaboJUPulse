@@ -30,7 +30,7 @@ public sealed class AccountSettingsServiceTests
     public async Task DisableRetainsTheLastVerifiedSnapshot()
     {
         using var context = new AccountSettingsTestContext();
-        context.UseFixedProvider();
+        AccountSettingsTestSupport.UseFixedProvider(context);
         Assert.True((await context.Workflow.BindNewAsync(
             AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("one"),
@@ -54,7 +54,7 @@ public sealed class AccountSettingsServiceTests
     public async Task RenameWhileDisabledWithRetainedCoordinatorUpdatesAuthoritativeState()
     {
         using var context = new AccountSettingsTestContext();
-        context.UseFixedProvider();
+        AccountSettingsTestSupport.UseFixedProvider(context);
         var bind = await context.Workflow.BindNewAsync(
             AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("one"),
@@ -110,10 +110,34 @@ public sealed class AccountSettingsServiceTests
     }
 
     [Fact]
+    public async Task RebindValidationWaitsForTheOwnedReadBeforeReadingTheProvider()
+    {
+        var result = await CodexRebindValidationGateScenario.RunAsync();
+
+        Assert.True(result.First.IsDeferredActivation);
+        Assert.Equal(0, result.EnrollmentReadsWhileRunning);
+        Assert.True(result.Second.IsSuccess);
+        Assert.Equal(1, result.EnrollmentReadsAfterCompletion);
+    }
+
+    [Fact]
+    public async Task RemovalDefersUntilTheOwnedReadCompletesAndThenRetriesSafely()
+    {
+        var result = await AccountRemovalSafeRetryScenario.RunAsync();
+
+        Assert.True(result.First.IsDeferredActivation);
+        Assert.True(result.Second.IsSuccess);
+        Assert.Equal(1, result.KeysAfterFirst);
+        Assert.True(result.ConfigurationAfterFirst);
+        Assert.Equal(0, result.KeysAfterSecond);
+        Assert.False(result.ConfigurationAfterSecond);
+    }
+
+    [Fact]
     public async Task SharedEnrollmentUsesTheInjectedProviderComposition()
     {
         using var context = new AccountSettingsTestContext();
-        context.UseFixedProvider();
+        AccountSettingsTestSupport.UseFixedProvider(context);
 
         var result = await context.Enrollment.EnrollAsync(
             AccountBindingTestContext.Input,
@@ -131,8 +155,8 @@ public sealed class AccountSettingsServiceTests
     public async Task RepeatedDisableAndEnableCyclesUseFreshRuntimeState()
     {
         using var context = new AccountSettingsTestContext();
-        _ = await context.BindAndSetLocalAsync();
-        context.UseFixedProvider();
+        _ = await AccountSettingsTestSupport.BindAndSetLocalAsync(context);
+        AccountSettingsTestSupport.UseFixedProvider(context);
 
         Assert.True(await context.RunDisableEnableCyclesAsync(3));
     }
@@ -141,7 +165,7 @@ public sealed class AccountSettingsServiceTests
     public async Task CorruptBindingKeyIsAnExplicitLocalBindingFailure()
     {
         using var context = new AccountSettingsTestContext();
-        var configuration = await context.BindAndSetLocalAsync();
+        var configuration = await AccountSettingsTestSupport.BindAndSetLocalAsync(context);
         context.WriteCorruptKey(configuration);
 
         var result = await context.Settings.EnableAsync(CancellationToken.None);

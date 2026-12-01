@@ -1,0 +1,75 @@
+<Window x:Class="BaboJUPulse.Tray.OpenCodeGoAccountDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add OpenCode Go account"
+        Width="500"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
+  <Border Padding="18">
+    <StackPanel>
+      <TextBlock Text="Monitor one OpenCode Go key"
+                 FontSize="16"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+      <TextBlock Margin="0,8,0,0"
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                 Text="BaboJUPulse stores the key only in Windows Credential Manager for the current Windows user and machine, under the BaboJUPulse namespace. It sends the key only as a Bearer credential to the documented usage endpoint https://opencode.ai/inference/go/v1/usage. The alias is a label; BaboJUPulse cannot verify a workspace or subscription identity from this endpoint. Protection is at the Windows user boundary: same-user malware, administrators, and copied profiles are outside it." />
+
+      <TextBlock Margin="0,14,0,4"
+                 Text="Account alias"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+      <TextBox x:Name="AliasTextBox"
+               Padding="4"
+               MaxLength="80"
+               VerticalContentAlignment="Center" />
+      <TextBlock Margin="0,4,0,0"
+                 Text="Use a label you recognize, for example the workspace name. It is not verified provider identity."
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+
+      <TextBlock Margin="0,14,0,4"
+                 Text="OpenCode Go API key"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+      <PasswordBox x:Name="KeyPasswordBox"
+                   Padding="4"
+                   VerticalContentAlignment="Center" />
+      <TextBlock Margin="0,4,0,0"
+                 Text="Use the narrowest key the Console permits. Prefer a restricted key with Usage: Read where your role allows it. Do not grant model request permission just to monitor quota."
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+
+      <CheckBox x:Name="ConsentCheckBox"
+                Margin="0,16,0,0">
+        <TextBlock Text="I consent to store this key in Windows Credential Manager for the current Windows user and machine and to send it to the documented OpenCode Go usage endpoint for quota monitoring."
+                   TextWrapping="Wrap" />
+      </CheckBox>
+
+      <TextBlock x:Name="ErrorTextBlock"
+                 Margin="0,10,0,0"
+                 Foreground="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"
+                 TextWrapping="Wrap"
+                 Visibility="Collapsed" />
+
+      <StackPanel Orientation="Horizontal"
+                  HorizontalAlignment="Right"
+                  Margin="0,18,0,0">
+        <Button Content="Cancel"
+                Padding="14,4"
+                Margin="0,0,8,0"
+                IsCancel="True"
+                Click="OnCancelClick" />
+        <Button x:Name="ConfirmButton"
+                Content="Add account"
+                Padding="14,4"
+                IsDefault="True"
+                Click="OnConfirmClick" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

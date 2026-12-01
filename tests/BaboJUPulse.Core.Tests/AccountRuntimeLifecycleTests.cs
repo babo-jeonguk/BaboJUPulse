@@ -22,4 +22,16 @@ public sealed class AccountRuntimeLifecycleTests
         Assert.True(result.FirstTimedOut);
         Assert.True(result.RepeatedTimedOut);
     }
+
+    [Fact]
+    public async Task RemovedReadBlocksEnrollmentUntilTheOwnedReadCompletes()
+    {
+        var result = await AccountRuntimeRetiredReadScenario.RunAsync();
+
+        Assert.True(result.DeferredWhileRunning);
+        Assert.True(result.ReadyAfterCompletion);
+        Assert.Equal(0, result.EnrollmentReadsWhileRunning);
+        Assert.True(result.RetriedEnrollmentSucceeded);
+        Assert.Equal(1, result.EnrollmentReadsAfterCompletion);
+    }
 }

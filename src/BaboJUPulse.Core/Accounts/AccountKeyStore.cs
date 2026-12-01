@@ -15,6 +15,11 @@ public static class AccountKeyTarget
             CultureInfo.InvariantCulture,
             $"{Namespace}{providerId}/{accountId:D}/{keyId:D}");
 
+    public static string CreateProviderSecret(string providerId, Guid accountId, Guid secretId) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{Namespace}{providerId}/{accountId:D}/provider-secret/{secretId:D}");
+
     public static bool IsInNamespace(string target)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(target);

@@ -24,7 +24,8 @@ Security-relevant areas of this project include:
 
 ## Handling secrets
 
-- Never commit credentials, tokens, cookies, account identifiers, or local configuration.
-- Store secrets in Windows Credential Manager or a DPAPI-protected store scoped to the current user.
+- Never commit credentials, tokens, cookies, account identifiers, user-supplied keys, key-derived digests, or local configuration.
+- Store secrets in Windows Credential Manager or a DPAPI-protected store scoped to the current user, in a namespaced entry separate from binding material.
 - Do not log request headers, authorization codes, or full provider responses.
+- Do not request a provider key in chat, copy it from CLI credential files, pass it as a command argument or environment variable, or automate the clipboard.
 - Use test fixtures with synthetic values only.

@@ -51,7 +51,7 @@ internal static class ProviderAgnosticActivationRunner
     {
         var ready = new TaskCompletionSource<QuotaAccountState>(
             TaskCreationOptions.RunContinuationsAsynchronously);
-        var runtime = new AccountRuntime(
+        var runtime = AccountRuntimeFactory.Create(
             new ManualTimeProvider(Start),
             QuotaRefreshPolicy.Default,
             composition,

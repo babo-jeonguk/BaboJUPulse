@@ -34,7 +34,11 @@ internal sealed class FixedTestQuotaProvider : IQuotaProvider
 
 internal sealed class FakeQuotaProviderComposition : IQuotaProviderComposition
 {
+    private int _enrollCalls;
+
     internal Func<AccountConfiguration, IQuotaBindingVerifier, IQuotaProvider>? ProviderFactory { get; set; }
+
+    internal int EnrollCalls => Volatile.Read(ref _enrollCalls);
 
     public ProviderId ProviderId { get; } = new("fake");
 
@@ -43,6 +47,7 @@ internal sealed class FakeQuotaProviderComposition : IQuotaProviderComposition
         CancellationToken cancellationToken)
     {
         _ = cancellationToken;
+        _ = Interlocked.Increment(ref _enrollCalls);
         var enrollment = new QuotaEnrollment(
             ProviderId,
             QuotaAuthorizationKind.DelegatedProviderLogin,

@@ -65,6 +65,26 @@ public sealed class LocalAccountStoreTests
         Assert.False(temp.Exists);
     }
 
+    [Fact]
+    public async Task UserSuppliedKeyRecordWithoutSecretReferenceIsRejected()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var configuration = temp.CreateConfiguration() with
+        {
+            ProviderId = "opencode-go",
+            AuthorizationKind = QuotaAuthorizationKind.UserSuppliedKey,
+        };
+
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => temp.Store.SaveAsync(configuration, CancellationToken.None));
+
+        temp.WriteRaw(
+            """{"version":2,"account":{"accountId":"11111111-1111-1111-1111-111111111111","providerId":"opencode-go","alias":"x","enabled":true,"providerSettings":{},"bindingKeyId":"22222222-2222-2222-2222-222222222222","bindingFingerprint":"abc","authorizationKind":1}}""");
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        Assert.Null(load.Configuration);
+        Assert.True(load.RequiresReconfirmation);
+    }
+
     [Theory]
     [InlineData("{")]
     [InlineData("""{"version":99,"account":null}""")]

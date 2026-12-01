@@ -27,6 +27,8 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     private bool _canRefresh;
     private bool _isStale;
     private bool _isSuspended;
+    private bool _canRebind;
+    private bool _canReplaceKey;
     private bool _hasNotice;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -127,6 +129,18 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         private set => SetField(ref _isSuspended, value);
     }
 
+    public bool CanRebind
+    {
+        get => _canRebind;
+        private set => SetField(ref _canRebind, value);
+    }
+
+    public bool CanReplaceKey
+    {
+        get => _canReplaceKey;
+        private set => SetField(ref _canReplaceKey, value);
+    }
+
     public void Update(QuotaAccountState? state, bool isEnabled)
     {
         if (state is null)
@@ -151,6 +165,8 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         IsStale = state.IsStale;
         IsSuspended = state.IsSuspended;
         CanRefresh = isEnabled && state.CanRequestManualRefresh;
+        CanRebind = state.Account.AuthorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin;
+        CanReplaceKey = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
         Alias = state.Account.Alias;
         Plan = observation?.PlanLabel ?? "Plan unavailable";
         LastSyncText = observation is null
@@ -196,6 +212,8 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         IsStale = false;
         IsSuspended = false;
         CanRefresh = false;
+        CanRebind = false;
+        CanReplaceKey = false;
         Alias = string.Empty;
         Plan = string.Empty;
         StatusText = "Quota monitoring is off.";
@@ -219,19 +237,26 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                 : "Quota monitoring is paused; the last verified snapshot is retained.";
         }
 
+        var keyBased = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
         var status = state.Status switch
         {
             QuotaRefreshStatus.Waiting => "Waiting for the first quota read.",
             QuotaRefreshStatus.Refreshing => "Reading quota...",
             QuotaRefreshStatus.Ready => "Quota is current.",
             QuotaRefreshStatus.Stale => "Quota is stale; showing the last verified snapshot.",
-            QuotaRefreshStatus.AuthRequired => "Provider sign-in is required. Sign in with the provider CLI, then rebind.",
-            QuotaRefreshStatus.PermissionDenied => "The provider denied quota access.",
+            QuotaRefreshStatus.AuthRequired => keyBased
+                ? "The provider rejected the saved key. Replace the key or remove the account."
+                : "Provider sign-in is required. Sign in with the provider CLI, then rebind.",
+            QuotaRefreshStatus.PermissionDenied => "The provider denied quota access. Check the key permissions or subscription.",
             QuotaRefreshStatus.Unsupported => "This account does not expose subscription quota.",
             QuotaRefreshStatus.TransientFailure => "Quota refresh failed; retrying.",
             QuotaRefreshStatus.Malformed => "The provider response was not usable.",
-            QuotaRefreshStatus.AccountMismatch => "The active account no longer matches this account. Rebind or remove it.",
-            QuotaRefreshStatus.BindingUnavailable => "The local account binding is unavailable. Rebind or remove the account.",
+            QuotaRefreshStatus.AccountMismatch => keyBased
+                ? "The saved key no longer matches this account. Replace the key or remove it."
+                : "The active account no longer matches this account. Rebind or remove it.",
+            QuotaRefreshStatus.BindingUnavailable => keyBased
+                ? "The protected provider key is unavailable. Replace the key or remove the account."
+                : "The local account binding is unavailable. Rebind or remove the account.",
             QuotaRefreshStatus.ActivationDeferred => "A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.",
             _ => "Quota status is unavailable.",
         };

@@ -147,6 +147,23 @@ public sealed class QuotaPopupViewModelTests
     }
 
     [Fact]
+    public void KeyBasedAccountOffersReplacementInsteadOfRebind()
+    {
+        var viewModel = new QuotaPopupViewModel();
+        var state = EmptyState(
+            QuotaRefreshStatus.AuthRequired,
+            failure: new QuotaReadFailure(QuotaFailureKind.AuthRequired),
+            suspended: true,
+            authorizationKind: QuotaAuthorizationKind.UserSuppliedKey);
+
+        viewModel.Update(state, isEnabled: true);
+
+        Assert.True(viewModel.CanReplaceKey);
+        Assert.False(viewModel.CanRebind);
+        Assert.Contains("Replace the key", viewModel.StatusText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void OffStateAndExplicitMessageAreDistinct()
     {
         var viewModel = new QuotaPopupViewModel();
@@ -208,14 +225,15 @@ public sealed class QuotaPopupViewModelTests
     private static QuotaAccountState EmptyState(
         QuotaRefreshStatus status,
         QuotaReadFailure? failure = null,
-        bool suspended = false) =>
+        bool suspended = false,
+        QuotaAuthorizationKind authorizationKind = QuotaAuthorizationKind.DelegatedProviderLogin) =>
         new()
         {
             Account = new QuotaAccount(
                 QuotaAccountId.New(),
                 new ProviderId("fake"),
                 "Work account",
-                QuotaAuthorizationKind.DelegatedProviderLogin),
+                authorizationKind),
             Failure = failure,
             Status = status,
             IsSuspended = suspended,

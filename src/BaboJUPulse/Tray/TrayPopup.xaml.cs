@@ -35,6 +35,8 @@ public partial class TrayPopup : Window
 
     public event EventHandler? RebindAccountRequested;
 
+    public event EventHandler? ReplaceKeyRequested;
+
     public event EventHandler? RenameAccountRequested;
 
     public event EventHandler? RemoveAccountRequested;
@@ -151,6 +153,9 @@ public partial class TrayPopup : Window
 
     private void OnRebindAccountClick(object sender, RoutedEventArgs e) =>
         RebindAccountRequested?.Invoke(this, EventArgs.Empty);
+
+    private void OnReplaceKeyClick(object sender, RoutedEventArgs e) =>
+        ReplaceKeyRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnRenameAccountClick(object sender, RoutedEventArgs e) =>
         RenameAccountRequested?.Invoke(this, EventArgs.Empty);

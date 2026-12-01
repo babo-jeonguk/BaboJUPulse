@@ -250,9 +250,15 @@ public sealed class AccountSettingsService
                 return AccountOperationResult.Success;
             }
 
+            if (!await _runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return AccountOperationResult.DeferredActivation;
+            }
+
             var result = await _bindingWorkflow.RemoveAsync(configuration, cancellationToken).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
+                _runtime.PublishDisabled();
                 return result;
             }
 

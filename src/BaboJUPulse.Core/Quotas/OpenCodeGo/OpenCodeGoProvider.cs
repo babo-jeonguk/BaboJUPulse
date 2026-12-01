@@ -6,8 +6,8 @@ namespace BaboJUPulse.Core.Quotas.OpenCodeGo;
 /// <summary>
 /// Deep OpenCode Go adapter behind the shared quota port. It owns key-derived binding
 /// material, the fail-closed binding check before any request, and mapping into the
-/// shared quota model. The fixed HTTPS destination, bearer header, request bounds,
-/// response parsing, and endpoint-specific failures stay behind its transport.
+/// shared quota model. The protected key is read per request through a narrow credential
+/// seam and zeroed after use; it is not retained for the activation lifetime.
 /// </summary>
 public sealed class OpenCodeGoProvider : IQuotaProvider, IDisposable
 {
@@ -15,30 +15,24 @@ public sealed class OpenCodeGoProvider : IQuotaProvider, IDisposable
 
     private readonly TimeProvider _timeProvider;
     private readonly IQuotaBindingVerifier? _bindingVerifier;
+    private readonly IProviderSecretReader _providerSecretReader;
     private readonly OpenCodeGoHttpTransport _transport;
-    private readonly byte[] _providerSecret;
     private bool _disposed;
 
     public OpenCodeGoProvider(
         OpenCodeGoProviderOptions options,
         TimeProvider timeProvider,
-        IQuotaBindingVerifier? bindingVerifier = null,
-        ReadOnlyMemory<byte> providerSecret = default,
+        IQuotaBindingVerifier? bindingVerifier,
+        IProviderSecretReader providerSecretReader,
         HttpMessageHandler? handler = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(timeProvider);
-
-        if (providerSecret.Length > ProviderSecret.MaximumSecretBytes)
-        {
-            throw new ArgumentOutOfRangeException(
-                nameof(providerSecret),
-                "The provider secret length is outside the supported range.");
-        }
+        ArgumentNullException.ThrowIfNull(providerSecretReader);
 
         _timeProvider = timeProvider;
         _bindingVerifier = bindingVerifier;
-        _providerSecret = providerSecret.IsEmpty ? [] : providerSecret.ToArray();
+        _providerSecretReader = providerSecretReader;
         _transport = new OpenCodeGoHttpTransport(options, timeProvider, handler);
     }
 
@@ -52,44 +46,95 @@ public sealed class OpenCodeGoProvider : IQuotaProvider, IDisposable
     {
         ArgumentNullException.ThrowIfNull(account);
 
-        if (ValidateRead(account) is { } failure)
+        if (!IsSupportedRead(account))
+        {
+            return UnsupportedResult();
+        }
+
+        var providerSecret = ReadProviderSecret();
+        if (providerSecret is null)
+        {
+            return BindingUnavailableResult();
+        }
+
+        try
+        {
+            return await ReadWithSecretAsync(account, providerSecret, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(providerSecret);
+        }
+    }
+
+    private async Task<QuotaReadResult> ReadWithSecretAsync(
+        QuotaAccount account,
+        byte[] providerSecret,
+        CancellationToken cancellationToken)
+    {
+        if (ValidateRead(providerSecret) is { } failure)
         {
             return QuotaReadResult.Failed(failure);
         }
 
-        var fetch = await _transport.FetchAsync(_providerSecret, cancellationToken).ConfigureAwait(false);
+        var fetch = await _transport.FetchAsync(providerSecret, cancellationToken).ConfigureAwait(false);
         return fetch.Failure is { } fetchFailure
             ? QuotaReadResult.Failed(fetchFailure)
             : QuotaReadResult.Success(CreateObservation(account, fetch.Windows));
     }
 
-    private QuotaReadFailure? ValidateRead(QuotaAccount account)
+    private byte[]? ReadProviderSecret()
     {
-        if (account.ProviderId != ProviderId ||
-            account.AuthorizationKind != QuotaAuthorizationKind.UserSuppliedKey)
+        try
         {
-            return new QuotaReadFailure(QuotaFailureKind.Unsupported);
+            return _providerSecretReader.Read();
         }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+        {
+            return null;
+        }
+    }
 
-        if (_bindingVerifier is null || _providerSecret.Length < MinimumKeyBytes)
+    private static bool IsSupportedRead(QuotaAccount account) =>
+        account.ProviderId == ProviderId &&
+        account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
+
+    private static QuotaReadResult UnsupportedResult() =>
+        QuotaReadResult.Failed(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+
+    private static QuotaReadResult BindingUnavailableResult() =>
+        QuotaReadResult.Failed(new QuotaReadFailure(QuotaFailureKind.BindingUnavailable));
+
+    private QuotaReadFailure? ValidateRead(ReadOnlySpan<byte> providerSecret)
+    {
+        if (providerSecret.Length < MinimumKeyBytes ||
+            providerSecret.Length > ProviderSecret.MaximumSecretBytes)
         {
             return new QuotaReadFailure(QuotaFailureKind.BindingUnavailable);
         }
 
-        return _bindingVerifier.Matches(OpenCodeGoKeyBinding.CreateMaterial(_providerSecret))
+        if (_bindingVerifier is null)
+        {
+            return new QuotaReadFailure(QuotaFailureKind.BindingUnavailable);
+        }
+
+        return _bindingVerifier.Matches(OpenCodeGoKeyBinding.CreateMaterial(providerSecret))
             ? null
             : new QuotaReadFailure(QuotaFailureKind.AccountMismatch);
     }
 
-    public async Task<QuotaEnrollmentResult> EnrollAsync(CancellationToken cancellationToken)
+    public async Task<QuotaEnrollmentResult> EnrollAsync(
+        ReadOnlyMemory<byte> providerSecret,
+        CancellationToken cancellationToken)
     {
-        if (_providerSecret.Length < MinimumKeyBytes)
+        if (providerSecret.Length < MinimumKeyBytes ||
+            providerSecret.Length > ProviderSecret.MaximumSecretBytes)
         {
             return QuotaEnrollmentResult.Failed(
                 new QuotaReadFailure(QuotaFailureKind.BindingUnavailable));
         }
 
-        var fetch = await _transport.FetchAsync(_providerSecret, cancellationToken).ConfigureAwait(false);
+        var fetch = await _transport.FetchAsync(providerSecret, cancellationToken).ConfigureAwait(false);
         if (fetch.Failure is { } failure)
         {
             return QuotaEnrollmentResult.Failed(failure);
@@ -99,7 +144,7 @@ public sealed class OpenCodeGoProvider : IQuotaProvider, IDisposable
             ProviderId,
             QuotaAuthorizationKind.UserSuppliedKey,
             CreateSource(),
-            OpenCodeGoKeyBinding.CreateMaterial(_providerSecret),
+            OpenCodeGoKeyBinding.CreateMaterial(providerSecret.Span),
             planLabel: null));
     }
 
@@ -129,7 +174,6 @@ public sealed class OpenCodeGoProvider : IQuotaProvider, IDisposable
         }
 
         _disposed = true;
-        CryptographicOperations.ZeroMemory(_providerSecret);
         _transport.Dispose();
     }
 }

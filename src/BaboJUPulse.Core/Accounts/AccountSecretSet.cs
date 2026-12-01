@@ -48,13 +48,35 @@ internal sealed class AccountSecretSet : IDisposable
         }
     }
 
-    internal void DeleteTargets(AccountBindingService binding)
+    internal bool TryDeleteTargets(AccountBindingService binding, out string? failedTarget)
     {
         ArgumentNullException.ThrowIfNull(binding);
-        AccountBindingService.DeleteTargetQuietly(binding.KeyStore, _binding.Target);
-        if (_providerSecret is not null)
+        if (!TryDelete(binding, _binding.Target))
         {
-            AccountBindingService.DeleteTargetQuietly(binding.KeyStore, _providerSecret.Target);
+            failedTarget = _binding.Target;
+            return false;
+        }
+
+        if (_providerSecret is not null && !TryDelete(binding, _providerSecret.Target))
+        {
+            failedTarget = _providerSecret.Target;
+            return false;
+        }
+
+        failedTarget = null;
+        return true;
+    }
+
+    private static bool TryDelete(AccountBindingService binding, string target)
+    {
+        try
+        {
+            _ = binding.KeyStore.Delete(target);
+            return true;
+        }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+        {
+            return false;
         }
     }
 

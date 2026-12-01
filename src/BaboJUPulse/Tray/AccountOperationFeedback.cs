@@ -27,6 +27,10 @@ internal sealed class AccountOperationFeedback
         catch (OperationCanceledException)
         {
         }
+        catch (AccountCleanupException)
+        {
+            Show(AccountOperationResult.CleanupIncomplete);
+        }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
             Show(AccountOperationResult.StorageFailure);
@@ -52,11 +56,13 @@ internal sealed class AccountOperationFeedback
             return;
         }
 
-        var message = result.IsStorageFailure
-            ? "The local account configuration or protected credential could not be updated."
-            : result.IsLocalBindingFailure
-                ? "The local account binding is missing. Rebind, replace the key, or remove the account."
-                : DescribeQuotaFailure(result.Failure);
+        var message = result.IsCleanupIncomplete
+            ? "The account operation did not clean up all protected state. Retry removal before re-enrolling, and remove any remaining Credential Manager entry manually if retry cannot complete."
+            : result.IsStorageFailure
+                ? "The local account configuration or protected credential could not be updated."
+                : result.IsLocalBindingFailure
+                    ? "The local account binding is missing. Rebind, replace the key, or remove the account."
+                    : DescribeQuotaFailure(result.Failure);
         System.Windows.MessageBox.Show(
             _popup,
             message,

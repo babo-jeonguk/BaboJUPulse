@@ -84,31 +84,66 @@ internal static class OpenCodeGoTestSupport
             options ?? Options(),
             TimeProvider.System,
             verifier,
-            key,
+            new StaticProviderSecretReader(key),
             handler);
 
     internal static async Task<QuotaEnrollment> EnrollAsync(byte[] key, string json)
     {
         using var handler = new DelegatingHttpHandler(
             (_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(json)));
-        using var provider = CreateEnrollmentProvider(key, handler);
-        var result = await provider.EnrollAsync(CancellationToken.None);
-        return result.Enrollment ??
-            throw new InvalidOperationException("The test enrollment failed.");
+        using var provider = CreateEnrollmentProvider(handler);
+        return await EnrollAsync(provider, key);
     }
 
-    private static OpenCodeGoProvider CreateEnrollmentProvider(
-        byte[] key,
-        HttpMessageHandler handler) =>
+    private static OpenCodeGoProvider CreateEnrollmentProvider(HttpMessageHandler handler) =>
         new(
             Options(),
             TimeProvider.System,
             bindingVerifier: null,
-            key,
+            EmptyProviderSecretReader.Instance,
             handler);
+
+    private static async Task<QuotaEnrollment> EnrollAsync(
+        OpenCodeGoProvider provider,
+        byte[] key)
+    {
+        var result = await provider.EnrollAsync(key, CancellationToken.None);
+        return result.Enrollment ??
+            throw new InvalidOperationException("The test enrollment failed.");
+    }
 
     private static HmacQuotaBindingVerifier CreateVerifier(
         byte[] key,
         QuotaBindingMaterial material) =>
         new(key, QuotaBindingFingerprint.Create(key, material));
+}
+
+internal sealed class StaticProviderSecretReader : IProviderSecretReader
+{
+    private readonly byte[] _value;
+
+    internal StaticProviderSecretReader(ReadOnlySpan<byte> value) => _value = value.ToArray();
+
+    public byte[]? Read() => _value.Length == 0 ? null : _value.ToArray();
+}
+
+internal sealed class MutableProviderSecretReader : IProviderSecretReader
+{
+    private byte[]? _value;
+
+    internal MutableProviderSecretReader(ReadOnlySpan<byte> value) => Value = value;
+
+    internal ReadOnlySpan<byte> Value
+    {
+        set => _value = value.IsEmpty ? null : value.ToArray();
+    }
+
+    public byte[]? Read() => _value?.ToArray();
+}
+
+internal sealed class EmptyProviderSecretReader : IProviderSecretReader
+{
+    internal static EmptyProviderSecretReader Instance { get; } = new();
+
+    public byte[]? Read() => null;
 }

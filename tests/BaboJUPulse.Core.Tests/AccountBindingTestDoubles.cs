@@ -81,11 +81,61 @@ internal sealed class InMemoryAccountKeyStore : IAccountKeyStore
     internal bool Contains(string target) => _entries.ContainsKey(target);
 }
 
+internal sealed class FaultingAccountKeyStore : IAccountKeyStore
+{
+    private readonly Dictionary<string, byte[]> _entries = new(StringComparer.Ordinal);
+    private int? _failWriteOnCall;
+    private int? _failDeleteOnCall;
+
+    internal int Count => _entries.Count;
+
+    internal int WriteCalls { get; private set; }
+
+    internal int DeleteCalls { get; private set; }
+
+    internal void FailWriteOnCall(int call) => _failWriteOnCall = call;
+
+    internal void FailDeleteOnCall(int call) => _failDeleteOnCall = call;
+
+    public void Write(string target, ReadOnlySpan<byte> key)
+    {
+        WriteCalls++;
+        if (_failWriteOnCall == WriteCalls)
+        {
+            _failWriteOnCall = null;
+            throw new IOException("Injected protected-entry write failure.");
+        }
+
+        _entries[target] = key.ToArray();
+    }
+
+    public byte[]? Read(string target) =>
+        _entries.TryGetValue(target, out var value) ? value.ToArray() : null;
+
+    public bool Delete(string target)
+    {
+        DeleteCalls++;
+        if (_failDeleteOnCall == DeleteCalls)
+        {
+            _failDeleteOnCall = null;
+            throw new IOException("Injected protected-entry delete failure.");
+        }
+
+        return _entries.Remove(target);
+    }
+
+    internal bool Contains(string target) => _entries.ContainsKey(target);
+}
+
 internal sealed class RecordingAccountActivation : IAccountActivation
 {
     internal bool Fail { get; set; }
 
     internal bool Defer { get; set; }
+
+    internal bool Cancel { get; set; }
+
+    internal Action? OnActivate { get; set; }
 
     internal int Calls { get; private set; }
 
@@ -104,6 +154,12 @@ internal sealed class RecordingAccountActivation : IAccountActivation
         LastConfiguration = configuration;
         LastKey = key.ToArray();
         LastCancellationToken = cancellationToken;
+        OnActivate?.Invoke();
+        if (Cancel)
+        {
+            throw new OperationCanceledException("The test activation was canceled.");
+        }
+
         if (Fail)
         {
             throw new ArgumentException("The test activation failed.");

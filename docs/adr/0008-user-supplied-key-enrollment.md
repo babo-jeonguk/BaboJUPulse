@@ -27,6 +27,7 @@ OpenCode Go enrollment is bound to the key the user supplies, not to a verified 
 - Non-secret configuration stores only an optional opaque `ProviderSecretKeyId`. Configuration remains version 2; the field is additive so existing Codex records load unchanged. A `UserSuppliedKey` record without a valid provider-secret reference is rejected and needs explicit re-enrollment.
 - A provider-owned masked local dialog collects the key with explicit consent naming the destination and purpose. The key is not requested in chat, copied from CLI credentials, read from the environment or command line, or placed in the clipboard by the application.
 - The raw key and any digest stay out of shared settings, serialized enrollment data, UI state, logs, telemetry, and public evidence. Mutable byte buffers are zeroed after use. A managed `Authorization` header string and the WPF password string cannot be reliably zeroed; that lifetime is documented rather than claimed to be erased.
+- The adapter does not retain the key for its activation lifetime. It reads the protected entry through a narrow per-request reader, recomputes the digest, verifies the binding, sends the GET, and zeroes the buffer afterward. A deletion or replacement while monitoring remains active is therefore detected on the next read without restarting the process.
 
 ### Binding material and change detection
 
@@ -37,8 +38,9 @@ Before every usage GET, the adapter recomputes the digest and checks it with the
 ### Enrollment, replacement, and removal
 
 - Enrollment order is: write the binding key and provider secret, write the non-secret configuration atomically, then activate. A failed write or activation removes the newly written entries and clears or restores configuration; it never reports success while cleanup is incomplete.
+- Protected-entry deletion and configuration rollback are not silent best-effort operations. If cleanup cannot delete an entry or restore configuration, the operation returns an explicit cleanup-incomplete result and retains the remaining state so the user can retry removal. A cancellation whose cleanup also fails raises an explicit cleanup exception instead of being reported as a clean cancellation.
 - Rebind with the same local account UUID is rejected for `UserSuppliedKey`. Key replacement is explicit removal followed by a new enrollment with a new local account UUID, new binding key, new provider secret reference, and no carried-over observations.
-- Removal first stops and invalidates the account, waits within a bounded grace for the owned read, deletes both protected entries, then removes configuration. A non-cooperative read defers removal and a failed partial cleanup reports storage failure so the user can retry safely.
+- Removal first stops and invalidates the account, waits within a bounded grace for the owned read, deletes both protected entries, then removes configuration. A non-cooperative read defers removal and a failed partial cleanup is explicit and retryable rather than reported as success.
 - A retired read is retained until its completion. Under the single-account scope, enrollment, rebind validation, and replacement activation wait for owned reads to finish. The Codex rebind validation read uses the same gate.
 
 ### Request contract

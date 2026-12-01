@@ -37,34 +37,42 @@ public sealed class OpenCodeGoProviderComposition :
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        if (!request.ConsentGranted ||
-            request.ProviderSettings.Count != 0 ||
-            providerSecret.IsEmpty ||
-            providerSecret.Length > ProviderSecret.MaximumSecretBytes)
+        if (!CanEnroll(request, providerSecret))
         {
-            return QuotaEnrollmentResult.Failed(
-                new QuotaReadFailure(QuotaFailureKind.Unsupported));
+            return RejectedEnrollment();
         }
 
         using var provider = new OpenCodeGoProvider(
             new OpenCodeGoProviderOptions(),
             _timeProvider,
             bindingVerifier: null,
-            providerSecret,
+            EmptyProviderSecretReader.Instance,
             _handlerFactory?.Invoke());
-        return await provider.EnrollAsync(cancellationToken).ConfigureAwait(false);
+        return await provider.EnrollAsync(providerSecret, cancellationToken).ConfigureAwait(false);
     }
+
+    private static bool CanEnroll(
+        AccountEnrollmentRequest request,
+        ReadOnlyMemory<byte> providerSecret) =>
+        request.ConsentGranted &&
+        request.ProviderSettings.Count == 0 &&
+        !providerSecret.IsEmpty &&
+        providerSecret.Length <= ProviderSecret.MaximumSecretBytes;
+
+    private static QuotaEnrollmentResult RejectedEnrollment() =>
+        QuotaEnrollmentResult.Failed(new QuotaReadFailure(QuotaFailureKind.Unsupported));
 
     public IQuotaProvider CreateProvider(
         AccountConfiguration configuration,
         IQuotaBindingVerifier bindingVerifier) =>
-        CreateProvider(configuration, bindingVerifier, ReadOnlyMemory<byte>.Empty);
+        CreateProvider(configuration, bindingVerifier, EmptyProviderSecretReader.Instance);
 
     public IQuotaProvider CreateProvider(
         AccountConfiguration configuration,
         IQuotaBindingVerifier bindingVerifier,
-        ReadOnlyMemory<byte> providerSecret)
+        IProviderSecretReader providerSecretReader)
     {
+        ArgumentNullException.ThrowIfNull(providerSecretReader);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(bindingVerifier);
 
@@ -81,7 +89,14 @@ public sealed class OpenCodeGoProviderComposition :
             new OpenCodeGoProviderOptions(),
             _timeProvider,
             bindingVerifier,
-            providerSecret,
+            providerSecretReader,
             _handlerFactory?.Invoke());
+    }
+
+    private sealed class EmptyProviderSecretReader : IProviderSecretReader
+    {
+        internal static EmptyProviderSecretReader Instance { get; } = new();
+
+        public byte[]? Read() => null;
     }
 }

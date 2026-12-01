@@ -30,7 +30,7 @@ public sealed class OpenCodeGoBindingTests
             OpenCodeGoTestSupport.Options(),
             TimeProvider.System,
             bindingVerifier: null,
-            providerSecret: default,
+            EmptyProviderSecretReader.Instance,
             handler);
 
         var result = await ReadAsync(provider);

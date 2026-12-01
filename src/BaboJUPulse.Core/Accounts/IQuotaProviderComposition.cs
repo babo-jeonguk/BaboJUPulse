@@ -89,5 +89,5 @@ public interface IProviderSecretComposition : IQuotaProviderComposition
     IQuotaProvider CreateProvider(
         AccountConfiguration configuration,
         IQuotaBindingVerifier bindingVerifier,
-        ReadOnlyMemory<byte> providerSecret);
+        IProviderSecretReader providerSecretReader);
 }

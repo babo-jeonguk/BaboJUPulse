@@ -89,15 +89,24 @@ public sealed class AccountBindingWorkflow
             return await TryActivateNewAsync(configuration, secrets, cancellationToken).ConfigureAwait(false) ??
                 AccountOperationResult.Success;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
-            await DeleteFailedNewAsync(secrets).ConfigureAwait(false);
+            if (!await TryDeleteFailedNewAsync(secrets).ConfigureAwait(false))
+            {
+                throw CleanupFailure("The new account credential cleanup did not complete.", exception);
+            }
+
             throw;
+        }
+        catch (AccountCleanupException)
+        {
+            return AccountOperationResult.CleanupIncomplete;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
-            await DeleteFailedNewAsync(secrets).ConfigureAwait(false);
-            return AccountOperationResult.StorageFailure;
+            return await TryDeleteFailedNewAsync(secrets).ConfigureAwait(false)
+                ? AccountOperationResult.StorageFailure
+                : AccountOperationResult.CleanupIncomplete;
         }
     }
 
@@ -130,7 +139,11 @@ public sealed class AccountBindingWorkflow
             return configuration;
         }
 
-        secrets.DeleteTargets(_binding);
+        if (!secrets.TryDeleteTargets(_binding, out _))
+        {
+            throw CleanupFailure("The new account credential cleanup did not complete.");
+        }
+
         return null;
     }
 
@@ -149,42 +162,86 @@ public sealed class AccountBindingWorkflow
                 return null;
             }
 
-            DeleteStoredSecrets(configuration);
-            _ = await AccountBindingService.TrySaveAsync(_store, null, cancellationToken).ConfigureAwait(false);
-            return AccountOperationResult.DeferredActivation;
+            return await TryCleanupNewAfterActivationFailureAsync(
+                configuration,
+                cancellationToken).ConfigureAwait(false)
+                ? AccountOperationResult.DeferredActivation
+                : AccountOperationResult.CleanupIncomplete;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
-            DeleteStoredSecrets(configuration);
-            _ = await AccountBindingService.TrySaveAsync(_store, null, cancellationToken).ConfigureAwait(false);
-            return AccountOperationResult.StorageFailure;
+            return await TryCleanupNewAfterActivationFailureAsync(
+                configuration,
+                cancellationToken).ConfigureAwait(false)
+                ? AccountOperationResult.StorageFailure
+                : AccountOperationResult.CleanupIncomplete;
         }
     }
 
-    private async Task DeleteFailedNewAsync(AccountSecretSet secrets)
+    private async Task<bool> TryDeleteFailedNewAsync(AccountSecretSet secrets)
     {
-        secrets.DeleteTargets(_binding);
-        _ = await AccountBindingService
+        if (!secrets.TryDeleteTargets(_binding, out _))
+        {
+            return false;
+        }
+
+        return await AccountBindingService
             .TrySaveAsync(_store, null, CancellationToken.None)
             .ConfigureAwait(false);
     }
 
-    private void DeleteStoredSecrets(AccountConfiguration configuration)
+    private async Task<bool> TryCleanupNewAfterActivationFailureAsync(
+        AccountConfiguration configuration,
+        CancellationToken cancellationToken)
     {
-        AccountBindingService.DeleteTargetQuietly(
-            KeyStore,
-            AccountKeyTarget.Create(configuration.ProviderId, configuration.AccountId, configuration.BindingKeyId));
-        if (configuration.ProviderSecretKeyId is { } providerSecretKeyId &&
-            providerSecretKeyId != Guid.Empty)
+        if (!TryDeleteStoredSecrets(configuration))
         {
-            AccountBindingService.DeleteTargetQuietly(
-                KeyStore,
-                AccountKeyTarget.CreateProviderSecret(
-                    configuration.ProviderId,
-                    configuration.AccountId,
-                    providerSecretKeyId));
+            return false;
+        }
+
+        return await AccountBindingService
+            .TrySaveAsync(_store, null, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private bool TryDeleteStoredSecrets(AccountConfiguration configuration)
+    {
+        if (!TryDeleteTarget(
+            AccountKeyTarget.Create(configuration.ProviderId, configuration.AccountId, configuration.BindingKeyId)))
+        {
+            return false;
+        }
+
+        if (configuration.ProviderSecretKeyId is { } providerSecretKeyId &&
+            providerSecretKeyId != Guid.Empty &&
+            !TryDeleteTarget(AccountKeyTarget.CreateProviderSecret(
+                configuration.ProviderId,
+                configuration.AccountId,
+                providerSecretKeyId)))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private bool TryDeleteTarget(string target)
+    {
+        try
+        {
+            _ = KeyStore.Delete(target);
+            return true;
+        }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+        {
+            return false;
         }
     }
+
+    private static AccountCleanupException CleanupFailure(
+        string message,
+        Exception? innerException = null) =>
+        new(message, innerException);
 
     public async Task<AccountOperationResult> RebindAsync(
         AccountConfiguration configuration,
@@ -225,18 +282,34 @@ public sealed class AccountBindingWorkflow
                 return failure;
             }
 
-            DeleteOldBindingKey(configuration);
-            return AccountOperationResult.Success;
+            return TryDeleteOldBindingKey(configuration)
+                ? AccountOperationResult.Success
+                : AccountOperationResult.CleanupIncomplete;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
-            await RollBackRebindAsync(secrets, configuration, CancellationToken.None).ConfigureAwait(false);
+            if (!await TryRollBackRebindAsync(
+                secrets,
+                configuration,
+                CancellationToken.None).ConfigureAwait(false))
+            {
+                throw CleanupFailure("The rebind cleanup did not complete.", exception);
+            }
+
             throw;
+        }
+        catch (AccountCleanupException)
+        {
+            return AccountOperationResult.CleanupIncomplete;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
-            await RollBackRebindAsync(secrets, configuration, CancellationToken.None).ConfigureAwait(false);
-            return AccountOperationResult.StorageFailure;
+            return await TryRollBackRebindAsync(
+                secrets,
+                configuration,
+                CancellationToken.None).ConfigureAwait(false)
+                ? AccountOperationResult.StorageFailure
+                : AccountOperationResult.CleanupIncomplete;
         }
     }
 
@@ -255,13 +328,11 @@ public sealed class AccountBindingWorkflow
             enrollment.BindingMaterial,
             providerSecret: null);
 
-    private void DeleteOldBindingKey(AccountConfiguration configuration) =>
-        AccountBindingService.DeleteTargetQuietly(
-            KeyStore,
-            AccountKeyTarget.Create(
-                configuration.ProviderId,
-                configuration.AccountId,
-                configuration.BindingKeyId));
+    private bool TryDeleteOldBindingKey(AccountConfiguration configuration) =>
+        TryDeleteTarget(AccountKeyTarget.Create(
+            configuration.ProviderId,
+            configuration.AccountId,
+            configuration.BindingKeyId));
 
     private async Task<AccountConfiguration?> TryStoreRebindAsync(
         AccountConfiguration configuration,
@@ -277,7 +348,11 @@ public sealed class AccountBindingWorkflow
             return updated;
         }
 
-        secrets.DeleteTargets(_binding);
+        if (!secrets.TryDeleteTargets(_binding, out _))
+        {
+            throw CleanupFailure("The rebind credential cleanup did not complete.");
+        }
+
         return null;
     }
 
@@ -316,23 +391,29 @@ public sealed class AccountBindingWorkflow
                 return null;
             }
 
-            await RollBackRebindAsync(secrets, previous, cancellationToken).ConfigureAwait(false);
-            return AccountOperationResult.DeferredActivation;
+            return await TryRollBackRebindAsync(secrets, previous, cancellationToken).ConfigureAwait(false)
+                ? AccountOperationResult.DeferredActivation
+                : AccountOperationResult.CleanupIncomplete;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
-            await RollBackRebindAsync(secrets, previous, cancellationToken).ConfigureAwait(false);
-            return AccountOperationResult.StorageFailure;
+            return await TryRollBackRebindAsync(secrets, previous, cancellationToken).ConfigureAwait(false)
+                ? AccountOperationResult.StorageFailure
+                : AccountOperationResult.CleanupIncomplete;
         }
     }
 
-    private async Task RollBackRebindAsync(
+    private async Task<bool> TryRollBackRebindAsync(
         AccountSecretSet secrets,
         AccountConfiguration previous,
         CancellationToken cancellationToken)
     {
-        secrets.DeleteTargets(_binding);
-        _ = await AccountBindingService.TrySaveAsync(_store, previous, cancellationToken).ConfigureAwait(false);
+        if (!secrets.TryDeleteTargets(_binding, out _))
+        {
+            return false;
+        }
+
+        return await AccountBindingService.TrySaveAsync(_store, previous, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<AccountOperationResult> RemoveAsync(
@@ -347,14 +428,18 @@ public sealed class AccountBindingWorkflow
             _binding.DeleteProviderSecret(configuration);
             if (!await AccountBindingService.TrySaveAsync(_store, null, cancellationToken).ConfigureAwait(false))
             {
-                return AccountOperationResult.StorageFailure;
+                return AccountOperationResult.CleanupIncomplete;
             }
 
             return AccountOperationResult.Success;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException exception)
         {
-            _ = await AccountBindingService.TrySaveAsync(_store, null, CancellationToken.None).ConfigureAwait(false);
+            if (!await AccountBindingService.TrySaveAsync(_store, null, CancellationToken.None).ConfigureAwait(false))
+            {
+                throw CleanupFailure("The account removal cleanup did not complete.", exception);
+            }
+
             throw;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))

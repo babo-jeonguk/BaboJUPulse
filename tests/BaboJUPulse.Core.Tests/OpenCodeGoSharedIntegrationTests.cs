@@ -21,6 +21,24 @@ public sealed class OpenCodeGoSharedIntegrationTests
     }
 
     [Fact]
+    public async Task DeletingTheProtectedSecretStopsActiveMonitoringBeforeARequest()
+    {
+        var result = await OpenCodeGoSharedIntegrationScenario.RunDeletedSecretWhileActiveAsync();
+
+        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, result.Status);
+        Assert.Equal(0, result.HandlerCallsAfterMutation);
+    }
+
+    [Fact]
+    public async Task ReplacingTheProtectedSecretStopsActiveMonitoringBeforeARequest()
+    {
+        var result = await OpenCodeGoSharedIntegrationScenario.RunReplacedSecretWhileActiveAsync();
+
+        Assert.Equal(QuotaRefreshStatus.AccountMismatch, result.Status);
+        Assert.Equal(0, result.HandlerCallsAfterMutation);
+    }
+
+    [Fact]
     public async Task MissingProtectedSecretSettlesBeforeAProviderRequest()
     {
         var result = await OpenCodeGoSharedIntegrationScenario.RunMissingSecretAsync();

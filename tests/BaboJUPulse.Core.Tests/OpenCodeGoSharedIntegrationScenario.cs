@@ -17,6 +17,10 @@ internal sealed record OpenCodeGoSecretFailureResult(
     QuotaRefreshStatus? Status,
     int HandlerCallsAfterFailure);
 
+internal sealed record OpenCodeGoActiveCredentialResult(
+    QuotaRefreshStatus? Status,
+    int HandlerCallsAfterMutation);
+
 internal static class OpenCodeGoSharedIntegrationScenario
 {
     private static readonly byte[] Key =
@@ -37,6 +41,50 @@ internal static class OpenCodeGoSharedIntegrationScenario
 
     internal static async Task<OpenCodeGoSecretFailureResult> RunChangedSecretAsync() =>
         await RunSecretFailureAsync(_ => Encoding.UTF8.GetBytes("oc_sk_changed_integration_0123456789"));
+
+    internal static async Task<OpenCodeGoActiveCredentialResult> RunDeletedSecretWhileActiveAsync() =>
+        await RunActiveCredentialChangeAsync(delete: true);
+
+    internal static async Task<OpenCodeGoActiveCredentialResult> RunReplacedSecretWhileActiveAsync() =>
+        await RunActiveCredentialChangeAsync(delete: false);
+
+    private static async Task<OpenCodeGoActiveCredentialResult> RunActiveCredentialChangeAsync(
+        bool delete)
+    {
+        using var fixture = new SharedFixture(secretReader: null, policy: ActivePolicy());
+        Assert.True((await fixture.EnrollAsync()).IsSuccess);
+        var configuration = await fixture.LoadConfigurationAsync();
+        Assert.NotNull(configuration);
+        _ = await fixture.Probe.WaitForReadyAsync();
+        var callsBefore = fixture.HandlerCalls;
+        var target = AccountKeyTarget.CreateProviderSecret(
+            configuration.ProviderId,
+            configuration.AccountId,
+            configuration.ProviderSecretKeyId ??
+                throw new InvalidOperationException("The provider secret reference is missing."));
+        if (delete)
+        {
+            _ = fixture.Keys.Delete(target);
+        }
+        else
+        {
+            fixture.Keys.Write(
+                target,
+                Encoding.UTF8.GetBytes("oc_sk_replaced_integration_0123456789"));
+        }
+
+        Assert.True(fixture.RequestManualRefresh());
+        var state = await fixture.Probe.WaitForSettledAsync();
+        return new OpenCodeGoActiveCredentialResult(
+            state.Status,
+            fixture.HandlerCalls - callsBefore);
+    }
+
+    private static QuotaRefreshPolicy ActivePolicy() =>
+        new(
+            interval: TimeSpan.FromMinutes(10),
+            staleAfter: TimeSpan.FromMinutes(30),
+            minimumManualRefreshAge: TimeSpan.Zero);
 
     private static OpenCodeGoSharedEnrollmentResult CreateResult(
         AccountOperationResult enrollment,
@@ -88,9 +136,10 @@ internal static class OpenCodeGoSharedIntegrationScenario
             AccountConfiguration? configuration = null,
             AccountStoreTestSupport.TempStore? store = null,
             InMemoryAccountKeyStore? keys = null,
-            bool ownsStore = true)
+            bool ownsStore = true,
+            QuotaRefreshPolicy? policy = null)
         {
-            _setup = SharedSetup.Create(secretReader, configuration, store, keys);
+            _setup = SharedSetup.Create(secretReader, configuration, store, keys, policy);
             _ownsStore = ownsStore;
         }
 
@@ -117,6 +166,9 @@ internal static class OpenCodeGoSharedIntegrationScenario
                 CancellationToken.None);
 
         internal Task<bool> StopAsync() => _setup.Runtime.StopAsync();
+
+        internal bool RequestManualRefresh() =>
+            _setup.Runtime.TryRequestRefresh(QuotaRefreshTrigger.Manual);
 
         public void Dispose()
         {
@@ -170,7 +222,8 @@ internal static class OpenCodeGoSharedIntegrationScenario
             Func<AccountConfiguration, byte[]?>? secretReader,
             AccountConfiguration? configuration,
             AccountStoreTestSupport.TempStore? store,
-            InMemoryAccountKeyStore? keys)
+            InMemoryAccountKeyStore? keys,
+            QuotaRefreshPolicy? policy)
         {
             var actualStore = store ?? new AccountStoreTestSupport.TempStore();
             var actualKeys = keys ?? new InMemoryAccountKeyStore();
@@ -179,7 +232,7 @@ internal static class OpenCodeGoSharedIntegrationScenario
             var gate = new SemaphoreSlim(1, 1);
             var handlerCalls = new int[1];
             var composition = CreateComposition(handlerCalls);
-            var runtime = CreateRuntime(binding, composition, probe, secretReader);
+            var runtime = CreateRuntime(binding, composition, probe, secretReader, policy);
             var enrollment = CreateEnrollment(actualStore, binding, runtime, composition, gate);
             if (configuration is not null)
             {
@@ -209,10 +262,11 @@ internal static class OpenCodeGoSharedIntegrationScenario
             AccountBindingService binding,
             OpenCodeGoProviderComposition composition,
             SharedPublicationProbe probe,
-            Func<AccountConfiguration, byte[]?>? secretReader) =>
+            Func<AccountConfiguration, byte[]?>? secretReader,
+            QuotaRefreshPolicy? policy) =>
             AccountRuntimeFactory.Create(
                 TimeProvider.System,
-                QuotaRefreshPolicy.Default,
+                policy ?? QuotaRefreshPolicy.Default,
                 new QuotaProviderCompositionResolver([composition]),
                 probe.Publish,
                 secretReader ?? (account => binding.ReadProviderSecret(account)));

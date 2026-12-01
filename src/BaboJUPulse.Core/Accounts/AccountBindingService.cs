@@ -200,16 +200,4 @@ public sealed class AccountBindingService
         UnauthorizedAccessException or
         Win32Exception or
         ArgumentException;
-
-    public static void DeleteTargetQuietly(IAccountKeyStore keyStore, string target)
-    {
-        ArgumentNullException.ThrowIfNull(keyStore);
-        try
-        {
-            keyStore.Delete(target);
-        }
-        catch (Exception exception) when (IsExpectedLocalFailure(exception))
-        {
-        }
-    }
 }

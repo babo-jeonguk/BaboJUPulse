@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Accounts;
@@ -36,20 +35,9 @@ internal sealed class AccountProviderFactory
             return composition.CreateProvider(configuration, bindingVerifier);
         }
 
-        var providerSecret = _providerSecretReader?.Invoke(configuration);
-        try
-        {
-            return secretComposition.CreateProvider(
-                configuration,
-                bindingVerifier,
-                providerSecret is null ? ReadOnlyMemory<byte>.Empty : providerSecret);
-        }
-        finally
-        {
-            if (providerSecret is not null)
-            {
-                CryptographicOperations.ZeroMemory(providerSecret);
-            }
-        }
+        return secretComposition.CreateProvider(
+            configuration,
+            bindingVerifier,
+            new ConfigurationProviderSecretReader(configuration, _providerSecretReader));
     }
 }

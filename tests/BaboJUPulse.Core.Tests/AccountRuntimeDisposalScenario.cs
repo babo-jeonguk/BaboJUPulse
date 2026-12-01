@@ -50,9 +50,11 @@ internal static class AccountRuntimeDisposalScenario
     private static async Task ActivateAsync(AccountRuntime runtime, QuotaAccount account)
     {
         var key = new byte[32];
-        await runtime.ActivateAsync(
+        var activation = await runtime.ActivateAsync(
             ProviderAgnosticActivationData.CreateConfiguration(account, key),
-            key);
+            key,
+            CancellationToken.None);
+        Assert.True(activation.IsActivated);
     }
 
     private static QuotaRefreshPolicy CreatePolicy() =>

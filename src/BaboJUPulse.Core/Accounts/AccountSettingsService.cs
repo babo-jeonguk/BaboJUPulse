@@ -73,7 +73,13 @@ public sealed class AccountSettingsService
 
             try
             {
-                await _runtime.ActivateAsync(configuration, key).ConfigureAwait(false);
+                var activation = await _runtime
+                    .ActivateAsync(configuration, key, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!activation.IsActivated)
+                {
+                    _showMessage("A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.");
+                }
             }
             catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
             {
@@ -128,7 +134,17 @@ public sealed class AccountSettingsService
 
                 try
                 {
-                    await _runtime.ActivateAsync(updated, key).ConfigureAwait(false);
+                    var activation = await _runtime
+                        .ActivateAsync(updated, key, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!activation.IsActivated)
+                    {
+                        _ = await AccountBindingService.TrySaveAsync(
+                            _store,
+                            configuration,
+                            CancellationToken.None).ConfigureAwait(false);
+                        return AccountOperationResult.DeferredActivation;
+                    }
                 }
                 catch (OperationCanceledException)
                 {

@@ -80,22 +80,32 @@ internal sealed class RecordingAccountActivation : IAccountActivation
 {
     internal bool Fail { get; set; }
 
+    internal bool Defer { get; set; }
+
     internal int Calls { get; private set; }
 
     internal byte[]? LastKey { get; private set; }
 
     internal AccountConfiguration? LastConfiguration { get; private set; }
 
-    public Task ActivateAsync(AccountConfiguration configuration, byte[] key)
+    internal CancellationToken LastCancellationToken { get; private set; }
+
+    public Task<QuotaActivationResult> ActivateAsync(
+        AccountConfiguration configuration,
+        byte[] key,
+        CancellationToken cancellationToken)
     {
         Calls++;
         LastConfiguration = configuration;
         LastKey = key.ToArray();
+        LastCancellationToken = cancellationToken;
         if (Fail)
         {
             throw new ArgumentException("The test activation failed.");
         }
 
-        return Task.CompletedTask;
+        return Task.FromResult(Defer
+            ? QuotaActivationResult.Deferred
+            : QuotaActivationResult.Activated);
     }
 }

@@ -113,6 +113,21 @@ public sealed class QuotaPopupViewModelTests
     }
 
     [Fact]
+    public void DeferredActivationShowsExplicitStatusInsteadOfPaused()
+    {
+        var viewModel = new QuotaPopupViewModel();
+
+        viewModel.Update(
+            EmptyState(QuotaRefreshStatus.ActivationDeferred, failure: null, suspended: true),
+            isEnabled: false);
+
+        Assert.True(viewModel.IsConfigured);
+        Assert.False(viewModel.IsEnabled);
+        Assert.Contains("deferred", viewModel.StatusText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("paused", viewModel.StatusText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void NoticeDoesNotHideConfiguredAccountOrItsRebindAffordances()
     {
         var viewModel = new QuotaPopupViewModel();

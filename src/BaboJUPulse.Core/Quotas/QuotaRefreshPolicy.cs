@@ -15,6 +15,7 @@ public sealed record QuotaRefreshPolicy
         TimeSpan? minimumManualRefreshAge = null,
         TimeSpan? readTimeout = null,
         TimeSpan? cleanupGrace = null,
+        TimeSpan? activationCompletionGrace = null,
         TimeSpan? transientBackoffBase = null,
         TimeSpan? transientBackoffCap = null,
         double jitterFraction = 0.2)
@@ -24,6 +25,7 @@ public sealed record QuotaRefreshPolicy
         MinimumManualRefreshAge = minimumManualRefreshAge ?? TimeSpan.FromMinutes(2);
         ReadTimeout = readTimeout ?? TimeSpan.FromSeconds(30);
         CleanupGrace = cleanupGrace ?? TimeSpan.FromSeconds(2);
+        ActivationCompletionGrace = activationCompletionGrace ?? TimeSpan.FromSeconds(2);
         TransientBackoffBase = transientBackoffBase ?? TimeSpan.FromMinutes(1);
         TransientBackoffCap = transientBackoffCap ?? TimeSpan.FromMinutes(30);
         JitterFraction = jitterFraction;
@@ -53,6 +55,13 @@ public sealed record QuotaRefreshPolicy
             throw new ArgumentOutOfRangeException(nameof(cleanupGrace), "The cleanup grace must be positive and bounded.");
         }
 
+        if (ActivationCompletionGrace <= TimeSpan.Zero || ActivationCompletionGrace > TimeSpan.FromSeconds(30))
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(activationCompletionGrace),
+                "The activation completion grace must be positive and bounded.");
+        }
+
         if (TransientBackoffBase <= TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(transientBackoffBase), "The backoff base must be positive.");
@@ -78,6 +87,13 @@ public sealed record QuotaRefreshPolicy
     public TimeSpan ReadTimeout { get; }
 
     public TimeSpan CleanupGrace { get; }
+
+    /// <summary>
+    /// Bounded wait for a timed-out previous coordinator to finish its outstanding read
+    /// before a replacement activation may start. Exceeding it defers activation instead
+    /// of allowing overlapping provider reads.
+    /// </summary>
+    public TimeSpan ActivationCompletionGrace { get; }
 
     public TimeSpan TransientBackoffBase { get; }
 

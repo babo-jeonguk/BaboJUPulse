@@ -238,6 +238,17 @@ internal sealed class AccountUiController : IDisposable
             return;
         }
 
+        if (result.IsDeferredActivation)
+        {
+            System.Windows.MessageBox.Show(
+                _popup,
+                "The previous quota read is still finishing. Quota monitoring was not started; try again after it completes.",
+                "BaboJUPulse",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
         var message = result.IsStorageFailure
             ? "The local account configuration or protected binding key could not be updated."
             : result.IsLocalBindingFailure

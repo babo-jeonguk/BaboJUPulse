@@ -212,7 +212,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     {
         if (!isEnabled &&
             state.Failure is null &&
-            state.Status != QuotaRefreshStatus.BindingUnavailable)
+            state.Status is not (QuotaRefreshStatus.BindingUnavailable or QuotaRefreshStatus.ActivationDeferred))
         {
             return state.Observation is null
                 ? "Quota monitoring is paused."
@@ -232,6 +232,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             QuotaRefreshStatus.Malformed => "The provider response was not usable.",
             QuotaRefreshStatus.AccountMismatch => "The active account no longer matches this account. Rebind or remove it.",
             QuotaRefreshStatus.BindingUnavailable => "The local account binding is unavailable. Rebind or remove the account.",
+            QuotaRefreshStatus.ActivationDeferred => "A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.",
             _ => "Quota status is unavailable.",
         };
 

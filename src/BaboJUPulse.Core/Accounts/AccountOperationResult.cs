@@ -8,12 +8,14 @@ public sealed record AccountOperationResult
         bool isSuccess,
         QuotaReadFailure? failure,
         bool isStorageFailure,
-        bool isLocalBindingFailure)
+        bool isLocalBindingFailure,
+        bool isDeferredActivation)
     {
         IsSuccess = isSuccess;
         Failure = failure;
         IsStorageFailure = isStorageFailure;
         IsLocalBindingFailure = isLocalBindingFailure;
+        IsDeferredActivation = isDeferredActivation;
     }
 
     public bool IsSuccess { get; }
@@ -24,12 +26,16 @@ public sealed record AccountOperationResult
 
     public bool IsLocalBindingFailure { get; }
 
-    public static AccountOperationResult Success { get; } = new(true, null, false, false);
+    public bool IsDeferredActivation { get; }
+
+    public static AccountOperationResult Success { get; } = new(true, null, false, false, false);
 
     public static AccountOperationResult ProviderFailure(QuotaReadFailure failure) =>
-        new(false, failure, false, false);
+        new(false, failure, false, false, false);
 
-    public static AccountOperationResult StorageFailure { get; } = new(false, null, true, false);
+    public static AccountOperationResult StorageFailure { get; } = new(false, null, true, false, false);
 
-    public static AccountOperationResult LocalBindingFailure { get; } = new(false, null, false, true);
+    public static AccountOperationResult LocalBindingFailure { get; } = new(false, null, false, true, false);
+
+    public static AccountOperationResult DeferredActivation { get; } = new(false, null, false, false, true);
 }

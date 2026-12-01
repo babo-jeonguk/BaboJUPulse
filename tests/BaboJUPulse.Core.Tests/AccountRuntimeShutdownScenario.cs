@@ -26,12 +26,19 @@ internal static class AccountRuntimeShutdownScenario
         {
             var firstKey = new byte[32];
             var firstConfiguration = ProviderAgnosticActivationData.CreateConfiguration(firstAccount, firstKey);
-            await runtime.ActivateAsync(firstConfiguration, firstKey);
+            var firstActivation = await runtime.ActivateAsync(
+                firstConfiguration,
+                firstKey,
+                CancellationToken.None);
+            Assert.True(firstActivation.IsActivated);
             await firstProvider.WaitForCallsAsync(1);
 
             var secondKey = new byte[32];
             var secondConfiguration = ProviderAgnosticActivationData.CreateConfiguration(secondAccount, secondKey);
-            var secondActivation = runtime.ActivateAsync(secondConfiguration, secondKey);
+            var secondActivation = runtime.ActivateAsync(
+                secondConfiguration,
+                secondKey,
+                CancellationToken.None);
             await Task.Delay(100);
             runtime.Dispose();
             firstProvider.ReleaseSuccess();

@@ -22,7 +22,8 @@ internal static class ProviderAgnosticActivationRunner
         {
             var key = new byte[32];
             var configuration = ProviderAgnosticActivationData.CreateConfiguration(account, key);
-            await runtime.ActivateAsync(configuration, key);
+            var activation = await runtime.ActivateAsync(configuration, key, CancellationToken.None);
+            Assert.True(activation.IsActivated);
             var state = await ready.WaitAsync(TimeSpan.FromSeconds(5));
             _ = await runtime.StopAsync();
             return CreateResult(state);

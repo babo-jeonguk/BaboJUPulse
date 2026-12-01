@@ -72,11 +72,15 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             suspended: true);
     }
 
-    public async Task ActivateAsync(AccountConfiguration configuration, byte[] key)
+    public async Task<QuotaActivationResult> ActivateAsync(
+        AccountConfiguration configuration,
+        byte[] key,
+        CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(key);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var generation = QuotaPublicationGate.CreateGeneration();
         var coordinator = CreateCoordinator(configuration, key, generation);
@@ -85,18 +89,21 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
         try
         {
-            if (previousCoordinator is not null)
+            if (previousCoordinator is not null &&
+                !await StopPreviousCoordinatorAsync(previousCoordinator, cancellationToken).ConfigureAwait(false))
             {
-                _ = await previousCoordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
-                previousCoordinator.Dispose();
+                coordinator.Dispose();
+                return QuotaActivationResult.Deferred;
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             lock (_stateGate)
             {
                 if (_disposed)
                 {
                     coordinator.Dispose();
-                    return;
+                    return QuotaActivationResult.Deferred;
                 }
 
                 _configuration = configuration;
@@ -108,6 +115,8 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 _enabled = true;
                 coordinator.Start();
             }
+
+            return QuotaActivationResult.Activated;
         }
         catch
         {
@@ -115,6 +124,52 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             throw;
         }
     }
+
+    /// <summary>
+    /// Stops the previous coordinator and confirms that its outstanding read has actually
+    /// completed before a replacement may start. A timed-out stop is given one bounded,
+    /// cancellable grace to finish; otherwise activation is deferred and this runtime
+    /// publishes that explicit state without starting the replacement.
+    /// </summary>
+    private async Task<bool> StopPreviousCoordinatorAsync(
+        QuotaRefreshCoordinator previousCoordinator,
+        CancellationToken cancellationToken)
+    {
+        var stopResult = await previousCoordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
+        if (stopResult.Outcome == QuotaRefreshShutdownOutcome.TimedOut)
+        {
+            using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var completion = previousCoordinator.Completion;
+            var grace = Task.Delay(_policy.ActivationCompletionGrace, _timeProvider, waitCancellation.Token);
+            var finished = await Task.WhenAny(completion, grace).ConfigureAwait(false);
+            if (finished != completion)
+            {
+                await waitCancellation.CancelAsync().ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                PublishActivationDeferred();
+                return false;
+            }
+
+            ObserveCompletion(completion);
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        previousCoordinator.Dispose();
+        return true;
+    }
+
+    private void PublishActivationDeferred() =>
+        PublishLocalState(
+            QuotaRefreshStatus.ActivationDeferred,
+            failureKind: null,
+            suspended: true);
+
+    private static void ObserveCompletion(Task completion) =>
+        _ = completion.ContinueWith(
+            static finished => _ = finished.Exception,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
     public void UpdateConfiguration(AccountConfiguration configuration)
     {

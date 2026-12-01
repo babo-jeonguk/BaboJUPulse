@@ -10,7 +10,10 @@ namespace BaboJUPulse.Core.Accounts;
 /// </summary>
 public interface IAccountActivation
 {
-    Task ActivateAsync(AccountConfiguration configuration, byte[] key);
+    Task<QuotaActivationResult> ActivateAsync(
+        AccountConfiguration configuration,
+        byte[] key,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -61,12 +64,8 @@ public sealed class AccountBindingWorkflow
                 return AccountOperationResult.StorageFailure;
             }
 
-            if (!await TryActivateNewAsync(configuration, secret, cancellationToken).ConfigureAwait(false))
-            {
-                return AccountOperationResult.StorageFailure;
-            }
-
-            return AccountOperationResult.Success;
+            var failure = await TryActivateNewAsync(configuration, secret, cancellationToken).ConfigureAwait(false);
+            return failure ?? AccountOperationResult.Success;
         }
         catch (OperationCanceledException)
         {
@@ -103,21 +102,30 @@ public sealed class AccountBindingWorkflow
         return null;
     }
 
-    private async Task<bool> TryActivateNewAsync(
+    private async Task<AccountOperationResult?> TryActivateNewAsync(
         AccountConfiguration configuration,
         BindingSecret secret,
         CancellationToken cancellationToken)
     {
         try
         {
-            await _activation.ActivateAsync(configuration, secret.KeyData).ConfigureAwait(false);
-            return true;
+            var result = await _activation
+                .ActivateAsync(configuration, secret.KeyData, cancellationToken)
+                .ConfigureAwait(false);
+            if (result.IsActivated)
+            {
+                return null;
+            }
+
+            AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
+            _ = await AccountBindingService.TrySaveAsync(_store, null, cancellationToken).ConfigureAwait(false);
+            return AccountOperationResult.DeferredActivation;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
             AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
             _ = await AccountBindingService.TrySaveAsync(_store, null, cancellationToken).ConfigureAwait(false);
-            return false;
+            return AccountOperationResult.StorageFailure;
         }
     }
 
@@ -147,9 +155,14 @@ public sealed class AccountBindingWorkflow
                 return AccountOperationResult.StorageFailure;
             }
 
-            if (!await TryActivateRebindAsync(configuration, updated, secret, cancellationToken).ConfigureAwait(false))
+            var failure = await TryActivateRebindAsync(
+                configuration,
+                updated,
+                secret,
+                cancellationToken).ConfigureAwait(false);
+            if (failure is not null)
             {
-                return AccountOperationResult.StorageFailure;
+                return failure;
             }
 
             AccountBindingService.DeleteTargetQuietly(KeyStore, oldTarget);
@@ -209,7 +222,7 @@ public sealed class AccountBindingWorkflow
             LastVerifiedAt = _binding.GetUtcNow(),
         };
 
-    private async Task<bool> TryActivateRebindAsync(
+    private async Task<AccountOperationResult?> TryActivateRebindAsync(
         AccountConfiguration previous,
         AccountConfiguration updated,
         BindingSecret secret,
@@ -217,14 +230,23 @@ public sealed class AccountBindingWorkflow
     {
         try
         {
-            await _activation.ActivateAsync(updated, secret.KeyData).ConfigureAwait(false);
-            return true;
+            var result = await _activation
+                .ActivateAsync(updated, secret.KeyData, cancellationToken)
+                .ConfigureAwait(false);
+            if (result.IsActivated)
+            {
+                return null;
+            }
+
+            AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
+            _ = await AccountBindingService.TrySaveAsync(_store, previous, cancellationToken).ConfigureAwait(false);
+            return AccountOperationResult.DeferredActivation;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
             AccountBindingService.DeleteTargetQuietly(KeyStore, secret.Target);
             _ = await AccountBindingService.TrySaveAsync(_store, previous, cancellationToken).ConfigureAwait(false);
-            return false;
+            return AccountOperationResult.StorageFailure;
         }
     }
 

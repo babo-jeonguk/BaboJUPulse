@@ -6,6 +6,7 @@ namespace BaboJUPulse.Core.Tests;
 internal sealed record RuntimeReplacementResult(
     string? ActiveAlias,
     int ReplacementCalls,
+    int ReplacementCallsBeforeRelease,
     int LateFirstAccountPublications,
     bool ReplacementStopTimedOut);
 
@@ -33,18 +34,21 @@ internal static class AccountRuntimeReplacementScenario
         await ActivateAsync(runtime, first);
         await firstProvider.WaitForCallsAsync(1);
 
-        await ActivateAsync(runtime, second).WaitAsync(TimeSpan.FromSeconds(10));
+        var secondActivation = ActivateAsync(runtime, second);
+        await Task.Delay(TimeSpan.FromMilliseconds(2200));
+        var replacementCallsBeforeRelease = secondProvider.Calls;
+        firstProvider.ReleaseSuccess();
+        await secondActivation.WaitAsync(TimeSpan.FromSeconds(10));
         await probe.SecondPublished.WaitAsync(TimeSpan.FromSeconds(5));
         await secondProvider.FirstCall.WaitAsync(TimeSpan.FromSeconds(5));
         var replacementCalls = secondProvider.Calls;
 
-        firstProvider.ReleaseSuccess();
-        await Task.Delay(150);
         var replacementStopTimedOut = await runtime.StopAsync();
 
         return new RuntimeReplacementResult(
             runtime.Account?.Alias,
             replacementCalls,
+            replacementCallsBeforeRelease,
             probe.CountAliasAfterSecond(first.Alias),
             replacementStopTimedOut);
     }
@@ -70,9 +74,11 @@ internal static class AccountRuntimeReplacementScenario
     private static async Task ActivateAsync(AccountRuntime runtime, QuotaAccount account)
     {
         var key = new byte[32];
-        await runtime.ActivateAsync(
+        var result = await runtime.ActivateAsync(
             ProviderAgnosticActivationData.CreateConfiguration(account, key),
-            key);
+            key,
+            CancellationToken.None);
+        Assert.True(result.IsActivated);
     }
 
     private static QuotaRefreshPolicy CreatePolicy() =>

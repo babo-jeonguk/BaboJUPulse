@@ -29,4 +29,5 @@ public enum QuotaRefreshStatus
     Malformed,
     AccountMismatch,
     BindingUnavailable,
+    ActivationDeferred,
 }

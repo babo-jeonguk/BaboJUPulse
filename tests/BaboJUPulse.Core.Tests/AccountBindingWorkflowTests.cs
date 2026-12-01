@@ -143,6 +143,55 @@ public sealed class AccountBindingWorkflowTests
     }
 
     [Fact]
+    public async Task BindNewDeferredActivationRemovesTheNewKeyAndConfiguration()
+    {
+        using var context = new AccountBindingTestContext();
+        context.Activation.Defer = true;
+
+        var result = await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+
+        Assert.True(result.IsDeferredActivation);
+        Assert.False(result.IsSuccess);
+        Assert.Null(await context.LoadAsync());
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Equal(1, context.Activation.Calls);
+    }
+
+    [Fact]
+    public async Task RebindDeferredActivationRestoresThePreviousConfigurationAndKey()
+    {
+        using var context = new AccountBindingTestContext();
+        _ = await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var oldConfiguration = await context.LoadAsync();
+        Assert.NotNull(oldConfiguration);
+        var oldTarget = AccountKeyTarget.Create(
+            oldConfiguration.ProviderId,
+            oldConfiguration.AccountId,
+            oldConfiguration.BindingKeyId);
+        context.Activation.Defer = true;
+
+        var result = await context.Workflow.RebindAsync(
+            oldConfiguration,
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("two"),
+            CancellationToken.None);
+        var restored = await context.LoadAsync();
+
+        Assert.True(result.IsDeferredActivation);
+        Assert.False(result.IsSuccess);
+        Assert.NotNull(restored);
+        Assert.Equal(oldConfiguration.BindingKeyId, restored.BindingKeyId);
+        Assert.True(context.Keys.Contains(oldTarget));
+        Assert.Equal(1, context.Keys.Count);
+    }
+
+    [Fact]
     public async Task RemoveDeletesTheCurrentKeyAndLocalRecord()
     {
         using var context = new AccountBindingTestContext();

@@ -34,6 +34,12 @@ public sealed record AccountConfiguration
     /// </summary>
     public Guid? ProviderSecretKeyId { get; init; }
 
+    /// <summary>
+    /// Opaque protected-entry targets that could not be deleted during a previous
+    /// transaction. Removal retries them before the configuration is removed.
+    /// </summary>
+    public IReadOnlyList<string>? PendingCleanupTargets { get; init; }
+
     public QuotaAuthorizationKind? AuthorizationKind { get; init; }
 
     public DateTimeOffset? LastVerifiedAt { get; init; }
@@ -68,6 +74,19 @@ public sealed record AccountConfiguration
         {
             reason = "The account binding is missing.";
             return false;
+        }
+
+        if (PendingCleanupTargets is { } pendingCleanupTargets)
+        {
+            foreach (var target in pendingCleanupTargets)
+            {
+                if (string.IsNullOrWhiteSpace(target) ||
+                    !AccountKeyTarget.IsInNamespace(target))
+                {
+                    reason = "The pending account cleanup target is invalid.";
+                    return false;
+                }
+            }
         }
 
         if (AuthorizationKind is not { } authorizationKind || !Enum.IsDefined(authorizationKind))

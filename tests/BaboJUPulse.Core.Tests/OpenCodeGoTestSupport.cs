@@ -127,6 +127,21 @@ internal sealed class StaticProviderSecretReader : IProviderSecretReader
     public byte[]? Read() => _value.Length == 0 ? null : _value.ToArray();
 }
 
+internal sealed class RecordingProviderSecretReader : IProviderSecretReader
+{
+    private readonly byte[] _value;
+
+    internal RecordingProviderSecretReader(ReadOnlySpan<byte> value) => _value = value.ToArray();
+
+    internal byte[]? LastReturned { get; private set; }
+
+    public byte[]? Read()
+    {
+        LastReturned = _value.ToArray();
+        return LastReturned;
+    }
+}
+
 internal sealed class MutableProviderSecretReader : IProviderSecretReader
 {
     private byte[]? _value;

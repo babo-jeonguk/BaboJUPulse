@@ -94,7 +94,16 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        var removed = await _accountManager.RemoveAsync(cancellationToken).ConfigureAwait(true);
+        AccountOperationResult removed;
+        try
+        {
+            removed = await _accountManager.RemoveAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (AccountCleanupException)
+        {
+            removed = AccountOperationResult.CleanupIncomplete;
+        }
+
         if (!removed.IsSuccess)
         {
             await _runOperation(() => Task.FromResult(removed)).ConfigureAwait(true);

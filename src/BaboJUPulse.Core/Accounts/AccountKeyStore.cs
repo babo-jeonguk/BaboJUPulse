@@ -37,5 +37,9 @@ public interface IAccountKeyStore
 
     byte[]? Read(string target);
 
+    /// <summary>
+    /// Deletes one namespaced entry. Returns true when the entry is deleted or was
+    /// already absent; false reports a deletion that could not be completed.
+    /// </summary>
     bool Delete(string target);
 }

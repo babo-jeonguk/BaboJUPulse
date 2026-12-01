@@ -50,6 +50,87 @@ public sealed class AccountCredentialCleanupFailureTests
     }
 
     [Fact]
+    public async Task OldBindingDeletionFailureIsRecoveredByRemoval()
+    {
+        var keys = new FaultingAccountKeyStore();
+        using var context = new AccountBindingTestContext(keys);
+        _ = await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var previous = await context.LoadAsync();
+        Assert.NotNull(previous);
+        keys.FailDeleteOnCall(1);
+
+        var rebind = await context.Workflow.RebindAsync(
+            previous,
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("two"),
+            CancellationToken.None);
+        Assert.True(rebind.IsCleanupIncomplete);
+        var updated = await context.LoadAsync();
+        Assert.NotNull(updated);
+
+        var retry = await context.Workflow.RemoveAsync(updated, CancellationToken.None);
+        Assert.True(retry.IsSuccess);
+        Assert.Equal(0, keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task EnrollmentCleanupDeletionFailureRetainsARecoverableConfiguration()
+    {
+        var keys = new FaultingAccountKeyStore();
+        keys.FailWriteOnCall(2);
+        keys.FailDeleteOnCall(1);
+        using var context = new AccountBindingTestContext(keys);
+
+        var enrollment = await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            KeyEnrollment("one"),
+            Encoding.UTF8.GetBytes("oc_sk_partial_cleanup"),
+            CancellationToken.None);
+        Assert.True(enrollment.IsCleanupIncomplete);
+        var configuration = await context.LoadAsync();
+        Assert.NotNull(configuration);
+
+        var retry = await context.Workflow.RemoveAsync(configuration, CancellationToken.None);
+        Assert.True(retry.IsSuccess);
+        Assert.Equal(0, keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task RebindCancellationWithCleanupFailureIsExplicitAndRecoverable()
+    {
+        var keys = new FaultingAccountKeyStore();
+        using var context = new AccountBindingTestContext(keys);
+        _ = await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var previous = await context.LoadAsync();
+        Assert.NotNull(previous);
+        context.Activation.Cancel = true;
+        keys.FailDeleteOnCall(1);
+
+        await Assert.ThrowsAsync<AccountCleanupException>(
+            () => context.Workflow.RebindAsync(
+                previous,
+                AccountBindingTestContext.Input,
+                AccountBindingTestContext.Enrollment("two"),
+                CancellationToken.None));
+        var updated = await context.LoadAsync();
+        Assert.NotNull(updated);
+
+        context.Activation.Cancel = false;
+        var retry = await context.Workflow.RemoveAsync(updated, CancellationToken.None);
+        Assert.True(retry.IsSuccess);
+        Assert.Equal(0, keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
     public async Task ConfigurationRollbackFailureIsExplicitAndCanBeRetried()
     {
         using var context = new AccountBindingTestContext();
@@ -76,6 +157,7 @@ public sealed class AccountCredentialCleanupFailureTests
         Assert.NotNull(updated);
         var retry = await context.Workflow.RemoveAsync(updated, CancellationToken.None);
         Assert.True(retry.IsSuccess);
+        Assert.Equal(0, context.Keys.Count);
         Assert.Null(await context.LoadAsync());
     }
 

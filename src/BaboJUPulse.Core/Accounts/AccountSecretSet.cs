@@ -71,8 +71,7 @@ internal sealed class AccountSecretSet : IDisposable
     {
         try
         {
-            _ = binding.KeyStore.Delete(target);
-            return true;
+            return binding.KeyStore.Delete(target);
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {

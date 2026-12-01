@@ -76,7 +76,11 @@ internal sealed class InMemoryAccountKeyStore : IAccountKeyStore
     public byte[]? Read(string target) =>
         _entries.TryGetValue(target, out var value) ? value.ToArray() : null;
 
-    public bool Delete(string target) => _entries.Remove(target);
+    public bool Delete(string target)
+    {
+        _ = _entries.Remove(target);
+        return true;
+    }
 
     internal bool Contains(string target) => _entries.ContainsKey(target);
 }
@@ -121,7 +125,8 @@ internal sealed class FaultingAccountKeyStore : IAccountKeyStore
             throw new IOException("Injected protected-entry delete failure.");
         }
 
-        return _entries.Remove(target);
+        _ = _entries.Remove(target);
+        return true;
     }
 
     internal bool Contains(string target) => _entries.ContainsKey(target);

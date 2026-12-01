@@ -152,32 +152,6 @@ public sealed class AccountBindingService
             secretId));
     }
 
-    public void DeleteKey(AccountConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        DeleteTarget(AccountKeyTarget.Create(
-            configuration.ProviderId,
-            configuration.AccountId,
-            configuration.BindingKeyId));
-    }
-
-    public void DeleteProviderSecret(AccountConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        if (configuration.ProviderSecretKeyId is not { } secretId ||
-            secretId == Guid.Empty)
-        {
-            return;
-        }
-
-        DeleteTarget(AccountKeyTarget.CreateProviderSecret(
-            configuration.ProviderId,
-            configuration.AccountId,
-            secretId));
-    }
-
-    public void DeleteTarget(string target) => _keyStore.Delete(target);
-
     public static async Task<bool> TrySaveAsync(
         LocalAccountStore store,
         AccountConfiguration? configuration,

@@ -247,7 +247,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             QuotaRefreshStatus.AuthRequired => keyBased
                 ? "The provider rejected the saved key. Replace the key or remove the account."
                 : "Provider sign-in is required. Sign in with the provider CLI, then rebind.",
-            QuotaRefreshStatus.PermissionDenied => "The provider denied quota access. Check the key permissions or subscription.",
+            QuotaRefreshStatus.PermissionDenied => "The provider denied quota access. Check the account permissions or subscription.",
             QuotaRefreshStatus.Unsupported => "This account does not expose subscription quota.",
             QuotaRefreshStatus.TransientFailure => "Quota refresh failed; retrying.",
             QuotaRefreshStatus.Malformed => "The provider response was not usable.",
@@ -258,6 +258,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                 ? "The protected provider key is unavailable. Replace the key or remove the account."
                 : "The local account binding is unavailable. Rebind or remove the account.",
             QuotaRefreshStatus.ActivationDeferred => "A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.",
+            QuotaRefreshStatus.Deferred => "The provider asked to wait longer than the supported retry window. Quota monitoring is paused; re-enable it later to retry.",
             _ => "Quota status is unavailable.",
         };
 

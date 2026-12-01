@@ -55,13 +55,15 @@ The response has up to three consumed-percentage meters: `rolling`, `weekly`, an
 - Reset timestamps map when valid. An invalid reset time is omitted without discarding an otherwise valid meter.
 - Durations are five hours for rolling, seven days for weekly, and unavailable for monthly because the paid period has no fixed documented duration.
 - The meter status is ignored for arithmetic: `rate-limited` is quota exhaustion, not HTTP 429. No plan, banked reset, or reset grant is invented.
-- `401` maps to auth required, `403` to permission/entitlement denied, `408`/`429`/`5xx`/network/timeout to transient, redirects and unusable endpoint responses to unsupported, and invalid JSON or schema to malformed. A valid `Retry-After` is honored; the adapter does not retry earlier than it allows.
+- `401` maps to auth required, `403` to permission/entitlement denied, `408`/`429`/`5xx`/network/timeout to transient, redirects and unusable endpoint responses to unsupported, and invalid JSON or schema to malformed. A valid `Retry-After` is honored; the adapter does not retry earlier than it allows. A delay longer than 24 hours is an explicit deferred/suspended state instead of a silently shortened retry or an out-of-range timer.
 
 Existing refresh cadence, manual minimum age, stale retention, jitter, and capped transient backoff are reused. No scheduler or provider framework is introduced.
 
 ### Least privilege and limits
 
 The user should use the narrowest key the Console permits, preferring a restricted key with `Usage: Read` where their role allows it. The application never grants, infers, probes, creates, rotates, or revokes permissions or keys. It does not claim that `Usage: Read` alone works for the Go endpoint until an authorized live read proves it. If the available key requires broader permission, that is a user and provider policy decision, and `403` remains an explicit failure rather than a reason to escalate.
+
+To revoke access, the user must delete or revoke the key in OpenCode Console (personal keys under Account, service-account keys under Settings › Service accounts), then replace or remove the local account. Removing the local account does not revoke provider-side access, and the application says so in the local flow.
 
 Credential Manager and the local configuration protect against another local user, offline disk access, ordinary backup inspection, and casual disclosure. They do not protect against same-user malware, debuggers, process injection, administrators, or copied profiles.
 

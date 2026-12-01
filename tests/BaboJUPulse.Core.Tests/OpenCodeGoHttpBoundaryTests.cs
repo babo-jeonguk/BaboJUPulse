@@ -11,7 +11,7 @@ public sealed class OpenCodeGoHttpBoundaryTests
     public async Task RequestUsesOnlyTheDocumentedGetWithBearerAuthorization()
     {
         using var handler = new DelegatingHttpHandler(
-            (_, _) => Task.FromResult(OpenCodeGoTestSupport.JsonResponse(
+            (_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(
                 OpenCodeGoTestSupport.ValidUsageJson)));
 
         var result = await OpenCodeGoTestSupport.ReadAsync(
@@ -32,7 +32,7 @@ public sealed class OpenCodeGoHttpBoundaryTests
     {
         using var handler = new DelegatingHttpHandler((_, _) =>
         {
-            var response = OpenCodeGoTestSupport.EmptyResponse(HttpStatusCode.Found);
+            var response = OpenCodeGoHttpTestSupport.EmptyResponse(HttpStatusCode.Found);
             response.Headers.Location = new Uri("https://example.invalid/steal");
             return Task.FromResult(response);
         });
@@ -58,7 +58,7 @@ public sealed class OpenCodeGoHttpBoundaryTests
         QuotaFailureKind expected)
     {
         using var handler = new DelegatingHttpHandler(
-            (_, _) => Task.FromResult(OpenCodeGoTestSupport.EmptyResponse(status)));
+            (_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.EmptyResponse(status)));
 
         var result = await OpenCodeGoTestSupport.ReadAsync(
             OpenCodeGoTestSupport.Key("oc_sk_status"),
@@ -71,7 +71,7 @@ public sealed class OpenCodeGoHttpBoundaryTests
     public async Task RetryAfterIsPreservedForTransientFailure()
     {
         using var handler = new DelegatingHttpHandler(
-            (_, _) => Task.FromResult(OpenCodeGoTestSupport.JsonResponse(
+            (_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(
                 """{"type":"error"}""",
                 HttpStatusCode.TooManyRequests,
                 TimeSpan.FromSeconds(90))));
@@ -85,10 +85,27 @@ public sealed class OpenCodeGoHttpBoundaryTests
     }
 
     [Fact]
+    public async Task UnreasonableRetryAfterSuspendsExplicitly()
+    {
+        using var handler = new DelegatingHttpHandler(
+            (_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(
+                """{"type":"error"}""",
+                HttpStatusCode.TooManyRequests,
+                TimeSpan.FromDays(60))));
+
+        var result = await OpenCodeGoTestSupport.ReadAsync(
+            OpenCodeGoTestSupport.Key("oc_sk_long_retry"),
+            handler);
+
+        Assert.Equal(QuotaFailureKind.Deferred, result.Failure?.Kind);
+        Assert.Null(result.Failure?.RetryAfter);
+    }
+
+    [Fact]
     public async Task OversizeResponseIsMalformed()
     {
         using var handler = new DelegatingHttpHandler(
-            (_, _) => Task.FromResult(OpenCodeGoTestSupport.JsonResponse(
+            (_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(
                 new string('x', 2048))));
 
         var result = await OpenCodeGoTestSupport.ReadAsync(
@@ -130,6 +147,6 @@ public sealed class OpenCodeGoHttpBoundaryTests
         new(async (_, cancellationToken) =>
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
-            return OpenCodeGoTestSupport.JsonResponse(OpenCodeGoTestSupport.ValidUsageJson);
+            return OpenCodeGoHttpTestSupport.JsonResponse(OpenCodeGoTestSupport.ValidUsageJson);
         });
 }

@@ -404,13 +404,21 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     {
         var provider = CreateProvider(configuration, verifier);
         var ownedResource = new OwnedQuotaResources(verifier, provider as IDisposable);
-        return new QuotaRefreshCoordinator(
-            configuration.CreateQuotaAccount(),
-            provider,
-            _policy,
-            _timeProvider,
-            state => _publicationGate.TryPublish(generation, () => _publish(state, _enabled)),
-            ownedResource: ownedResource);
+        try
+        {
+            return new QuotaRefreshCoordinator(
+                configuration.CreateQuotaAccount(),
+                provider,
+                _policy,
+                _timeProvider,
+                state => _publicationGate.TryPublish(generation, () => _publish(state, _enabled)),
+                ownedResource: ownedResource);
+        }
+        catch
+        {
+            ownedResource.Dispose();
+            throw;
+        }
     }
 
     private IQuotaProvider CreateProvider(

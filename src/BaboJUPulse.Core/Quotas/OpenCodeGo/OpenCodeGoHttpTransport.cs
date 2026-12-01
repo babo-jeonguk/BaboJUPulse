@@ -74,6 +74,10 @@ internal sealed class OpenCodeGoHttpTransport : IDisposable
         {
             return Failed(exception.Kind);
         }
+        catch (FormatException)
+        {
+            return Failed(QuotaFailureKind.Malformed);
+        }
     }
 
     private async Task<HttpResponseMessage> SendAsync(
@@ -108,14 +112,7 @@ internal sealed class OpenCodeGoHttpTransport : IDisposable
             };
         }
 
-        var sockets = new SocketsHttpHandler
-        {
-            AllowAutoRedirect = false,
-            UseCookies = false,
-            UseProxy = false,
-            AutomaticDecompression = DecompressionMethods.None,
-            ConnectTimeout = options.ConnectTimeout,
-        };
+        var sockets = (SocketsHttpHandler)CreateHandler(options);
 
         try
         {
@@ -131,6 +128,19 @@ internal sealed class OpenCodeGoHttpTransport : IDisposable
             sockets.Dispose();
             throw;
         }
+    }
+
+    internal static HttpMessageHandler CreateHandler(OpenCodeGoProviderOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseProxy = false,
+            AutomaticDecompression = DecompressionMethods.None,
+            ConnectTimeout = options.ConnectTimeout,
+        };
     }
 
     public void Dispose()

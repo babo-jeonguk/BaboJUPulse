@@ -7,21 +7,43 @@ namespace BaboJUPulse.Core.Quotas.OpenCodeGo;
 /// </summary>
 internal static class OpenCodeGoFailureMapper
 {
+    internal static readonly TimeSpan MaximumHonoredRetryAfter = TimeSpan.FromHours(24);
+
     internal static QuotaReadFailure Map(HttpResponseMessage response, TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(timeProvider);
 
         var status = (int)response.StatusCode;
-        return status switch
+        if (status is 401)
         {
-            401 => new QuotaReadFailure(QuotaFailureKind.AuthRequired),
-            403 => new QuotaReadFailure(QuotaFailureKind.PermissionDenied),
-            408 or 429 or >= 500 => new QuotaReadFailure(
-                QuotaFailureKind.Transient,
-                ReadRetryAfter(response, timeProvider)),
-            _ => new QuotaReadFailure(QuotaFailureKind.Unsupported),
-        };
+            return new QuotaReadFailure(QuotaFailureKind.AuthRequired);
+        }
+
+        if (status is 403)
+        {
+            return new QuotaReadFailure(QuotaFailureKind.PermissionDenied);
+        }
+
+        if (status is 408 or 429 or >= 500)
+        {
+            return MapTransient(ReadRetryAfter(response, timeProvider));
+        }
+
+        return new QuotaReadFailure(QuotaFailureKind.Unsupported);
+    }
+
+    private static QuotaReadFailure MapTransient(TimeSpan? retryAfter)
+    {
+        if (retryAfter is { } delay && delay > MaximumHonoredRetryAfter)
+        {
+            // The provider asked for a pause beyond the supported retry window. Suspend
+            // explicitly instead of silently shortening the delay or scheduling a timer
+            // that can exceed the platform limit.
+            return new QuotaReadFailure(QuotaFailureKind.Deferred);
+        }
+
+        return new QuotaReadFailure(QuotaFailureKind.Transient, retryAfter);
     }
 
     private static TimeSpan? ReadRetryAfter(

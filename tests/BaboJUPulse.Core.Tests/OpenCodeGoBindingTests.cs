@@ -40,7 +40,7 @@ public sealed class OpenCodeGoBindingTests
     }
 
     private static DelegatingHttpHandler CreateHandler() =>
-        new((_, _) => Task.FromResult(OpenCodeGoTestSupport.JsonResponse(
+        new((_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(
             OpenCodeGoTestSupport.ValidUsageJson)));
 
     private static Task<QuotaReadResult> ReadAsync(OpenCodeGoProvider provider) =>

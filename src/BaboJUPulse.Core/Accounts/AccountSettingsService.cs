@@ -67,7 +67,7 @@ public sealed class AccountSettingsService
                 }
 
                 _runtime.PublishBindingFailure();
-                _showMessage("The protected account binding key is missing or invalid. Rebind or remove the account.");
+                _showMessage(FormatBindingFailureMessage(configuration));
                 return;
             }
 
@@ -270,4 +270,9 @@ public sealed class AccountSettingsService
             _operationGate.Release();
         }
     }
+
+    private static string FormatBindingFailureMessage(AccountConfiguration configuration) =>
+        configuration.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey
+            ? "The protected provider key is missing or invalid. Replace the key or remove the account."
+            : "The protected account binding key is missing or invalid. Rebind or remove the account.";
 }

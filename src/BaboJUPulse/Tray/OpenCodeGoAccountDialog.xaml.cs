@@ -64,6 +64,12 @@ public partial class OpenCodeGoAccountDialog : Window
             return false;
         }
 
+        if (password.Any(char.IsControl) || password.Any(char.IsWhiteSpace))
+        {
+            ShowError("The API key contains whitespace or control characters. Paste only the key value.");
+            return false;
+        }
+
         if (ConsentCheckBox.IsChecked != true)
         {
             ShowError("Consent is required before BaboJUPulse can store and use the key.");

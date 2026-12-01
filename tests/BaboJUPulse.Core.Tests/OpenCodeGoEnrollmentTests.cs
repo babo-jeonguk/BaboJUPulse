@@ -71,7 +71,7 @@ public sealed class OpenCodeGoEnrollmentTests
         new((_, _) =>
         {
             calls[0]++;
-            return Task.FromResult(OpenCodeGoTestSupport.JsonResponse(
+            return Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(
                 OpenCodeGoTestSupport.ValidUsageJson));
         });
 }

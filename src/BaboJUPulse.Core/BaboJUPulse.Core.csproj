@@ -5,4 +5,8 @@
     <RootNamespace>BaboJUPulse.Core</RootNamespace>
   </PropertyGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="BaboJUPulse.Core.Tests" />
+  </ItemGroup>
+
 </Project>

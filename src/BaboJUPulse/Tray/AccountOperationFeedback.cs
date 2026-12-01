@@ -68,12 +68,13 @@ internal sealed class AccountOperationFeedback
     private static string DescribeQuotaFailure(QuotaReadFailure? failure) => failure?.Kind switch
     {
         QuotaFailureKind.AuthRequired => "The provider rejected or lost the saved authorization. Sign in with the provider CLI, or replace the key, then try again.",
-        QuotaFailureKind.PermissionDenied => "The provider denied quota access. Check the key permissions or subscription, then replace or remove the account.",
+        QuotaFailureKind.PermissionDenied => "The provider denied quota access. Check the account permissions or subscription, then replace or remove the account.",
         QuotaFailureKind.Unsupported => "This account does not expose a supported subscription quota.",
         QuotaFailureKind.Transient => "The provider did not respond. Try again later.",
         QuotaFailureKind.Malformed => "The provider returned an unsupported response.",
         QuotaFailureKind.AccountMismatch => "The saved credential no longer matches this account. Rebind or replace the key, then try again.",
-        QuotaFailureKind.BindingUnavailable => "The protected provider key is missing or invalid. Replace the key or remove the account.",
+        QuotaFailureKind.BindingUnavailable => "The protected provider key is missing or invalid. Rebind, replace the key, or remove the account.",
+        QuotaFailureKind.Deferred => "The provider asked to wait longer than the supported retry window. Quota monitoring is paused; re-enable it later to retry.",
         _ => "The account operation could not be completed.",
     };
 }

@@ -64,7 +64,7 @@ public sealed class OpenCodeGoReadMappingTests
     private static async Task<QuotaReadResult> ReadAsync(string json)
     {
         using var handler = new DelegatingHttpHandler(
-            (_, _) => Task.FromResult(OpenCodeGoTestSupport.JsonResponse(json)));
+            (_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(json)));
         return await OpenCodeGoTestSupport.ReadAsync(OpenCodeGoTestSupport.Key("oc_sk_mapping"), handler);
     }
 }

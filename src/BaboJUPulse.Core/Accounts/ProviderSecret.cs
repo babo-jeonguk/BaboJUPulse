@@ -9,7 +9,8 @@ namespace BaboJUPulse.Core.Accounts;
 /// </summary>
 public sealed class ProviderSecret : IDisposable
 {
-    public const int MaximumSecretBytes = 4096;
+    // Windows Credential Manager caps a generic credential blob at 5 * 512 bytes.
+    public const int MaximumSecretBytes = 2560;
 
     private byte[] _value;
     private bool _disposed;

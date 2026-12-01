@@ -28,6 +28,12 @@ internal static class OpenCodeGoTestSupport
             "OpenCode Go account",
             QuotaAuthorizationKind.UserSuppliedKey);
 
+    internal static AccountEnrollmentRequest CreateRequest() =>
+        new(
+            "OpenCode Go shared",
+            consentGranted: true,
+            new Dictionary<string, string>(StringComparer.Ordinal));
+
     internal static byte[] Key(string value)
     {
         var padded = value.Length >= QuotaBindingFingerprint.MinimumKeyBytes
@@ -84,77 +90,25 @@ internal static class OpenCodeGoTestSupport
     internal static async Task<QuotaEnrollment> EnrollAsync(byte[] key, string json)
     {
         using var handler = new DelegatingHttpHandler(
-            (_, _) => Task.FromResult(JsonResponse(json)));
-        using var provider = new OpenCodeGoProvider(
-            Options(),
-            TimeProvider.System,
-            bindingVerifier: null,
-            key,
-            handler);
+            (_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(json)));
+        using var provider = CreateEnrollmentProvider(key, handler);
         var result = await provider.EnrollAsync(CancellationToken.None);
         return result.Enrollment ??
             throw new InvalidOperationException("The test enrollment failed.");
     }
 
+    private static OpenCodeGoProvider CreateEnrollmentProvider(
+        byte[] key,
+        HttpMessageHandler handler) =>
+        new(
+            Options(),
+            TimeProvider.System,
+            bindingVerifier: null,
+            key,
+            handler);
+
     private static HmacQuotaBindingVerifier CreateVerifier(
         byte[] key,
         QuotaBindingMaterial material) =>
         new(key, QuotaBindingFingerprint.Create(key, material));
-
-    internal static HttpResponseMessage JsonResponse(
-        string body,
-        HttpStatusCode status = HttpStatusCode.OK,
-        TimeSpan? retryAfter = null)
-    {
-        var response = new HttpResponseMessage(status)
-        {
-            Content = new StringContent(body, Encoding.UTF8, "application/json"),
-        };
-        if (retryAfter is { } delay)
-        {
-            response.Headers.RetryAfter = new RetryConditionHeaderValue(delay);
-        }
-
-        return response;
-    }
-
-    internal static HttpResponseMessage EmptyResponse(HttpStatusCode status)
-    {
-        var response = new HttpResponseMessage(status)
-        {
-            Content = new StringContent(string.Empty),
-        };
-        return response;
-    }
-}
-
-internal sealed class DelegatingHttpHandler : HttpMessageHandler
-{
-    private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _handler;
-    private int _calls;
-
-    internal DelegatingHttpHandler(
-        Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler)
-    {
-        _handler = handler;
-    }
-
-    internal int Calls => Volatile.Read(ref _calls);
-
-    internal HttpMethod? LastMethod { get; private set; }
-
-    internal Uri? LastUri { get; private set; }
-
-    internal AuthenticationHeaderValue? LastAuthorization { get; private set; }
-
-    protected override Task<HttpResponseMessage> SendAsync(
-        HttpRequestMessage request,
-        CancellationToken cancellationToken)
-    {
-        _ = Interlocked.Increment(ref _calls);
-        LastMethod = request.Method;
-        LastUri = request.RequestUri;
-        LastAuthorization = request.Headers.Authorization;
-        return _handler(request, cancellationToken);
-    }
 }

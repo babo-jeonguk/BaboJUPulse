@@ -86,7 +86,7 @@ internal sealed class ProviderEnrollmentFlow
 
         if (System.Windows.MessageBox.Show(
             _owner,
-            "Replace this key? BaboJUPulse removes the current account, its protected key, and its saved observations, then asks for a new key and creates a new local account. The provider-side key is unchanged.",
+            "Replace this key? BaboJUPulse removes the current account, its protected key, and its saved observations, then asks for a new key and creates a new local account. To revoke the old provider-side key, delete or revoke it in OpenCode Console; BaboJUPulse never performs that action.",
             "BaboJUPulse",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question) != MessageBoxResult.Yes)

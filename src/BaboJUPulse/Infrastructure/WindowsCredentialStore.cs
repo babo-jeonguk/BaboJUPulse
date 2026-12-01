@@ -12,7 +12,8 @@ namespace BaboJUPulse.Infrastructure;
 /// </summary>
 internal static class WindowsCredentialStore
 {
-    private const int MaximumSecretBytes = 4096;
+    // Windows Credential Manager caps a generic credential blob at 5 * 512 bytes.
+    private const int MaximumSecretBytes = 2560;
 
     internal static void Write(string targetName, ReadOnlySpan<byte> secret)
     {

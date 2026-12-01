@@ -43,6 +43,10 @@
                  Text="Use the narrowest key the Console permits. Prefer a restricted key with Usage: Read where your role allows it. Do not grant model request permission just to monitor quota."
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+      <TextBlock Margin="0,4,0,0"
+                 Text="To revoke access later, delete or revoke this key in OpenCode Console (Account › Personal API keys, or Settings › Service accounts), then replace or remove the local account. BaboJUPulse never revokes the provider-side key."
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
 
       <CheckBox x:Name="ConsentCheckBox"
                 Margin="0,16,0,0">

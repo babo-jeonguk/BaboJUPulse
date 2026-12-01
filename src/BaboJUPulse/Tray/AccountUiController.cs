@@ -186,7 +186,7 @@ internal sealed class AccountUiController : IDisposable
     {
         if (System.Windows.MessageBox.Show(
             _popup,
-            "Remove this account from BaboJUPulse? The local configuration and protected credentials are deleted. Provider access is unchanged.",
+            "Remove this account from BaboJUPulse? The local configuration and protected credentials are deleted. Provider-side access is unchanged; revoke a user-supplied key in the provider Console when you no longer need it.",
             "BaboJUPulse",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question) != MessageBoxResult.Yes)

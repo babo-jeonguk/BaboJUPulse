@@ -30,4 +30,5 @@ public enum QuotaRefreshStatus
     AccountMismatch,
     BindingUnavailable,
     ActivationDeferred,
+    Deferred,
 }

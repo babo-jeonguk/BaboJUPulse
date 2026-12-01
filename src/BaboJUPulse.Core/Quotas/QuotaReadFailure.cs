@@ -13,6 +13,7 @@ public enum QuotaFailureKind
     Malformed,
     AccountMismatch,
     BindingUnavailable,
+    Deferred,
 }
 
 /// <summary>

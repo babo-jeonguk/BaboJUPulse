@@ -14,12 +14,12 @@ internal static class AccountSettingsDeferredEnableScenario
 {
     internal static async Task<DeferredEnableResult> RunAsync()
     {
-        using var context = new AccountSettingsTestContext();
+        using var context = new AccountSettingsTestContext(
+            new QuotaRefreshPolicy(cleanupGrace: TimeSpan.FromMilliseconds(100)));
         var provider = CreateBlockingProvider();
         await StartBlockedReadAsync(context, provider);
-        var timersBefore = context.TimersCreated;
         var enable = context.Settings.EnableAsync(CancellationToken.None);
-        await AdvanceToDeferralAsync(context, timersBefore);
+        await AdvanceToDeferralAsync(context);
         var result = await enable.WaitAsync(TimeSpan.FromSeconds(5));
         provider.ReleaseSuccess();
         var reloaded = await context.Binding.LoadAsync();
@@ -58,19 +58,19 @@ internal static class AccountSettingsDeferredEnableScenario
         context.Runtime.SetLocalAccount(configuration with { Enabled = false });
     }
 
-    private static async Task AdvanceToDeferralAsync(AccountSettingsTestContext context, int timersBefore)
+    private static async Task AdvanceToDeferralAsync(AccountSettingsTestContext context)
     {
-        await WaitForTimersAsync(context, timersBefore + 1);
+        await WaitForPendingTimerAsync(context, TimeSpan.FromSeconds(2));
         context.Advance(TimeSpan.FromSeconds(2));
-        await WaitForTimersAsync(context, timersBefore + 2);
+        await WaitForPendingTimerAsync(context, TimeSpan.FromSeconds(2));
         context.Advance(TimeSpan.FromSeconds(2));
     }
 
-    private static async Task WaitForTimersAsync(AccountSettingsTestContext context, int count)
+    private static async Task WaitForPendingTimerAsync(AccountSettingsTestContext context, TimeSpan dueIn)
     {
         for (var attempt = 0; attempt < 1000; attempt++)
         {
-            if (context.TimersCreated >= count)
+            if (context.HasPendingTimer(dueIn))
             {
                 return;
             }
@@ -78,6 +78,6 @@ internal static class AccountSettingsDeferredEnableScenario
             await Task.Delay(1);
         }
 
-        throw new TimeoutException("The activation timers did not become observable.");
+        throw new TimeoutException("The expected activation timer did not become observable.");
     }
 }

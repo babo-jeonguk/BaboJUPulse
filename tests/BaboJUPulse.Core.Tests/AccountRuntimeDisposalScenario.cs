@@ -54,7 +54,7 @@ internal static class AccountRuntimeDisposalScenario
             ProviderAgnosticActivationData.CreateConfiguration(account, key),
             key,
             CancellationToken.None);
-        Assert.True(activation.IsActivated);
+        Assert.Equal(QuotaActivationOutcome.Activated, activation);
     }
 
     private static QuotaRefreshPolicy CreatePolicy() =>

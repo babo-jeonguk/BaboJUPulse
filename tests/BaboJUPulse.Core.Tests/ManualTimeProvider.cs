@@ -10,7 +10,6 @@ internal sealed class ManualTimeProvider : TimeProvider
     private readonly List<ManualTimer> _timers = new();
     private DateTimeOffset _utcNow;
     private long _timestamp;
-    private int _timersCreated;
 
     public ManualTimeProvider(DateTimeOffset start)
     {
@@ -35,25 +34,28 @@ internal sealed class ManualTimeProvider : TimeProvider
         }
     }
 
-    internal int TimersCreated
+    internal bool HasPendingTimer(TimeSpan dueIn)
     {
-        get
+        ArgumentOutOfRangeException.ThrowIfLessThan(dueIn, TimeSpan.Zero);
+
+        lock (_gate)
         {
-            lock (_gate)
+            var target = _timestamp + dueIn.Ticks;
+            foreach (var timer in _timers)
             {
-                return _timersCreated;
+                if (timer.HasDueTimestamp(target))
+                {
+                    return true;
+                }
             }
+
+            return false;
         }
     }
 
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         ArgumentNullException.ThrowIfNull(callback);
-
-        lock (_gate)
-        {
-            _timersCreated++;
-        }
 
         var timer = new ManualTimer(this, callback, state);
         timer.Change(dueTime, period);
@@ -160,6 +162,8 @@ internal sealed class ManualTimeProvider : TimeProvider
         }
 
         public bool IsDue(long timestamp) => timestamp >= _dueTimestamp;
+
+        public bool HasDueTimestamp(long timestamp) => _dueTimestamp == timestamp;
 
         public bool Reschedule(long timestamp)
         {

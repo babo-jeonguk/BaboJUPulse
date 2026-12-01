@@ -11,13 +11,13 @@ internal enum ActivationGateCase
 }
 
 internal sealed record ActivationGateExecution(
-    QuotaActivationResult? Activation,
+    QuotaActivationOutcome? Activation,
     Exception? Cancellation,
     int SecondCallsBeforeRelease,
     bool StopTimedOut);
 
 internal sealed record ActivationGateResult(
-    QuotaActivationResult? Activation,
+    QuotaActivationOutcome? Activation,
     Exception? Cancellation,
     int FirstCalls,
     int SecondCalls,
@@ -79,7 +79,7 @@ internal sealed class ActivationGateFixture : IDisposable
             fixture._configuration,
             fixture._key,
             CancellationToken.None);
-        Assert.True(activation.IsActivated);
+        Assert.Equal(QuotaActivationOutcome.Activated, activation);
         await fixture.FirstProvider.FirstCall.WaitAsync(TimeSpan.FromSeconds(5));
         return fixture;
     }
@@ -104,18 +104,17 @@ internal sealed class ActivationGateFixture : IDisposable
     internal async Task<ActivationGateExecution> ExecuteAsync(ActivationGateCase scenario)
     {
         using var cancellation = new CancellationTokenSource();
-        var timersBefore = _time.TimersCreated;
         var replacement = _runtime.ActivateAsync(_configuration, _key, cancellation.Token);
 
-        await WaitForTimersAsync(timersBefore + 1);
+        await WaitForPendingTimerAsync(TimeSpan.FromSeconds(2));
         _time.Advance(TimeSpan.FromSeconds(2));
-        await WaitForTimersAsync(timersBefore + 2);
+        var stopTimedOut = await WaitForActivationGraceTimerAsync(replacement);
 
         return scenario switch
         {
-            ActivationGateCase.CompletedWithinGrace => await CompleteAsync(replacement),
-            ActivationGateCase.NonCooperativeTimeout => await DeferAsync(replacement),
-            ActivationGateCase.Canceled => await CancelAsync(replacement, cancellation),
+            ActivationGateCase.CompletedWithinGrace => await CompleteAsync(replacement, stopTimedOut),
+            ActivationGateCase.NonCooperativeTimeout => await DeferAsync(replacement, stopTimedOut),
+            ActivationGateCase.Canceled => await CancelAsync(replacement, cancellation, stopTimedOut),
             _ => throw new ArgumentOutOfRangeException(nameof(scenario)),
         };
     }
@@ -153,43 +152,48 @@ internal sealed class ActivationGateFixture : IDisposable
         _runtime.Dispose();
     }
 
-    private async Task<ActivationGateExecution> CompleteAsync(Task<QuotaActivationResult> replacement)
+    private async Task<ActivationGateExecution> CompleteAsync(
+        Task<QuotaActivationOutcome> replacement,
+        bool stopTimedOut)
     {
         var secondCallsBeforeRelease = _composition.Providers[1].Calls;
         FirstProvider.Release();
         var activation = await replacement.WaitAsync(TimeSpan.FromSeconds(10));
         await _composition.Providers[1].FirstCall.WaitAsync(TimeSpan.FromSeconds(5));
-        return new ActivationGateExecution(activation, null, secondCallsBeforeRelease, StopTimedOut: true);
+        return new ActivationGateExecution(activation, null, secondCallsBeforeRelease, stopTimedOut);
     }
 
-    private async Task<ActivationGateExecution> DeferAsync(Task<QuotaActivationResult> replacement)
+    private async Task<ActivationGateExecution> DeferAsync(
+        Task<QuotaActivationOutcome> replacement,
+        bool stopTimedOut)
     {
         _time.Advance(TimeSpan.FromSeconds(1));
         var activation = await replacement.WaitAsync(TimeSpan.FromSeconds(10));
-        return new ActivationGateExecution(activation, null, 0, StopTimedOut: true);
+        return new ActivationGateExecution(activation, null, 0, stopTimedOut);
     }
 
     private static async Task<ActivationGateExecution> CancelAsync(
-        Task<QuotaActivationResult> replacement,
-        CancellationTokenSource cancellation)
+        Task<QuotaActivationOutcome> replacement,
+        CancellationTokenSource cancellation,
+        bool stopTimedOut)
     {
         await cancellation.CancelAsync();
         try
         {
             _ = await replacement.WaitAsync(TimeSpan.FromSeconds(10));
-            return new ActivationGateExecution(null, null, 0, StopTimedOut: true);
+            return new ActivationGateExecution(null, null, 0, stopTimedOut);
         }
         catch (OperationCanceledException exception)
         {
-            return new ActivationGateExecution(null, exception, 0, StopTimedOut: true);
+            return new ActivationGateExecution(null, exception, 0, stopTimedOut);
         }
     }
 
-    private async Task WaitForTimersAsync(int count)
+    private async Task WaitForPendingTimerAsync(TimeSpan dueIn)
     {
         for (var attempt = 0; attempt < 1000; attempt++)
         {
-            if (_time.TimersCreated >= count)
+            if (_time.HasPendingTimer(dueIn))
             {
                 return;
             }
@@ -197,7 +201,27 @@ internal sealed class ActivationGateFixture : IDisposable
             await Task.Delay(1);
         }
 
-        throw new TimeoutException("The activation timers did not become observable.");
+        throw new TimeoutException("The expected activation timer did not become observable.");
+    }
+
+    private async Task<bool> WaitForActivationGraceTimerAsync(Task replacement)
+    {
+        for (var attempt = 0; attempt < 1000; attempt++)
+        {
+            if (_time.HasPendingTimer(TimeSpan.FromSeconds(1)))
+            {
+                return true;
+            }
+
+            if (replacement.IsCompleted)
+            {
+                return false;
+            }
+
+            await Task.Delay(1);
+        }
+
+        throw new TimeoutException("The activation grace timer did not become observable.");
     }
 
     private static void Record(List<QuotaRefreshStatus> statuses, QuotaAccountState? state)

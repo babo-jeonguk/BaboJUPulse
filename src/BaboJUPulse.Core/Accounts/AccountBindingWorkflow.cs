@@ -10,7 +10,7 @@ namespace BaboJUPulse.Core.Accounts;
 /// </summary>
 public interface IAccountActivation
 {
-    Task<QuotaActivationResult> ActivateAsync(
+    Task<QuotaActivationOutcome> ActivateAsync(
         AccountConfiguration configuration,
         byte[] key,
         CancellationToken cancellationToken);
@@ -112,7 +112,7 @@ public sealed class AccountBindingWorkflow
             var result = await _activation
                 .ActivateAsync(configuration, secret.KeyData, cancellationToken)
                 .ConfigureAwait(false);
-            if (result.IsActivated)
+            if (result == QuotaActivationOutcome.Activated)
             {
                 return null;
             }
@@ -233,7 +233,7 @@ public sealed class AccountBindingWorkflow
             var result = await _activation
                 .ActivateAsync(updated, secret.KeyData, cancellationToken)
                 .ConfigureAwait(false);
-            if (result.IsActivated)
+            if (result == QuotaActivationOutcome.Activated)
             {
                 return null;
             }

@@ -12,7 +12,7 @@ public sealed class AccountRuntimeActivationGateTests
             ActivationGateCase.CompletedWithinGrace);
 
         Assert.NotNull(result.Activation);
-        Assert.True(result.Activation.IsActivated);
+        Assert.Equal(QuotaActivationOutcome.Activated, result.Activation);
         Assert.True(result.StopTimedOut);
         Assert.Equal(0, result.SecondCallsBeforeRelease);
         Assert.True(result.SecondCalls >= 1);
@@ -28,7 +28,7 @@ public sealed class AccountRuntimeActivationGateTests
             ActivationGateCase.NonCooperativeTimeout);
 
         Assert.NotNull(result.Activation);
-        Assert.Equal(QuotaActivationOutcome.Deferred, result.Activation.Outcome);
+        Assert.Equal(QuotaActivationOutcome.Deferred, result.Activation);
         Assert.True(result.StopTimedOut);
         Assert.Equal(0, result.SecondCalls);
         Assert.Equal(1, result.MaxConcurrent);

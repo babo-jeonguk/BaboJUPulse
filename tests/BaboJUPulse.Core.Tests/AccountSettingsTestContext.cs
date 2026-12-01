@@ -38,7 +38,7 @@ internal sealed class AccountSettingsTestContext : IDisposable
 
     internal AccountRuntime Runtime { get; }
 
-    internal int TimersCreated => _time.TimersCreated;
+    internal bool HasPendingTimer(TimeSpan dueIn) => _time.HasPendingTimer(dueIn);
 
     internal void Advance(TimeSpan duration) => _time.Advance(duration);
 

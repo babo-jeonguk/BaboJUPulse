@@ -27,6 +27,55 @@ public sealed class AccountSettingsServiceTests
     }
 
     [Fact]
+    public async Task DisableRetainsTheLastVerifiedSnapshot()
+    {
+        using var context = new AccountSettingsTestContext();
+        context.UseFixedProvider();
+        Assert.True((await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None)).IsSuccess);
+        for (var attempt = 0; attempt < 500 && context.Runtime.GetCurrentState()?.Observation is null; attempt++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.NotNull(context.Runtime.GetCurrentState()?.Observation);
+        Assert.True((await context.Settings.DisableAsync(CancellationToken.None)).IsSuccess);
+
+        var state = context.Runtime.GetCurrentState();
+
+        Assert.NotNull(state);
+        Assert.NotNull(state.Observation);
+        Assert.Equal(QuotaRefreshStatus.Waiting, state.Status);
+    }
+
+    [Fact]
+    public async Task RenameWhileDisabledWithRetainedCoordinatorUpdatesAuthoritativeState()
+    {
+        using var context = new AccountSettingsTestContext();
+        context.UseFixedProvider();
+        var bind = await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        Assert.True(bind.IsSuccess);
+        var configuration = await context.Binding.LoadAsync();
+        Assert.NotNull(configuration);
+        context.Runtime.SetLocalAccount(configuration with { Enabled = false });
+
+        var result = await context.Settings.UpdateAliasAsync("Renamed", CancellationToken.None);
+        var state = context.Runtime.GetCurrentState();
+        var persisted = await context.Binding.LoadAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(state);
+        Assert.Equal("Renamed", state.Account.Alias);
+        Assert.Equal(QuotaRefreshStatus.Waiting, state.Status);
+        Assert.Equal("Renamed", persisted?.Alias);
+    }
+
+    [Fact]
     public async Task FailedEnableAfterDisableLeavesTheAccountDisabled()
     {
         using var context = new AccountSettingsTestContext();

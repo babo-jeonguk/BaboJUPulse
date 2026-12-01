@@ -90,7 +90,7 @@ internal sealed class RecordingAccountActivation : IAccountActivation
 
     internal CancellationToken LastCancellationToken { get; private set; }
 
-    public Task<QuotaActivationResult> ActivateAsync(
+    public Task<QuotaActivationOutcome> ActivateAsync(
         AccountConfiguration configuration,
         byte[] key,
         CancellationToken cancellationToken)
@@ -105,7 +105,7 @@ internal sealed class RecordingAccountActivation : IAccountActivation
         }
 
         return Task.FromResult(Defer
-            ? QuotaActivationResult.Deferred
-            : QuotaActivationResult.Activated);
+            ? QuotaActivationOutcome.Deferred
+            : QuotaActivationOutcome.Activated);
     }
 }

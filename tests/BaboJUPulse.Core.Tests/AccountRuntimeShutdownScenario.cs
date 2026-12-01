@@ -30,7 +30,7 @@ internal static class AccountRuntimeShutdownScenario
                 firstConfiguration,
                 firstKey,
                 CancellationToken.None);
-            Assert.True(firstActivation.IsActivated);
+            Assert.Equal(QuotaActivationOutcome.Activated, firstActivation);
             await firstProvider.WaitForCallsAsync(1);
 
             var secondKey = new byte[32];

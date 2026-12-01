@@ -76,7 +76,7 @@ public sealed class AccountSettingsService
                 var activation = await _runtime
                     .ActivateAsync(configuration, key, cancellationToken)
                     .ConfigureAwait(false);
-                if (!activation.IsActivated)
+                if (activation != QuotaActivationOutcome.Activated)
                 {
                     _showMessage("A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.");
                 }
@@ -137,7 +137,7 @@ public sealed class AccountSettingsService
                     var activation = await _runtime
                         .ActivateAsync(updated, key, cancellationToken)
                         .ConfigureAwait(false);
-                    if (!activation.IsActivated)
+                    if (activation != QuotaActivationOutcome.Activated)
                     {
                         _ = await AccountBindingService.TrySaveAsync(
                             _store,

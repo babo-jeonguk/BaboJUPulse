@@ -74,7 +74,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             suspended: true);
     }
 
-    public async Task<QuotaActivationResult> ActivateAsync(
+    public async Task<QuotaActivationOutcome> ActivateAsync(
         AccountConfiguration configuration,
         byte[] key,
         CancellationToken cancellationToken = default)
@@ -95,7 +95,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 !await StopPreviousCoordinatorAsync(previousCoordinator, cancellationToken).ConfigureAwait(false))
             {
                 coordinator.Dispose();
-                return QuotaActivationResult.Deferred;
+                return QuotaActivationOutcome.Deferred;
             }
 
             cancellationToken.ThrowIfCancellationRequested();
@@ -105,7 +105,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 if (_disposed)
                 {
                     coordinator.Dispose();
-                    return QuotaActivationResult.Deferred;
+                    return QuotaActivationOutcome.Deferred;
                 }
 
                 _configuration = configuration;
@@ -118,7 +118,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 coordinator.Start();
             }
 
-            return QuotaActivationResult.Activated;
+            return QuotaActivationOutcome.Activated;
         }
         catch
         {
@@ -169,9 +169,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     private static void ObserveCompletion(Task completion) =>
         _ = completion.ContinueWith(
             static finished => _ = finished.Exception,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+            CancellationToken.None);
 
     public void UpdateConfiguration(AccountConfiguration configuration)
     {
@@ -186,6 +184,13 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(account);
         _account = account;
+        if (!_enabled && _localState is { } local)
+        {
+            _localState = local with { Account = account };
+            _publish(_localState, _enabled);
+            return;
+        }
+
         var coordinator = _coordinator;
         if (coordinator is not null)
         {
@@ -193,9 +198,9 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             return;
         }
 
-        if (_localState is { } local)
+        if (_localState is { } state)
         {
-            _localState = local with { Account = account };
+            _localState = state with { Account = account };
             _publish(_localState, _enabled);
         }
     }
@@ -361,7 +366,11 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             return;
         }
 
-        _localState = CreateLocalState(account, status, failureKind, suspended);
+        var observation = _coordinator?.GetState().Observation ?? _localState?.Observation;
+        _localState = CreateLocalState(account, status, failureKind, suspended) with
+        {
+            Observation = observation,
+        };
         _publish(_localState, _enabled);
     }
 

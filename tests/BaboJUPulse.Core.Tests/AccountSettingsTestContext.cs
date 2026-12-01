@@ -7,12 +7,14 @@ internal sealed class AccountSettingsTestContext : IDisposable
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
     private readonly SemaphoreSlim _operationGate = new(1, 1);
+    private readonly ManualTimeProvider _time;
 
-    internal AccountSettingsTestContext()
+    internal AccountSettingsTestContext(QuotaRefreshPolicy? policy = null)
     {
+        _time = new ManualTimeProvider(Start);
         Runtime = new AccountRuntime(
-            new ManualTimeProvider(Start),
-            QuotaRefreshPolicy.Default,
+            _time,
+            policy ?? QuotaRefreshPolicy.Default,
             Composition,
             (_, _) => { });
         Workflow = new AccountBindingWorkflow(Binding.Store, Binding.Binding, Runtime);
@@ -35,6 +37,10 @@ internal sealed class AccountSettingsTestContext : IDisposable
     internal FakeQuotaProviderComposition Composition { get; } = new();
 
     internal AccountRuntime Runtime { get; }
+
+    internal int TimersCreated => _time.TimersCreated;
+
+    internal void Advance(TimeSpan duration) => _time.Advance(duration);
 
     internal AccountBindingWorkflow Workflow { get; }
 

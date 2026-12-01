@@ -48,6 +48,19 @@ public sealed class AccountSettingsServiceTests
     }
 
     [Fact]
+    public async Task DeferredEnableRollsBackToDisabledWithoutAReplacementRead()
+    {
+        var result = await AccountSettingsDeferredEnableScenario.RunAsync();
+
+        Assert.True(result.Result.IsDeferredActivation);
+        Assert.False(result.Result.IsSuccess);
+        Assert.False(result.EnabledPersisted);
+        Assert.False(result.RuntimeEnabled);
+        Assert.Equal(QuotaRefreshStatus.ActivationDeferred, result.CurrentStatus);
+        Assert.Equal(1, result.ProviderCalls);
+    }
+
+    [Fact]
     public async Task SharedEnrollmentUsesTheInjectedProviderComposition()
     {
         using var context = new AccountSettingsTestContext();

@@ -13,6 +13,7 @@ public sealed class AccountRuntimeActivationGateTests
 
         Assert.NotNull(result.Activation);
         Assert.True(result.Activation.IsActivated);
+        Assert.True(result.StopTimedOut);
         Assert.Equal(0, result.SecondCallsBeforeRelease);
         Assert.True(result.SecondCalls >= 1);
         Assert.Equal(1, result.MaxConcurrent);
@@ -28,10 +29,12 @@ public sealed class AccountRuntimeActivationGateTests
 
         Assert.NotNull(result.Activation);
         Assert.Equal(QuotaActivationOutcome.Deferred, result.Activation.Outcome);
+        Assert.True(result.StopTimedOut);
         Assert.Equal(0, result.SecondCalls);
         Assert.Equal(1, result.MaxConcurrent);
         Assert.True(result.FirstStillInFlight);
         Assert.Equal(QuotaRefreshStatus.ActivationDeferred, result.LastStatus);
+        Assert.Equal(QuotaRefreshStatus.ActivationDeferred, result.CurrentStatus);
         Assert.False(result.RuntimeEnabled);
     }
 
@@ -43,6 +46,7 @@ public sealed class AccountRuntimeActivationGateTests
 
         Assert.Null(result.Activation);
         Assert.IsAssignableFrom<OperationCanceledException>(result.Cancellation);
+        Assert.True(result.StopTimedOut);
         Assert.Equal(0, result.SecondCalls);
         Assert.Equal(1, result.MaxConcurrent);
         Assert.True(result.FirstStillInFlight);

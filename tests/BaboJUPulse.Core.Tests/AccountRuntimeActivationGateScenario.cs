@@ -13,7 +13,8 @@ internal enum ActivationGateCase
 internal sealed record ActivationGateExecution(
     QuotaActivationResult? Activation,
     Exception? Cancellation,
-    int SecondCallsBeforeRelease);
+    int SecondCallsBeforeRelease,
+    bool StopTimedOut);
 
 internal sealed record ActivationGateResult(
     QuotaActivationResult? Activation,
@@ -25,6 +26,8 @@ internal sealed record ActivationGateResult(
     bool FirstInFlightWhenSecondStarted,
     bool FirstStillInFlight,
     QuotaRefreshStatus? LastStatus,
+    QuotaRefreshStatus? CurrentStatus,
+    bool StopTimedOut,
     bool RuntimeEnabled);
 
 internal static class AccountRuntimeActivationGateScenario
@@ -39,9 +42,12 @@ internal static class AccountRuntimeActivationGateScenario
 
 internal sealed class ActivationGateFixture : IDisposable
 {
+    private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
     private readonly AccountRuntime _runtime;
     private readonly RecordingComposition _composition;
     private readonly List<QuotaRefreshStatus> _statuses;
+    private readonly ManualTimeProvider _time;
     private readonly AccountConfiguration _configuration;
     private readonly byte[] _key = new byte[32];
 
@@ -49,11 +55,13 @@ internal sealed class ActivationGateFixture : IDisposable
         AccountRuntime runtime,
         RecordingComposition composition,
         List<QuotaRefreshStatus> statuses,
+        ManualTimeProvider time,
         QuotaAccount account)
     {
         _runtime = runtime;
         _composition = composition;
         _statuses = statuses;
+        _time = time;
         _configuration = ProviderAgnosticActivationData.CreateConfiguration(account, _key);
     }
 
@@ -64,8 +72,9 @@ internal sealed class ActivationGateFixture : IDisposable
         var account = CreateAccount();
         var composition = new RecordingComposition(account.ProviderId, account.AccountId);
         var statuses = new List<QuotaRefreshStatus>();
-        var runtime = CreateRuntime(composition, statuses);
-        var fixture = new ActivationGateFixture(runtime, composition, statuses, account);
+        var time = new ManualTimeProvider(Start);
+        var runtime = CreateRuntime(composition, statuses, time);
+        var fixture = new ActivationGateFixture(runtime, composition, statuses, time, account);
         var activation = await runtime.ActivateAsync(
             fixture._configuration,
             fixture._key,
@@ -84,9 +93,10 @@ internal sealed class ActivationGateFixture : IDisposable
 
     private static AccountRuntime CreateRuntime(
         RecordingComposition composition,
-        List<QuotaRefreshStatus> statuses) =>
+        List<QuotaRefreshStatus> statuses,
+        ManualTimeProvider time) =>
         new(
-            TimeProvider.System,
+            time,
             CreatePolicy(),
             composition,
             (state, _) => Record(statuses, state));
@@ -94,7 +104,13 @@ internal sealed class ActivationGateFixture : IDisposable
     internal async Task<ActivationGateExecution> ExecuteAsync(ActivationGateCase scenario)
     {
         using var cancellation = new CancellationTokenSource();
+        var timersBefore = _time.TimersCreated;
         var replacement = _runtime.ActivateAsync(_configuration, _key, cancellation.Token);
+
+        await WaitForTimersAsync(timersBefore + 1);
+        _time.Advance(TimeSpan.FromSeconds(2));
+        await WaitForTimersAsync(timersBefore + 2);
+
         return scenario switch
         {
             ActivationGateCase.CompletedWithinGrace => await CompleteAsync(replacement),
@@ -122,6 +138,8 @@ internal sealed class ActivationGateFixture : IDisposable
             _composition.FirstInFlightWhenSecondStarted,
             FirstProvider.IsInFlight,
             lastStatus,
+            _runtime.GetCurrentState()?.Status,
+            execution.StopTimedOut,
             _runtime.IsEnabled);
     }
 
@@ -137,34 +155,49 @@ internal sealed class ActivationGateFixture : IDisposable
 
     private async Task<ActivationGateExecution> CompleteAsync(Task<QuotaActivationResult> replacement)
     {
-        await Task.Delay(TimeSpan.FromMilliseconds(2200));
         var secondCallsBeforeRelease = _composition.Providers[1].Calls;
         FirstProvider.Release();
         var activation = await replacement.WaitAsync(TimeSpan.FromSeconds(10));
-        return new ActivationGateExecution(activation, null, secondCallsBeforeRelease);
+        await _composition.Providers[1].FirstCall.WaitAsync(TimeSpan.FromSeconds(5));
+        return new ActivationGateExecution(activation, null, secondCallsBeforeRelease, StopTimedOut: true);
     }
 
-    private static async Task<ActivationGateExecution> DeferAsync(Task<QuotaActivationResult> replacement)
+    private async Task<ActivationGateExecution> DeferAsync(Task<QuotaActivationResult> replacement)
     {
+        _time.Advance(TimeSpan.FromSeconds(1));
         var activation = await replacement.WaitAsync(TimeSpan.FromSeconds(10));
-        return new ActivationGateExecution(activation, null, 0);
+        return new ActivationGateExecution(activation, null, 0, StopTimedOut: true);
     }
 
     private static async Task<ActivationGateExecution> CancelAsync(
         Task<QuotaActivationResult> replacement,
         CancellationTokenSource cancellation)
     {
-        await Task.Delay(TimeSpan.FromMilliseconds(2200));
         await cancellation.CancelAsync();
         try
         {
             _ = await replacement.WaitAsync(TimeSpan.FromSeconds(10));
-            return new ActivationGateExecution(null, null, 0);
+            return new ActivationGateExecution(null, null, 0, StopTimedOut: true);
         }
         catch (OperationCanceledException exception)
         {
-            return new ActivationGateExecution(null, exception, 0);
+            return new ActivationGateExecution(null, exception, 0, StopTimedOut: true);
         }
+    }
+
+    private async Task WaitForTimersAsync(int count)
+    {
+        for (var attempt = 0; attempt < 1000; attempt++)
+        {
+            if (_time.TimersCreated >= count)
+            {
+                return;
+            }
+
+            await Task.Delay(1);
+        }
+
+        throw new TimeoutException("The activation timers did not become observable.");
     }
 
     private static void Record(List<QuotaRefreshStatus> statuses, QuotaAccountState? state)

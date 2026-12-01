@@ -52,7 +52,9 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     public QuotaAccount? Account => _account;
 
     public QuotaAccountState? GetCurrentState() =>
-        _coordinator?.GetState() ?? _localState;
+        !_enabled && _localState is not null
+            ? _localState
+            : _coordinator?.GetState() ?? _localState;
 
     public bool TryRequestRefresh(QuotaRefreshTrigger trigger) =>
         _enabled && _coordinator?.RequestRefresh(trigger) == true;

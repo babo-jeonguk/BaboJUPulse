@@ -87,7 +87,8 @@ internal static class AccountRuntimeReplacementScenario
             staleAfter: TimeSpan.FromMinutes(30),
             minimumManualRefreshAge: TimeSpan.FromMinutes(2),
             readTimeout: TimeSpan.FromMilliseconds(100),
-            cleanupGrace: TimeSpan.FromMilliseconds(100));
+            cleanupGrace: TimeSpan.FromMilliseconds(100),
+            activationCompletionGrace: TimeSpan.FromSeconds(10));
 
     private sealed class RuntimePublicationProbe
     {

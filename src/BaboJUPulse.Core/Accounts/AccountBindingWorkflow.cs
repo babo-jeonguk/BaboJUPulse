@@ -336,14 +336,25 @@ public sealed class AccountBindingWorkflow
             return false;
         }
 
-        var cleared = updated with
+        var remaining = AccountCleanupTargets.Remove(
+            updated.PendingCleanupTargets,
+            oldBindingTarget);
+        if (remaining is not null)
         {
-            PendingCleanupTargets = AccountCleanupTargets.Remove(
-                updated.PendingCleanupTargets,
-                oldBindingTarget),
-        };
+            foreach (var target in remaining)
+            {
+                if (!TryDeleteTarget(target))
+                {
+                    return false;
+                }
+            }
+        }
+
         return await AccountBindingService
-            .TrySaveAsync(_store, cleared, CancellationToken.None)
+            .TrySaveAsync(
+                _store,
+                updated with { PendingCleanupTargets = null },
+                CancellationToken.None)
             .ConfigureAwait(false);
     }
 
@@ -467,6 +478,14 @@ public sealed class AccountBindingWorkflow
             {
                 foreach (var target in pendingCleanupTargets)
                 {
+                    if (!AccountKeyTarget.IsValidAccountTarget(
+                        target,
+                        configuration.ProviderId,
+                        configuration.AccountId))
+                    {
+                        continue;
+                    }
+
                     if (!TryDeleteTarget(target))
                     {
                         return AccountOperationResult.CleanupIncomplete;

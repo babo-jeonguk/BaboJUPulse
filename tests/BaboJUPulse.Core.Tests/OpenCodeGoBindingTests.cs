@@ -63,6 +63,38 @@ public sealed class OpenCodeGoBindingTests
     }
 
     [Fact]
+    public async Task PerRequestSecretBufferIsZeroedAfterCancellation()
+    {
+        var buffer = await ReadThenCancelAsync(OpenCodeGoTestSupport.Key("oc_sk_zero_cancel"));
+
+        Assert.NotNull(buffer);
+        Assert.All(buffer, value => Assert.Equal(0, value));
+    }
+
+    private static async Task<byte[]?> ReadThenCancelAsync(byte[] key)
+    {
+        using var handler = CreateDelayedHandler();
+        var reader = new RecordingProviderSecretReader(key);
+        using var verifier = await OpenCodeGoTestSupport.CreateVerifierAsync(key);
+        using var provider = new OpenCodeGoProvider(
+            OpenCodeGoTestSupport.Options(),
+            TimeProvider.System,
+            verifier,
+            reader,
+            handler);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        try
+        {
+            _ = await ReadAsync(provider, cancellation.Token);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+        return reader.LastReturned;
+    }
+
+    [Fact]
     public async Task MissingKeyFailsClosedWithoutAnyRequest()
     {
         using var handler = CreateHandler();
@@ -87,6 +119,18 @@ public sealed class OpenCodeGoBindingTests
         new((_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.EmptyResponse(
             System.Net.HttpStatusCode.InternalServerError)));
 
+    private static DelegatingHttpHandler CreateDelayedHandler() =>
+        new(async (_, cancellationToken) =>
+        {
+            await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+            return OpenCodeGoHttpTestSupport.JsonResponse(OpenCodeGoTestSupport.ValidUsageJson);
+        });
+
     private static Task<QuotaReadResult> ReadAsync(OpenCodeGoProvider provider) =>
-        provider.ReadQuotaAsync(OpenCodeGoTestSupport.CreateAccount(), CancellationToken.None);
+        ReadAsync(provider, CancellationToken.None);
+
+    private static Task<QuotaReadResult> ReadAsync(
+        OpenCodeGoProvider provider,
+        CancellationToken cancellationToken) =>
+        provider.ReadQuotaAsync(OpenCodeGoTestSupport.CreateAccount(), cancellationToken);
 }

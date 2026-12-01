@@ -80,10 +80,9 @@ public sealed record AccountConfiguration
         {
             foreach (var target in pendingCleanupTargets)
             {
-                if (string.IsNullOrWhiteSpace(target) ||
-                    !AccountKeyTarget.IsInNamespace(target))
+                if (!AccountKeyTarget.IsValidAccountTarget(target, ProviderId, AccountId))
                 {
-                    reason = "The pending account cleanup target is invalid.";
+                    reason = "The pending account cleanup target is invalid for this account.";
                     return false;
                 }
             }

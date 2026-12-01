@@ -97,6 +97,8 @@ internal sealed class FaultingAccountKeyStore : IAccountKeyStore
 
     internal int DeleteCalls { get; private set; }
 
+    internal bool ReturnFalseOnDelete { get; set; }
+
     internal void FailWriteOnCall(int call) => _failWriteOnCall = call;
 
     internal void FailDeleteOnCall(int call) => _failDeleteOnCall = call;
@@ -123,6 +125,11 @@ internal sealed class FaultingAccountKeyStore : IAccountKeyStore
         {
             _failDeleteOnCall = null;
             throw new IOException("Injected protected-entry delete failure.");
+        }
+
+        if (ReturnFalseOnDelete)
+        {
+            return false;
         }
 
         _ = _entries.Remove(target);

@@ -131,6 +131,36 @@ public sealed class AccountCredentialCleanupFailureTests
     }
 
     [Fact]
+    public async Task SuccessfulRebindAlsoDrainsOlderPendingTargets()
+    {
+        using var context = new AccountBindingTestContext();
+        _ = await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var previous = await context.LoadAsync();
+        Assert.NotNull(previous);
+        var extraTarget = AccountKeyTarget.Create(
+            previous.ProviderId,
+            previous.AccountId,
+            Guid.NewGuid());
+        context.Keys.Write(extraTarget, [1, 2, 3]);
+        previous = previous with { PendingCleanupTargets = [extraTarget] };
+
+        var result = await context.Workflow.RebindAsync(
+            previous,
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("two"),
+            CancellationToken.None);
+        var updated = await context.LoadAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(updated);
+        Assert.Null(updated.PendingCleanupTargets);
+        Assert.False(context.Keys.Contains(extraTarget));
+    }
+
+    [Fact]
     public async Task ConfigurationRollbackFailureIsExplicitAndCanBeRetried()
     {
         using var context = new AccountBindingTestContext();
@@ -158,6 +188,58 @@ public sealed class AccountCredentialCleanupFailureTests
         var retry = await context.Workflow.RemoveAsync(updated, CancellationToken.None);
         Assert.True(retry.IsSuccess);
         Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task ForeignPendingTargetIsRejectedAndNeverDeleted()
+    {
+        using var context = new AccountBindingTestContext();
+        _ = await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var configuration = await context.LoadAsync();
+        Assert.NotNull(configuration);
+        var foreignTarget = AccountKeyTarget.Create(
+            "codex",
+            Guid.NewGuid(),
+            Guid.NewGuid());
+        context.Keys.Write(foreignTarget, [1, 2, 3]);
+        var corrupt = configuration with
+        {
+            PendingCleanupTargets = [foreignTarget, "BaboJUPulse/fake/not-a-guid/x"],
+        };
+
+        Assert.False(corrupt.IsUsable(out _));
+        var result = await context.Workflow.RemoveAsync(corrupt, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(context.Keys.Contains(foreignTarget));
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task FalseDeleteResultIsExplicitAndCanBeRetried()
+    {
+        var keys = new FaultingAccountKeyStore();
+        using var context = new AccountBindingTestContext(keys);
+        _ = await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+        var configuration = await context.LoadAsync();
+        Assert.NotNull(configuration);
+        keys.ReturnFalseOnDelete = true;
+
+        var first = await context.Workflow.RemoveAsync(configuration, CancellationToken.None);
+        Assert.True(first.IsCleanupIncomplete);
+        Assert.NotNull(await context.LoadAsync());
+
+        keys.ReturnFalseOnDelete = false;
+        var retry = await context.Workflow.RemoveAsync(configuration, CancellationToken.None);
+        Assert.True(retry.IsSuccess);
+        Assert.Equal(0, keys.Count);
         Assert.Null(await context.LoadAsync());
     }
 

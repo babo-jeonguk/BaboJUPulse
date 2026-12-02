@@ -29,7 +29,8 @@ internal static class AntigravitySnapshotFile
         }
 
         var outcome = AntigravityCaptureSnapshotSerializer.TryRead(file.Content, out var snapshot);
-        if (outcome == AntigravitySnapshotParseOutcome.UnsupportedVersion)
+        if (outcome is AntigravitySnapshotParseOutcome.UnsupportedVersion or
+            AntigravitySnapshotParseOutcome.AmbiguousLegacy)
         {
             return new AntigravityExistingSnapshot(false, null);
         }

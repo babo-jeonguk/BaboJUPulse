@@ -291,6 +291,314 @@ public sealed class AntigravityCaptureStoreTests : AntigravityCaptureTestBase
     }
 
     [Fact]
+    public async Task EmptyReceiptDoesNotLetDifferentProducerPublishWindows()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context, marker) = Enrollment;
+        const string otherQuota = """{"gemini-weekly":{"remaining_fraction":0.9}}""";
+
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: FractionalQuota,
+            conversationId: "conversation-a"));
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: "{}",
+            conversationId: "conversation-a"));
+
+        var acceptedEmpty = Assert.IsType<AntigravityCaptureSnapshot>(
+            store.Read(generation, context, marker).Snapshot);
+        Assert.Empty(acceptedEmpty.Windows);
+        Assert.True(acceptedEmpty.HasAcceptedContent);
+        Assert.Equal(Start.AddMinutes(1), acceptedEmpty.ContentReceivedAt);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: otherQuota,
+            conversationId: "conversation-b"));
+
+        Assert.Equal(QuotaFailureKind.Conflict, store.Read(generation, context, marker).Failure);
+        var conflicted = Assert.IsType<AntigravityCaptureSnapshot>(ReadSnapshotFile(generation));
+        Assert.Empty(conflicted.Windows);
+        Assert.Equal(Start.AddMinutes(1), conflicted.ContentReceivedAt);
+        Assert.Equal(Start.AddMinutes(2), conflicted.LastReceivedAt);
+    }
+
+    [Fact]
+    public async Task EmptyReceiptDoesNotLetUnknownProducerPublishWindows()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context, marker) = Enrollment;
+
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: FractionalQuota,
+            conversationId: "conversation-a"));
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: "{}",
+            conversationId: "conversation-a"));
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: """{"gemini-weekly":{"remaining_fraction":0.9}}""",
+            conversationId: null,
+            sessionId: null));
+
+        Assert.Equal(QuotaFailureKind.Conflict, store.Read(generation, context, marker).Failure);
+        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(ReadSnapshotFile(generation));
+        Assert.Empty(snapshot.Windows);
+        Assert.Equal(Start.AddMinutes(1), snapshot.ContentReceivedAt);
+    }
+
+    [Fact]
+    public async Task EmptyToNonEmptyFromSelectedProducerAdvancesValueAge()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context, marker) = Enrollment;
+
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: FractionalQuota,
+            conversationId: "conversation-a"));
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: "{}",
+            conversationId: "conversation-a"));
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: """{"gemini-weekly":{"remaining_fraction":0.2}}""",
+            conversationId: "conversation-a"));
+
+        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(
+            store.Read(generation, context, marker).Snapshot);
+        Assert.Equal(0.2m, Assert.Single(snapshot.Windows).RemainingFraction);
+        Assert.Equal(Start.AddMinutes(2), snapshot.ContentReceivedAt);
+        Assert.False(snapshot.Conflict);
+    }
+
+    [Fact]
+    public async Task FirstMatchingReceiptAfterIdentityFailureIsAdopted()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context, marker) = Enrollment;
+
+        await WriteAsync(store, generation, context, StatusLine(
+            email: null,
+            quota: FractionalQuota));
+        Assert.Equal(
+            QuotaFailureKind.IdentityUnavailable,
+            store.Read(generation, context, marker).Failure);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: FractionalQuota,
+            conversationId: "conversation-a"));
+
+        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(
+            store.Read(generation, context, marker).Snapshot);
+        Assert.True(snapshot.HasAcceptedContent);
+        Assert.Single(snapshot.Windows);
+        Assert.Equal(Start.AddMinutes(1), snapshot.ContentReceivedAt);
+    }
+
+    [Fact]
+    public async Task FirstEmptyReceiptAfterIdentityFailureIsAcceptedAsNoWindows()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context, marker) = Enrollment;
+
+        await WriteAsync(store, generation, context, StatusLine(
+            email: null,
+            quota: FractionalQuota));
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: "{}",
+            conversationId: "conversation-a"));
+
+        var acceptedEmpty = Assert.IsType<AntigravityCaptureSnapshot>(
+            store.Read(generation, context, marker).Snapshot);
+        Assert.True(acceptedEmpty.HasAcceptedContent);
+        Assert.Empty(acceptedEmpty.Windows);
+        Assert.Equal(Start.AddMinutes(1), acceptedEmpty.ContentReceivedAt);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: FractionalQuota,
+            conversationId: "conversation-a"));
+
+        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(
+            store.Read(generation, context, marker).Snapshot);
+        Assert.Single(snapshot.Windows);
+        Assert.Equal(Start.AddMinutes(2), snapshot.ContentReceivedAt);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("other@example.com")]
+    public async Task AcceptedEmptyRetainsProducerAttributionAcrossIdentityFailure(string? email)
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context, marker) = Enrollment;
+
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: "{}",
+            conversationId: "conversation-a"));
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            email: email,
+            quota: "{}",
+            conversationId: "conversation-a"));
+
+        Assert.Equal(
+            email is null ? QuotaFailureKind.IdentityUnavailable : QuotaFailureKind.AccountMismatch,
+            store.Read(generation, context, marker).Failure);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: """{"gemini-weekly":{"remaining_fraction":0.9}}""",
+            conversationId: "conversation-b"));
+
+        Assert.Equal(QuotaFailureKind.Conflict, store.Read(generation, context, marker).Failure);
+        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(ReadSnapshotFile(generation));
+        Assert.True(snapshot.HasAcceptedContent);
+        Assert.Empty(snapshot.Windows);
+        Assert.Equal(Start, snapshot.ContentReceivedAt);
+    }
+
+    [Fact]
+    public async Task DelayedEqualAndRollbackWritesAreRejectedAfterAcceptedEmpty()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context, marker) = Enrollment;
+
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: "{}",
+            conversationId: "conversation-a"));
+        var changed = await ParseAsync(StatusLine(
+            quota: """{"gemini-weekly":{"remaining_fraction":0.9}}""",
+            conversationId: "conversation-b"));
+        Assert.False(store.Write(generation, context, changed, Start));
+        Assert.False(store.Write(generation, context, changed, Start.AddSeconds(-1)));
+
+        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(
+            store.Read(generation, context, marker).Snapshot);
+        Assert.Empty(snapshot.Windows);
+        Assert.Equal(Start, snapshot.ContentReceivedAt);
+    }
+
+    [Fact]
+    public async Task MatchingEmptyContentHandsOffProducerBeforeChangedContent()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context, marker) = Enrollment;
+
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: "{}",
+            conversationId: "conversation-a"));
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: "{}",
+            conversationId: "conversation-b"));
+
+        var handedOff = Assert.IsType<AntigravityCaptureSnapshot>(
+            store.Read(generation, context, marker).Snapshot);
+        Assert.Equal(
+            AntigravityProducerMarker.Create(generation, context, "conversation-b"),
+            handedOff.ProducerMarker);
+        Assert.Equal(Start, handedOff.ContentReceivedAt);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: """{"gemini-weekly":{"remaining_fraction":0.2}}""",
+            conversationId: "conversation-b"));
+
+        var advanced = Assert.IsType<AntigravityCaptureSnapshot>(
+            store.Read(generation, context, marker).Snapshot);
+        Assert.Equal(Start.AddMinutes(2), advanced.ContentReceivedAt);
+    }
+
+    [Fact]
+    public async Task EmptyProducerAmbiguitySurvivesRestart()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context, marker) = Enrollment;
+
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: "{}",
+            conversationId: "conversation-a"));
+
+        var restarted = new AntigravityCaptureStore(Root, new ManualTimeProvider(Start.AddMinutes(1)));
+        await WriteAsync(restarted, generation, context, StatusLine(
+            quota: """{"gemini-weekly":{"remaining_fraction":0.9}}""",
+            conversationId: "conversation-b"));
+
+        Assert.Equal(QuotaFailureKind.Conflict, restarted.Read(generation, context, marker).Failure);
+        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(ReadSnapshotFile(generation));
+        Assert.Empty(snapshot.Windows);
+        Assert.Equal(Start, snapshot.ContentReceivedAt);
+    }
+
+    [Fact]
+    public async Task AmbiguousLegacySnapshotFailsClosedAndIsNotOverwritten()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context, marker) = Enrollment;
+        var legacy = await WriteLegacySnapshotAsync(
+            generation,
+            context,
+            matched: false,
+            identityMarker: null,
+            producer: null,
+            windows: "[]");
+
+        Assert.Equal(QuotaFailureKind.Unsupported, store.Read(generation, context, marker).Failure);
+        Assert.False(await TryWriteAsync(
+            store,
+            generation,
+            context,
+            StatusLine(quota: FractionalQuota)));
+        Assert.Equal(legacy, SnapshotText(generation));
+    }
+
+    [Fact]
+    public async Task LegacyAcceptedEmptyIsMigratedAndStillRejectsOtherProducer()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context, marker) = Enrollment;
+        var producer = AntigravityProducerMarker.Create(generation, context, "conversation-a");
+        await WriteLegacySnapshotAsync(
+            generation,
+            context,
+            matched: true,
+            identityMarker: marker,
+            producer: producer,
+            windows: "[]");
+
+        var migrated = Assert.IsType<AntigravityCaptureSnapshot>(
+            store.Read(generation, context, marker).Snapshot);
+        Assert.True(migrated.HasAcceptedContent);
+        Assert.Empty(migrated.Windows);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        await WriteAsync(store, generation, context, StatusLine(
+            quota: """{"gemini-weekly":{"remaining_fraction":0.9}}""",
+            conversationId: "conversation-b"));
+
+        Assert.Equal(QuotaFailureKind.Conflict, store.Read(generation, context, marker).Failure);
+        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(ReadSnapshotFile(generation));
+        AssertCurrentSnapshotVersion(snapshot);
+        Assert.True(snapshot.HasAcceptedContent);
+        Assert.Empty(snapshot.Windows);
+        Assert.Equal(Start, snapshot.ContentReceivedAt);
+    }
+
+    [Fact]
     public async Task MalformedAndOversizedSnapshotsFailClosed()
     {
         var store = CreateEnrolledStore(new ManualTimeProvider(Start));

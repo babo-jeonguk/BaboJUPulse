@@ -122,6 +122,45 @@ public abstract class AntigravityCaptureTestBase : IDisposable
             generation,
             PassiveCaptureLayout.Antigravity).SnapshotPath);
 
+    private protected static void AssertCurrentSnapshotVersion(AntigravityCaptureSnapshot snapshot) =>
+        Assert.Equal(AntigravityCaptureSnapshotSerializer.CurrentVersion, snapshot.Version);
+
+    private protected async Task<string> WriteLegacySnapshotAsync(
+        Guid generation,
+        Guid context,
+        bool matched,
+        string? identityMarker,
+        string? producer,
+        string windows)
+    {
+        var identityMarkerField = identityMarker is null
+            ? string.Empty
+            : $$"""
+              "identityMarker": "{{identityMarker}}",
+              """;
+        var producerField = producer is null
+            ? string.Empty
+            : $$"""
+              "producer": "{{producer}}",
+              """;
+        var json = $$"""
+            {
+              "version": 1,
+              "generation": "{{generation:D}}",
+              "contextMarker": "{{context:D}}",
+              "identityState": "{{(matched ? "matched" : "identityUnavailable")}}",
+            {{identityMarkerField}}{{producerField}}  "sequence": 1,
+              "lastReceivedAt": "{{Start:O}}",
+              "contentReceivedAt": "{{Start:O}}",
+              "conflict": false,
+              "windows": {{windows}}
+            }
+            """;
+        var paths = PassiveCapturePaths.Create(_root, generation, PassiveCaptureLayout.Antigravity);
+        await File.WriteAllTextAsync(paths.SnapshotPath, json);
+        return json;
+    }
+
     protected string MarkerText(Guid generation) =>
         File.ReadAllText(PassiveCapturePaths.Create(
             _root,

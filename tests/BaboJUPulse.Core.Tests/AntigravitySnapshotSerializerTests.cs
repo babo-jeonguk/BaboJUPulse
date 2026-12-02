@@ -5,6 +5,8 @@ namespace BaboJUPulse.Core.Tests;
 
 public sealed class AntigravitySnapshotSerializerTests
 {
+    private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
     [Fact]
     public void DangerousOptionalTextIsDroppedWithoutDiscardingTheSnapshot()
     {
@@ -12,7 +14,7 @@ public sealed class AntigravitySnapshotSerializerTests
         var context = Guid.NewGuid();
         var json = $$"""
             {
-              "version": 1,
+              "version": 2,
               "generation": "{{generation:D}}",
               "contextMarker": "{{context:D}}",
               "identityState": "matched",
@@ -20,6 +22,7 @@ public sealed class AntigravitySnapshotSerializerTests
               "producer": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
               "cliVersion": "1.4.5/private",
               "planTier": "Pro\u0001Bad",
+              "contentAccepted": true,
               "sequence": 1,
               "lastReceivedAt": "2026-01-01T12:00:00.0000000+00:00",
               "contentReceivedAt": "2026-01-01T12:00:00.0000000+00:00",
@@ -38,6 +41,194 @@ public sealed class AntigravitySnapshotSerializerTests
         Assert.NotNull(snapshot);
         Assert.Null(snapshot.PlanTier);
         Assert.Null(snapshot.CliVersion);
+        Assert.True(snapshot.HasAcceptedContent);
         Assert.Single(snapshot.Windows);
+    }
+
+    [Fact]
+    public void VersionTwoRoundTripPreservesAcceptanceWithoutContent()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var snapshot = new AntigravityCaptureSnapshot(
+            AntigravityCaptureSnapshotSerializer.CurrentVersion,
+            generation,
+            context,
+            AntigravitySnapshotIdentityState.IdentityUnavailable,
+            IdentityMarker: null,
+            ProducerMarker: null,
+            CliVersion: null,
+            PlanTier: null,
+            HasAcceptedContent: false,
+            Sequence: 1,
+            Start,
+            Start,
+            Conflict: false,
+            []);
+        using var stream = new MemoryStream();
+
+        AntigravityCaptureSnapshotSerializer.Write(stream, snapshot);
+
+        Assert.Equal(
+            AntigravitySnapshotParseOutcome.Success,
+            AntigravityCaptureSnapshotSerializer.TryRead(
+                stream.ToArray(),
+                out var read));
+        Assert.NotNull(read);
+        Assert.False(read.HasAcceptedContent);
+        Assert.Empty(read.Windows);
+    }
+
+    [Fact]
+    public void VersionTwoRejectsNonemptyWindowsWithoutAcceptedContent()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var json = $$"""
+            {
+              "version": 2,
+              "generation": "{{generation:D}}",
+              "contextMarker": "{{context:D}}",
+              "identityState": "identityUnavailable",
+              "contentAccepted": false,
+              "sequence": 1,
+              "lastReceivedAt": "{{Start:O}}",
+              "contentReceivedAt": "{{Start:O}}",
+              "conflict": false,
+              "windows": [
+                { "id": "gemini-weekly", "remainingFraction": 0.5 }
+              ]
+            }
+            """;
+
+        Assert.Equal(
+            AntigravitySnapshotParseOutcome.Malformed,
+            AntigravityCaptureSnapshotSerializer.TryRead(
+                Encoding.UTF8.GetBytes(json),
+                out var snapshot));
+        Assert.Null(snapshot);
+    }
+
+    [Fact]
+    public void LegacyNonemptySnapshotIsTreatedAsAccepted()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var json = LegacyJson(
+            generation,
+            context,
+            matched: true,
+            identityMarker: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            producer: null,
+            windows: """[{ "id": "gemini-weekly", "remainingFraction": 0.25 }]""");
+
+        Assert.Equal(
+            AntigravitySnapshotParseOutcome.Success,
+            AntigravityCaptureSnapshotSerializer.TryRead(
+                Encoding.UTF8.GetBytes(json),
+                out var snapshot));
+        Assert.NotNull(snapshot);
+        Assert.True(snapshot.HasAcceptedContent);
+        Assert.Single(snapshot.Windows);
+    }
+
+    [Fact]
+    public void LegacyMatchedEmptySnapshotIsTreatedAsAccepted()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var json = LegacyJson(
+            generation,
+            context,
+            matched: true,
+            identityMarker: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            producer: null,
+            windows: "[]");
+
+        Assert.Equal(
+            AntigravitySnapshotParseOutcome.Success,
+            AntigravityCaptureSnapshotSerializer.TryRead(
+                Encoding.UTF8.GetBytes(json),
+                out var snapshot));
+        Assert.NotNull(snapshot);
+        Assert.True(snapshot.HasAcceptedContent);
+        Assert.Empty(snapshot.Windows);
+    }
+
+    [Fact]
+    public void LegacyIdentityFailureWithProducerIsTreatedAsAccepted()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var json = LegacyJson(
+            generation,
+            context,
+            matched: false,
+            identityMarker: null,
+            producer: "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+            windows: "[]");
+
+        Assert.Equal(
+            AntigravitySnapshotParseOutcome.Success,
+            AntigravityCaptureSnapshotSerializer.TryRead(
+                Encoding.UTF8.GetBytes(json),
+                out var snapshot));
+        Assert.NotNull(snapshot);
+        Assert.True(snapshot.HasAcceptedContent);
+        Assert.Empty(snapshot.Windows);
+    }
+
+    [Fact]
+    public void AmbiguousLegacyIdentityFailureWithoutContentIsNotGuessed()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var json = LegacyJson(
+            generation,
+            context,
+            matched: false,
+            identityMarker: null,
+            producer: null,
+            windows: "[]");
+
+        Assert.Equal(
+            AntigravitySnapshotParseOutcome.AmbiguousLegacy,
+            AntigravityCaptureSnapshotSerializer.TryRead(
+                Encoding.UTF8.GetBytes(json),
+                out var snapshot));
+        Assert.Null(snapshot);
+    }
+
+    private static string LegacyJson(
+        Guid generation,
+        Guid context,
+        bool matched,
+        string? identityMarker,
+        string? producer,
+        string windows)
+    {
+        var identityMarkerField = identityMarker is null
+            ? string.Empty
+            : $$"""
+              "identityMarker": "{{identityMarker}}",
+              """;
+        var producerField = producer is null
+            ? string.Empty
+            : $$"""
+              "producer": "{{producer}}",
+              """;
+        return $$"""
+            {
+              "version": 1,
+              "generation": "{{generation:D}}",
+              "contextMarker": "{{context:D}}",
+              "identityState": "{{(matched ? "matched" : "identityUnavailable")}}",
+            {{identityMarkerField}}{{producerField}}  "sequence": 1,
+              "lastReceivedAt": "{{Start:O}}",
+              "contentReceivedAt": "{{Start:O}}",
+              "conflict": false,
+              "windows": {{windows}}
+            }
+            """;
     }
 }

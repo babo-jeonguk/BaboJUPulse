@@ -26,6 +26,7 @@ internal sealed record AntigravityCaptureSnapshot(
     string? ProducerMarker,
     string? CliVersion,
     string? PlanTier,
+    bool HasAcceptedContent,
     long Sequence,
     DateTimeOffset LastReceivedAt,
     DateTimeOffset ContentReceivedAt,
@@ -56,6 +57,7 @@ internal enum AntigravitySnapshotParseOutcome
     Success,
     Malformed,
     UnsupportedVersion,
+    AmbiguousLegacy,
 }
 
 /// <summary>
@@ -66,7 +68,8 @@ internal enum AntigravitySnapshotParseOutcome
 /// </summary>
 internal static class AntigravityCaptureSnapshotSerializer
 {
-    internal const int CurrentVersion = 1;
+    internal const int CurrentVersion = 2;
+    private const int LegacyVersionWithoutContentAcceptance = 1;
     internal const int MaximumWindows = AntigravityStatusLineParser.MaximumBuckets;
 
     internal static AntigravitySnapshotParseOutcome TryRead(
@@ -89,7 +92,7 @@ internal static class AntigravityCaptureSnapshotSerializer
                 return AntigravitySnapshotParseOutcome.Malformed;
             }
 
-            if (version != CurrentVersion)
+            if (version is not (LegacyVersionWithoutContentAcceptance or CurrentVersion))
             {
                 return AntigravitySnapshotParseOutcome.UnsupportedVersion;
             }
@@ -111,6 +114,26 @@ internal static class AntigravityCaptureSnapshotSerializer
                 return AntigravitySnapshotParseOutcome.Malformed;
             }
 
+            if (!TryReadAcceptedContent(
+                root,
+                version,
+                identityState,
+                producerMarker,
+                windows.Count,
+                out var hasAcceptedContent))
+            {
+                return version == LegacyVersionWithoutContentAcceptance
+                    ? AntigravitySnapshotParseOutcome.AmbiguousLegacy
+                    : AntigravitySnapshotParseOutcome.Malformed;
+            }
+
+            if (version >= CurrentVersion &&
+                !hasAcceptedContent &&
+                windows.Count > 0)
+            {
+                return AntigravitySnapshotParseOutcome.Malformed;
+            }
+
             snapshot = new AntigravityCaptureSnapshot(
                 version,
                 generation,
@@ -120,6 +143,7 @@ internal static class AntigravityCaptureSnapshotSerializer
                 producerMarker,
                 TryReadVersion(root),
                 TryReadPlanTier(root),
+                hasAcceptedContent,
                 sequence,
                 lastReceivedAt,
                 contentReceivedAt,
@@ -164,6 +188,7 @@ internal static class AntigravityCaptureSnapshotSerializer
             writer.WriteString("planTier", planTier);
         }
 
+        writer.WriteBoolean("contentAccepted", snapshot.HasAcceptedContent);
         writer.WriteNumber("sequence", snapshot.Sequence);
         writer.WriteString("lastReceivedAt", snapshot.LastReceivedAt.ToUniversalTime().ToString("O"));
         writer.WriteString("contentReceivedAt", snapshot.ContentReceivedAt.ToUniversalTime().ToString("O"));
@@ -242,6 +267,36 @@ internal static class AntigravityCaptureSnapshotSerializer
             out var parsed)
             ? parsed.ToUniversalTime()
             : null;
+    }
+
+    private static bool TryReadAcceptedContent(
+        JsonElement root,
+        int version,
+        AntigravitySnapshotIdentityState identityState,
+        string? producerMarker,
+        int windowCount,
+        out bool hasAcceptedContent)
+    {
+        if (version >= CurrentVersion)
+        {
+            return TryReadBoolean(root, "contentAccepted", out hasAcceptedContent);
+        }
+
+        // Version 1 predates the explicit acceptance flag. Nonempty windows, a
+        // selected producer, or a matched identity proves that a receipt was adopted.
+        // An identity-failure placeholder with no such signal is indistinguishable
+        // from an accepted empty value followed by an identity failure, so it is
+        // reported as ambiguous instead of being guessed.
+        if (windowCount > 0 ||
+            identityState == AntigravitySnapshotIdentityState.Matched ||
+            producerMarker is not null)
+        {
+            hasAcceptedContent = true;
+            return true;
+        }
+
+        hasAcceptedContent = false;
+        return false;
     }
 
     private static bool TryReadIdentityState(

@@ -126,7 +126,8 @@ internal sealed class AntigravityCaptureStore
         }
 
         var parse = AntigravityCaptureSnapshotSerializer.TryRead(file.Content, out var snapshot);
-        if (parse == AntigravitySnapshotParseOutcome.UnsupportedVersion)
+        if (parse is AntigravitySnapshotParseOutcome.UnsupportedVersion or
+            AntigravitySnapshotParseOutcome.AmbiguousLegacy)
         {
             return AntigravityCaptureReadResult.Failed(QuotaFailureKind.Unsupported);
         }

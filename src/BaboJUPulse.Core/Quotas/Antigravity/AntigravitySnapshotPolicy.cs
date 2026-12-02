@@ -8,7 +8,9 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 /// value-content time. Changed content advances that time only from the currently
 /// selected conversation producer. A different producer with different content is an
 /// explicit ambiguity; matching retained content clears it and may hand off producer
-/// selection. Normal conversation rollover therefore does not require re-enrollment.
+/// selection. An accepted empty value is content, not a never-adopted placeholder, so a
+/// later nonempty value from a different or unknown producer is ambiguous. Normal
+/// conversation rollover therefore does not require re-enrollment.
 /// </summary>
 internal static class AntigravitySnapshotPolicy
 {
@@ -49,6 +51,7 @@ internal static class AntigravitySnapshotPolicy
                 producerMarker,
                 cliVersion,
                 planTier,
+                HasAcceptedContent: true,
                 Sequence: 1,
                 receivedAt,
                 receivedAt,
@@ -63,7 +66,8 @@ internal static class AntigravitySnapshotPolicy
 
         if (existing.HasSameValueContent(windows))
         {
-            if (existing.IdentityState == AntigravitySnapshotIdentityState.Matched &&
+            if (existing.HasAcceptedContent &&
+                existing.IdentityState == AntigravitySnapshotIdentityState.Matched &&
                 string.Equals(existing.IdentityMarker, identityMarker, StringComparison.Ordinal) &&
                 string.Equals(existing.ProducerMarker, producerMarker ?? existing.ProducerMarker, StringComparison.Ordinal) &&
                 string.Equals(existing.CliVersion, cliVersion, StringComparison.Ordinal) &&
@@ -76,12 +80,17 @@ internal static class AntigravitySnapshotPolicy
 
             return existing with
             {
+                Version = AntigravityCaptureSnapshotSerializer.CurrentVersion,
                 IdentityState = AntigravitySnapshotIdentityState.Matched,
                 IdentityMarker = identityMarker,
                 ProducerMarker = producerMarker ?? existing.ProducerMarker,
                 CliVersion = cliVersion,
                 PlanTier = planTier,
+                HasAcceptedContent = true,
                 Sequence = existing.Sequence + 1,
+                ContentReceivedAt = existing.HasAcceptedContent
+                    ? existing.ContentReceivedAt
+                    : receivedAt,
                 LastReceivedAt = receivedAt,
                 Conflict = false,
             };
@@ -96,6 +105,7 @@ internal static class AntigravitySnapshotPolicy
         {
             return existing with
             {
+                Version = AntigravityCaptureSnapshotSerializer.CurrentVersion,
                 IdentityState = AntigravitySnapshotIdentityState.Matched,
                 IdentityMarker = identityMarker,
                 Sequence = existing.Sequence + 1,
@@ -103,7 +113,7 @@ internal static class AntigravitySnapshotPolicy
             };
         }
 
-        if (existing.Windows.Count == 0)
+        if (!existing.HasAcceptedContent)
         {
             return new AntigravityCaptureSnapshot(
                 AntigravityCaptureSnapshotSerializer.CurrentVersion,
@@ -114,6 +124,7 @@ internal static class AntigravitySnapshotPolicy
                 producerMarker,
                 cliVersion,
                 planTier,
+                HasAcceptedContent: true,
                 existing.Sequence + 1,
                 receivedAt,
                 receivedAt,
@@ -127,8 +138,10 @@ internal static class AntigravitySnapshotPolicy
         {
             return existing with
             {
+                Version = AntigravityCaptureSnapshotSerializer.CurrentVersion,
                 IdentityState = AntigravitySnapshotIdentityState.Matched,
                 IdentityMarker = identityMarker,
+                HasAcceptedContent = true,
                 Sequence = existing.Sequence + 1,
                 LastReceivedAt = receivedAt,
                 Conflict = true,
@@ -144,6 +157,7 @@ internal static class AntigravitySnapshotPolicy
             producerMarker,
             cliVersion,
             planTier,
+            HasAcceptedContent: true,
             existing.Sequence + 1,
             receivedAt,
             receivedAt,
@@ -169,6 +183,7 @@ internal static class AntigravitySnapshotPolicy
                 ProducerMarker: null,
                 CliVersion: null,
                 PlanTier: null,
+                HasAcceptedContent: false,
                 Sequence: 1,
                 receivedAt,
                 receivedAt,
@@ -189,6 +204,7 @@ internal static class AntigravitySnapshotPolicy
 
         return existing with
         {
+            Version = AntigravityCaptureSnapshotSerializer.CurrentVersion,
             IdentityState = identityState,
             IdentityMarker = null,
             Sequence = existing.Sequence + 1,

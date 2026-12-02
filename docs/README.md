@@ -11,6 +11,7 @@ Each document has one authoritative responsibility.
 | [Product scope](product-scope.md) | Intended capabilities, constraints, and non-goals |
 | [Architecture](architecture.md) | Current shape, boundaries, and open decisions |
 | [Development](development.md) | Setup, build/run, test execution, documentation validation commands, and troubleshooting |
+| [Claude Code status line](claude-code-statusline.md) | Manual forwarding-helper installation, coexistence, freshness wording, and removal |
 | [Coding standards](../CODING_STANDARDS.md) | Acceptable code, architectural constraints, and prohibited practices |
 | [Agent operations](agents/README.md) | Map of agent operating procedures |
 | [Domain guidance](agents/domain.md) | Discovering, using, and maintaining the product vocabulary |

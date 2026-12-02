@@ -1,0 +1,69 @@
+<Window x:Class="BaboJUPulse.Tray.ClaudeCodeAccountDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Add Claude Code account"
+        Width="540"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
+  <Border Padding="18">
+    <StackPanel>
+      <TextBlock Text="Monitor one Claude Code status line context"
+                 FontSize="16"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+      <TextBlock Margin="0,8,0,0"
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                 Text="This is an explicitly unverified local capture context, not a verified subscription identity. BaboJUPulse reads a bounded local snapshot that you produce with a helper you install manually in your own Claude Code status line. It does not start Claude Code, make model requests, read credentials or transcripts, or edit Claude settings. The alias is only a label." />
+
+      <TextBlock Margin="0,14,0,0"
+                 TextWrapping="Wrap"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                 Text="Before switching accounts, organizations, or configuration contexts, stop old Claude Code sessions, remove this account, and enroll again. Only forward from the subscription you intend to monitor. A same-context switch is not detectable." />
+
+      <TextBlock Margin="0,14,0,4"
+                 Text="Account alias"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+      <TextBox x:Name="AliasTextBox"
+               Padding="4"
+               MaxLength="80"
+               VerticalContentAlignment="Center" />
+      <TextBlock Margin="0,4,0,0"
+                 Text="Use a label you recognize, for example the subscription you intend to forward. It is not verified identity."
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+
+      <CheckBox x:Name="ConsentCheckBox"
+                Margin="0,16,0,0">
+        <TextBlock Text="I consent to create a local capture marker and read a bounded local snapshot produced by the forwarding helper I install manually. I understand that this context is unverified and that I must remove and re-enroll before switching accounts or contexts."
+                   TextWrapping="Wrap" />
+      </CheckBox>
+
+      <TextBlock x:Name="ErrorTextBlock"
+                 Margin="0,10,0,0"
+                 Foreground="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"
+                 TextWrapping="Wrap"
+                 Visibility="Collapsed" />
+
+      <StackPanel Orientation="Horizontal"
+                  HorizontalAlignment="Right"
+                  Margin="0,18,0,0">
+        <Button Content="Cancel"
+                Padding="14,4"
+                Margin="0,0,8,0"
+                IsCancel="True"
+                Click="OnCancelClick" />
+        <Button x:Name="ConfirmButton"
+                Content="Add account"
+                Padding="14,4"
+                IsDefault="True"
+                Click="OnConfirmClick" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</Window>

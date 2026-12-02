@@ -186,7 +186,7 @@ internal sealed class AccountUiController : IDisposable
     {
         if (System.Windows.MessageBox.Show(
             _popup,
-            "Remove this account from BaboJUPulse? The local configuration and protected credentials are deleted. Provider-side access is unchanged; revoke a user-supplied key in the provider Console when you no longer need it.",
+            "Remove this account from BaboJUPulse? The local configuration, protected credentials, and any owned local capture files are deleted. Provider-side access is unchanged; revoke a user-supplied key in the provider Console when you no longer need it. If you installed a Claude Code forwarding command, remove it from your own statusLine settings; BaboJUPulse never edits or restores Claude settings.",
             "BaboJUPulse",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question) != MessageBoxResult.Yes)

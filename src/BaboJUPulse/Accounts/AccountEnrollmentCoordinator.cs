@@ -81,6 +81,7 @@ internal sealed class AccountEnrollmentCoordinator
 
     private static string FormatDisplayName(ProviderId providerId) => providerId.Value switch
     {
+        "claude-code" => "Claude Code (unverified local context)",
         "codex" => "Codex",
         "opencode-go" => "OpenCode Go",
         _ => providerId.Value,

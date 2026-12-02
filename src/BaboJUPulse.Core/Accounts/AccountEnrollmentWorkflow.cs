@@ -152,7 +152,8 @@ public sealed class AccountEnrollmentWorkflow
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
             }
 
-            if (configuration.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey)
+            if (configuration.AuthorizationKind is
+                QuotaAuthorizationKind.UserSuppliedKey or QuotaAuthorizationKind.LocalCapture)
             {
                 return AccountOperationResult.ProviderFailure(
                     new QuotaReadFailure(QuotaFailureKind.Unsupported));

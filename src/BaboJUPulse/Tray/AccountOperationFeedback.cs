@@ -57,7 +57,7 @@ internal sealed class AccountOperationFeedback
         }
 
         var message = result.IsCleanupIncomplete
-            ? "The account operation did not clean up all protected state. Retry removal before re-enrolling, and remove any remaining Credential Manager entry manually if retry cannot complete."
+            ? "The account operation did not clean up all local or protected state. Retry removal before re-enrolling, and follow the provider guidance if retry cannot complete."
             : result.IsStorageFailure
                 ? "The local account configuration or protected credential could not be updated."
                 : result.IsLocalBindingFailure
@@ -81,6 +81,8 @@ internal sealed class AccountOperationFeedback
         QuotaFailureKind.AccountMismatch => "The saved credential no longer matches this account. Rebind or replace the key, then try again.",
         QuotaFailureKind.BindingUnavailable => "The protected provider key is missing or invalid. Rebind, replace the key, or remove the account.",
         QuotaFailureKind.Deferred => "The provider asked to wait longer than the supported retry window. Quota monitoring is paused; re-enable it later to retry.",
+        QuotaFailureKind.NotAvailable => "The passive source has not provided data yet. Run the forwarding command in the intended application, then refresh.",
+        QuotaFailureKind.Conflict => "Conflicting passive values were received. Wait for a consistent update before trusting the displayed quota.",
         _ => "The account operation could not be completed.",
     };
 }

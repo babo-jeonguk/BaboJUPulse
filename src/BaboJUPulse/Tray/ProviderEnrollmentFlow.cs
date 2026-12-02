@@ -3,6 +3,7 @@ using System.Windows;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
 
@@ -39,6 +40,12 @@ internal sealed class ProviderEnrollmentFlow
 
     internal async Task EnrollAsync(ProviderId providerId, CancellationToken cancellationToken)
     {
+        if (providerId == ClaudeCodeQuotaProvider.ClaudeCodeProviderId)
+        {
+            await EnrollClaudeCodeAsync(providerId, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
         if (providerId == CodexQuotaProvider.CodexProviderId)
         {
             await EnrollCodexAsync(providerId, cancellationToken).ConfigureAwait(true);
@@ -111,6 +118,76 @@ internal sealed class ProviderEnrollmentFlow
         }
 
         await EnrollAsync(new ProviderId(configuration.ProviderId), cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task EnrollClaudeCodeAsync(ProviderId providerId, CancellationToken cancellationToken)
+    {
+        var dialog = new ClaudeCodeAccountDialog
+        {
+            Owner = _owner,
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        AccountOperationResult result;
+        try
+        {
+            result = await EnrollClaudeCodeCoreAsync(
+                providerId,
+                dialog.Alias,
+                cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!result.IsSuccess)
+        {
+            await _runOperation(() => Task.FromResult(result)).ConfigureAwait(true);
+            return;
+        }
+
+        ShowClaudeCodeInstallation();
+    }
+
+    private async Task<AccountOperationResult> EnrollClaudeCodeCoreAsync(
+        ProviderId providerId,
+        string alias,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _accountManager.EnrollAsync(
+                providerId,
+                ClaudeCodeAccountEnrollmentRequests.Create(alias, consentGranted: true),
+                cancellationToken).ConfigureAwait(true);
+        }
+        catch (AccountCleanupException)
+        {
+            return AccountOperationResult.CleanupIncomplete;
+        }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+    }
+
+    private void ShowClaudeCodeInstallation()
+    {
+        if (_accountManager.Configuration is not { } configuration)
+        {
+            return;
+        }
+
+        System.Windows.MessageBox.Show(
+            _owner,
+            ClaudeCodeAccountEnrollmentRequests.CreateInstallationMessage(configuration),
+            "BaboJUPulse",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
     }
 
     private async Task EnrollCodexAsync(ProviderId providerId, CancellationToken cancellationToken)

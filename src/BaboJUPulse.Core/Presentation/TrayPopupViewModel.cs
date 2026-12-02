@@ -57,11 +57,12 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
         _timeProvider = timeProvider;
         _freshnessExpiry = freshnessExpiry;
+        Quota = new QuotaPopupViewModel(timeProvider);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public QuotaPopupViewModel Quota { get; } = new();
+    public QuotaPopupViewModel Quota { get; }
 
     public string CpuValue
     {

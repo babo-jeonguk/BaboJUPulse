@@ -80,6 +80,11 @@ public sealed class CiWorkflowTests
         Assert.True(
             runs.Any(run => run.Contains("RunConfiguration.TreatNoTestsAsError=true", StringComparison.Ordinal)),
             "No-test runs must not pass silently");
+        Assert.True(
+            runs.Any(run => run.Contains(
+                "dotnet publish src/BaboJUPulse.ClaudeCode.StatusLine/BaboJUPulse.ClaudeCode.StatusLine.csproj",
+                StringComparison.Ordinal)),
+            "Missing self-contained Claude Code helper publish");
 
         var publicContentStep = steps.Children
             .Select(node => (YamlMappingNode)node)

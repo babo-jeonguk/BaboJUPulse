@@ -25,11 +25,13 @@ public sealed class AccountBindingWorkflow
     private readonly LocalAccountStore _store;
     private readonly AccountBindingService _binding;
     private readonly IAccountActivation _activation;
+    private readonly AccountLocalStateCleanup? _localStateCleanup;
 
     public AccountBindingWorkflow(
         LocalAccountStore store,
         AccountBindingService binding,
-        IAccountActivation activation)
+        IAccountActivation activation,
+        AccountLocalStateCleanup? localStateCleanup = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(binding);
@@ -38,6 +40,7 @@ public sealed class AccountBindingWorkflow
         _store = store;
         _binding = binding;
         _activation = activation;
+        _localStateCleanup = localStateCleanup;
     }
 
     internal Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken) =>
@@ -86,7 +89,9 @@ public sealed class AccountBindingWorkflow
                 cancellationToken).ConfigureAwait(false);
             if (configuration is null)
             {
-                return AccountOperationResult.StorageFailure;
+                return await TryDeleteFailedNewAsync(secrets, enrollment).ConfigureAwait(false)
+                    ? AccountOperationResult.StorageFailure
+                    : AccountOperationResult.CleanupIncomplete;
             }
 
             return await TryActivateNewAsync(configuration, secrets, cancellationToken).ConfigureAwait(false) ??
@@ -94,9 +99,9 @@ public sealed class AccountBindingWorkflow
         }
         catch (OperationCanceledException exception)
         {
-            if (!await TryDeleteFailedNewAsync(secrets).ConfigureAwait(false))
+            if (!await TryDeleteFailedNewAsync(secrets, enrollment).ConfigureAwait(false))
             {
-                throw CleanupFailure("The new account credential cleanup did not complete.", exception);
+                throw CleanupFailure("The new account cleanup did not complete.", exception);
             }
 
             throw;
@@ -107,7 +112,7 @@ public sealed class AccountBindingWorkflow
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
-            return await TryDeleteFailedNewAsync(secrets).ConfigureAwait(false)
+            return await TryDeleteFailedNewAsync(secrets, enrollment).ConfigureAwait(false)
                 ? AccountOperationResult.StorageFailure
                 : AccountOperationResult.CleanupIncomplete;
         }
@@ -176,8 +181,16 @@ public sealed class AccountBindingWorkflow
         }
     }
 
-    private async Task<bool> TryDeleteFailedNewAsync(AccountSecretSet secrets)
+    private async Task<bool> TryDeleteFailedNewAsync(
+        AccountSecretSet secrets,
+        QuotaEnrollment enrollment)
     {
+        if (_localStateCleanup is { } enrollmentCleanup &&
+            !await enrollmentCleanup.TryRemoveAsync(enrollment).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         if (!secrets.TryDeleteTargets(_binding, out _))
         {
             return false;
@@ -192,6 +205,12 @@ public sealed class AccountBindingWorkflow
         AccountConfiguration configuration,
         CancellationToken cancellationToken)
     {
+        if (_localStateCleanup is { } configurationCleanup &&
+            !await configurationCleanup.TryRemoveAsync(configuration).ConfigureAwait(false))
+        {
+            return false;
+        }
+
         if (!TryDeleteStoredSecrets(configuration))
         {
             return false;
@@ -250,7 +269,7 @@ public sealed class AccountBindingWorkflow
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(enrollment);
 
-        if (RejectUserSuppliedRebind(configuration) is { } rejected)
+        if (RejectNonDelegatedRebind(configuration) is { } rejected)
         {
             return rejected;
         }
@@ -315,8 +334,9 @@ public sealed class AccountBindingWorkflow
         }
     }
 
-    private static AccountOperationResult? RejectUserSuppliedRebind(AccountConfiguration configuration) =>
-        configuration.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey
+    private static AccountOperationResult? RejectNonDelegatedRebind(AccountConfiguration configuration) =>
+        configuration.AuthorizationKind is
+            QuotaAuthorizationKind.UserSuppliedKey or QuotaAuthorizationKind.LocalCapture
             ? AccountOperationResult.ProviderFailure(
                 new QuotaReadFailure(QuotaFailureKind.Unsupported))
             : null;
@@ -368,7 +388,12 @@ public sealed class AccountBindingWorkflow
         AccountSecretSet secrets,
         CancellationToken cancellationToken)
     {
-        var updated = CreateRebindConfiguration(configuration, request, enrollment, secrets);
+        var updated = AccountRebindConfigurationFactory.Create(
+            configuration,
+            request,
+            enrollment,
+            secrets,
+            _binding.GetUtcNow());
         if (!await AccountBindingService.TrySaveAsync(_store, updated, cancellationToken).ConfigureAwait(false))
         {
             return null;
@@ -377,38 +402,6 @@ public sealed class AccountBindingWorkflow
         secrets.Write(_binding);
         return updated;
     }
-
-    private AccountConfiguration CreateRebindConfiguration(
-        AccountConfiguration configuration,
-        AccountEnrollmentRequest request,
-        QuotaEnrollment enrollment,
-        AccountSecretSet secrets) =>
-        configuration with
-        {
-            Enabled = true,
-            ProviderId = enrollment.ProviderId.Value,
-            Alias = request.Alias,
-            ProviderSettings = CopySettings(enrollment.ProviderSettings),
-            BindingKeyId = secrets.Binding.KeyId,
-            BindingFingerprint = secrets.Binding.Fingerprint,
-            PendingCleanupTargets = CreatePendingCleanupTargets(configuration),
-            AuthorizationKind = enrollment.AuthorizationKind,
-            LastVerifiedAt = _binding.GetUtcNow(),
-        };
-
-    private static Dictionary<string, string> CopySettings(
-        IReadOnlyDictionary<string, string> settings) =>
-        new(settings, StringComparer.Ordinal);
-
-    private static List<string> CreatePendingCleanupTargets(AccountConfiguration configuration) =>
-        AccountCleanupTargets.Add(
-            configuration.PendingCleanupTargets,
-            AccountKeyTarget.Create(
-                configuration.ProviderId,
-                configuration.AccountId,
-                configuration.BindingKeyId));
-
-
 
     private async Task<AccountOperationResult?> TryActivateRebindAsync(
         AccountConfiguration previous,
@@ -459,6 +452,12 @@ public sealed class AccountBindingWorkflow
 
         try
         {
+            if (_localStateCleanup is { } cleanup &&
+                !await cleanup.TryRemoveAsync(configuration).ConfigureAwait(false))
+            {
+                return AccountOperationResult.CleanupIncomplete;
+            }
+
             if (!TryDeleteTarget(AccountKeyTarget.Create(
                     configuration.ProviderId,
                     configuration.AccountId,

@@ -14,6 +14,8 @@ public enum QuotaFailureKind
     AccountMismatch,
     BindingUnavailable,
     Deferred,
+    NotAvailable,
+    Conflict,
 }
 
 /// <summary>

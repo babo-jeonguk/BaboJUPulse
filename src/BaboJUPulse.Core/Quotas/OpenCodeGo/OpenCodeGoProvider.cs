@@ -153,10 +153,9 @@ public sealed class OpenCodeGoProvider : IQuotaProvider, IDisposable
         IReadOnlyList<QuotaWindow> windows)
     {
         var acquiredAt = _timeProvider.GetUtcNow();
-        return new QuotaObservation(
+        return QuotaObservation.WithAcquisitionFallback(
             account,
             CreateSource(),
-            acquiredAt,
             acquiredAt,
             windows,
             bankedResets: null,

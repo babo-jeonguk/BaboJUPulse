@@ -7,26 +7,30 @@ namespace BaboJUPulse.Core.Presentation;
 /// Presentation fields for one provider-defined quota window. The key is retained for
 /// identity, while the label is only a display choice. A consumed percentage may show
 /// an explicitly derived remaining complement; an amount never becomes a percentage.
+/// A window whose reset time has passed is shown as expired rather than current.
 /// </summary>
 public sealed record QuotaWindowView
 {
-    private QuotaWindowView(QuotaWindow window)
+    private QuotaWindowView(QuotaWindow window, DateTimeOffset now)
     {
         Key = window.Key;
         Label = window.Label ?? window.Key;
         Direction = window.Direction;
         ValueKind = window.ValueKind;
-        ValueText = FormatValue(window);
-        RemainingText = window.TryGetDerivedRemainingPercent(out var remaining)
+        IsExpired = window.ResetsAt is { } reset && reset <= now;
+        ValueText = IsExpired ? "Expired" : FormatValue(window);
+        RemainingText = !IsExpired && window.TryGetDerivedRemainingPercent(out var remaining)
             ? string.Create(CultureInfo.CurrentCulture, $"{remaining:0.#}% remaining")
             : string.Empty;
         ResetText = window.ResetsAt is { } resetsAt
-            ? string.Create(CultureInfo.CurrentCulture, $"Resets {resetsAt.ToLocalTime():g}")
+            ? IsExpired
+                ? string.Create(CultureInfo.CurrentCulture, $"Reset time passed ({resetsAt.ToLocalTime():g})")
+                : string.Create(CultureInfo.CurrentCulture, $"Resets {resetsAt.ToLocalTime():g}")
             : "Reset time unavailable";
         DurationText = window.Duration is { } duration
             ? string.Create(CultureInfo.CurrentCulture, $"{FormatDuration(duration)} window")
             : string.Empty;
-        AccessibleName = BuildAccessibleName(window);
+        AccessibleName = BuildAccessibleName(window, IsExpired);
     }
 
     public string Key { get; }
@@ -47,10 +51,12 @@ public sealed record QuotaWindowView
 
     public string AccessibleName { get; }
 
-    public static QuotaWindowView From(QuotaWindow window)
+    public bool IsExpired { get; }
+
+    public static QuotaWindowView From(QuotaWindow window, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(window);
-        return new QuotaWindowView(window);
+        return new QuotaWindowView(window, now);
     }
 
     private static string FormatValue(QuotaWindow window)
@@ -76,22 +82,31 @@ public sealed record QuotaWindowView
         return string.Create(CultureInfo.CurrentCulture, $"{duration.TotalMinutes:0} min");
     }
 
-    private static string BuildAccessibleName(QuotaWindow window)
+    private static string BuildAccessibleName(QuotaWindow window, bool isExpired)
     {
         var parts = new List<string>(4)
         {
             window.Label ?? window.Key,
-            FormatValue(window),
         };
 
-        if (window.TryGetDerivedRemainingPercent(out var remaining))
+        if (isExpired)
         {
-            parts.Add(string.Create(CultureInfo.CurrentCulture, $"{remaining:0.#}% remaining"));
+            parts.Add("expired; its reset time has passed");
+        }
+        else
+        {
+            parts.Add(FormatValue(window));
+            if (window.TryGetDerivedRemainingPercent(out var remaining))
+            {
+                parts.Add(string.Create(CultureInfo.CurrentCulture, $"{remaining:0.#}% remaining"));
+            }
         }
 
         if (window.ResetsAt is { } resetsAt)
         {
-            parts.Add(string.Create(CultureInfo.CurrentCulture, $"resets {resetsAt.ToLocalTime():g}"));
+            parts.Add(isExpired
+                ? string.Create(CultureInfo.CurrentCulture, $"reset time passed {resetsAt.ToLocalTime():g}")
+                : string.Create(CultureInfo.CurrentCulture, $"resets {resetsAt.ToLocalTime():g}"));
         }
 
         if (window.Duration is { } duration)

@@ -68,10 +68,9 @@ public sealed class CodexQuotaProvider : IQuotaProvider
             return QuotaReadResult.Failed(new QuotaReadFailure(QuotaFailureKind.AccountMismatch));
         }
 
-        var observation = new QuotaObservation(
+        var observation = QuotaObservation.WithAcquisitionFallback(
             account,
             CreateSource(raw.Session),
-            raw.AcquiredAt,
             raw.AcquiredAt,
             raw.Limits.Windows,
             raw.Limits.BankedResets,

@@ -12,12 +12,15 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
 {
     private static readonly IReadOnlyList<QuotaWindowView> NoWindows = Array.Empty<QuotaWindowView>();
 
+    private readonly TimeProvider _timeProvider;
     private string _alias = string.Empty;
     private string _plan = string.Empty;
+    private string _contextText = string.Empty;
     private string _statusText = "Quota monitoring is off.";
     private string _lastSyncText = string.Empty;
     private string _observationText = string.Empty;
     private string _bankedResetsText = string.Empty;
+    private string _windowsSummaryText = string.Empty;
     private string _sourceText = string.Empty;
     private string _noticeText = string.Empty;
     private string _accessibleName = "Quota monitoring is off";
@@ -30,6 +33,12 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     private bool _canRebind;
     private bool _canReplaceKey;
     private bool _hasNotice;
+    private bool _hasContext;
+
+    public QuotaPopupViewModel(TimeProvider? timeProvider = null)
+    {
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -43,6 +52,18 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     {
         get => _plan;
         private set => SetField(ref _plan, value);
+    }
+
+    public string ContextText
+    {
+        get => _contextText;
+        private set => SetField(ref _contextText, value);
+    }
+
+    public bool HasContext
+    {
+        get => _hasContext;
+        private set => SetField(ref _hasContext, value);
     }
 
     public string StatusText
@@ -67,6 +88,12 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     {
         get => _bankedResetsText;
         private set => SetField(ref _bankedResetsText, value);
+    }
+
+    public string WindowsSummaryText
+    {
+        get => _windowsSummaryText;
+        private set => SetField(ref _windowsSummaryText, value);
     }
 
     public string SourceText
@@ -155,10 +182,12 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             ClearNotice();
         }
 
+        var now = _timeProvider.GetUtcNow();
         var observation = state.Observation;
         var windows = observation is null
             ? NoWindows
-            : observation.Windows.Select(QuotaWindowView.From).ToArray();
+            : observation.Windows.Select(window => QuotaWindowView.From(window, now)).ToArray();
+        var isLocalCapture = state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
 
         IsConfigured = true;
         IsEnabled = isEnabled;
@@ -169,11 +198,16 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         CanReplaceKey = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
         Alias = state.Account.Alias;
         Plan = observation?.PlanLabel ?? "Plan unavailable";
+        ContextText = isLocalCapture
+            ? "Unverified local capture context; not a verified subscription identity. Backend source time is unavailable."
+            : string.Empty;
+        HasContext = isLocalCapture;
         LastSyncText = observation is null
-            ? "Never synced"
-            : string.Create(CultureInfo.CurrentCulture, $"Last sync {observation.AcquiredAt.ToLocalTime():g}");
+            ? "Never received"
+            : FormatLastReceipt(observation);
         ObservationText = FormatObservation(observation);
         BankedResetsText = FormatBankedResets(observation?.BankedResets);
+        WindowsSummaryText = FormatWindowsSummary(observation, windows);
         SourceText = FormatSource(observation?.Source);
         StatusText = FormatStatus(state, isEnabled);
         if (!windows.SequenceEqual(_windows))
@@ -216,10 +250,13 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         CanReplaceKey = false;
         Alias = string.Empty;
         Plan = string.Empty;
+        ContextText = string.Empty;
+        HasContext = false;
         StatusText = "Quota monitoring is off.";
         LastSyncText = string.Empty;
         ObservationText = string.Empty;
         BankedResetsText = string.Empty;
+        WindowsSummaryText = string.Empty;
         SourceText = string.Empty;
         ClearNotice();
         Windows = NoWindows;
@@ -228,35 +265,56 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
 
     private static string FormatStatus(QuotaAccountState state, bool isEnabled)
     {
+        var keyBased = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
+        var localCapture = state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
         if (!isEnabled &&
             state.Failure is null &&
             state.Status is not (QuotaRefreshStatus.BindingUnavailable or QuotaRefreshStatus.ActivationDeferred))
         {
             return state.Observation is null
                 ? "Quota monitoring is paused."
-                : "Quota monitoring is paused; the last verified snapshot is retained.";
+                : localCapture
+                    ? "Quota monitoring is paused; the last reported values are retained."
+                    : "Quota monitoring is paused; the last verified snapshot is retained.";
         }
 
-        var keyBased = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
         var status = state.Status switch
         {
-            QuotaRefreshStatus.Waiting => "Waiting for the first quota read.",
-            QuotaRefreshStatus.Refreshing => "Reading quota...",
-            QuotaRefreshStatus.Ready => "Quota is current.",
-            QuotaRefreshStatus.Stale => "Quota is stale; showing the last verified snapshot.",
+            QuotaRefreshStatus.Waiting => localCapture
+                ? "Waiting for status line data. Add the forwarding command to the passive source; no provider request is made."
+                : "Waiting for the first quota read.",
+            QuotaRefreshStatus.WaitingForData => localCapture
+                ? "Waiting for status line data. Run the passive source with the forwarding command; no provider request is made."
+                : "Waiting for the provider to report quota data.",
+            QuotaRefreshStatus.Refreshing => localCapture
+                ? "Reading the local status line snapshot..."
+                : "Reading quota...",
+            QuotaRefreshStatus.Ready => localCapture
+                ? "Status line data received; backend source time is unknown."
+                : "Quota is current.",
+            QuotaRefreshStatus.Stale => localCapture
+                ? "Status line data is stale; showing the last reported values."
+                : "Quota is stale; showing the last verified snapshot.",
+            QuotaRefreshStatus.Conflict => "Conflicting passive values were received; waiting for a consistent update.",
             QuotaRefreshStatus.AuthRequired => keyBased
                 ? "The provider rejected the saved key. Replace the key or remove the account."
                 : "Provider sign-in is required. Sign in with the provider CLI, then rebind.",
             QuotaRefreshStatus.PermissionDenied => "The provider denied quota access. Check the account permissions or subscription.",
-            QuotaRefreshStatus.Unsupported => "This account does not expose subscription quota.",
+            QuotaRefreshStatus.Unsupported => localCapture
+                ? "The status line snapshot version is not supported. Remove and re-enroll the account after updating the forwarding helper."
+                : "This account does not expose subscription quota.",
             QuotaRefreshStatus.TransientFailure => "Quota refresh failed; retrying.",
             QuotaRefreshStatus.Malformed => "The provider response was not usable.",
-            QuotaRefreshStatus.AccountMismatch => keyBased
-                ? "The saved key no longer matches this account. Replace the key or remove it."
-                : "The active account no longer matches this account. Rebind or remove it.",
+            QuotaRefreshStatus.AccountMismatch => localCapture
+                ? "The status line snapshot does not match this unverified capture context. Remove and re-enroll the account."
+                : keyBased
+                    ? "The saved key no longer matches this account. Replace the key or remove it."
+                    : "The active account no longer matches this account. Rebind or remove it.",
             QuotaRefreshStatus.BindingUnavailable => keyBased
                 ? "The protected provider key is unavailable. Replace the key or remove the account."
-                : "The local account binding is unavailable. Rebind or remove the account.",
+                : localCapture
+                    ? "The local capture binding is unavailable. Remove and re-enroll the account."
+                    : "The local account binding is unavailable. Rebind or remove the account.",
             QuotaRefreshStatus.ActivationDeferred => "A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.",
             QuotaRefreshStatus.Deferred => "The provider asked to wait longer than the supported retry window. Quota monitoring is paused; re-enable it later to retry.",
             _ => "Quota status is unavailable.",
@@ -266,11 +324,16 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             state.Failure is not null &&
             state.IsStale)
         {
-            return $"{status} Showing the last verified snapshot.";
+            return $"{status} Showing the last received values.";
         }
 
         return status;
     }
+
+    private static string FormatLastReceipt(QuotaObservation observation) =>
+        observation.Source.DeliveryMode == QuotaDeliveryMode.Passive
+            ? string.Create(CultureInfo.CurrentCulture, $"Last receipt {observation.AcquiredAt.ToLocalTime():g}")
+            : string.Create(CultureInfo.CurrentCulture, $"Last sync {observation.AcquiredAt.ToLocalTime():g}");
 
     private static string FormatObservation(QuotaObservation? observation)
     {
@@ -279,9 +342,43 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             return string.Empty;
         }
 
-        return observation.ObservedAt == observation.AcquiredAt
-            ? string.Empty
-            : string.Create(CultureInfo.CurrentCulture, $"Source observed {observation.ObservedAt.ToLocalTime():g}");
+        return observation.TimeBasis switch
+        {
+            QuotaObservationTimeBasis.ProviderSource =>
+                string.Create(CultureInfo.CurrentCulture, $"Source observed {observation.ObservedAt.ToLocalTime():g}"),
+            QuotaObservationTimeBasis.LocalContentReceipt =>
+                string.Create(CultureInfo.CurrentCulture, $"Values received {observation.ObservedAt.ToLocalTime():g}; backend source time unavailable"),
+            QuotaObservationTimeBasis.AcquisitionFallback =>
+                string.Create(CultureInfo.CurrentCulture, $"Read at {observation.ObservedAt.ToLocalTime():g}; source time unavailable"),
+            _ => string.Empty,
+        };
+    }
+
+    private static string FormatWindowsSummary(
+        QuotaObservation? observation,
+        IReadOnlyList<QuotaWindowView> windows)
+    {
+        if (observation is null)
+        {
+            return string.Empty;
+        }
+
+        if (windows.Count == 0)
+        {
+            return "No subscription quota windows were reported.";
+        }
+
+        var expired = windows.Count(window => window.IsExpired);
+        if (expired == 0)
+        {
+            return string.Empty;
+        }
+
+        return expired == windows.Count
+            ? "All reported quota windows have passed their reset time. Waiting for a new status line update."
+            : expired == 1
+                ? "1 reported quota window has passed its reset time."
+                : string.Create(CultureInfo.CurrentCulture, $"{expired} reported quota windows have passed their reset time.");
     }
 
     private static string FormatBankedResets(BankedResets? bankedResets)
@@ -327,6 +424,10 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         if (windowCount > 0)
         {
             parts.Add(windowCount == 1 ? "1 quota window" : $"{windowCount} quota windows");
+        }
+        else if (state.Observation is not null)
+        {
+            parts.Add("no subscription quota windows reported");
         }
 
         if (state.Observation?.BankedResets is { } banked)

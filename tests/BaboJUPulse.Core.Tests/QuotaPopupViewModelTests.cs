@@ -10,7 +10,7 @@ public sealed class QuotaPopupViewModelTests
     [Fact]
     public void ConsumedPercentAndBankedResetsRenderAsSharedQuotaFields()
     {
-        var viewModel = new QuotaPopupViewModel();
+        var viewModel = CreateViewModel();
         var observation = Observation(
             new QuotaWindow(
                 "codex:primary",
@@ -34,14 +34,14 @@ public sealed class QuotaPopupViewModelTests
         Assert.Contains("25% used", viewModel.Windows[0].ValueText, StringComparison.Ordinal);
         Assert.Contains("75% remaining", viewModel.Windows[0].RemainingText, StringComparison.Ordinal);
         Assert.Contains("2 banked resets", viewModel.BankedResetsText, StringComparison.Ordinal);
-        Assert.Contains("Last sync", viewModel.LastSyncText, StringComparison.Ordinal);
+        Assert.Contains("Last receipt", viewModel.LastSyncText, StringComparison.Ordinal);
         Assert.Contains("Quota is current", viewModel.StatusText, StringComparison.Ordinal);
     }
 
     [Fact]
     public void PassiveObservationKeepsSourceTimeAndReportsStaleIndependently()
     {
-        var viewModel = new QuotaPopupViewModel();
+        var viewModel = CreateViewModel();
         var observation = Observation(
             new QuotaWindow(
                 "alpha",
@@ -64,13 +64,13 @@ public sealed class QuotaPopupViewModelTests
         Assert.Empty(viewModel.Windows[0].RemainingText);
         Assert.Contains("Banked resets unavailable", viewModel.BankedResetsText, StringComparison.Ordinal);
         Assert.Contains("Source observed", viewModel.ObservationText, StringComparison.Ordinal);
-        Assert.Contains("Last sync", viewModel.LastSyncText, StringComparison.Ordinal);
+        Assert.Contains("Last receipt", viewModel.LastSyncText, StringComparison.Ordinal);
     }
 
     [Fact]
     public void ZeroBankedResetsIsAvailableAndNotUnavailable()
     {
-        var viewModel = new QuotaPopupViewModel();
+        var viewModel = CreateViewModel();
         var observation = Observation(Window("codex:primary"), new BankedResets(0, null));
 
         viewModel.Update(State(observation, QuotaRefreshStatus.Ready, isStale: false), isEnabled: true);
@@ -81,7 +81,7 @@ public sealed class QuotaPopupViewModelTests
     [Fact]
     public void AuthFailureSuspendsRefreshAndRetainsVerifiedWindows()
     {
-        var viewModel = new QuotaPopupViewModel();
+        var viewModel = CreateViewModel();
         var observation = Observation(Window("codex:primary"), new BankedResets(1, null));
         var state = State(
             observation,
@@ -102,7 +102,7 @@ public sealed class QuotaPopupViewModelTests
     [Fact]
     public void DisabledAccountIsPausedWithoutClaimingFailure()
     {
-        var viewModel = new QuotaPopupViewModel();
+        var viewModel = CreateViewModel();
 
         viewModel.Update(State(Observation(Window("codex:primary"), null), QuotaRefreshStatus.Waiting, isStale: false), isEnabled: false);
 
@@ -115,7 +115,7 @@ public sealed class QuotaPopupViewModelTests
     [Fact]
     public void DeferredActivationShowsExplicitStatusInsteadOfPaused()
     {
-        var viewModel = new QuotaPopupViewModel();
+        var viewModel = CreateViewModel();
 
         viewModel.Update(
             EmptyState(QuotaRefreshStatus.ActivationDeferred, failure: null, suspended: true),
@@ -130,7 +130,7 @@ public sealed class QuotaPopupViewModelTests
     [Fact]
     public void NoticeDoesNotHideConfiguredAccountOrItsRebindAffordances()
     {
-        var viewModel = new QuotaPopupViewModel();
+        var viewModel = CreateViewModel();
         var state = EmptyState(
             QuotaRefreshStatus.BindingUnavailable,
             failure: null,
@@ -149,7 +149,7 @@ public sealed class QuotaPopupViewModelTests
     [Fact]
     public void KeyBasedAccountOffersReplacementInsteadOfRebind()
     {
-        var viewModel = new QuotaPopupViewModel();
+        var viewModel = CreateViewModel();
         var state = EmptyState(
             QuotaRefreshStatus.AuthRequired,
             failure: new QuotaReadFailure(QuotaFailureKind.AuthRequired),
@@ -166,7 +166,7 @@ public sealed class QuotaPopupViewModelTests
     [Fact]
     public void OffStateAndExplicitMessageAreDistinct()
     {
-        var viewModel = new QuotaPopupViewModel();
+        var viewModel = CreateViewModel();
         viewModel.Update(state: null, isEnabled: false);
         Assert.False(viewModel.IsConfigured);
         Assert.Equal("Quota monitoring is off.", viewModel.StatusText);
@@ -175,6 +175,183 @@ public sealed class QuotaPopupViewModelTests
         Assert.False(viewModel.IsConfigured);
         Assert.Contains("unreadable", viewModel.StatusText, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AcquisitionFallbackDoesNotClaimAProviderSourceTime()
+    {
+        var viewModel = CreateViewModel();
+        var observation = Observation(
+            Window("codex:primary"),
+            bankedResets: null,
+            timeBasis: QuotaObservationTimeBasis.AcquisitionFallback);
+
+        viewModel.Update(State(observation, QuotaRefreshStatus.Ready, isStale: false), isEnabled: true);
+
+        Assert.Contains("Read at", viewModel.ObservationText, StringComparison.Ordinal);
+        Assert.Contains("source time unavailable", viewModel.ObservationText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Source observed", viewModel.ObservationText, StringComparison.Ordinal);
+        Assert.Contains("Last receipt", viewModel.LastSyncText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LocalContentReceiptIsSeparateFromLastReceiptAndBackendSourceAge()
+    {
+        var viewModel = CreateViewModel();
+        var observation = LocalCaptureObservation(
+            [Window("claude-code:five_hour")],
+            contentReceivedAt: Start,
+            lastReceivedAt: Start.AddMinutes(5));
+
+        viewModel.Update(State(observation, QuotaRefreshStatus.Ready, isStale: false), isEnabled: true);
+
+        Assert.Contains("Values received", viewModel.ObservationText, StringComparison.Ordinal);
+        Assert.Contains("backend source time unavailable", viewModel.ObservationText, StringComparison.Ordinal);
+        Assert.Contains("Last receipt", viewModel.LastSyncText, StringComparison.Ordinal);
+        Assert.Contains("Status line data received", viewModel.StatusText, StringComparison.Ordinal);
+        Assert.Contains("Unverified local capture context", viewModel.ContextText, StringComparison.Ordinal);
+        Assert.False(viewModel.CanRebind);
+        Assert.False(viewModel.CanReplaceKey);
+    }
+
+    [Fact]
+    public void ZeroConsumedPercentageIsValidAndNotUnavailable()
+    {
+        var viewModel = CreateViewModel();
+        var window = new QuotaWindow(
+            "claude-code:five_hour",
+            "5-hour",
+            QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent,
+            0m,
+            unit: null,
+            Start.AddHours(1),
+            TimeSpan.FromHours(5));
+        var observation = LocalCaptureObservation([window], Start, Start);
+
+        viewModel.Update(State(observation, QuotaRefreshStatus.Ready, isStale: false), isEnabled: true);
+
+        Assert.Contains("0% used", viewModel.Windows[0].ValueText, StringComparison.Ordinal);
+        Assert.Contains("100% remaining", viewModel.Windows[0].RemainingText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ValidReceiptWithNoWindowsIsNotZeroAndNotAFailure()
+    {
+        var viewModel = CreateViewModel();
+        var observation = LocalCaptureObservation([], Start, Start);
+
+        viewModel.Update(State(observation, QuotaRefreshStatus.Ready, isStale: false), isEnabled: true);
+
+        Assert.Empty(viewModel.Windows);
+        Assert.Contains("No subscription quota windows were reported", viewModel.WindowsSummaryText, StringComparison.Ordinal);
+        Assert.DoesNotContain("0%", viewModel.WindowsSummaryText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExpiredWindowIsShownAsExpiredRatherThanCurrent()
+    {
+        var viewModel = CreateViewModel();
+        var window = new QuotaWindow(
+            "claude-code:five_hour",
+            "5-hour",
+            QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent,
+            25m,
+            unit: null,
+            Start.AddMinutes(-1),
+            TimeSpan.FromHours(5));
+        var observation = LocalCaptureObservation([window], Start, Start);
+
+        viewModel.Update(State(observation, QuotaRefreshStatus.Ready, isStale: false), isEnabled: true);
+
+        Assert.True(viewModel.Windows[0].IsExpired);
+        Assert.Equal("Expired", viewModel.Windows[0].ValueText);
+        Assert.Empty(viewModel.Windows[0].RemainingText);
+        Assert.Contains("reset time", viewModel.Windows[0].ResetText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("passed their reset time", viewModel.WindowsSummaryText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void WindowExpiresWithoutANewObservationOrReceipt()
+    {
+        var time = new ManualTimeProvider(Start);
+        var viewModel = new QuotaPopupViewModel(time);
+        var window = new QuotaWindow(
+            "claude-code:five_hour",
+            "5-hour",
+            QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent,
+            25m,
+            unit: null,
+            Start.AddMinutes(1),
+            TimeSpan.FromHours(5));
+        var observation = LocalCaptureObservation([window], Start, Start);
+        var state = State(observation, QuotaRefreshStatus.Ready, isStale: false);
+
+        viewModel.Update(state, isEnabled: true);
+        Assert.False(viewModel.Windows[0].IsExpired);
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        viewModel.Update(state, isEnabled: true);
+
+        Assert.True(viewModel.Windows[0].IsExpired);
+        Assert.Equal("Expired", viewModel.Windows[0].ValueText);
+    }
+
+    [Fact]
+    public void WaitingForPassiveDataIsExplicitAndNonSuspending()
+    {
+        var viewModel = CreateViewModel();
+        var state = EmptyState(
+            QuotaRefreshStatus.WaitingForData,
+            failure: new QuotaReadFailure(QuotaFailureKind.NotAvailable),
+            suspended: false,
+            authorizationKind: QuotaAuthorizationKind.LocalCapture);
+
+        viewModel.Update(state, isEnabled: true);
+
+        Assert.Contains("Waiting for status line data", viewModel.StatusText, StringComparison.Ordinal);
+        Assert.False(viewModel.IsSuspended);
+        Assert.Empty(viewModel.Windows);
+    }
+
+    [Fact]
+    public void ConflictingPassiveValuesAreExplicitInsteadOfFreshness()
+    {
+        var viewModel = CreateViewModel();
+        var observation = LocalCaptureObservation([Window("claude-code:five_hour")], Start, Start);
+        var state = State(
+            observation,
+            QuotaRefreshStatus.Conflict,
+            isStale: false,
+            failure: new QuotaReadFailure(QuotaFailureKind.Conflict));
+
+        viewModel.Update(state, isEnabled: true);
+
+        Assert.Contains("Conflicting passive values", viewModel.StatusText, StringComparison.Ordinal);
+        Assert.False(viewModel.IsSuspended);
+    }
+
+    private static QuotaPopupViewModel CreateViewModel() =>
+        new(new ManualTimeProvider(Start));
+
+    private static QuotaObservation LocalCaptureObservation(
+        IReadOnlyList<QuotaWindow> windows,
+        DateTimeOffset contentReceivedAt,
+        DateTimeOffset lastReceivedAt) =>
+        new(
+            new QuotaAccount(
+                QuotaAccountId.New(),
+                new ProviderId("claude-code"),
+                "Claude account",
+                QuotaAuthorizationKind.LocalCapture),
+            new QuotaSource("Claude Code status line", "2.1.312", QuotaDeliveryMode.Passive),
+            contentReceivedAt,
+            lastReceivedAt,
+            windows,
+            bankedResets: null,
+            planLabel: null,
+            QuotaObservationTimeBasis.LocalContentReceipt);
 
     private static QuotaWindow Window(string key) =>
         new(
@@ -191,7 +368,8 @@ public sealed class QuotaPopupViewModelTests
         QuotaWindow window,
         BankedResets? bankedResets,
         DateTimeOffset? observedAt = null,
-        DateTimeOffset? acquiredAt = null) =>
+        DateTimeOffset? acquiredAt = null,
+        QuotaObservationTimeBasis timeBasis = QuotaObservationTimeBasis.ProviderSource) =>
         new(
             new QuotaAccount(
                 QuotaAccountId.New(),
@@ -203,7 +381,8 @@ public sealed class QuotaPopupViewModelTests
             acquiredAt ?? Start,
             new[] { window },
             bankedResets,
-            "Plus");
+            "Plus",
+            timeBasis);
 
     private static QuotaAccountState State(
         QuotaObservation observation,

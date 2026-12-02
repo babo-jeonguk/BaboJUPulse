@@ -91,3 +91,15 @@ public interface IProviderSecretComposition : IQuotaProviderComposition
         IQuotaBindingVerifier bindingVerifier,
         IProviderSecretReader providerSecretReader);
 }
+
+/// <summary>
+/// Optional capability for a provider that owns non-credential local files. Shared
+/// removal calls it before deleting the account record so an old helper cannot recreate
+/// removed state and a failed cleanup keeps the generation reference for retry.
+/// </summary>
+public interface IProviderLocalStateCleanup : IQuotaProviderComposition
+{
+    Task<bool> RemoveLocalStateAsync(
+        IReadOnlyDictionary<string, string> providerSettings,
+        CancellationToken cancellationToken);
+}

@@ -19,9 +19,11 @@ public enum QuotaRefreshTrigger
 public enum QuotaRefreshStatus
 {
     Waiting,
+    WaitingForData,
     Refreshing,
     Ready,
     Stale,
+    Conflict,
     AuthRequired,
     PermissionDenied,
     Unsupported,

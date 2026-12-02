@@ -44,6 +44,60 @@ public sealed class AccountBindingWorkflowTests
     }
 
     [Fact]
+    public async Task SaveFailureAfterEnrollmentInvokesLocalStateCleanupAndReportsStorageFailure()
+    {
+        using var context = new AccountBindingTestContext();
+        ProviderId? cleanedProvider = null;
+        var workflow = CreateFailingStoreWorkflow(
+            context,
+            cleanupSucceeds: true,
+            providerId => cleanedProvider = providerId);
+
+        var result = await workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+
+        Assert.True(result.IsStorageFailure);
+        Assert.Equal(new ProviderId("fake"), cleanedProvider);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task SaveFailureWithFailedLocalStateCleanupReportsCleanupIncomplete()
+    {
+        using var context = new AccountBindingTestContext();
+        var workflow = CreateFailingStoreWorkflow(context, cleanupSucceeds: false, observe: null);
+
+        var result = await workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            AccountBindingTestContext.Enrollment("one"),
+            CancellationToken.None);
+
+        Assert.True(result.IsCleanupIncomplete);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    private static AccountBindingWorkflow CreateFailingStoreWorkflow(
+        AccountBindingTestContext context,
+        bool cleanupSucceeds,
+        Action<ProviderId>? observe)
+    {
+        Directory.CreateDirectory(context.Store.FilePath);
+        return new AccountBindingWorkflow(
+            context.Store,
+            context.Binding,
+            context.Activation,
+            new AccountLocalStateCleanup((providerId, _, _) =>
+            {
+                observe?.Invoke(providerId);
+                return Task.FromResult(cleanupSucceeds);
+            }));
+    }
+
+    [Fact]
     public async Task CancellationDuringNewBindRemovesTheNewKeyAndConfiguration()
     {
         using var context = new AccountBindingTestContext();

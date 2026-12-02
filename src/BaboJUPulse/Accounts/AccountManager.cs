@@ -39,12 +39,13 @@ internal sealed class AccountManager : IDisposable
         }
 
         var components = AccountManagerComposition.Create(
-            store,
-            timeProvider,
-            compositions,
-            _operationGate,
-            publish,
-            showMessage);
+            new AccountManagerInputs(
+                store,
+                timeProvider,
+                compositions,
+                _operationGate,
+                publish,
+                showMessage));
         _runtime = components.Runtime;
         _enrollment = components.Enrollment;
         _settings = components.Settings;

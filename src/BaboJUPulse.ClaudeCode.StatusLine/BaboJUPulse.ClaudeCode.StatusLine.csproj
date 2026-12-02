@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>BaboJUPulse.ClaudeCode.StatusLine</AssemblyName>
+    <RootNamespace>BaboJUPulse.ClaudeCode.StatusLine</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BaboJUPulse.Core\BaboJUPulse.Core.csproj" />
+  </ItemGroup>
+
+</Project>

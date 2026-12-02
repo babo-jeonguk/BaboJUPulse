@@ -1,5 +1,6 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
 
@@ -19,6 +20,7 @@ internal static class AccountManagerFactory
             new LocalAccountStore(),
             timeProvider,
             [
+                new ClaudeCodeProviderComposition(timeProvider),
                 new CodexProviderComposition(timeProvider),
                 new OpenCodeGoProviderComposition(timeProvider),
             ],

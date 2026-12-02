@@ -42,6 +42,8 @@ internal sealed class AntigravityCompositionFixture : IDisposable
     internal async Task<AccountConfiguration?> LoadConfigurationAsync() =>
         (await _store.Store.LoadAsync(CancellationToken.None)).Configuration;
 
+    internal string ConfigurationPath => _store.Store.FilePath;
+
     internal bool RequestManualRefresh() =>
         _runtime.TryRequestRefresh(QuotaRefreshTrigger.Manual);
 

@@ -127,12 +127,7 @@ public sealed class AntigravityProviderComposition :
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(providerSettings);
-        return Task.FromResult(TryReadSettings(
-            providerSettings,
-            out var generation,
-            out _,
-            out _,
-            out _)
+        return Task.FromResult(TryReadGeneration(providerSettings, out var generation)
             ? _store.Remove(generation, cancellationToken)
             : true);
     }
@@ -173,6 +168,15 @@ public sealed class AntigravityProviderComposition :
             [IdentitySaltKey] = AntigravityIdentityMarker.EncodeSalt(identitySalt),
             [IdentityMarkerKey] = identityMarker,
         });
+
+    private static bool TryReadGeneration(
+        IReadOnlyDictionary<string, string> settings,
+        out Guid generation)
+    {
+        generation = Guid.Empty;
+        return settings.TryGetValue(CaptureGenerationKey, out var generationText) &&
+            Guid.TryParseExact(generationText, "D", out generation);
+    }
 
     private static bool TryReadIntendedEmail(
         IReadOnlyDictionary<string, string> settings,

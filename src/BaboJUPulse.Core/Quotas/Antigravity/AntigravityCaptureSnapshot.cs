@@ -384,9 +384,21 @@ internal static class AntigravityCaptureSnapshotSerializer
         }
 
         var trimmed = value.Trim();
-        return trimmed.Length is > 0 and <= QuotaSource.MaximumVersionLength
-            ? trimmed
-            : null;
+        if (trimmed.Length is 0 or > QuotaSource.MaximumVersionLength)
+        {
+            return null;
+        }
+
+        foreach (var character in trimmed)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) &&
+                character is not ('.' or '+' or '-' or '_' or '(' or ')' or ' '))
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
     }
 
     private static string? TryReadPlanTier(JsonElement root)
@@ -399,9 +411,20 @@ internal static class AntigravityCaptureSnapshotSerializer
         }
 
         var trimmed = value.Trim();
-        return trimmed.Length is > 0 and <= QuotaObservation.MaximumPlanLabelLength
-            ? trimmed
-            : null;
+        if (trimmed.Length is 0 or > QuotaObservation.MaximumPlanLabelLength)
+        {
+            return null;
+        }
+
+        foreach (var character in trimmed)
+        {
+            if (char.IsControl(character))
+            {
+                return null;
+            }
+        }
+
+        return trimmed;
     }
 
     private static string FormatIdentityState(AntigravitySnapshotIdentityState state) =>

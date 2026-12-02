@@ -74,6 +74,49 @@ public sealed class AntigravityEnrollmentTests
     }
 
     [Fact]
+    public async Task PersistedConfigurationDoesNotContainRawEmailOrConversationIdentifier()
+    {
+        using var fixture = new AntigravityCompositionFixture();
+        var enrollment = await fixture.EnrollAsync();
+        var configuration = await fixture.LoadConfigurationAsync();
+        Assert.True(enrollment.IsSuccess);
+        Assert.NotNull(configuration);
+
+        await fixture.WriteAsync(configuration);
+        var configurationText = await File.ReadAllTextAsync(fixture.ConfigurationPath);
+
+        Assert.DoesNotContain(
+            "developer@example.com",
+            configurationText,
+            StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(
+            "shared-conversation",
+            configurationText,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task RemovalUsesTheGenerationWhenComparisonMaterialIsCorrupt()
+    {
+        using var fixture = new AntigravityCompositionFixture();
+        var result = await fixture.Composition.EnrollAsync(
+            AntigravityTestEnrollmentRequests.Create(),
+            CancellationToken.None);
+        var settings = Assert.IsType<QuotaEnrollment>(result.Enrollment).ProviderSettings;
+        Assert.True(await fixture.Composition.CreateLocalStateAsync(
+            settings,
+            CancellationToken.None));
+        var corrupt = new Dictionary<string, string>(settings, StringComparer.Ordinal);
+        corrupt.Remove(AntigravityProviderComposition.IdentitySaltKey);
+        corrupt.Remove(AntigravityProviderComposition.IdentityMarkerKey);
+
+        Assert.True(await fixture.Composition.RemoveLocalStateAsync(
+            corrupt,
+            CancellationToken.None));
+        Assert.False(Directory.EnumerateDirectories(fixture.CaptureRoot).Any());
+    }
+
+    [Fact]
     public async Task RemovalDeletesOnlyTheOwnedGenerationDirectory()
     {
         using var fixture = new AntigravityCompositionFixture();

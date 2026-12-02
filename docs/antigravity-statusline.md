@@ -28,7 +28,7 @@ Antigravity documents that the status-line command runs through `cmd /c` on Wind
 
 ### No existing status line
 
-Add one `statusLine` command in your own Antigravity settings at `%USERPROFILE%\.gemini\antigravity-cli\settings.json`. Replace the placeholders with the helper path and the values shown after enrollment. Use forward slashes and quote the executable path.
+Add one `statusLine` command in your own Antigravity settings at `%USERPROFILE%\.gemini\antigravity-cli\settings.json`. Replace the placeholders with the helper path and the values shown after enrollment. The forward-slash form below is illustrative and unverified under `cmd /c`; prefer a short wrapper script in a path without spaces, or a quoted absolute path you have verified on the target, as described under Windows command quoting.
 
 ```json
 {

@@ -99,6 +99,11 @@ public sealed class AntigravityStatusLineParserTests : AntigravityCaptureTestBas
         Assert.Equal(AntigravityParseOutcome.Success, result.Outcome);
         var bucket = Assert.Single(Assert.IsType<AntigravityStatusLinePayload>(result.Payload).Buckets);
         Assert.Null(bucket.ResetsAt);
+
+        var offsetless = await ParseAsync(StatusLine(
+            quota: """{"a":{"remaining_fraction":0.5,"reset_time":"2026-07-06T07:50:32"}}"""));
+        Assert.Null(Assert.Single(
+            Assert.IsType<AntigravityStatusLinePayload>(offsetless.Payload).Buckets).ResetsAt);
     }
 
     [Fact]

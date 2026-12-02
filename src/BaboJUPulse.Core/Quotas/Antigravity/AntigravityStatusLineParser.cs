@@ -267,7 +267,8 @@ internal static class AntigravityStatusLineParser
     {
         if (!bucket.TryGetProperty("reset_time", out var element) ||
             element.ValueKind != JsonValueKind.String ||
-            element.GetString() is not { } text)
+            element.GetString() is not { } text ||
+            !HasExplicitOffset(text))
         {
             return null;
         }
@@ -279,6 +280,21 @@ internal static class AntigravityStatusLineParser
             out var value)
             ? value.ToUniversalTime()
             : null;
+    }
+
+    private static bool HasExplicitOffset(string text)
+    {
+        var timeStart = text.IndexOf('T');
+        if (timeStart < 0)
+        {
+            return false;
+        }
+
+        var timeAndOffset = text.AsSpan(timeStart + 1);
+        return timeAndOffset.EndsWith("Z", StringComparison.Ordinal) ||
+            timeAndOffset.EndsWith("z", StringComparison.Ordinal) ||
+            timeAndOffset.Contains('+') ||
+            timeAndOffset.Contains('-');
     }
 
     private static string? ReadPlanTier(JsonElement root)

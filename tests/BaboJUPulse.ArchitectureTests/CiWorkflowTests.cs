@@ -85,6 +85,11 @@ public sealed class CiWorkflowTests
                 "dotnet publish src/BaboJUPulse.ClaudeCode.StatusLine/BaboJUPulse.ClaudeCode.StatusLine.csproj",
                 StringComparison.Ordinal)),
             "Missing self-contained Claude Code helper publish");
+        Assert.True(
+            runs.Any(run => run.Contains(
+                "dotnet publish src/BaboJUPulse.Antigravity.StatusLine/BaboJUPulse.Antigravity.StatusLine.csproj",
+                StringComparison.Ordinal)),
+            "Missing self-contained Antigravity helper publish");
 
         var publicContentStep = steps.Children
             .Select(node => (YamlMappingNode)node)

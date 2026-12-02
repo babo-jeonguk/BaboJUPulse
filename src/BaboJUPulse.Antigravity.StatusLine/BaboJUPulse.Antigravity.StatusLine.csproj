@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>BaboJUPulse.Antigravity.StatusLine</AssemblyName>
+    <RootNamespace>BaboJUPulse.Antigravity.StatusLine</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BaboJUPulse.Core\BaboJUPulse.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -218,6 +218,52 @@ public sealed class AntigravityCaptureStoreTests : AntigravityCaptureTestBase
     }
 
     [Fact]
+    public async Task ConcurrentWritersLeaveOneCompleteValidSnapshot()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var enrollment = Enrollment;
+
+        var results = await WriteConcurrentlyAsync(store, enrollment);
+
+        Assert.Equal(1, results.Count(result => result));
+        AssertSingleWindow(store, enrollment);
+    }
+
+    private static Task<bool[]> WriteConcurrentlyAsync(
+        AntigravityCaptureStore store,
+        (Guid Generation, Guid Context, string IdentityMarker) enrollment) =>
+        Task.WhenAll(CreateConcurrentPayloads().Select(json =>
+            Task.Run(() => TryWriteAsync(
+                store,
+                enrollment.Generation,
+                enrollment.Context,
+                json))));
+
+    private static string[] CreateConcurrentPayloads() =>
+        Enumerable.Range(0, 8)
+            .Select(index =>
+            {
+                var fraction = (index / 10m).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture);
+                return StatusLine(
+                    quota: "{\"bucket\":{\"remaining_fraction\":" + fraction + "}}",
+                    conversationId: "conversation-a");
+            })
+            .ToArray();
+
+    private static void AssertSingleWindow(
+        AntigravityCaptureStore store,
+        (Guid Generation, Guid Context, string IdentityMarker) enrollment)
+    {
+        var read = store.Read(
+            enrollment.Generation,
+            enrollment.Context,
+            enrollment.IdentityMarker);
+        Assert.Null(read.Failure);
+        Assert.Single(Assert.IsType<AntigravityCaptureSnapshot>(read.Snapshot).Windows);
+    }
+
+    [Fact]
     public async Task RestartPreservesValueContentTime()
     {
         var store = CreateEnrolledStore(new ManualTimeProvider(Start));

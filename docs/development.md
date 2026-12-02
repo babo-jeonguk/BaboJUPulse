@@ -44,6 +44,14 @@ dotnet publish src/BaboJUPulse.ClaudeCode.StatusLine/BaboJUPulse.ClaudeCode.Stat
 
 It shares the tested parser and snapshot contract with the Core adapter and is included in the solution build and CI publish step. Installation and coexistence are in [Claude Code status line](claude-code-statusline.md).
 
+The Antigravity forwarding helper is a separate silent console program. Publish it self-contained for Windows:
+
+```powershell
+dotnet publish src/BaboJUPulse.Antigravity.StatusLine/BaboJUPulse.Antigravity.StatusLine.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+```
+
+It shares the tested Antigravity parser and snapshot contract with the Core adapter, compares the documented email with the enrollment-scoped keyed marker, and emits no stdout. Installation and coexistence are in [Antigravity status line](antigravity-statusline.md).
+
 Only the latest result for each collector is queued for the UI. CPU/RAM readings not refreshed within the initial three-second freshness window, and GPU readings not refreshed within six seconds, are displayed as stale in both the popup and tooltip, while their original observation time and any explicit failure state are preserved. GPU utilization, dedicated memory, and shared memory keep independent availability and freshness. Exit stops UI delivery, requests cancellation, and waits up to two seconds for in-flight reads. A synchronous native read that outlives that grace period is reported as a timeout; cancellation cannot interrupt arbitrary P/Invoke, and its cancellation source and owned GPU resources are not released until the work finishes.
 
 ## Quality gates

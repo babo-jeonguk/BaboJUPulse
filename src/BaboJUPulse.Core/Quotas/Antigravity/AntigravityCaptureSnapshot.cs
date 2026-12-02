@@ -127,6 +127,13 @@ internal static class AntigravityCaptureSnapshotSerializer
                     : AntigravitySnapshotParseOutcome.Malformed;
             }
 
+            if (version >= CurrentVersion &&
+                !hasAcceptedContent &&
+                windows.Count > 0)
+            {
+                return AntigravitySnapshotParseOutcome.Malformed;
+            }
+
             snapshot = new AntigravityCaptureSnapshot(
                 version,
                 generation,

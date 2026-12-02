@@ -80,6 +80,36 @@ public sealed class AntigravitySnapshotSerializerTests
     }
 
     [Fact]
+    public void VersionTwoRejectsNonemptyWindowsWithoutAcceptedContent()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var json = $$"""
+            {
+              "version": 2,
+              "generation": "{{generation:D}}",
+              "contextMarker": "{{context:D}}",
+              "identityState": "identityUnavailable",
+              "contentAccepted": false,
+              "sequence": 1,
+              "lastReceivedAt": "{{Start:O}}",
+              "contentReceivedAt": "{{Start:O}}",
+              "conflict": false,
+              "windows": [
+                { "id": "gemini-weekly", "remainingFraction": 0.5 }
+              ]
+            }
+            """;
+
+        Assert.Equal(
+            AntigravitySnapshotParseOutcome.Malformed,
+            AntigravityCaptureSnapshotSerializer.TryRead(
+                Encoding.UTF8.GetBytes(json),
+                out var snapshot));
+        Assert.Null(snapshot);
+    }
+
+    [Fact]
     public void LegacyNonemptySnapshotIsTreatedAsAccepted()
     {
         var generation = Guid.NewGuid();

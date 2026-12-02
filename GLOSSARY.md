@@ -26,6 +26,10 @@ _Avoid_: staleness, age
 The local time at which BaboJUPulse's forwarding helper accepted a passive payload. A **Local Receipt** is not a backend observation time, and a value received again is not necessarily a new backend sample.
 _Avoid_: source time, sample time, observation time
 
+**Value-Content Receipt**:
+The local time at which the allowlisted value content last changed in a passive snapshot. Identical repeated receipts preserve the original **Value-Content Receipt** time and may advance only the **Local Receipt** time. It is the conservative value age for a passive source, not a proven backend sample time.
+_Avoid_: server time, observation time, fresh receipt
+
 **Capture Generation**:
 A random identifier created for one passive local capture enrollment. It routes a forwarding helper to the intended enrollment and prevents an old command or a late writer from writing into a removed or different enrollment. It is routing metadata, not a secret or an authentication proof.
 _Avoid_: session ID, account ID, context hash

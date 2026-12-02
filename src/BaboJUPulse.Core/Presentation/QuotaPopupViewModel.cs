@@ -265,24 +265,26 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
 
     private static string FormatStatus(QuotaAccountState state, bool isEnabled)
     {
+        var keyBased = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
+        var localCapture = state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
         if (!isEnabled &&
             state.Failure is null &&
             state.Status is not (QuotaRefreshStatus.BindingUnavailable or QuotaRefreshStatus.ActivationDeferred))
         {
             return state.Observation is null
                 ? "Quota monitoring is paused."
-                : "Quota monitoring is paused; the last verified snapshot is retained.";
+                : localCapture
+                    ? "Quota monitoring is paused; the last reported values are retained."
+                    : "Quota monitoring is paused; the last verified snapshot is retained.";
         }
 
-        var keyBased = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
-        var localCapture = state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
         var status = state.Status switch
         {
             QuotaRefreshStatus.Waiting => localCapture
-                ? "Waiting for status line data. Add the forwarding command to Claude Code; no provider request is made."
+                ? "Waiting for status line data. Add the forwarding command to the passive source; no provider request is made."
                 : "Waiting for the first quota read.",
             QuotaRefreshStatus.WaitingForData => localCapture
-                ? "Waiting for status line data. Run Claude Code with the forwarding command; no provider request is made."
+                ? "Waiting for status line data. Run the passive source with the forwarding command; no provider request is made."
                 : "Waiting for the provider to report quota data.",
             QuotaRefreshStatus.Refreshing => localCapture
                 ? "Reading the local status line snapshot..."

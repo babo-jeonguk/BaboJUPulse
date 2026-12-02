@@ -83,6 +83,19 @@ public abstract class ClaudeCodeCaptureTestBase : IDisposable
         Assert.False(snapshot.Conflict);
     }
 
+    private protected ClaudeCodeCapturePaths Paths(Guid generation) =>
+        ClaudeCodeCapturePaths.Create(_root, generation);
+
+    private protected static void WriteRawSnapshot(
+        ClaudeCodeCapturePaths paths,
+        string json) =>
+        File.WriteAllText(paths.SnapshotPath, json);
+
+    private protected static void WriteRawMarker(
+        ClaudeCodeCapturePaths paths,
+        string json) =>
+        File.WriteAllText(paths.MarkerPath, json);
+
     private protected ClaudeCodeCaptureSnapshot? ReadSnapshotFile(Guid generation)
     {
         var paths = ClaudeCodeCapturePaths.Create(_root, generation);

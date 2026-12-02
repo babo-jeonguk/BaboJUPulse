@@ -32,7 +32,7 @@ public sealed record QuotaObservation
         IReadOnlyList<QuotaWindow> windows,
         BankedResets? bankedResets,
         string? planLabel,
-        QuotaObservationTimeBasis timeBasis = QuotaObservationTimeBasis.ProviderSource)
+        QuotaObservationTimeBasis timeBasis = QuotaObservationTimeBasis.AcquisitionFallback)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(source);
@@ -77,6 +77,27 @@ public sealed record QuotaObservation
     public QuotaAccount Account { get; }
 
     public QuotaSource Source { get; }
+
+    /// <summary>
+    /// Creates an observation whose value time is a provider-supplied source time.
+    /// </summary>
+    public static QuotaObservation WithProviderSource(
+        QuotaAccount account,
+        QuotaSource source,
+        DateTimeOffset observedAt,
+        DateTimeOffset acquiredAt,
+        IReadOnlyList<QuotaWindow> windows,
+        BankedResets? bankedResets,
+        string? planLabel) =>
+        new(
+            account,
+            source,
+            observedAt,
+            acquiredAt,
+            windows,
+            bankedResets,
+            planLabel,
+            QuotaObservationTimeBasis.ProviderSource);
 
     /// <summary>
     /// Creates an observation whose value time is the actual acquisition time because

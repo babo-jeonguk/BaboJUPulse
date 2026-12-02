@@ -29,6 +29,8 @@ Enrollment creates:
 
 The binding fingerprint is derived from the capture generation and context marker through the existing per-account protected HMAC boundary. The marker is not a secret or an authentication proof. It only routes a helper to the intended enrollment and rejects an old command after removal or re-enrollment.
 
+No effective non-secret Claude configuration context is verified. Reading settings or `claude auth status` would inspect another program's live configuration and still would not prove which subscription produced a value, so the manually configured context marker is the only routing check. The marker is independent of the BaboJUPulse process.
+
 Same-context login, organization, plan, or subscription changes are not detectable. The user must stop old Claude Code sessions, remove and re-enroll the account, and then use a new forwarding command before switching accounts or contexts. The app must never adopt a snapshot from a different generation, alias, path, session ID, or current `claude auth status`.
 
 ### Bounded local handoff
@@ -57,7 +59,9 @@ Identical allowlisted content preserves its original value-content time across r
 
 The existing 30-minute stale age remains a starting value based on value-content age. A missing or malformed snapshot is not a fresh observation and does not erase a retained historical observation. A non-suspending no-data or conflict outcome keeps the retained observation's original age and reports that waiting state honestly.
 
-Two sessions in one context can report different cached values. The writer rejects stale, equal-time conflicting, and clock-rollback writes. Different content written within a short conflict window marks the snapshot conflicted; the adapter then reports unavailable instead of choosing a last-writer-wins freshness claim. A later consistent write or a quiet interval clears the conflict.
+Disabling the account stops the adapter's refresh but does not stop a helper that the user already installed. The helper continues to write while BaboJUPulse is closed or the account is disabled because the marker is independent of the app process. On re-enable or restart, the adapter reads the latest snapshot and keeps its original value-content and last-receipt times; it does not treat time spent disabled as fresh evidence. Removal deletes the marker, so a still-installed helper becomes a no-op until the user removes the command.
+
+Two sessions in one context can report different cached values. The writer rejects stale, equal-time conflicting, and clock-rollback writes. Different content written within a short conflict window marks the snapshot conflicted; the adapter then reports unavailable instead of choosing a last-writer-wins freshness claim. A later consistent write clears the conflict; a quiet interval alone does not, because no new local evidence arrives. A single producer that legitimately changes values twice inside the conflict window can therefore be shown as conflicted until the next consistent write; that false positive is accepted in exchange for not silently choosing a cached value.
 
 A reported window whose `resets_at` has passed is expired even without a new helper event. It is shown as expired rather than current, and is never replaced by zero. Windows keep independent availability.
 

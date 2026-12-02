@@ -89,7 +89,9 @@ public sealed class AccountBindingWorkflow
                 cancellationToken).ConfigureAwait(false);
             if (configuration is null)
             {
-                return AccountOperationResult.StorageFailure;
+                return await TryDeleteFailedNewAsync(secrets, enrollment).ConfigureAwait(false)
+                    ? AccountOperationResult.StorageFailure
+                    : AccountOperationResult.CleanupIncomplete;
             }
 
             return await TryActivateNewAsync(configuration, secrets, cancellationToken).ConfigureAwait(false) ??

@@ -63,7 +63,7 @@ Git Bash routing and backslash quoting were not verified on the maintainer host 
 
 ## Disable, remove, and switch
 
-- Disabling the account stops refresh and keeps the last observation paused. Re-enabling reads the existing local snapshot and preserves its original value age.
+- Disabling the account stops refresh and keeps the last observation paused. The helper is independent of BaboJUPulse, so it keeps writing while the app is closed or the account is disabled. Re-enabling or restarting reads the latest snapshot and preserves its original value-content and last-receipt times; time spent disabled is not treated as fresh evidence.
 - Removing the account stops refresh, invalidates the capture generation, deletes the owned marker and snapshot, and then removes the local account. A running old helper cannot recreate a removed snapshot because its marker is gone.
 - If removal reports incomplete cleanup, retry removal. The configuration keeps the capture reference until owned cleanup succeeds.
 - Removing the account does **not** edit Claude settings. Remove the forwarding command from your own `statusLine` configuration and delete the helper file if you no longer need them.

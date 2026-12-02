@@ -39,8 +39,7 @@ public sealed class ClaudeCodeCaptureStoreTests : ClaudeCodeCaptureTestBase
             """;
 
         await ForwardAsync(store, generation, context, json);
-        var paths = ClaudeCodeCapturePaths.Create(Root, generation);
-        var text = await File.ReadAllTextAsync(paths.SnapshotPath);
+        var text = await ReadSnapshotTextAsync(generation);
         Assert.DoesNotContain("private-session", text, StringComparison.Ordinal);
         Assert.DoesNotContain("private/project", text, StringComparison.Ordinal);
         Assert.DoesNotContain("transcript", text, StringComparison.Ordinal);

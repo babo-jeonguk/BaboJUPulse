@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using BaboJUPulse.Core.Quotas.PassiveCapture;
 
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
@@ -51,7 +52,7 @@ internal static class ClaudeCodeStatusLineParser
     internal static bool TryParse(ReadOnlySpan<byte> utf8, out ClaudeCodeStatusLinePayload? payload)
     {
         payload = null;
-        if (utf8.IsEmpty || !ClaudeCodeJson.HasNoDuplicateProperties(utf8))
+        if (utf8.IsEmpty || !StrictJson.HasNoDuplicateProperties(utf8))
         {
             return false;
         }

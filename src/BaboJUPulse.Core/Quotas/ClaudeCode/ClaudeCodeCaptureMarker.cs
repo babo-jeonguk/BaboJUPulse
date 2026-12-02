@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using BaboJUPulse.Core.Quotas.PassiveCapture;
 
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
@@ -26,7 +27,7 @@ internal static class ClaudeCodeCaptureMarkerSerializer
         out ClaudeCodeCaptureMarker? marker)
     {
         marker = null;
-        if (utf8.IsEmpty || !ClaudeCodeJson.HasNoDuplicateProperties(utf8))
+        if (utf8.IsEmpty || !StrictJson.HasNoDuplicateProperties(utf8))
         {
             return ClaudeCodeMarkerParseOutcome.Malformed;
         }

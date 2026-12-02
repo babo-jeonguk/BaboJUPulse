@@ -216,23 +216,12 @@ public sealed class AccountEnrollmentWorkflow
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
-        var target = await FindRebindTargetAsync(accountId, cancellationToken).ConfigureAwait(false);
-        if (target is null)
-        {
-            return Unsupported();
-        }
-
-        var runtime = _runtimes.GetOrCreate(target.Configuration);
         var gate = _runtimes.GetLifecycleGate(accountId);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await RebindUnderGateAsync(
-                target.Load,
-                accountId,
-                runtime,
-                request,
-                cancellationToken).ConfigureAwait(false);
+            return await RebindUnderGateAsync(accountId, request, cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -240,14 +229,54 @@ public sealed class AccountEnrollmentWorkflow
         }
     }
 
-    private async Task<RebindTarget?> FindRebindTargetAsync(
+    private async Task<AccountOperationResult> RebindUnderGateAsync(
+        QuotaAccountId accountId,
+        AccountEnrollmentRequest request,
+        CancellationToken cancellationToken)
+    {
+        var lookup = await FindRebindTargetAsync(accountId, cancellationToken).ConfigureAwait(false);
+        if (lookup.Failure is not null)
+        {
+            return lookup.Failure;
+        }
+
+        if (lookup.Load is not { } load || lookup.Configuration is not { } configuration)
+        {
+            return Unsupported();
+        }
+
+        var runtime = _runtimes.GetOrCreate(configuration);
+        var prepared = await PrepareRebindRuntimeAsync(
+            load,
+            accountId,
+            runtime,
+            cancellationToken).ConfigureAwait(false);
+        if (prepared.Failure is not null)
+        {
+            return prepared.Failure;
+        }
+
+        if (prepared.Configuration is not { } current)
+        {
+            return Unsupported();
+        }
+
+        return await CompleteRebindAsync(
+            accountId,
+            runtime,
+            current,
+            request,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<RebindStep> FindRebindTargetAsync(
         QuotaAccountId accountId,
         CancellationToken cancellationToken)
     {
         var load = await _bindingWorkflow.LoadAsync(cancellationToken).ConfigureAwait(false);
         if (load.IsReadOnly)
         {
-            return null;
+            return new RebindStep(AccountOperationResult.StorageFailure, null, null);
         }
 
         var configuration = load.Accounts.FirstOrDefault(
@@ -257,21 +286,16 @@ public sealed class AccountEnrollmentWorkflow
             configuration.AuthorizationKind is
                 QuotaAuthorizationKind.UserSuppliedKey or QuotaAuthorizationKind.LocalCapture)
         {
-            return null;
+            return new RebindStep(Unsupported(), null, null);
         }
 
-        return new RebindTarget(load, configuration);
+        return new RebindStep(null, load, configuration);
     }
 
-    private sealed record RebindTarget(
-        LocalAccountLoadResult Load,
-        AccountConfiguration Configuration);
-
-    private async Task<AccountOperationResult> RebindUnderGateAsync(
+    private async Task<RebindStep> PrepareRebindRuntimeAsync(
         LocalAccountLoadResult load,
         QuotaAccountId accountId,
         AccountRuntime runtime,
-        AccountEnrollmentRequest request,
         CancellationToken cancellationToken)
     {
         var outcome = await AccountRuntimeReconciliation
@@ -279,24 +303,34 @@ public sealed class AccountEnrollmentWorkflow
             .ConfigureAwait(false);
         if (outcome is AccountReconciliationOutcome.Unreadable)
         {
-            return AccountOperationResult.StorageFailure;
+            return new RebindStep(AccountOperationResult.StorageFailure, null, null);
         }
 
         if (outcome is AccountReconciliationOutcome.Deferred)
         {
-            return AccountOperationResult.DeferredActivation;
+            return new RebindStep(AccountOperationResult.DeferredActivation, null, null);
         }
 
         if (runtime.Configuration is not { } current || !IsCurrentProvider(current))
         {
-            return Unsupported();
+            return new RebindStep(Unsupported(), null, null);
         }
 
         if (!await runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
         {
-            return AccountOperationResult.DeferredActivation;
+            return new RebindStep(AccountOperationResult.DeferredActivation, null, null);
         }
 
+        return new RebindStep(null, null, current);
+    }
+
+    private async Task<AccountOperationResult> CompleteRebindAsync(
+        QuotaAccountId accountId,
+        AccountRuntime runtime,
+        AccountConfiguration current,
+        AccountEnrollmentRequest request,
+        CancellationToken cancellationToken)
+    {
         var enrollmentResult = await EnrollProviderAsync(
             request,
             providerSecret: null,
@@ -321,6 +355,11 @@ public sealed class AccountEnrollmentWorkflow
 
         return result;
     }
+
+    private sealed record RebindStep(
+        AccountOperationResult? Failure,
+        LocalAccountLoadResult? Load,
+        AccountConfiguration? Configuration);
 
     private async Task SyncRuntimeAfterSuccessAsync(QuotaAccountId accountId)
     {

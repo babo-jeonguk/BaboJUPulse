@@ -21,8 +21,8 @@ public sealed class AccountRuntimeIsolationTests
         var result = await BoundedShutdownScenario.RunAsync();
 
         Assert.True(result.TimedOut);
-        Assert.True(result.Elapsed < TimeSpan.FromSeconds(10));
-        Assert.True(result.BothStopped);
+        Assert.True(result.ConcurrentTimers >= 3);
+        Assert.True(result.AllStopped);
     }
 
     [Fact]
@@ -136,7 +136,7 @@ internal sealed class BlockedAccountEnvironment : IDisposable
     }
 }
 
-internal sealed record BoundedShutdownResult(bool TimedOut, TimeSpan Elapsed, bool BothStopped);
+internal sealed record BoundedShutdownResult(bool TimedOut, bool AllStopped, int ConcurrentTimers);
 
 internal static class BoundedShutdownScenario
 {
@@ -150,86 +150,93 @@ internal static class BoundedShutdownScenario
 internal sealed class BoundedShutdownEnvironment : IDisposable
 {
     private readonly AccountRuntimeSet _set;
-    private readonly TestAccount _accountA;
-    private readonly TestAccount _accountB;
-    private readonly QuotaRefreshFakeProvider _providerA;
-    private readonly QuotaRefreshFakeProvider _providerB;
+    private readonly BoundedShutdownInputs _inputs;
+    private readonly ManualTimeProvider _time;
 
     private BoundedShutdownEnvironment(
         AccountRuntimeSet set,
-        TestAccount accountA,
-        TestAccount accountB,
-        QuotaRefreshFakeProvider providerA,
-        QuotaRefreshFakeProvider providerB)
+        BoundedShutdownInputs inputs,
+        ManualTimeProvider time)
     {
         _set = set;
-        _accountA = accountA;
-        _accountB = accountB;
-        _providerA = providerA;
-        _providerB = providerB;
+        _inputs = inputs;
+        _time = time;
     }
 
     internal static BoundedShutdownEnvironment Create() => Create(CreateInputs());
 
-    private static BoundedShutdownEnvironment Create(BoundedShutdownInputs inputs) =>
-        new(
-            CreateSet(inputs.ProviderA, inputs.ProviderB),
-            inputs.AccountA,
-            inputs.AccountB,
-            inputs.ProviderA,
-            inputs.ProviderB);
+    private static BoundedShutdownEnvironment Create(BoundedShutdownInputs inputs)
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        return new BoundedShutdownEnvironment(CreateSet(inputs, time), inputs, time);
+    }
 
     private static BoundedShutdownInputs CreateInputs()
     {
-        var accountA = TestAccount.Create("provider-a", "A");
-        var accountB = TestAccount.Create("provider-b", "B");
-        return new BoundedShutdownInputs(
-            accountA,
-            accountB,
-            RuntimeIsolationSupport.CreateBlockedProvider(accountA.Configuration),
-            RuntimeIsolationSupport.CreateBlockedProvider(accountB.Configuration));
+        var accounts = new[]
+        {
+            TestAccount.Create("provider-a", "A"),
+            TestAccount.Create("provider-b", "B"),
+            TestAccount.Create("provider-c", "C"),
+        };
+        var providers = accounts
+            .Select(account => RuntimeIsolationSupport.CreateBlockedProvider(account.Configuration))
+            .ToArray();
+        return new BoundedShutdownInputs(accounts, providers);
     }
 
     private sealed record BoundedShutdownInputs(
-        TestAccount AccountA,
-        TestAccount AccountB,
-        QuotaRefreshFakeProvider ProviderA,
-        QuotaRefreshFakeProvider ProviderB);
+        TestAccount[] Accounts,
+        QuotaRefreshFakeProvider[] Providers);
 
     private static AccountRuntimeSet CreateSet(
-        QuotaRefreshFakeProvider providerA,
-        QuotaRefreshFakeProvider providerB) =>
+        BoundedShutdownInputs inputs,
+        TimeProvider time) =>
         new(
-            TimeProvider.System,
+            time,
             QuotaRefreshPolicy.Default,
             new QuotaProviderCompositionResolver(
-            [
-                new FixedComposition("provider-a", providerA),
-                new FixedComposition("provider-b", providerB),
-            ]),
+                inputs.Accounts.Select((account, index) =>
+                    new FixedComposition(account.Configuration.ProviderId, inputs.Providers[index]))),
             static (_, _, _) => { });
 
     internal async Task<BoundedShutdownResult> ExerciseAsync()
     {
-        _ = await _set.ActivateAsync(_accountA.Configuration, _accountA.Key);
-        _ = await _set.ActivateAsync(_accountB.Configuration, _accountB.Key);
-        await _providerA.WaitForCallsAsync(1);
-        await _providerB.WaitForCallsAsync(1);
-        var started = DateTimeOffset.UtcNow;
-        var timedOut = await _set.StopAllAsync().WaitAsync(TimeSpan.FromSeconds(10));
-        var elapsed = DateTimeOffset.UtcNow - started;
-        var bothStopped =
-            _set.TryGet(new QuotaAccountId(_accountA.Configuration.AccountId), out var first) &&
-            _set.TryGet(new QuotaAccountId(_accountB.Configuration.AccountId), out var second) &&
-            !first.IsEnabled &&
-            !second.IsEnabled;
-        return new BoundedShutdownResult(timedOut, elapsed, bothStopped);
+        await StartAccountsAsync();
+        var stopTask = _set.StopAllAsync();
+        await RuntimeIsolationSupport.WaitUntilAsync(
+            () => _time.CountPendingTimers(TimeSpan.FromSeconds(2)) >= _inputs.Providers.Length);
+        var concurrentTimers = _time.CountPendingTimers(TimeSpan.FromSeconds(2));
+        _time.Advance(TimeSpan.FromSeconds(2));
+        var timedOut = await stopTask.WaitAsync(TimeSpan.FromSeconds(10));
+        return new BoundedShutdownResult(timedOut, AllStopped(), concurrentTimers);
     }
+
+    private async Task StartAccountsAsync()
+    {
+        foreach (var account in _inputs.Accounts)
+        {
+            _ = await _set.ActivateAsync(account.Configuration, account.Key);
+        }
+
+        foreach (var provider in _inputs.Providers)
+        {
+            await provider.WaitForCallsAsync(1);
+        }
+    }
+
+    private bool AllStopped() =>
+        _inputs.Accounts.All(account =>
+            _set.TryGet(new QuotaAccountId(account.Configuration.AccountId), out var runtime) &&
+            !runtime.IsEnabled);
 
     public void Dispose()
     {
-        _providerA.ReleaseSuccess();
-        _providerB.ReleaseSuccess();
+        foreach (var provider in _inputs.Providers)
+        {
+            provider.ReleaseSuccess();
+        }
+
         _set.Dispose();
     }
 }

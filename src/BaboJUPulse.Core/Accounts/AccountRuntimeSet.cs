@@ -96,6 +96,15 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         }
     }
 
+    internal bool IsLifecycleGateHeld(QuotaAccountId accountId)
+    {
+        lock (_gate)
+        {
+            return _lifecycleGates.TryGetValue(accountId.Value, out var gate) &&
+                gate.CurrentCount == 0;
+        }
+    }
+
     public AccountRuntime GetOrCreate(AccountConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);

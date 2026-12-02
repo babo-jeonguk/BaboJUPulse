@@ -115,7 +115,11 @@ public sealed class AccountEnrollmentWorkflow
                 throw;
             }
 
-            if (!result.IsSuccess)
+            if (result.IsSuccess)
+            {
+                await SyncRuntimeAfterSuccessAsync().ConfigureAwait(false);
+            }
+            else
             {
                 await ReconcileAfterOperationAsync().ConfigureAwait(false);
             }
@@ -179,7 +183,11 @@ public sealed class AccountEnrollmentWorkflow
                 throw;
             }
 
-            if (!result.IsSuccess)
+            if (result.IsSuccess)
+            {
+                await SyncRuntimeAfterSuccessAsync().ConfigureAwait(false);
+            }
+            else
             {
                 await ReconcileAfterOperationAsync().ConfigureAwait(false);
             }
@@ -201,7 +209,6 @@ public sealed class AccountEnrollmentWorkflow
             .ConfigureAwait(false);
         return outcome switch
         {
-            AccountReconciliationOutcome.Unreadable => AccountOperationResult.StorageFailure,
             AccountReconciliationOutcome.Deferred => AccountOperationResult.DeferredActivation,
             _ => null,
         };
@@ -215,5 +222,16 @@ public sealed class AccountEnrollmentWorkflow
         _ = await AccountRuntimeReconciliation
             .ReconcileAsync(load, _runtime, CancellationToken.None)
             .ConfigureAwait(false);
+    }
+
+    private async Task SyncRuntimeAfterSuccessAsync()
+    {
+        var load = await _bindingWorkflow
+            .LoadAsync(CancellationToken.None)
+            .ConfigureAwait(false);
+        if (load.Configuration is { } persisted && _runtime.HasAccount)
+        {
+            _runtime.UpdateConfiguration(persisted);
+        }
     }
 }

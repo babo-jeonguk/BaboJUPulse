@@ -265,7 +265,7 @@ public sealed class AccountSettingsService
                 .ConfigureAwait(false);
             if (outcome == AccountReconciliationOutcome.Unreadable)
             {
-                return AccountOperationResult.StorageFailure;
+                return await RemoveUnreadableConfigurationAsync(cancellationToken).ConfigureAwait(false);
             }
 
             if (outcome == AccountReconciliationOutcome.Deferred)
@@ -299,6 +299,43 @@ public sealed class AccountSettingsService
         {
             _operationGate.Release();
         }
+    }
+
+    /// <summary>
+    /// An unreadable record cannot name its protected entries, so the best available
+    /// recovery is to remove the known runtime account and delete the record itself.
+    /// Explicit enrollment may then replace the unreadable record.
+    /// </summary>
+    private async Task<AccountOperationResult> RemoveUnreadableConfigurationAsync(
+        CancellationToken cancellationToken)
+    {
+        if (_runtime.Configuration is { } configuration)
+        {
+            if (!await _runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return AccountOperationResult.DeferredActivation;
+            }
+
+            var result = await _bindingWorkflow.RemoveAsync(configuration, cancellationToken).ConfigureAwait(false);
+            if (!result.IsSuccess)
+            {
+                _runtime.PublishDisabled();
+                return result;
+            }
+
+            await _runtime.RemoveAsync().ConfigureAwait(false);
+            return AccountOperationResult.Success;
+        }
+
+        if (!await AccountBindingService
+            .TrySaveAsync(_store, null, cancellationToken)
+            .ConfigureAwait(false))
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
+        await _runtime.RemoveAsync().ConfigureAwait(false);
+        return AccountOperationResult.Success;
     }
 
     private async Task<AccountOperationResult?> ReconcileBeforeOperationAsync(

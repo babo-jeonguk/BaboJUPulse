@@ -201,6 +201,85 @@ public sealed class AccountCleanupRecoveryIntegrationTests
         Assert.Null(await context.LoadAsync());
     }
 
+    [Fact]
+    public async Task SuccessfulRebindKeepsMonitoringEnabledForTheNextAliasChange()
+    {
+        using var context = new RecoveryContext(new RecoveryDelegatedComposition());
+        Assert.True((await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None)).IsSuccess);
+        Assert.True((await context.Enrollment.RebindAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None)).IsSuccess);
+        Assert.True(context.Runtime.IsEnabled);
+        Assert.Null(context.Runtime.Configuration?.PendingCleanupTargets);
+
+        var rename = await context.Settings.UpdateAliasAsync("Renamed", CancellationToken.None);
+
+        Assert.True(rename.IsSuccess);
+        Assert.True(context.Runtime.IsEnabled);
+        var persisted = await context.LoadAsync();
+        Assert.NotNull(persisted);
+        Assert.Equal("Renamed", persisted.Alias);
+        Assert.Null(persisted.PendingCleanupTargets);
+        Assert.True((await context.Settings.RemoveAsync(CancellationToken.None)).IsSuccess);
+        Assert.Equal(0, context.Keys.Count);
+    }
+
+    [Fact]
+    public async Task UnreadableSavedConfigurationCanBeReplacedByExplicitReenrollment()
+    {
+        using var context = new RecoveryContext(new RecoveryKeyComposition());
+        context.WriteUnreadableConfiguration();
+        await context.Settings.LoadAsync(CancellationToken.None);
+        Assert.True(context.ConfigurationFileExists);
+
+        var enrollment = await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            Key,
+            CancellationToken.None);
+
+        Assert.True(enrollment.IsSuccess);
+        Assert.NotNull(await context.LoadAsync());
+        Assert.True((await context.Settings.RemoveAsync(CancellationToken.None)).IsSuccess);
+        Assert.False(context.ConfigurationFileExists);
+        Assert.Equal(0, context.Keys.Count);
+    }
+
+    [Fact]
+    public async Task UnreadableSavedConfigurationCanBeRemoved()
+    {
+        using var context = new RecoveryContext(new RecoveryDelegatedComposition());
+        context.WriteUnreadableConfiguration();
+        await context.Settings.LoadAsync(CancellationToken.None);
+
+        var removal = await context.Settings.RemoveAsync(CancellationToken.None);
+
+        Assert.True(removal.IsSuccess);
+        Assert.False(context.ConfigurationFileExists);
+    }
+
+    [Fact]
+    public async Task CanceledEnrollmentWithFailedCleanupPublishesARecoverableAccount()
+    {
+        using var context = new RecoveryContext(new RecoveryKeyComposition());
+        context.Composition.CancelActivation = true;
+        context.Keys.FailDeleteOnCall(1);
+
+        await Assert.ThrowsAsync<AccountCleanupException>(() => context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            Key,
+            CancellationToken.None));
+
+        Assert.True(context.Runtime.HasAccount);
+        Assert.NotNull(await context.LoadAsync());
+        Assert.Equal(2, context.Keys.Count);
+        context.Composition.CancelActivation = false;
+        Assert.True((await context.Settings.RemoveAsync(CancellationToken.None)).IsSuccess);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
     private sealed record FailedRebindObservation(
         Guid PreviousBindingKeyId,
         AccountConfiguration Updated,
@@ -243,6 +322,10 @@ public sealed class AccountCleanupRecoveryIntegrationTests
         internal AccountSettingsService Settings => _settings;
 
         internal AccountEnrollmentWorkflow Enrollment => _enrollment;
+
+        internal bool ConfigurationFileExists => File.Exists(_store.Store.FilePath);
+
+        internal void WriteUnreadableConfiguration() => _store.WriteRaw("{");
 
         internal async Task<AccountConfiguration?> LoadAsync() =>
             (await _store.Store.LoadAsync(CancellationToken.None).ConfigureAwait(false)).Configuration;
@@ -295,6 +378,8 @@ public sealed class AccountCleanupRecoveryIntegrationTests
     {
         internal bool FailActivation { get; set; }
 
+        internal bool CancelActivation { get; set; }
+
         public abstract ProviderId ProviderId { get; }
 
         public virtual Task<QuotaEnrollmentResult> EnrollAsync(
@@ -311,6 +396,11 @@ public sealed class AccountCleanupRecoveryIntegrationTests
             IQuotaBindingVerifier bindingVerifier)
         {
             _ = bindingVerifier;
+            if (CancelActivation)
+            {
+                throw new OperationCanceledException("The test activation was canceled.");
+            }
+
             if (FailActivation)
             {
                 throw new ArgumentException("The test activation was rejected.", nameof(configuration));

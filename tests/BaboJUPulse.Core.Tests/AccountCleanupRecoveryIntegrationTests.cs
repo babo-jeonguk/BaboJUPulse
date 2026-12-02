@@ -260,6 +260,26 @@ public sealed class AccountCleanupRecoveryIntegrationTests
     }
 
     [Fact]
+    public async Task UnreadableSavedConfigurationRebindFailsClosedAndRemovalRecoversKnownEntries()
+    {
+        using var context = new RecoveryContext(new RecoveryDelegatedComposition());
+        Assert.True((await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None)).IsSuccess);
+        context.WriteUnreadableConfiguration();
+
+        var rebind = await context.Enrollment.RebindAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None);
+
+        Assert.True(rebind.IsStorageFailure);
+        Assert.True(context.Runtime.IsEnabled);
+        Assert.True((await context.Settings.RemoveAsync(CancellationToken.None)).IsSuccess);
+        Assert.False(context.ConfigurationFileExists);
+        Assert.Equal(0, context.Keys.Count);
+    }
+
+    [Fact]
     public async Task CanceledEnrollmentWithFailedCleanupPublishesARecoverableAccount()
     {
         using var context = new RecoveryContext(new RecoveryKeyComposition());

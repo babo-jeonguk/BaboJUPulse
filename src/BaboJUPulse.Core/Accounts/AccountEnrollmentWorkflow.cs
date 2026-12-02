@@ -58,7 +58,8 @@ public sealed class AccountEnrollmentWorkflow
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (await ReconcileBeforeOperationAsync(cancellationToken).ConfigureAwait(false) is { } failure)
+            if (await ReconcileBeforeOperationAsync(true, cancellationToken)
+                .ConfigureAwait(false) is { } failure)
             {
                 return failure;
             }
@@ -140,7 +141,8 @@ public sealed class AccountEnrollmentWorkflow
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (await ReconcileBeforeOperationAsync(cancellationToken).ConfigureAwait(false) is { } failure)
+            if (await ReconcileBeforeOperationAsync(false, cancellationToken)
+                .ConfigureAwait(false) is { } failure)
             {
                 return failure;
             }
@@ -201,6 +203,7 @@ public sealed class AccountEnrollmentWorkflow
     }
 
     private async Task<AccountOperationResult?> ReconcileBeforeOperationAsync(
+        bool allowUnreadable,
         CancellationToken cancellationToken)
     {
         var load = await _bindingWorkflow.LoadAsync(cancellationToken).ConfigureAwait(false);
@@ -209,6 +212,8 @@ public sealed class AccountEnrollmentWorkflow
             .ConfigureAwait(false);
         return outcome switch
         {
+            AccountReconciliationOutcome.Unreadable when !allowUnreadable =>
+                AccountOperationResult.StorageFailure,
             AccountReconciliationOutcome.Deferred => AccountOperationResult.DeferredActivation,
             _ => null,
         };

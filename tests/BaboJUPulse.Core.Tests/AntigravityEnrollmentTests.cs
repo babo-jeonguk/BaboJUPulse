@@ -140,6 +140,19 @@ public sealed class AntigravityEnrollmentTests
     }
 
     [Fact]
+    public async Task RemovalWithoutGenerationIgnoresUnrelatedDirectories()
+    {
+        using var fixture = new AntigravityCompositionFixture();
+        var unrelated = Path.Combine(fixture.CaptureRoot, "notes");
+        Directory.CreateDirectory(unrelated);
+
+        Assert.True(await fixture.Composition.RemoveLocalStateAsync(
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            CancellationToken.None));
+        Assert.True(Directory.Exists(unrelated));
+    }
+
+    [Fact]
     public async Task RemovalDeletesOnlyTheOwnedGenerationDirectory()
     {
         using var fixture = new AntigravityCompositionFixture();

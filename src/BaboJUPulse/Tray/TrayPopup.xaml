@@ -202,6 +202,11 @@
                          Margin="0,2,0,0"
                          Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
                          TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Quota.ContextText}"
+                         Margin="0,2,0,0"
+                         Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                         TextWrapping="Wrap"
+                         Visibility="{Binding Quota.HasContext, Converter={StaticResource BooleanToVisibilityConverter}}" />
               <TextBlock Text="{Binding Quota.StatusText}"
                          Margin="0,4,0,0"
                          Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
@@ -255,6 +260,10 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
 
+              <TextBlock Text="{Binding Quota.WindowsSummaryText}"
+                         Margin="0,4,0,0"
+                         Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                         TextWrapping="Wrap" />
               <TextBlock Text="{Binding Quota.BankedResetsText}"
                          Margin="0,6,0,0"
                          Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"

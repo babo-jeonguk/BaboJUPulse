@@ -8,4 +8,5 @@ public enum QuotaAuthorizationKind
 {
     DelegatedProviderLogin,
     UserSuppliedKey,
+    LocalCapture,
 }

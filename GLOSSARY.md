@@ -22,6 +22,14 @@ _Avoid_: null value, missing value
 How current a **Metric Sample** or **Quota Snapshot** is, expressed through its observation or synchronization time. **Availability** and **Freshness** are distinct, and a later refresh attempt does not make a retained sample fresh. A **Metric Sample** that has not been replaced within its bounded freshness age is stale; expiry does not change its availability, fabricate a failed acquisition, or replace its original observation time.
 _Avoid_: staleness, age
 
+**Local Receipt**:
+The local time at which BaboJUPulse's forwarding helper accepted a passive payload. A **Local Receipt** is not a backend observation time, and a value received again is not necessarily a new backend sample.
+_Avoid_: source time, sample time, observation time
+
+**Capture Generation**:
+A random identifier created for one passive local capture enrollment. It routes a forwarding helper to the intended enrollment and prevents an old command or a late writer from writing into a removed or different enrollment. It is routing metadata, not a secret or an authentication proof.
+_Avoid_: session ID, account ID, context hash
+
 **GPU Adapter**:
 A graphics adapter reported for the current Windows session. Its identity is session-local and is not persisted across sessions. The adapter description is only a label.
 _Avoid_: GPU, graphics card, hardware ID
@@ -59,6 +67,10 @@ _Avoid_: token, secret, API key
 **Key-Bound Enrollment**:
 An **Account** enrollment whose local binding is the **User-Supplied Key** and a keyed fingerprint rather than a provider-verified subscription identity. It creates a fresh local account identity and treats the **Account Alias** as an unverified label.
 _Avoid_: verified account, workspace binding
+
+**Passive Capture Context**:
+An explicitly enrolled local configuration context that supplies provider data without a provider request. It is not a verified subscription identity, and a path, alias, session identifier, current authentication status, or forwarding marker cannot prove which identity produced a value.
+_Avoid_: verified account, session account, profile identity
 
 **Quota**:
 The subscription capacity that a **Provider** makes available to an **Account**, in the units that provider defines. Where the provider reports a **Quota Window**, quota is associated with that window.
@@ -107,6 +119,7 @@ _Avoid_: tray window, flyout, dashboard
 - A **GPU Adapter** identity is session-local. It is not a stable identity across sessions and does not select a default adapter when more than one hardware adapter is present.
 - An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**.
 - A **Key-Bound Enrollment** creates a new **Account** and never deduplicates keys or infers that two keys belong to the same provider workspace.
+- A **Passive Capture Context** creates a **Capture Generation** and a **Local Receipt** flow for one **Account**. It does not establish a verified provider identity, and an old or different generation is never adopted.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.
 - A **Quota Reset** and a **Banked Reset** may affect quota reported through a **Quota Window**, but the exact relationship is provider-specific.

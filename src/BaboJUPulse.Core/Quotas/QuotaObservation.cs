@@ -3,6 +3,18 @@ using System.Collections.ObjectModel;
 namespace BaboJUPulse.Core.Quotas;
 
 /// <summary>
+/// What the observation time represents. A provider source time is known only when the
+/// provider actually supplied one; otherwise the local acquisition or local content
+/// receipt time is a conservative fallback and must not be presented as a source time.
+/// </summary>
+public enum QuotaObservationTimeBasis
+{
+    ProviderSource,
+    LocalContentReceipt,
+    AcquisitionFallback,
+}
+
+/// <summary>
 /// The observed quota state of one <see cref="QuotaAccount"/>. It carries the source
 /// and acquisition times, zero or more provider-defined windows, and an optional
 /// banked-reset count. It never contains a provider token, credential, raw protocol
@@ -19,7 +31,8 @@ public sealed record QuotaObservation
         DateTimeOffset acquiredAt,
         IReadOnlyList<QuotaWindow> windows,
         BankedResets? bankedResets,
-        string? planLabel)
+        string? planLabel,
+        QuotaObservationTimeBasis timeBasis = QuotaObservationTimeBasis.ProviderSource)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(source);
@@ -46,6 +59,11 @@ public sealed record QuotaObservation
             throw new ArgumentException("The plan label is too long.", nameof(planLabel));
         }
 
+        if (!Enum.IsDefined(timeBasis))
+        {
+            throw new ArgumentOutOfRangeException(nameof(timeBasis), "The observation time basis is not supported.");
+        }
+
         Account = account;
         Source = source;
         ObservedAt = observedAt.ToUniversalTime();
@@ -53,6 +71,7 @@ public sealed record QuotaObservation
         Windows = new ReadOnlyCollection<QuotaWindow>(copied);
         BankedResets = bankedResets;
         PlanLabel = trimmedPlan;
+        TimeBasis = timeBasis;
     }
 
     public QuotaAccount Account { get; }
@@ -60,15 +79,61 @@ public sealed record QuotaObservation
     public QuotaSource Source { get; }
 
     /// <summary>
-    /// When the provider data was observed, or the actual acquisition time when the
-    /// provider has no observation timestamp. It is not the time a later refresh ran.
+    /// Creates an observation whose value time is the actual acquisition time because
+    /// the provider did not supply a source timestamp. Presentation must label it as an
+    /// acquisition fallback rather than a provider source time.
+    /// </summary>
+    public static QuotaObservation WithAcquisitionFallback(
+        QuotaAccount account,
+        QuotaSource source,
+        DateTimeOffset acquiredAt,
+        IReadOnlyList<QuotaWindow> windows,
+        BankedResets? bankedResets,
+        string? planLabel) =>
+        new(
+            account,
+            source,
+            acquiredAt,
+            acquiredAt,
+            windows,
+            bankedResets,
+            planLabel,
+            QuotaObservationTimeBasis.AcquisitionFallback);
+
+    /// <summary>
+    /// Creates a passive observation whose value time is a local content receipt. The
+    /// last receipt remains separate and the backend source time stays unknown.
+    /// </summary>
+    public static QuotaObservation WithLocalContentReceipt(
+        QuotaAccount account,
+        QuotaSource source,
+        DateTimeOffset contentReceivedAt,
+        DateTimeOffset lastReceivedAt,
+        IReadOnlyList<QuotaWindow> windows) =>
+        new(
+            account,
+            source,
+            contentReceivedAt,
+            lastReceivedAt,
+            windows,
+            bankedResets: null,
+            planLabel: null,
+            QuotaObservationTimeBasis.LocalContentReceipt);
+
+    /// <summary>
+    /// The value-content time: the provider source time when known, a local content
+    /// receipt for a passive source, or the acquisition time as an explicit fallback.
+    /// It is not the time a later refresh ran.
     /// </summary>
     public DateTimeOffset ObservedAt { get; }
 
     /// <summary>
-    /// When BaboJUPulse received this observation. It is the last successful sync time.
+    /// When BaboJUPulse last received this observation. It is the last successful sync
+    /// or local receipt time and is separate from the value-content time.
     /// </summary>
     public DateTimeOffset AcquiredAt { get; }
+
+    public QuotaObservationTimeBasis TimeBasis { get; }
 
     public IReadOnlyList<QuotaWindow> Windows { get; }
 

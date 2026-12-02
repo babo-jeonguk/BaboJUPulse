@@ -180,8 +180,11 @@ public sealed class LocalAccountStoreTests
     public async Task DuplicateCaptureGenerationQuarantinesBothAccounts()
     {
         using var temp = new AccountStoreTestSupport.TempStore();
-        var first = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration("antigravity", "capture-a");
-        var second = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration("antigravity", "capture-a");
+        var generation = Guid.NewGuid().ToString("D");
+        var first = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration("antigravity", generation);
+        var second = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration(
+            "antigravity",
+            generation.ToUpperInvariant());
         temp.WriteRaw(SerializeCollection(first, second));
 
         var load = await temp.Store.LoadAsync(CancellationToken.None);

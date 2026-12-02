@@ -253,7 +253,9 @@ internal static class AccountCollectionReader
             return null;
         }
 
-        return generation;
+        return Guid.TryParseExact(generation, "D", out var parsed)
+            ? parsed.ToString("D")
+            : generation;
     }
 
     private static bool HasNoDuplicateProperties(string text)

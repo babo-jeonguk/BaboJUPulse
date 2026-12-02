@@ -472,11 +472,14 @@ internal sealed class PhysicalAccountStoreFileSystem : IAccountStoreFileSystem
     {
         try
         {
+            // Allow an atomic replacement while this read is in progress. Without
+            // FileShare.Delete a Windows reader would make File.Move fail with a
+            // sharing violation after the writer has already produced valid bytes.
             await using var stream = new FileStream(
                 path,
                 FileMode.Open,
                 FileAccess.Read,
-                FileShare.Read,
+                FileShare.ReadWrite | FileShare.Delete,
                 bufferSize: 4096,
                 FileOptions.Asynchronous | FileOptions.SequentialScan);
             using var buffer = new MemoryStream();

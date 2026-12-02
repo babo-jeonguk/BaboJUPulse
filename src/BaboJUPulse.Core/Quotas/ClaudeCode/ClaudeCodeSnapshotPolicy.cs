@@ -48,13 +48,16 @@ internal static class ClaudeCodeSnapshotPolicy
         var sevenDay = MapWindow(payload.SevenDay);
         if (existing.HasSameValueContent(fiveHour, sevenDay))
         {
-            if (receivedAt == existing.LastReceivedAt && !existing.Conflict)
+            if (existing.ProducerMarker is not null &&
+                receivedAt == existing.LastReceivedAt &&
+                !existing.Conflict)
             {
                 return existing;
             }
 
             return existing with
             {
+                Version = ClaudeCodeCaptureSnapshotSerializer.CurrentVersion,
                 ProducerMarker = existing.ProducerMarker ?? producerMarker,
                 CliVersion = payload.CliVersion,
                 Sequence = existing.Sequence + 1,
@@ -72,6 +75,8 @@ internal static class ClaudeCodeSnapshotPolicy
         {
             return existing with
             {
+                Version = ClaudeCodeCaptureSnapshotSerializer.CurrentVersion,
+                ProducerMarker = existing.ProducerMarker ?? producerMarker,
                 Sequence = existing.Sequence + 1,
                 LastReceivedAt = receivedAt,
             };

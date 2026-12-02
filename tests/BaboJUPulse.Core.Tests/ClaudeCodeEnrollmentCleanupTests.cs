@@ -108,6 +108,37 @@ public sealed class ClaudeCodeEnrollmentCleanupTests
     }
 
     [Fact]
+    public async Task DirectoryOnlyPartialCreationIsRecoverable()
+    {
+        using var fixture = new ClaudeCodeEnrollmentCleanupFixture();
+        var services = fixture.Services;
+        services.Faults.CreateDirectoryOnly = true;
+        services.Faults.FailCleanup = true;
+
+        var result = await services.EnrollAsync();
+        var configuration = await services.LoadConfigurationAsync();
+
+        Assert.True(result.IsCleanupIncomplete);
+        Assert.NotNull(configuration);
+        Assert.False(ClaudeCodeEnrollmentCleanupFiles.MarkerExists(
+            services.CaptureRoot,
+            configuration));
+        Assert.Equal(
+            1,
+            ClaudeCodeEnrollmentCleanupFiles.GenerationDirectoryCount(services.CaptureRoot));
+
+        services.Faults.FailCleanup = false;
+        await services.RestartAsync();
+        var removal = await services.Settings.RemoveAsync(CancellationToken.None);
+
+        Assert.True(removal.IsSuccess);
+        Assert.Null(await services.LoadConfigurationAsync());
+        Assert.Equal(
+            0,
+            ClaudeCodeEnrollmentCleanupFiles.GenerationDirectoryCount(services.CaptureRoot));
+    }
+
+    [Fact]
     public async Task CancellationAfterLocalStateCreationRemovesTheSavedReferenceAndMarker()
     {
         using var fixture = new ClaudeCodeEnrollmentCleanupFixture();

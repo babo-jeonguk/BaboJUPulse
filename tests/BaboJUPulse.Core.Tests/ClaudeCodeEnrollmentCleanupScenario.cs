@@ -27,7 +27,7 @@ internal sealed class ClaudeCodeEnrollmentCleanupServices : IDisposable
         Composition = new ClaudeCodeProviderComposition(Time, CaptureRoot);
         Binding = new AccountBindingService(Keys, Time);
         Runtime = CreateRuntime();
-        Faults = new ClaudeCodeLocalStateFaults(Composition);
+        Faults = new ClaudeCodeLocalStateFaults(Composition, CaptureRoot);
         Workflow = CreateWorkflow();
         Settings = CreateSettings();
         Enrollment = CreateEnrollment();
@@ -106,11 +106,16 @@ internal sealed class ClaudeCodeEnrollmentCleanupServices : IDisposable
 internal sealed class ClaudeCodeLocalStateFaults
 {
     private readonly ClaudeCodeProviderComposition _composition;
+    private readonly string _captureRoot;
 
-    internal ClaudeCodeLocalStateFaults(ClaudeCodeProviderComposition composition)
+    internal ClaudeCodeLocalStateFaults(
+        ClaudeCodeProviderComposition composition,
+        string captureRoot)
     {
         ArgumentNullException.ThrowIfNull(composition);
+        ArgumentException.ThrowIfNullOrWhiteSpace(captureRoot);
         _composition = composition;
+        _captureRoot = captureRoot;
     }
 
     internal bool FailCleanup { get; set; }
@@ -118,6 +123,8 @@ internal sealed class ClaudeCodeLocalStateFaults
     internal bool FailCreationAfterCreating { get; set; }
 
     internal bool CancelCreationAfterCreating { get; set; }
+
+    internal bool CreateDirectoryOnly { get; set; }
 
     internal async Task<bool> CreateAsync(
         ProviderId providerId,
@@ -127,6 +134,16 @@ internal sealed class ClaudeCodeLocalStateFaults
         if (!string.Equals(providerId.Value, _composition.ProviderId.Value, StringComparison.Ordinal))
         {
             return true;
+        }
+
+        if (CreateDirectoryOnly)
+        {
+            var generation = Guid.ParseExact(
+                settings[ClaudeCodeProviderComposition.CaptureGenerationKey],
+                "D");
+            var paths = ClaudeCodeCapturePaths.Create(_captureRoot, generation);
+            Directory.CreateDirectory(paths.GenerationDirectory);
+            return false;
         }
 
         if (!await _composition.CreateLocalStateAsync(settings, cancellationToken).ConfigureAwait(false))

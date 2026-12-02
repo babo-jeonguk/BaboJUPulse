@@ -9,7 +9,7 @@ This is an **unverified local capture context**, not a verified subscription ide
 - Use a Windows-native Claude Code installation.
 - Enroll the Claude Code account in the BaboJUPulse **Tray Popup** and consent to the local capture setup.
 - Copy the capture generation and context marker shown after enrollment. The forwarding command must name that generation.
-- Keep one local context and one active forwarding producer. The first Claude Code session observed after enrollment is selected for local ordering. If a second session reports different values, BaboJUPulse shows the account as conflicted instead of choosing one session's cached value. Use one ordinary session at a time, or remove and re-enroll before switching sessions.
+- Keep one local context and one active forwarding producer. The first Claude Code session observed after enrollment is selected for local ordering. A new session, a second concurrent session, or `/clear` is a different producer. If it reports different values, BaboJUPulse shows the account as conflicted instead of choosing one session's cached value. Use one ordinary session at a time, or remove and re-enroll before switching sessions.
 - Stop old Claude Code sessions, remove and re-enroll the account, and update the forwarding command before switching accounts, organizations, or configuration directories. A same-context change is not detectable.
 - Only forward from the subscription you intend to monitor. Never forward a colleague's or another account's session into this enrollment.
 

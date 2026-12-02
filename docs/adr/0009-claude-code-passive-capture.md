@@ -33,7 +33,7 @@ Enrollment allocates the generation and context marker without touching the file
 
 No effective non-secret Claude configuration context is verified. Reading settings or `claude auth status` would inspect another program's live configuration and still would not prove which subscription produced a value, so the manually configured context marker is the only routing check. The marker is independent of the BaboJUPulse process.
 
-Same-context login, organization, plan, or subscription changes are not detectable. The user must stop old Claude Code sessions, remove and re-enroll the account, and then use a new forwarding command before switching accounts or contexts. The app must never adopt a snapshot from a different generation, alias, path, session ID, or current `claude auth status`.
+Same-context login, organization, plan, or subscription changes are not detectable. The user must stop old Claude Code sessions, remove and re-enroll the account, and then use a new forwarding command before switching accounts or contexts. The app must never adopt a snapshot from a different generation, alias, path, session ID, or current `claude auth status`. Because the selected producer is a local session, ending a session, starting another session, or running `/clear` changes the producer; a changed value from that new producer is ambiguous rather than silently adopted.
 
 ### Bounded local handoff
 
@@ -112,7 +112,7 @@ None was found. `claude auth status` reports authentication context, not quota. 
 ### Negative
 
 - The local context is explicitly unverified; switching accounts in the same directory remains undetectable.
-- Only one local producer is selected per enrollment. A second concurrent Claude Code session that reports different values makes the account unavailable until the selected producer repeats the retained value or the user removes and re-enrolls.
+- Only one local producer is selected per enrollment. A new Claude Code session, a second concurrent session, or a `/clear` that starts a new session is a different producer. If it reports different values, the account becomes unavailable until the retained value is observed again or the user removes and re-enrolls.
 - The helper is a separate manually installed executable.
 - A management policy or project status line can suppress capture without warning.
 - Live Windows status-line invocation remains a separate acceptance gate.

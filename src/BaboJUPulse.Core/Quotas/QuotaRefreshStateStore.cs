@@ -167,6 +167,10 @@ internal sealed class QuotaRefreshStateStore
                     _status = QuotaRefreshStatus.WaitingForData;
                     _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
                     break;
+                case QuotaFailureKind.IdentityUnavailable:
+                    _status = QuotaRefreshStatus.IdentityUnavailable;
+                    _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                    break;
                 case QuotaFailureKind.Conflict:
                     _status = QuotaRefreshStatus.Conflict;
                     _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());

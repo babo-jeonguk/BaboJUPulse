@@ -33,4 +33,5 @@ public enum QuotaRefreshStatus
     BindingUnavailable,
     ActivationDeferred,
     Deferred,
+    IdentityUnavailable,
 }

@@ -310,6 +310,9 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                 : keyBased
                     ? "The saved key no longer matches this account. Replace the key or remove it."
                     : "The active account no longer matches this account. Rebind or remove it.",
+            QuotaRefreshStatus.IdentityUnavailable => localCapture
+                ? "The status line did not include the account email needed to confirm this local context. No quota is adopted; waiting for a receipt from the intended account."
+                : "The provider did not report the account identity needed to confirm this local context. Waiting for a receipt from the intended account.",
             QuotaRefreshStatus.BindingUnavailable => keyBased
                 ? "The protected provider key is unavailable. Replace the key or remove the account."
                 : localCapture

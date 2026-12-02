@@ -15,6 +15,7 @@ public enum QuotaFailureKind
     BindingUnavailable,
     Deferred,
     NotAvailable,
+    IdentityUnavailable,
     Conflict,
 }
 

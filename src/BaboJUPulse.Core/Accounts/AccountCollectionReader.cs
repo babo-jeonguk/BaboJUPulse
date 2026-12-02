@@ -167,15 +167,29 @@ internal static class AccountCollectionReader
     }
 
     private static LocalAccountLoadResult Validate(
-        IReadOnlyList<AccountConfiguration> records,
+        List<AccountConfiguration> records,
         bool isLegacyVersion2)
     {
         var problems = new List<AccountCollectionProblem>();
+        var limitExceeded = records.Count > LocalAccountStore.MaximumEnrollmentSlots;
+        if (limitExceeded)
+        {
+            problems.Add(new AccountCollectionProblem(
+                AccountCollectionProblemKind.AccountLimitExceeded,
+                null,
+                "The saved collection exceeds the supported account limit."));
+        }
+
         var duplicateIds = records
             .GroupBy(record => record.AccountId)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet();
+        var duplicateProviders = records
+            .GroupBy(record => record.ProviderId, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet(StringComparer.Ordinal);
         var duplicateGenerations = records
             .Select(record => (record.ProviderId, Generation: ReadCaptureGeneration(record)))
             .Where(pair => pair.Generation is not null)
@@ -204,12 +218,25 @@ internal static class AccountCollectionReader
                     record.AccountId,
                     "More than one saved account uses this capture generation."));
             }
+
+            if (duplicateProviders.Contains(record.ProviderId))
+            {
+                problems.Add(new AccountCollectionProblem(
+                    AccountCollectionProblemKind.DuplicateProvider,
+                    record.AccountId,
+                    "More than one saved account uses this provider in the current stage."));
+            }
         }
 
         var quarantined = problems
             .Select(problem => problem.AccountId.GetValueOrDefault())
             .Where(accountId => accountId != Guid.Empty)
             .ToHashSet();
+        if (limitExceeded)
+        {
+            quarantined.UnionWith(records.Select(record => record.AccountId));
+        }
+
         var usable = records
             .Where(record => !quarantined.Contains(record.AccountId))
             .ToArray();

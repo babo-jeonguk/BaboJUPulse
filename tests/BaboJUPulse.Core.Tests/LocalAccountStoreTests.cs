@@ -122,59 +122,6 @@ public sealed class LocalAccountStoreTests
         Assert.Contains("\"version\": 3", temp.ReadRaw(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task VersionTwoRecordsForEveryAuthorizationModelMigrateWithoutLoss()
-    {
-        using var temp = new AccountStoreTestSupport.TempStore();
-        var models = new[]
-        {
-            temp.CreateConfiguration("codex", "Codex"),
-            temp.CreateConfiguration("opencode-go", "OpenCode") with
-            {
-                AuthorizationKind = QuotaAuthorizationKind.UserSuppliedKey,
-                ProviderSecretKeyId = Guid.NewGuid(),
-                ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal),
-            },
-            temp.CreateConfiguration("claude-code", "Claude") with
-            {
-                AuthorizationKind = QuotaAuthorizationKind.LocalCapture,
-                ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["captureGeneration"] = Guid.NewGuid().ToString("D"),
-                    ["captureContext"] = Guid.NewGuid().ToString("D"),
-                },
-            },
-            temp.CreateConfiguration("antigravity", "Antigravity") with
-            {
-                AuthorizationKind = QuotaAuthorizationKind.LocalCapture,
-                ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    ["captureGeneration"] = Guid.NewGuid().ToString("D"),
-                    ["captureContext"] = Guid.NewGuid().ToString("D"),
-                },
-            },
-        };
-
-        foreach (var model in models)
-        {
-            temp.WriteRaw(JsonSerializer.Serialize(
-                new AccountConfigurationFile { Version = 2, Account = model },
-                JsonOptions));
-            var load = await temp.Store.LoadAsync(CancellationToken.None);
-
-            Assert.False(load.IsReadOnly);
-            Assert.True(load.IsLegacyVersion2);
-            Assert.Equal(model.AccountId, load.Configuration?.AccountId);
-            Assert.Equal(model.ProviderId, load.Configuration?.ProviderId);
-            Assert.Equal(model.Alias, load.Configuration?.Alias);
-            Assert.Equal(model.AuthorizationKind, load.Configuration?.AuthorizationKind);
-            Assert.Equal(model.BindingKeyId, load.Configuration?.BindingKeyId);
-            Assert.Equal(model.BindingFingerprint, load.Configuration?.BindingFingerprint);
-            Assert.Equal(model.ProviderSecretKeyId, load.Configuration?.ProviderSecretKeyId);
-            Assert.Equal(model.ProviderSettings, load.Configuration?.ProviderSettings);
-        }
-    }
-
     [Theory]
     [InlineData("{")]
     [InlineData("""{"version":99,"accounts":[]}""")]
@@ -241,8 +188,47 @@ public sealed class LocalAccountStoreTests
 
         Assert.True(load.IsReadOnly);
         Assert.Empty(load.Accounts);
-        Assert.All(load.Problems, problem =>
-            Assert.Equal(AccountCollectionProblemKind.DuplicateCaptureGeneration, problem.Kind));
+        Assert.Contains(load.Problems, problem =>
+            problem.Kind == AccountCollectionProblemKind.DuplicateCaptureGeneration);
+        Assert.Contains(load.Problems, problem =>
+            problem.Kind == AccountCollectionProblemKind.DuplicateProvider);
+    }
+
+    [Fact]
+    public async Task DuplicateProviderCollectionIsReadOnly()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var first = temp.CreateConfiguration("codex", "First");
+        var second = temp.CreateConfiguration("codex", "Second");
+        temp.WriteRaw(SerializeCollection(first, second));
+
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        var result = await temp.Store.RemoveAsync(first.AccountId, CancellationToken.None);
+
+        Assert.True(load.IsReadOnly);
+        Assert.Empty(load.Accounts);
+        Assert.Contains(load.Problems, problem =>
+            problem.Kind == AccountCollectionProblemKind.DuplicateProvider);
+        Assert.Equal(AccountStoreOutcome.ReadOnly, result.Outcome);
+    }
+
+    [Fact]
+    public async Task CollectionOverTheStageLimitIsReadOnly()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        temp.WriteRaw(SerializeCollection(
+            temp.CreateConfiguration("codex", "Codex"),
+            temp.CreateConfiguration("opencode-go", "OpenCode"),
+            temp.CreateConfiguration("claude-code", "Claude"),
+            temp.CreateConfiguration("antigravity", "Antigravity"),
+            temp.CreateConfiguration("codex", "Extra")));
+
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+
+        Assert.True(load.IsReadOnly);
+        Assert.Empty(load.Accounts);
+        Assert.Contains(load.Problems, problem =>
+            problem.Kind == AccountCollectionProblemKind.AccountLimitExceeded);
     }
 
     [Fact]

@@ -65,7 +65,7 @@ internal sealed class AccountUiController : IDisposable
         if (load.IsReadOnly)
         {
             _viewModel.ShowQuotaUnavailable(
-                "The saved account collection needs recovery. Quota monitoring is paused; no account was changed.");
+                "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.");
         }
         else if (load.Accounts.Count == 0)
         {

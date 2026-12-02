@@ -52,7 +52,7 @@ public sealed class AccountSettingsService
             }
             else
             {
-                _showMessage("The saved account collection needs recovery. Quota monitoring is paused; no account was changed.");
+                _showMessage("The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.");
             }
 
             return load;
@@ -391,42 +391,73 @@ public sealed class AccountSettingsService
         QuotaAccountId accountId,
         CancellationToken cancellationToken)
     {
+        var (runtime, readOnly) = await EnsureRuntimeForRemovalAsync(accountId, cancellationToken)
+            .ConfigureAwait(false);
+        if (readOnly)
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
+        if (runtime is null)
+        {
+            _ = await _runtimes.RemoveAsync(accountId).ConfigureAwait(false);
+            return AccountOperationResult.Success;
+        }
+
+        var gate = _runtimes.GetLifecycleGate(accountId);
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await RemoveUnderGateAsync(accountId, runtime, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<AccountOperationResult> RemoveUnderGateAsync(
+        QuotaAccountId accountId,
+        AccountRuntime runtime,
+        CancellationToken cancellationToken)
+    {
         var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
         if (load.IsReadOnly)
         {
             return AccountOperationResult.StorageFailure;
         }
 
-        var configuration = load.Accounts.FirstOrDefault(account => account.AccountId == accountId.Value);
+        var configuration = load.Accounts.FirstOrDefault(
+            account => account.AccountId == accountId.Value);
         if (configuration is null)
         {
             _ = await _runtimes.RemoveAsync(accountId).ConfigureAwait(false);
             return AccountOperationResult.Success;
         }
 
-        var runtime = await FindRuntimeAsync(accountId, cancellationToken).ConfigureAwait(false);
-        if (runtime is null)
+        var outcome = await AccountRuntimeReconciliation
+            .ReconcileAsync(load, accountId, runtime, cancellationToken)
+            .ConfigureAwait(false);
+        if (outcome is AccountReconciliationOutcome.Unreadable)
         {
             return AccountOperationResult.StorageFailure;
         }
 
-        AccountOperationResult result;
-        var gate = _runtimes.GetLifecycleGate(accountId);
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        if (outcome is AccountReconciliationOutcome.Deferred)
         {
-            if (!await runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
-            {
-                return AccountOperationResult.DeferredActivation;
-            }
-
-            result = await _bindingWorkflow.RemoveAsync(configuration, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
+            return AccountOperationResult.DeferredActivation;
         }
 
+        if (runtime.Configuration is not { } current ||
+            !await runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return AccountOperationResult.DeferredActivation;
+        }
+
+        var result = await _bindingWorkflow
+            .RemoveAsync(current, cancellationToken)
+            .ConfigureAwait(false);
         if (!result.IsSuccess)
         {
             runtime.PublishDisabled();
@@ -435,6 +466,34 @@ public sealed class AccountSettingsService
 
         _ = await _runtimes.RemoveAsync(accountId).ConfigureAwait(false);
         return AccountOperationResult.Success;
+    }
+
+    private async Task<(AccountRuntime? Runtime, bool IsReadOnly)> EnsureRuntimeForRemovalAsync(
+        QuotaAccountId accountId,
+        CancellationToken cancellationToken)
+    {
+        if (_runtimes.TryGet(accountId, out var runtime))
+        {
+            return (runtime, false);
+        }
+
+        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (load.IsReadOnly)
+        {
+            return (null, true);
+        }
+
+        var configuration = load.Accounts.FirstOrDefault(
+            account => account.AccountId == accountId.Value);
+        if (configuration is null)
+        {
+            return (null, false);
+        }
+
+        runtime = _runtimes.GetOrCreate(configuration);
+        runtime.SetLocalAccount(configuration);
+        runtime.PublishDisabled();
+        return (runtime, false);
     }
 
     private async Task<AccountRuntime?> FindRuntimeAsync(

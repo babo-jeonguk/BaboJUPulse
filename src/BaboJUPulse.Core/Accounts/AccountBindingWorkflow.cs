@@ -563,7 +563,7 @@ public sealed class AccountBindingWorkflow
             }
 
             var removed = await AccountBindingService
-                .TryRemoveAsync(_store, configuration.AccountId, cancellationToken)
+                .TryRemoveAsync(_store, configuration, cancellationToken)
                 .ConfigureAwait(false);
             if (!removed.IsSuccess)
             {
@@ -575,7 +575,7 @@ public sealed class AccountBindingWorkflow
         catch (OperationCanceledException exception)
         {
             var removed = await AccountBindingService
-                .TryRemoveAsync(_store, configuration.AccountId, CancellationToken.None)
+                .TryRemoveAsync(_store, configuration, CancellationToken.None)
                 .ConfigureAwait(false);
             if (!removed.IsSuccess)
             {

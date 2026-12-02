@@ -184,6 +184,17 @@ public sealed class AccountBindingService
             () => store.RemoveAsync(accountId, cancellationToken)).ConfigureAwait(false);
     }
 
+    public static async Task<AccountStoreResult> TryRemoveAsync(
+        LocalAccountStore store,
+        AccountConfiguration expected,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(expected);
+        return await TryStoreAsync(
+            () => store.RemoveAsync(expected, cancellationToken)).ConfigureAwait(false);
+    }
+
     private static async Task<AccountStoreResult> TryStoreAsync(
         Func<Task<AccountStoreResult>> operation)
     {

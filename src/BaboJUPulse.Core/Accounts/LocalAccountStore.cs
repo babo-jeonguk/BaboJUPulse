@@ -9,6 +9,8 @@ public enum AccountCollectionProblemKind
     InvalidRecord,
     DuplicateAccountId,
     DuplicateCaptureGeneration,
+    DuplicateProvider,
+    AccountLimitExceeded,
 }
 
 /// <summary>
@@ -68,6 +70,7 @@ public enum AccountStoreOutcome
     DuplicateProvider,
     DuplicateAccountId,
     AccountNotFound,
+    Conflict,
     StorageFailure,
 }
 
@@ -223,6 +226,25 @@ public sealed class LocalAccountStore : IDisposable
     public Task<AccountStoreResult> RemoveAsync(
         Guid accountId,
         CancellationToken cancellationToken) =>
+        RemoveCoreAsync(accountId, expected: null, cancellationToken);
+
+    /// <summary>
+    /// Removes one account only if its protected ownership still matches the record the
+    /// caller inspected. A concurrent rebind or replacement produces an explicit conflict
+    /// instead of deleting the newer record with stale references.
+    /// </summary>
+    internal Task<AccountStoreResult> RemoveAsync(
+        AccountConfiguration expected,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        return RemoveCoreAsync(expected.AccountId, expected, cancellationToken);
+    }
+
+    private Task<AccountStoreResult> RemoveCoreAsync(
+        Guid accountId,
+        AccountConfiguration? expected,
+        CancellationToken cancellationToken) =>
         MutateAsync(
             records =>
             {
@@ -232,11 +254,26 @@ public sealed class LocalAccountStore : IDisposable
                     return MutationResult.Accepted(records);
                 }
 
+                if (expected is not null && !HasSameProtectedOwnership(records[index], expected))
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.Conflict);
+                }
+
                 var remaining = records.ToList();
                 remaining.RemoveAt(index);
                 return MutationResult.Accepted(remaining);
             },
             cancellationToken);
+
+    private static bool HasSameProtectedOwnership(
+        AccountConfiguration current,
+        AccountConfiguration expected) =>
+        current.AccountId == expected.AccountId &&
+        string.Equals(current.ProviderId, expected.ProviderId, StringComparison.Ordinal) &&
+        current.BindingKeyId == expected.BindingKeyId &&
+        string.Equals(current.BindingFingerprint, expected.BindingFingerprint, StringComparison.Ordinal) &&
+        current.ProviderSecretKeyId == expected.ProviderSecretKeyId &&
+        current.AuthorizationKind == expected.AuthorizationKind;
 
     public void Dispose()
     {

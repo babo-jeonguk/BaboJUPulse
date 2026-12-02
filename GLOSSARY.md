@@ -69,8 +69,24 @@ A provider subscription identity configured in BaboJUPulse. One **Provider** may
 _Avoid_: user, login, profile, credential
 
 **Account Alias**:
-A user-chosen display name for an **Account**. It is a label, not an identity or a credential.
+A user-chosen display name for an **Account**. It is a label, not an identity or a credential, and duplicate aliases never select or route an **Account**.
 _Avoid_: nickname, display name, username
+
+**Account Collection**:
+The local set of configured **Accounts**, stored as one versioned non-secret configuration. Each record carries its own **QuotaAccountId**, and the collection is not a provider account or a cross-provider quota total.
+_Avoid_: account list, profile set, account group
+
+**QuotaAccountId**:
+The local opaque identifier assigned to one **Account** record. It names that record for selection, lifecycle commands, publication, and cleanup. It is not a provider user, workspace, subscription, alias, or credential identifier.
+_Avoid_: account ID, user ID, stable account
+
+**Enrollment Reservation**:
+A temporary shared boundary that prevents a second **Account** for the same **Provider** during the current one-account-per-provider stage. It includes disabled and cleanup-incomplete records; it is not a provider-side entitlement or a permanent schema limit.
+_Avoid_: lock, quota, slot
+
+**Read-Only Recovery**:
+An explicit **Account Collection** state in which at least one record is invalid, duplicated, conflicting, or cannot be attributed unambiguously. In that state BaboJUPulse does not read, clean up, or rewrite any record, because doing so could act on another **Account**'s ownership. It is not a silent repair or an empty collection.
+_Avoid_: corrupt state, repair mode, quarantine fallback
 
 **User-Supplied Key**:
 A provider credential entered locally by the user and owned by BaboJUPulse for one **Account**. It is not the **Account** identity, and possession of a key does not prove a provider workspace or subscription identity.
@@ -129,7 +145,10 @@ _Avoid_: tray window, flyout, dashboard
 - GPU utilization, dedicated GPU memory, and shared GPU memory are **Metrics** associated with a **GPU Adapter**. They keep independent **Availability** and **Freshness** even when one acquisition produces them together.
 - **Dedicated GPU Memory** and **Shared GPU Memory** are separate quantities. Their bytes are separate, and only dedicated memory has a capacity that can support a percentage.
 - A **GPU Adapter** identity is session-local. It is not a stable identity across sessions and does not select a default adapter when more than one hardware adapter is present.
-- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**.
+- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**. The current product stage enforces at most one **Account** per **Provider**, including disabled and cleanup-incomplete records; the **Account Collection** schema itself does not require that limit.
+- An **Account Collection** contains zero or more **Accounts**, each identified by a **QuotaAccountId**. The collection is not a **Quota Snapshot** and is not a cross-provider aggregate.
+- An **Enrollment Reservation** covers the whole **Provider** for the current stage, so an existing disabled or cleanup-incomplete **Account** prevents a second **Account** for the same **Provider**.
+- A **Read-Only Recovery** collection may be inspected but not mutated. Its records do not authorize provider reads, credential deletion, capture cleanup, or the adoption of an **Account**. Recovery never guesses ownership.
 - A **Key-Bound Enrollment** creates a new **Account** and never deduplicates keys or infers that two keys belong to the same provider workspace.
 - A **Passive Capture Context** creates a **Capture Generation**, a **Local Receipt** flow, and may create a **Local Identity Comparison Marker** and one selected **Local Producer Marker** for one **Account**. It does not establish a verified provider identity, and an old or different generation is never adopted.
 - A **Local Identity Comparison Marker** gates adoption of any value from its **Passive Capture Context**. A different marker is an account mismatch and never silently rebinds. A matching **Local Producer Marker** may hand off producer selection when it reports the retained value; a different value from a different producer is ambiguous rather than current.

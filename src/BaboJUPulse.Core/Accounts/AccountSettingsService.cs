@@ -67,7 +67,7 @@ public sealed class AccountSettingsService
                 }
 
                 _runtime.PublishBindingFailure();
-                _showMessage("The protected account binding key is missing or invalid. Rebind or remove the account.");
+                _showMessage(FormatBindingFailureMessage(configuration));
                 return;
             }
 
@@ -107,6 +107,11 @@ public sealed class AccountSettingsService
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (await ReconcileBeforeOperationAsync(cancellationToken).ConfigureAwait(false) is { } failure)
+            {
+                return failure;
+            }
+
             if (_runtime.Configuration is not { } configuration)
             {
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
@@ -181,6 +186,11 @@ public sealed class AccountSettingsService
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (await ReconcileBeforeOperationAsync(cancellationToken).ConfigureAwait(false) is { } failure)
+            {
+                return failure;
+            }
+
             if (_runtime.Configuration is not { } configuration)
             {
                 return AccountOperationResult.Success;
@@ -208,6 +218,11 @@ public sealed class AccountSettingsService
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (await ReconcileBeforeOperationAsync(cancellationToken).ConfigureAwait(false) is { } failure)
+            {
+                return failure;
+            }
+
             if (_runtime.Configuration is not { } configuration || _runtime.Account is not { } account)
             {
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
@@ -244,15 +259,36 @@ public sealed class AccountSettingsService
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_runtime.Configuration is not { } configuration)
+            var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+            var outcome = await AccountRuntimeReconciliation
+                .ReconcileAsync(load, _runtime, cancellationToken)
+                .ConfigureAwait(false);
+            if (outcome == AccountReconciliationOutcome.Unreadable)
+            {
+                return await RemoveUnreadableConfigurationAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            if (outcome == AccountReconciliationOutcome.Deferred)
+            {
+                return AccountOperationResult.DeferredActivation;
+            }
+
+            var configuration = load.Configuration ?? _runtime.Configuration;
+            if (configuration is null)
             {
                 await _runtime.RemoveAsync().ConfigureAwait(false);
                 return AccountOperationResult.Success;
             }
 
+            if (!await _runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return AccountOperationResult.DeferredActivation;
+            }
+
             var result = await _bindingWorkflow.RemoveAsync(configuration, cancellationToken).ConfigureAwait(false);
             if (!result.IsSuccess)
             {
+                _runtime.PublishDisabled();
                 return result;
             }
 
@@ -264,4 +300,61 @@ public sealed class AccountSettingsService
             _operationGate.Release();
         }
     }
+
+    /// <summary>
+    /// An unreadable record cannot name its protected entries, so the best available
+    /// recovery is to remove the known runtime account and delete the record itself.
+    /// Explicit enrollment may then replace the unreadable record.
+    /// </summary>
+    private async Task<AccountOperationResult> RemoveUnreadableConfigurationAsync(
+        CancellationToken cancellationToken)
+    {
+        if (_runtime.Configuration is { } configuration)
+        {
+            if (!await _runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return AccountOperationResult.DeferredActivation;
+            }
+
+            var result = await _bindingWorkflow.RemoveAsync(configuration, cancellationToken).ConfigureAwait(false);
+            if (!result.IsSuccess)
+            {
+                _runtime.PublishDisabled();
+                return result;
+            }
+
+            await _runtime.RemoveAsync().ConfigureAwait(false);
+            return AccountOperationResult.Success;
+        }
+
+        if (!await AccountBindingService
+            .TrySaveAsync(_store, null, cancellationToken)
+            .ConfigureAwait(false))
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
+        await _runtime.RemoveAsync().ConfigureAwait(false);
+        return AccountOperationResult.Success;
+    }
+
+    private async Task<AccountOperationResult?> ReconcileBeforeOperationAsync(
+        CancellationToken cancellationToken)
+    {
+        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var outcome = await AccountRuntimeReconciliation
+            .ReconcileAsync(load, _runtime, cancellationToken)
+            .ConfigureAwait(false);
+        return outcome switch
+        {
+            AccountReconciliationOutcome.Unreadable => AccountOperationResult.StorageFailure,
+            AccountReconciliationOutcome.Deferred => AccountOperationResult.DeferredActivation,
+            _ => null,
+        };
+    }
+
+    private static string FormatBindingFailureMessage(AccountConfiguration configuration) =>
+        configuration.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey
+            ? "The protected provider key is missing or invalid. Replace the key or remove the account."
+            : "The protected account binding key is missing or invalid. Rebind or remove the account.";
 }

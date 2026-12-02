@@ -8,15 +8,15 @@ internal sealed class AccountSettingsTestContext : IDisposable
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
     private readonly SemaphoreSlim _operationGate = new(1, 1);
     private readonly ManualTimeProvider _time;
+    private readonly TimeProvider _clock;
 
-    internal AccountSettingsTestContext(QuotaRefreshPolicy? policy = null)
+    internal AccountSettingsTestContext(
+        QuotaRefreshPolicy? policy = null,
+        TimeProvider? timeProvider = null)
     {
         _time = new ManualTimeProvider(Start);
-        Runtime = new AccountRuntime(
-            _time,
-            policy ?? QuotaRefreshPolicy.Default,
-            Composition,
-            (_, _) => { });
+        _clock = timeProvider ?? _time;
+        Runtime = CreateRuntime(policy);
         Workflow = new AccountBindingWorkflow(Binding.Store, Binding.Binding, Runtime);
         Settings = new AccountSettingsService(
             Binding.Store,
@@ -48,33 +48,10 @@ internal sealed class AccountSettingsTestContext : IDisposable
 
     internal AccountEnrollmentWorkflow Enrollment { get; }
 
-    internal async Task<AccountConfiguration> BindAndSetLocalAsync()
-    {
-        _ = await Binding.Workflow.BindNewAsync(
-            AccountBindingTestContext.Input,
-            AccountBindingTestContext.Enrollment("one"),
-            CancellationToken.None);
-        var configuration = await Binding.LoadAsync() ??
-            throw new InvalidOperationException("The test account was not persisted.");
-        Runtime.SetLocalAccount(configuration);
-        return configuration;
-    }
-
     internal void WriteCorruptKey(AccountConfiguration configuration)
     {
         var target = AccountKeyTarget.Create(configuration.ProviderId, configuration.AccountId, configuration.BindingKeyId);
         Binding.Keys.Write(target, new byte[] { 1, 2, 3 });
-    }
-
-    internal void UseFixedProvider()
-    {
-        Composition.ProviderFactory = (configuration, _) =>
-        {
-            var account = configuration.CreateQuotaAccount();
-            return new FixedTestQuotaProvider(
-                account.ProviderId,
-                ProviderAgnosticActivationData.CreateObservation(account));
-        };
     }
 
     internal async Task<bool> RunDisableEnableCyclesAsync(int cycles)
@@ -90,6 +67,13 @@ internal sealed class AccountSettingsTestContext : IDisposable
 
         return true;
     }
+
+    private AccountRuntime CreateRuntime(QuotaRefreshPolicy? policy) =>
+        AccountRuntimeFactory.Create(
+            _clock,
+            policy ?? QuotaRefreshPolicy.Default,
+            Composition,
+            (_, _) => { });
 
     public void Dispose()
     {

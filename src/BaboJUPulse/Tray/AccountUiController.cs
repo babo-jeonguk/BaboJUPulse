@@ -16,6 +16,8 @@ namespace BaboJUPulse.Tray;
 internal sealed class AccountUiController : IDisposable
 {
     private readonly AccountManager _accountManager;
+    private readonly ProviderEnrollmentFlow _enrollmentFlow;
+    private readonly AccountOperationFeedback _feedback;
     private readonly TrayPopup _popup;
     private readonly TrayPopupViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
@@ -62,13 +64,20 @@ internal sealed class AccountUiController : IDisposable
         _popup = popup;
         _viewModel = viewModel;
         _dispatcher = dispatcher;
-        _accountManager = AccountManager.CreateDefault(timeProvider, publish, ShowMessage);
+        _accountManager = AccountManagerFactory.CreateDefault(timeProvider, publish, ShowMessage);
+        _feedback = new AccountOperationFeedback(popup);
+        _enrollmentFlow = new ProviderEnrollmentFlow(
+            _accountManager,
+            popup,
+            _feedback.RunAsync,
+            ShowMessage);
 
         _popup.AddAccountRequested += OnAddAccountRequested;
         _popup.RefreshQuotaRequested += OnRefreshQuotaRequested;
         _popup.DisableAccountRequested += OnDisableAccountRequested;
         _popup.EnableAccountRequested += OnEnableAccountRequested;
         _popup.RebindAccountRequested += OnRebindAccountRequested;
+        _popup.ReplaceKeyRequested += OnReplaceKeyRequested;
         _popup.RenameAccountRequested += OnRenameAccountRequested;
         _popup.RemoveAccountRequested += OnRemoveAccountRequested;
     }
@@ -130,48 +139,23 @@ internal sealed class AccountUiController : IDisposable
 
     private async void OnAddAccountRequested(object? sender, EventArgs e)
     {
-        var dialog = new CodexAccountDialog(isRebind: false)
+        var dialog = new ProviderChooserDialog(_accountManager.Providers)
         {
             Owner = _popup,
         };
-        if (dialog.ShowDialog() != true)
+        if (dialog.ShowDialog() != true || dialog.SelectedProvider is not { } provider)
         {
             return;
         }
 
-        await RunAccountOperationAsync(() => _accountManager.EnrollAsync(
-            CodexAccountEnrollmentRequests.Create(
-                dialog.ExecutablePath,
-                dialog.CodexHome,
-                dialog.Alias,
-                consentGranted: true),
-            _lifetime.Token));
+        await _enrollmentFlow.EnrollAsync(provider.ProviderId, _lifetime.Token);
     }
 
-    private async void OnRebindAccountRequested(object? sender, EventArgs e)
-    {
-        if (_accountManager.Configuration is not { } configuration)
-        {
-            return;
-        }
+    private async void OnRebindAccountRequested(object? sender, EventArgs e) =>
+        await _enrollmentFlow.RebindAsync(_lifetime.Token);
 
-        var dialog = new CodexAccountDialog(isRebind: true)
-        {
-            Owner = _popup,
-        };
-        dialog.Prefill(
-            CodexAccountEnrollmentRequests.GetExecutablePath(configuration) ?? string.Empty,
-            CodexAccountEnrollmentRequests.GetCodexHome(configuration),
-            configuration.Alias);
-        if (dialog.ShowDialog() != true)
-        {
-            return;
-        }
-
-        await RunAccountOperationAsync(() => _accountManager.RebindAsync(
-            CodexAccountEnrollmentRequests.FromConfiguration(configuration),
-            _lifetime.Token));
-    }
+    private async void OnReplaceKeyRequested(object? sender, EventArgs e) =>
+        await _enrollmentFlow.ReplaceKeyAsync(_lifetime.Token);
 
     private async void OnRenameAccountRequested(object? sender, EventArgs e)
     {
@@ -189,20 +173,20 @@ internal sealed class AccountUiController : IDisposable
             return;
         }
 
-        await RunAccountOperationAsync(() => _accountManager.UpdateAliasAsync(dialog.Alias, _lifetime.Token));
+        await _feedback.RunAsync(() => _accountManager.UpdateAliasAsync(dialog.Alias, _lifetime.Token));
     }
 
     private async void OnDisableAccountRequested(object? sender, EventArgs e) =>
-        await RunAccountOperationAsync(() => _accountManager.DisableAsync(_lifetime.Token));
+        await _feedback.RunAsync(() => _accountManager.DisableAsync(_lifetime.Token));
 
     private async void OnEnableAccountRequested(object? sender, EventArgs e) =>
-        await RunAccountOperationAsync(() => _accountManager.EnableAsync(_lifetime.Token));
+        await _feedback.RunAsync(() => _accountManager.EnableAsync(_lifetime.Token));
 
     private async void OnRemoveAccountRequested(object? sender, EventArgs e)
     {
         if (System.Windows.MessageBox.Show(
             _popup,
-            "Remove this Codex account from BaboJUPulse? The local configuration and protected binding key are deleted. Codex sign-in is unchanged.",
+            "Remove this account from BaboJUPulse? The local configuration and protected credentials are deleted. Provider-side access is unchanged; revoke a user-supplied key in the provider Console when you no longer need it.",
             "BaboJUPulse",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question) != MessageBoxResult.Yes)
@@ -210,66 +194,10 @@ internal sealed class AccountUiController : IDisposable
             return;
         }
 
-        await RunAccountOperationAsync(() => _accountManager.RemoveAsync(_lifetime.Token));
+        await _feedback.RunAsync(() => _accountManager.RemoveAsync(_lifetime.Token));
     }
 
     private void OnRefreshQuotaRequested(object? sender, EventArgs e) =>
         _accountManager.TryRequestRefresh(QuotaRefreshTrigger.Manual);
 
-    private async Task RunAccountOperationAsync(Func<Task<AccountOperationResult>> operation)
-    {
-        try
-        {
-            ShowAccountResult(await operation());
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
-        {
-            ShowAccountResult(AccountOperationResult.StorageFailure);
-        }
-    }
-
-    private void ShowAccountResult(AccountOperationResult result)
-    {
-        if (result.IsSuccess)
-        {
-            return;
-        }
-
-        if (result.IsDeferredActivation)
-        {
-            System.Windows.MessageBox.Show(
-                _popup,
-                "The previous quota read is still finishing. Quota monitoring was not started; try again after it completes.",
-                "BaboJUPulse",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            return;
-        }
-
-        var message = result.IsStorageFailure
-            ? "The local account configuration or protected binding key could not be updated."
-            : result.IsLocalBindingFailure
-                ? "The local account binding is missing. Rebind or remove the account."
-                : DescribeQuotaFailure(result.Failure);
-        System.Windows.MessageBox.Show(
-            _popup,
-            message,
-            "BaboJUPulse",
-            MessageBoxButton.OK,
-            MessageBoxImage.Warning);
-    }
-
-    private static string DescribeQuotaFailure(QuotaReadFailure? failure) => failure?.Kind switch
-    {
-        QuotaFailureKind.AuthRequired => "Codex is signed out. Sign in with the Codex CLI, then try again.",
-        QuotaFailureKind.PermissionDenied => "Codex denied quota access for this account.",
-        QuotaFailureKind.Unsupported => "This Codex login does not expose a ChatGPT subscription quota.",
-        QuotaFailureKind.Transient => "The Codex app server did not respond. Try again later.",
-        QuotaFailureKind.Malformed => "The Codex app server returned an unsupported response. Check the installed version.",
-        QuotaFailureKind.AccountMismatch => "The active Codex account does not match this account. Rebind or remove it.",
-        _ => "The account operation could not be completed.",
-    };
 }

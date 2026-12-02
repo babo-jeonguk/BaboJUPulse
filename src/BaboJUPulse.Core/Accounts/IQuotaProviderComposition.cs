@@ -66,3 +66,28 @@ public interface IQuotaProviderComposition
         AccountConfiguration configuration,
         IQuotaBindingVerifier bindingVerifier);
 }
+
+/// <summary>
+/// Optional capability for a provider whose account is authorized by a key that
+/// BaboJUPulse owns. The key is transient input and never part of the shared request.
+/// </summary>
+public interface IUserSuppliedKeyEnrollment
+{
+    Task<QuotaEnrollmentResult> EnrollAsync(
+        AccountEnrollmentRequest request,
+        ReadOnlyMemory<byte> providerSecret,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Optional capability for a composition that needs the protected provider secret when
+/// it constructs an adapter. An empty value means the protected secret is missing and
+/// must fail closed without a provider request.
+/// </summary>
+public interface IProviderSecretComposition : IQuotaProviderComposition
+{
+    IQuotaProvider CreateProvider(
+        AccountConfiguration configuration,
+        IQuotaBindingVerifier bindingVerifier,
+        IProviderSecretReader providerSecretReader);
+}

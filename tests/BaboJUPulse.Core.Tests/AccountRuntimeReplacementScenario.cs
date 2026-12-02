@@ -15,22 +15,11 @@ internal static class AccountRuntimeReplacementScenario
     internal static async Task<RuntimeReplacementResult> RunAsync()
     {
         var first = ProviderAgnosticActivationData.CreateAccount();
-        var second = new QuotaAccount(
-            QuotaAccountId.New(),
-            first.ProviderId,
-            "second",
-            first.AuthorizationKind);
+        var second = CreateSecondAccount(first);
         var firstProvider = CreateBlockingProvider(first);
-        var secondProvider = new FixedTestQuotaProvider(
-            second.ProviderId,
-            ProviderAgnosticActivationData.CreateObservation(second));
-        var composition = CreateComposition(firstProvider, secondProvider);
+        var secondProvider = CreateSecondProvider(second);
         var probe = new RuntimePublicationProbe(second.Alias);
-        using var runtime = new AccountRuntime(
-            TimeProvider.System,
-            CreatePolicy(),
-            composition,
-            probe.Publish);
+        using var runtime = CreateRuntime(firstProvider, secondProvider, probe);
         await ActivateAsync(runtime, first);
         await firstProvider.WaitForCallsAsync(1);
 
@@ -52,6 +41,28 @@ internal static class AccountRuntimeReplacementScenario
             probe.CountAliasAfterSecond(first.Alias),
             replacementStopTimedOut);
     }
+
+    private static QuotaAccount CreateSecondAccount(QuotaAccount first) =>
+        new(
+            QuotaAccountId.New(),
+            first.ProviderId,
+            "second",
+            first.AuthorizationKind);
+
+    private static FixedTestQuotaProvider CreateSecondProvider(QuotaAccount second) =>
+        new(
+            second.ProviderId,
+            ProviderAgnosticActivationData.CreateObservation(second));
+
+    private static AccountRuntime CreateRuntime(
+        QuotaRefreshFakeProvider firstProvider,
+        FixedTestQuotaProvider secondProvider,
+        RuntimePublicationProbe probe) =>
+        AccountRuntimeFactory.Create(
+            TimeProvider.System,
+            CreatePolicy(),
+            CreateComposition(firstProvider, secondProvider),
+            probe.Publish);
 
     private static QuotaRefreshFakeProvider CreateBlockingProvider(QuotaAccount account)
     {

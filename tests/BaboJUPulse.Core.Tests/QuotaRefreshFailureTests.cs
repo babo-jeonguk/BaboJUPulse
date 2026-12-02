@@ -37,7 +37,23 @@ public sealed class QuotaRefreshFailureTests
     }
 
     [Fact]
-    public async Task FakeSecondProviderUsesArbitraryWindowsAmountsAndPassiveTime()
+    public async Task DeferredFailureSuspendsAutomaticAndManualPolling()
+    {
+        using var scenario = new QuotaRefreshScenario(
+            failure: QuotaFailureKind.Deferred,
+            waitForStatus: QuotaRefreshStatus.Deferred);
+        scenario.StartScenario();
+
+        var state = await scenario.WaitAsync();
+        Assert.True(state.IsSuspended);
+        Assert.Null(state.NextRefreshAt);
+        Assert.False(scenario.RequestManual());
+        Assert.False(scenario.RequestScheduled());
+        await scenario.StopAsync();
+    }
+
+    [Fact]
+    public async Task FakeSecondProviderUsesArbitraryWindowAmountsAndPassiveTime()
     {
         using var scenario = new QuotaRefreshScenario(
             shape: QuotaTestShape.FakeSecondProvider,

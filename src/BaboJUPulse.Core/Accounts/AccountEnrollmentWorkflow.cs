@@ -38,30 +38,94 @@ public sealed class AccountEnrollmentWorkflow
         _operationGate = operationGate;
     }
 
-    public async Task<AccountOperationResult> EnrollAsync(
+    public Task<AccountOperationResult> EnrollAsync(
         AccountEnrollmentRequest request,
+        CancellationToken cancellationToken) =>
+        EnrollCoreAsync(request, providerSecret: null, cancellationToken);
+
+    public Task<AccountOperationResult> EnrollAsync(
+        AccountEnrollmentRequest request,
+        ReadOnlyMemory<byte> providerSecret,
+        CancellationToken cancellationToken) =>
+        EnrollCoreAsync(request, providerSecret, cancellationToken);
+
+    private async Task<AccountOperationResult> EnrollCoreAsync(
+        AccountEnrollmentRequest request,
+        ReadOnlyMemory<byte>? providerSecret,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (await ReconcileBeforeOperationAsync(true, cancellationToken)
+                .ConfigureAwait(false) is { } failure)
+            {
+                return failure;
+            }
+
             if (_runtime.HasAccount)
             {
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
             }
 
-            var enrollmentResult = await _composition
-                .EnrollAsync(request, cancellationToken)
-                .ConfigureAwait(false);
+            if (!await _runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return AccountOperationResult.DeferredActivation;
+            }
+
+            QuotaEnrollmentResult enrollmentResult;
+            if (_composition is IUserSuppliedKeyEnrollment keyEnrollment)
+            {
+                if (providerSecret is not { IsEmpty: false } secret)
+                {
+                    return AccountOperationResult.ProviderFailure(
+                        new QuotaReadFailure(QuotaFailureKind.BindingUnavailable));
+                }
+
+                enrollmentResult = await keyEnrollment
+                    .EnrollAsync(request, secret, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                enrollmentResult = await _composition
+                    .EnrollAsync(request, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
             if (enrollmentResult.Enrollment is not { } enrollment)
             {
                 return FailedEnrollment(enrollmentResult);
             }
 
-            return await _bindingWorkflow
-                .BindNewAsync(request, enrollment, cancellationToken)
-                .ConfigureAwait(false);
+            AccountOperationResult result;
+            try
+            {
+                result = providerSecret is { } value
+                    ? await _bindingWorkflow
+                        .BindNewAsync(request, enrollment, value, cancellationToken)
+                        .ConfigureAwait(false)
+                    : await _bindingWorkflow
+                        .BindNewAsync(request, enrollment, cancellationToken)
+                        .ConfigureAwait(false);
+            }
+            catch (AccountCleanupException)
+            {
+                await ReconcileAfterOperationAsync().ConfigureAwait(false);
+                throw;
+            }
+
+            if (result.IsSuccess)
+            {
+                await SyncRuntimeAfterSuccessAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await ReconcileAfterOperationAsync().ConfigureAwait(false);
+            }
+
+            return result;
         }
         finally
         {
@@ -77,9 +141,26 @@ public sealed class AccountEnrollmentWorkflow
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (await ReconcileBeforeOperationAsync(false, cancellationToken)
+                .ConfigureAwait(false) is { } failure)
+            {
+                return failure;
+            }
+
             if (_runtime.Configuration is not { } configuration || !IsCurrentProvider(configuration))
             {
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+            }
+
+            if (configuration.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey)
+            {
+                return AccountOperationResult.ProviderFailure(
+                    new QuotaReadFailure(QuotaFailureKind.Unsupported));
+            }
+
+            if (!await _runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
+            {
+                return AccountOperationResult.DeferredActivation;
             }
 
             var enrollmentResult = await _composition
@@ -87,16 +168,75 @@ public sealed class AccountEnrollmentWorkflow
                 .ConfigureAwait(false);
             if (enrollmentResult.Enrollment is not { } enrollment)
             {
+                _runtime.PublishDisabled();
                 return FailedEnrollment(enrollmentResult);
             }
 
-            return await _bindingWorkflow
-                .RebindAsync(configuration, request, enrollment, cancellationToken)
-                .ConfigureAwait(false);
+            AccountOperationResult result;
+            try
+            {
+                result = await _bindingWorkflow
+                    .RebindAsync(configuration, request, enrollment, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (AccountCleanupException)
+            {
+                await ReconcileAfterOperationAsync().ConfigureAwait(false);
+                throw;
+            }
+
+            if (result.IsSuccess)
+            {
+                await SyncRuntimeAfterSuccessAsync().ConfigureAwait(false);
+            }
+            else
+            {
+                await ReconcileAfterOperationAsync().ConfigureAwait(false);
+            }
+
+            return result;
         }
         finally
         {
             _operationGate.Release();
+        }
+    }
+
+    private async Task<AccountOperationResult?> ReconcileBeforeOperationAsync(
+        bool allowUnreadable,
+        CancellationToken cancellationToken)
+    {
+        var load = await _bindingWorkflow.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var outcome = await AccountRuntimeReconciliation
+            .ReconcileAsync(load, _runtime, cancellationToken)
+            .ConfigureAwait(false);
+        return outcome switch
+        {
+            AccountReconciliationOutcome.Unreadable when !allowUnreadable =>
+                AccountOperationResult.StorageFailure,
+            AccountReconciliationOutcome.Deferred => AccountOperationResult.DeferredActivation,
+            _ => null,
+        };
+    }
+
+    private async Task ReconcileAfterOperationAsync()
+    {
+        var load = await _bindingWorkflow
+            .LoadAsync(CancellationToken.None)
+            .ConfigureAwait(false);
+        _ = await AccountRuntimeReconciliation
+            .ReconcileAsync(load, _runtime, CancellationToken.None)
+            .ConfigureAwait(false);
+    }
+
+    private async Task SyncRuntimeAfterSuccessAsync()
+    {
+        var load = await _bindingWorkflow
+            .LoadAsync(CancellationToken.None)
+            .ConfigureAwait(false);
+        if (load.Configuration is { } persisted && _runtime.HasAccount)
+        {
+            _runtime.UpdateConfiguration(persisted);
         }
     }
 }

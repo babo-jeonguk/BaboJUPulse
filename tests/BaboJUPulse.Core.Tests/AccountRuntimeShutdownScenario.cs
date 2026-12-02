@@ -68,7 +68,7 @@ internal static class AccountRuntimeShutdownScenario
         };
 
     private static AccountRuntime CreateRuntime(FakeQuotaProviderComposition composition) =>
-        new(
+        AccountRuntimeFactory.Create(
             new ManualTimeProvider(Start),
             QuotaRefreshPolicy.Default,
             composition,

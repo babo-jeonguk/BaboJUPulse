@@ -65,11 +65,31 @@ public sealed class AccountBindingService
             AccountKeyTarget.Create(providerId.Value, accountId.Value, keyId));
     }
 
+    public static ProviderSecret CreateProviderSecret(
+        ProviderId providerId,
+        QuotaAccountId accountId,
+        ReadOnlySpan<byte> value)
+    {
+        if (value.IsEmpty || value.Length > ProviderSecret.MaximumSecretBytes)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(value),
+                "The provider secret length is outside the supported range.");
+        }
+
+        var secretId = Guid.NewGuid();
+        return new ProviderSecret(
+            secretId,
+            value.ToArray(),
+            AccountKeyTarget.CreateProviderSecret(providerId.Value, accountId.Value, secretId));
+    }
+
     public AccountConfiguration CreateConfiguration(
         AccountEnrollmentRequest request,
         QuotaEnrollment enrollment,
         QuotaAccountId accountId,
-        BindingSecret secret)
+        BindingSecret secret,
+        Guid? providerSecretKeyId = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(enrollment);
@@ -86,6 +106,7 @@ public sealed class AccountBindingService
                 StringComparer.Ordinal),
             BindingKeyId = secret.KeyId,
             BindingFingerprint = secret.Fingerprint,
+            ProviderSecretKeyId = providerSecretKeyId,
             AuthorizationKind = enrollment.AuthorizationKind,
             LastVerifiedAt = _timeProvider.GetUtcNow(),
         };
@@ -110,16 +131,26 @@ public sealed class AccountBindingService
         _keyStore.Write(secret.Target, secret.Key.Span);
     }
 
-    public void DeleteKey(AccountConfiguration configuration)
+    public void WriteProviderSecret(ProviderSecret secret)
     {
-        ArgumentNullException.ThrowIfNull(configuration);
-        DeleteTarget(AccountKeyTarget.Create(
-            configuration.ProviderId,
-            configuration.AccountId,
-            configuration.BindingKeyId));
+        ArgumentNullException.ThrowIfNull(secret);
+        _keyStore.Write(secret.Target, secret.Value.Span);
     }
 
-    public void DeleteTarget(string target) => _keyStore.Delete(target);
+    public byte[]? ReadProviderSecret(AccountConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration.ProviderSecretKeyId is not { } secretId ||
+            secretId == Guid.Empty)
+        {
+            return null;
+        }
+
+        return _keyStore.Read(AccountKeyTarget.CreateProviderSecret(
+            configuration.ProviderId,
+            configuration.AccountId,
+            secretId));
+    }
 
     public static async Task<bool> TrySaveAsync(
         LocalAccountStore store,
@@ -143,16 +174,4 @@ public sealed class AccountBindingService
         UnauthorizedAccessException or
         Win32Exception or
         ArgumentException;
-
-    public static void DeleteTargetQuietly(IAccountKeyStore keyStore, string target)
-    {
-        ArgumentNullException.ThrowIfNull(keyStore);
-        try
-        {
-            keyStore.Delete(target);
-        }
-        catch (Exception exception) when (IsExpectedLocalFailure(exception))
-        {
-        }
-    }
 }

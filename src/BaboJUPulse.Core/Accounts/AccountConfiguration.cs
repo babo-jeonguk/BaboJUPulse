@@ -28,6 +28,18 @@ public sealed record AccountConfiguration
 
     public required string BindingFingerprint { get; init; }
 
+    /// <summary>
+    /// Opaque reference to the protected provider secret for a user-supplied-key
+    /// account. It is not the secret and is absent for delegated-login accounts.
+    /// </summary>
+    public Guid? ProviderSecretKeyId { get; init; }
+
+    /// <summary>
+    /// Opaque protected-entry targets that could not be deleted during a previous
+    /// transaction. Removal retries them before the configuration is removed.
+    /// </summary>
+    public IReadOnlyList<string>? PendingCleanupTargets { get; init; }
+
     public QuotaAuthorizationKind? AuthorizationKind { get; init; }
 
     public DateTimeOffset? LastVerifiedAt { get; init; }
@@ -64,9 +76,28 @@ public sealed record AccountConfiguration
             return false;
         }
 
+        if (PendingCleanupTargets is { } pendingCleanupTargets)
+        {
+            foreach (var target in pendingCleanupTargets)
+            {
+                if (!AccountKeyTarget.IsValidAccountTarget(target, ProviderId, AccountId))
+                {
+                    reason = "The pending account cleanup target is invalid for this account.";
+                    return false;
+                }
+            }
+        }
+
         if (AuthorizationKind is not { } authorizationKind || !Enum.IsDefined(authorizationKind))
         {
             reason = "The account authorization kind is not supported.";
+            return false;
+        }
+
+        if (authorizationKind == QuotaAuthorizationKind.UserSuppliedKey &&
+            (ProviderSecretKeyId is not { } providerSecretKeyId || providerSecretKeyId == Guid.Empty))
+        {
+            reason = "The protected provider secret reference is missing or invalid.";
             return false;
         }
 

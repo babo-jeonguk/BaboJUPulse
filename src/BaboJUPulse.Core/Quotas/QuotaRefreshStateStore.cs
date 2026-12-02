@@ -155,6 +155,14 @@ internal sealed class QuotaRefreshStateStore
                     _status = QuotaRefreshStatus.AccountMismatch;
                     _suspended = true;
                     break;
+                case QuotaFailureKind.BindingUnavailable:
+                    _status = QuotaRefreshStatus.BindingUnavailable;
+                    _suspended = true;
+                    break;
+                case QuotaFailureKind.Deferred:
+                    _status = QuotaRefreshStatus.Deferred;
+                    _suspended = true;
+                    break;
                 case QuotaFailureKind.Malformed:
                     _status = QuotaRefreshStatus.Malformed;
                     _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());

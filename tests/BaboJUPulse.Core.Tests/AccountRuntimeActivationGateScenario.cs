@@ -95,7 +95,7 @@ internal sealed class ActivationGateFixture : IDisposable
         RecordingComposition composition,
         List<QuotaRefreshStatus> statuses,
         ManualTimeProvider time) =>
-        new(
+        AccountRuntimeFactory.Create(
             time,
             CreatePolicy(),
             composition,

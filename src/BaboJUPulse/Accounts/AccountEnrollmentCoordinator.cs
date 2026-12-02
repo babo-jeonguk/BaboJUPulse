@@ -1,0 +1,88 @@
+using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Quotas;
+
+namespace BaboJUPulse.Accounts;
+
+/// <summary>
+/// Selects the explicit provider composition for enrollment and rebind. It is the host's
+/// small two-provider lookup, not a provider registry shared by runtime or presentation.
+/// </summary>
+internal sealed class AccountEnrollmentCoordinator
+{
+    private readonly AccountRuntime _runtime;
+    private readonly Dictionary<string, AccountEnrollmentWorkflow> _enrollments;
+
+    internal AccountEnrollmentCoordinator(
+        AccountRuntime runtime,
+        AccountBindingWorkflow bindingWorkflow,
+        IReadOnlyList<IQuotaProviderComposition> compositions,
+        SemaphoreSlim operationGate)
+    {
+        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(bindingWorkflow);
+        ArgumentNullException.ThrowIfNull(compositions);
+        ArgumentNullException.ThrowIfNull(operationGate);
+
+        _runtime = runtime;
+        _enrollments = new Dictionary<string, AccountEnrollmentWorkflow>(StringComparer.Ordinal);
+        foreach (var composition in compositions)
+        {
+            _enrollments.Add(
+                composition.ProviderId.Value,
+                new AccountEnrollmentWorkflow(
+                    runtime,
+                    bindingWorkflow,
+                    composition,
+                    operationGate));
+        }
+
+        Providers = compositions
+            .Select(composition => new AccountProviderChoice(
+                composition.ProviderId,
+                FormatDisplayName(composition.ProviderId)))
+            .ToArray();
+    }
+
+    internal IReadOnlyList<AccountProviderChoice> Providers { get; }
+
+    internal Task<AccountOperationResult> EnrollAsync(
+        ProviderId providerId,
+        AccountEnrollmentRequest request,
+        CancellationToken cancellationToken) =>
+        Find(providerId)?.EnrollAsync(request, cancellationToken) ?? Unsupported();
+
+    internal Task<AccountOperationResult> EnrollAsync(
+        ProviderId providerId,
+        AccountEnrollmentRequest request,
+        ReadOnlyMemory<byte> providerSecret,
+        CancellationToken cancellationToken) =>
+        Find(providerId)?.EnrollAsync(request, providerSecret, cancellationToken) ?? Unsupported();
+
+    internal Task<AccountOperationResult> RebindAsync(
+        AccountEnrollmentRequest request,
+        CancellationToken cancellationToken)
+    {
+        var configuration = _runtime.Configuration;
+        if (configuration is null)
+        {
+            return Unsupported();
+        }
+
+        return Find(new ProviderId(configuration.ProviderId))?.RebindAsync(request, cancellationToken) ??
+            Unsupported();
+    }
+
+    private AccountEnrollmentWorkflow? Find(ProviderId providerId) =>
+        _enrollments.TryGetValue(providerId.Value, out var enrollment) ? enrollment : null;
+
+    private static Task<AccountOperationResult> Unsupported() =>
+        Task.FromResult(AccountOperationResult.ProviderFailure(
+            new QuotaReadFailure(QuotaFailureKind.Unsupported)));
+
+    private static string FormatDisplayName(ProviderId providerId) => providerId.Value switch
+    {
+        "codex" => "Codex",
+        "opencode-go" => "OpenCode Go",
+        _ => providerId.Value,
+    };
+}

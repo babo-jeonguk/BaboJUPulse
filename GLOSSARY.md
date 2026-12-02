@@ -52,6 +52,14 @@ _Avoid_: user, login, profile, credential
 A user-chosen display name for an **Account**. It is a label, not an identity or a credential.
 _Avoid_: nickname, display name, username
 
+**User-Supplied Key**:
+A provider credential entered locally by the user and owned by BaboJUPulse for one **Account**. It is not the **Account** identity, and possession of a key does not prove a provider workspace or subscription identity.
+_Avoid_: token, secret, API key
+
+**Key-Bound Enrollment**:
+An **Account** enrollment whose local binding is the **User-Supplied Key** and a keyed fingerprint rather than a provider-verified subscription identity. It creates a fresh local account identity and treats the **Account Alias** as an unverified label.
+_Avoid_: verified account, workspace binding
+
 **Quota**:
 The subscription capacity that a **Provider** makes available to an **Account**, in the units that provider defines. Where the provider reports a **Quota Window**, quota is associated with that window.
 _Avoid_: credits, balance, limit, usage
@@ -98,6 +106,7 @@ _Avoid_: tray window, flyout, dashboard
 - **Dedicated GPU Memory** and **Shared GPU Memory** are separate quantities. Their bytes are separate, and only dedicated memory has a capacity that can support a percentage.
 - A **GPU Adapter** identity is session-local. It is not a stable identity across sessions and does not select a default adapter when more than one hardware adapter is present.
 - An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**.
+- A **Key-Bound Enrollment** creates a new **Account** and never deduplicates keys or infers that two keys belong to the same provider workspace.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.
 - A **Quota Reset** and a **Banked Reset** may affect quota reported through a **Quota Window**, but the exact relationship is provider-specific.

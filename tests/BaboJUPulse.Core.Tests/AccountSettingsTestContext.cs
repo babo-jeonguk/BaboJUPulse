@@ -6,7 +6,6 @@ namespace BaboJUPulse.Core.Tests;
 internal sealed class AccountSettingsTestContext : IDisposable
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-    private readonly SemaphoreSlim _operationGate = new(1, 1);
     private readonly ManualTimeProvider _time;
     private readonly TimeProvider _clock;
 
@@ -16,27 +15,29 @@ internal sealed class AccountSettingsTestContext : IDisposable
     {
         _time = new ManualTimeProvider(Start);
         _clock = timeProvider ?? _time;
-        Runtime = CreateRuntime(policy);
-        Workflow = new AccountBindingWorkflow(Binding.Store, Binding.Binding, Runtime);
+        Runtimes = CreateRuntimes(policy);
+        Workflow = new AccountBindingWorkflow(Binding.Store, Binding.Binding, Runtimes);
         Settings = new AccountSettingsService(
             Binding.Store,
-            Runtime,
+            Runtimes,
             Binding.Binding,
             Workflow,
-            _ => { },
-            _operationGate);
+            _ => { });
         Enrollment = new AccountEnrollmentWorkflow(
-            Runtime,
+            Runtimes,
             Workflow,
             Composition,
-            _operationGate);
+            Runtimes.OperationLimiter,
+            new AccountEnrollmentReservations());
     }
 
     internal AccountBindingTestContext Binding { get; } = new();
 
     internal FakeQuotaProviderComposition Composition { get; } = new();
 
-    internal AccountRuntime Runtime { get; }
+    internal AccountRuntimeSet Runtimes { get; }
+
+    internal AccountRuntime Runtime => Runtimes.Runtimes[0];
 
     internal bool HasPendingTimer(TimeSpan dueIn) => _time.HasPendingTimer(dueIn);
 
@@ -47,6 +48,13 @@ internal sealed class AccountSettingsTestContext : IDisposable
     internal AccountSettingsService Settings { get; }
 
     internal AccountEnrollmentWorkflow Enrollment { get; }
+
+    internal AccountRuntime SetLocalAccount(AccountConfiguration configuration)
+    {
+        var runtime = Runtimes.GetOrCreate(configuration);
+        runtime.SetLocalAccount(configuration);
+        return runtime;
+    }
 
     internal void WriteCorruptKey(AccountConfiguration configuration)
     {
@@ -68,17 +76,16 @@ internal sealed class AccountSettingsTestContext : IDisposable
         return true;
     }
 
-    private AccountRuntime CreateRuntime(QuotaRefreshPolicy? policy) =>
-        AccountRuntimeFactory.Create(
+    private AccountRuntimeSet CreateRuntimes(QuotaRefreshPolicy? policy) =>
+        new(
             _clock,
             policy ?? QuotaRefreshPolicy.Default,
-            Composition,
-            (_, _) => { });
+            new QuotaProviderCompositionResolver([Composition]),
+            (_, _, _) => { });
 
     public void Dispose()
     {
-        Runtime.Dispose();
-        _operationGate.Dispose();
+        Runtimes.Dispose();
         Binding.Dispose();
     }
 }

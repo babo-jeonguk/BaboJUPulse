@@ -4,10 +4,9 @@ using BaboJUPulse.Core.Quotas;
 namespace BaboJUPulse.Core.Tests;
 
 internal sealed record RetiredReadGateResult(
-    bool DeferredWhileRunning,
-    bool ReadyAfterCompletion,
+    bool OldRuntimeDeferred,
     int EnrollmentReadsWhileRunning,
-    bool RetriedEnrollmentSucceeded,
+    bool NewEnrollmentSucceededWhileRunning,
     int EnrollmentReadsAfterCompletion);
 
 internal static class AccountRuntimeRetiredReadScenario
@@ -18,26 +17,29 @@ internal static class AccountRuntimeRetiredReadScenario
         var provider = CreateBlockingProvider();
         await BindAndStartBlockedReadAsync(context, provider);
 
-        await context.Runtime.RemoveAsync();
-        await context.Binding.Store.SaveAsync(null, CancellationToken.None);
-        var deferred = !await context.Runtime.PrepareForEnrollmentAsync(CancellationToken.None);
-        var enrollmentWhileRunning = context.Enrollment.EnrollAsync(
+        var runtime = await RemoveAccountAsync(context);
+        var deferred = !await runtime.PrepareForEnrollmentAsync(CancellationToken.None);
+        var enrollmentWhileRunning = await context.Enrollment.EnrollAsync(
             AccountBindingTestContext.Input,
             CancellationToken.None);
-        await WaitForDeferralAsync(enrollmentWhileRunning);
         var readsWhileRunning = context.Composition.EnrollCalls;
 
         provider.ReleaseSuccess();
-        var ready = await WaitForPreparationAsync(context.Runtime);
-        var retried = await context.Enrollment.EnrollAsync(
-            AccountBindingTestContext.Input,
-            CancellationToken.None);
         return new RetiredReadGateResult(
             deferred,
-            ready,
             readsWhileRunning,
-            retried.IsSuccess,
+            enrollmentWhileRunning.IsSuccess,
             context.Composition.EnrollCalls);
+    }
+
+    private static async Task<AccountRuntime> RemoveAccountAsync(AccountSettingsTestContext context)
+    {
+        var runtime = context.Runtime;
+        var configuration = await context.Binding.LoadAsync();
+        Assert.NotNull(configuration);
+        _ = await context.Runtimes.RemoveAsync(new QuotaAccountId(configuration.AccountId));
+        _ = await context.Binding.Store.RemoveAsync(configuration.AccountId, CancellationToken.None);
+        return runtime;
     }
 
     private static QuotaRefreshPolicy CreatePolicy() =>
@@ -72,24 +74,4 @@ internal static class AccountRuntimeRetiredReadScenario
         await provider.WaitForCallsAsync(1);
     }
 
-    private static async Task WaitForDeferralAsync(Task<AccountOperationResult> operation)
-    {
-        var result = await operation.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.True(result.IsDeferredActivation);
-    }
-
-    private static async Task<bool> WaitForPreparationAsync(AccountRuntime runtime)
-    {
-        for (var attempt = 0; attempt < 100; attempt++)
-        {
-            if (await runtime.PrepareForEnrollmentAsync(CancellationToken.None))
-            {
-                return true;
-            }
-
-            await Task.Delay(10);
-        }
-
-        return false;
-    }
 }

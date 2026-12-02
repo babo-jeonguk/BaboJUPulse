@@ -2,11 +2,28 @@ using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Accounts;
 
+/// <summary>
+/// The legacy version-2 singular account envelope. It is read only for lazy migration;
+/// new writes use <see cref="AccountCollectionFile"/> version 3.
+/// </summary>
 public sealed record AccountConfigurationFile
 {
     public int Version { get; init; }
 
     public AccountConfiguration? Account { get; init; }
+}
+
+/// <summary>
+/// The version-3 account collection envelope. The per-account record is unchanged, so a
+/// version-2 record migrates without regeneration or re-enrollment.
+/// </summary>
+public sealed record AccountCollectionFile
+{
+    public const int CurrentVersion = 3;
+
+    public int Version { get; init; }
+
+    public IReadOnlyList<AccountConfiguration>? Accounts { get; init; }
 }
 
 public sealed record AccountConfiguration

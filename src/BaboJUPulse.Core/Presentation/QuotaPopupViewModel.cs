@@ -14,6 +14,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
 
     private readonly TimeProvider _timeProvider;
     private string _alias = string.Empty;
+    private string _providerName = string.Empty;
     private string _plan = string.Empty;
     private string _contextText = string.Empty;
     private string _statusText = "Quota monitoring is off.";
@@ -46,6 +47,12 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     {
         get => _alias;
         private set => SetField(ref _alias, value);
+    }
+
+    public string ProviderName
+    {
+        get => _providerName;
+        private set => SetField(ref _providerName, value);
     }
 
     public string Plan
@@ -197,6 +204,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         CanRebind = state.Account.AuthorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin;
         CanReplaceKey = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
         Alias = state.Account.Alias;
+        ProviderName = ProviderDisplayName.Format(state.Account.ProviderId);
         Plan = observation?.PlanLabel ?? "Plan unavailable";
         ContextText = isLocalCapture
             ? "Unverified local capture context; not a verified subscription identity. Backend source time is unavailable."
@@ -249,6 +257,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         CanRebind = false;
         CanReplaceKey = false;
         Alias = string.Empty;
+        ProviderName = string.Empty;
         Plan = string.Empty;
         ContextText = string.Empty;
         HasContext = false;

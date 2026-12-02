@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using BaboJUPulse.Core.Metrics;
@@ -38,6 +39,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     private bool _ramIsStale;
     private bool _gpuIsStale;
 
+
     public TrayPopupViewModel(
         TimeProvider timeProvider,
         TimeSpan freshnessExpiry,
@@ -58,11 +60,14 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         _timeProvider = timeProvider;
         _freshnessExpiry = freshnessExpiry;
         Quota = new QuotaPopupViewModel(timeProvider);
+        AccountList.PropertyChanged += OnAccountListPropertyChanged;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public QuotaPopupViewModel Quota { get; }
+
+    public AccountListViewModel AccountList { get; } = new();
 
     public string CpuValue
     {
@@ -187,9 +192,27 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         UpdateTrayText();
     }
 
-    public void UpdateQuota(QuotaAccountState? state, bool isEnabled) => Quota.Update(state, isEnabled);
+    public void UpdateQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
+    {
+        var wasSelected = AccountList.SelectedAccountId == accountId.Value;
+        AccountList.Update(accountId, state, isEnabled);
+        if (AccountList.Items.Count == 0)
+        {
+            Quota.Clear();
+            return;
+        }
 
-    public void ShowQuotaUnavailable(string message) => Quota.ShowUnavailable(message);
+        if (wasSelected || AccountList.SelectedAccount is not null)
+        {
+            RenderSelectedQuota();
+        }
+    }
+
+    public void ShowQuotaUnavailable(string message)
+    {
+        AccountList.ClearSelection();
+        Quota.ShowUnavailable(message);
+    }
 
     public void ShowQuotaNotice(string message) => Quota.ShowNotice(message);
 
@@ -198,7 +221,28 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         ApplyCpu();
         ApplyRam();
         ApplyGpu();
+        AccountList.Refresh();
+        RenderSelectedQuota();
         UpdateTrayText();
+    }
+
+    private void OnAccountListPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.Equals(e.PropertyName, nameof(AccountListViewModel.SelectedAccount), StringComparison.Ordinal))
+        {
+            RenderSelectedQuota();
+        }
+    }
+
+    private void RenderSelectedQuota()
+    {
+        if (AccountList.SelectedState is not { } state)
+        {
+            Quota.Clear();
+            return;
+        }
+
+        Quota.Update(state, AccountList.SelectedEnabled);
     }
 
     private void ApplyCpu()

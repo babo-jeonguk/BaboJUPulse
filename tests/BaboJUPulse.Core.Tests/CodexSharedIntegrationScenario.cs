@@ -30,26 +30,46 @@ internal static class CodexSharedIntegrationScenario
     private sealed class CodexSharedFixture : IDisposable
     {
         private readonly AccountBindingService _binding;
-        private readonly SemaphoreSlim _gate = new(1, 1);
         private readonly TaskCompletionSource<QuotaAccountState> _ready =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly AccountRuntime _runtime;
+        private readonly AccountRuntimeSet _runtimes;
 
         internal CodexSharedFixture()
         {
+            (_runtimes, _binding, Enrollment) = CreateComponents(Keys, Store.Store, Publish);
+        }
+
+        private static (
+            AccountRuntimeSet Runtimes,
+            AccountBindingService Binding,
+            AccountEnrollmentWorkflow Enrollment) CreateComponents(
+            InMemoryAccountKeyStore keys,
+            LocalAccountStore store,
+            Action<QuotaAccountId, QuotaAccountState?, bool> publish)
+        {
             var composition = new CodexProviderComposition(TimeProvider.System);
-            _binding = new AccountBindingService(Keys, TimeProvider.System);
-            _runtime = AccountRuntimeFactory.Create(
+            var binding = new AccountBindingService(keys, TimeProvider.System);
+            var runtimes = new AccountRuntimeSet(
                 TimeProvider.System,
                 QuotaRefreshPolicy.Default,
-                composition,
-                Publish);
-            var bindingWorkflow = new AccountBindingWorkflow(Store.Store, _binding, _runtime);
-            Enrollment = new AccountEnrollmentWorkflow(
-                _runtime,
+                new QuotaProviderCompositionResolver([composition]),
+                publish);
+            return (runtimes, binding, CreateEnrollment(store, binding, runtimes, composition));
+        }
+
+        private static AccountEnrollmentWorkflow CreateEnrollment(
+            LocalAccountStore store,
+            AccountBindingService binding,
+            AccountRuntimeSet runtimes,
+            CodexProviderComposition composition)
+        {
+            var bindingWorkflow = new AccountBindingWorkflow(store, binding, runtimes);
+            return new AccountEnrollmentWorkflow(
+                runtimes,
                 bindingWorkflow,
                 composition,
-                _gate);
+                runtimes.OperationLimiter,
+                new AccountEnrollmentReservations());
         }
 
         internal TempCodexHome Home { get; } = new("shared");
@@ -71,8 +91,9 @@ internal static class CodexSharedIntegrationScenario
         internal Task<QuotaAccountState> WaitForReadyAsync() =>
             _ready.Task.WaitAsync(TimeSpan.FromSeconds(20));
 
-        private void Publish(QuotaAccountState? state, bool enabled)
+        private void Publish(QuotaAccountId accountId, QuotaAccountState? state, bool enabled)
         {
+            _ = accountId;
             _ = enabled;
             if (state?.Status == QuotaRefreshStatus.Ready)
             {
@@ -82,8 +103,7 @@ internal static class CodexSharedIntegrationScenario
 
         public void Dispose()
         {
-            _runtime.Dispose();
-            _gate.Dispose();
+            _runtimes.Dispose();
             Store.Dispose();
             Home.Dispose();
         }

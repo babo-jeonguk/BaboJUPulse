@@ -5,7 +5,8 @@ using BaboJUPulse.Infrastructure;
 namespace BaboJUPulse.Accounts;
 
 internal sealed record AccountManagerComponents(
-    AccountRuntime Runtime,
+    LocalAccountStore Store,
+    AccountRuntimeSet Runtimes,
     AccountEnrollmentCoordinator Enrollment,
     AccountSettingsService Settings);
 
@@ -13,8 +14,7 @@ internal sealed record AccountManagerInputs(
     LocalAccountStore Store,
     TimeProvider TimeProvider,
     IReadOnlyList<IQuotaProviderComposition> Compositions,
-    SemaphoreSlim OperationGate,
-    Action<QuotaAccountState?, bool> Publish,
+    Action<QuotaAccountId, QuotaAccountState?, bool> Publish,
     Action<string> ShowMessage);
 
 internal static class AccountManagerComposition
@@ -22,57 +22,64 @@ internal static class AccountManagerComposition
     internal static AccountManagerComponents Create(AccountManagerInputs inputs)
     {
         ArgumentNullException.ThrowIfNull(inputs);
-        return CreateComponents(inputs);
-    }
 
-    private static AccountManagerComponents CreateComponents(AccountManagerInputs inputs)
-    {
-        var binding = CreateBinding(inputs.TimeProvider);
+        var binding = new AccountBindingService(new WindowsAccountKeyStore(), inputs.TimeProvider);
         var resolver = new QuotaProviderCompositionResolver(inputs.Compositions);
-        var runtime = CreateRuntime(inputs, binding, resolver);
-        return CreateComponents(
-            inputs,
-            binding,
-            runtime,
-            CreateBindingWorkflow(inputs, binding, runtime, resolver));
+        var runtimes = CreateRuntimes(inputs, binding, resolver);
+        var bindingWorkflow = CreateBindingWorkflow(inputs, binding, runtimes, resolver);
+        return new AccountManagerComponents(
+            inputs.Store,
+            runtimes,
+            CreateEnrollment(inputs, runtimes, bindingWorkflow),
+            CreateSettings(inputs, binding, runtimes, bindingWorkflow));
     }
 
-    private static AccountBindingWorkflow CreateBindingWorkflow(
-        AccountManagerInputs inputs,
-        AccountBindingService binding,
-        AccountRuntime runtime,
-        QuotaProviderCompositionResolver resolver) =>
-        new(
-            inputs.Store,
-            binding,
-            runtime,
-            new AccountLocalState(
-                CreateLocalStateCleanup(resolver),
-                CreateLocalStateEnrollment(resolver)));
-
-    private static AccountManagerComponents CreateComponents(
-        AccountManagerInputs inputs,
-        AccountBindingService binding,
-        AccountRuntime runtime,
-        AccountBindingWorkflow bindingWorkflow) =>
-        new(
-            runtime,
-            CreateEnrollment(runtime, bindingWorkflow, inputs),
-            CreateSettings(binding, runtime, bindingWorkflow, inputs));
-
-    private static AccountBindingService CreateBinding(TimeProvider timeProvider) =>
-        new(new WindowsAccountKeyStore(), timeProvider);
-
-    private static AccountRuntime CreateRuntime(
+    private static AccountRuntimeSet CreateRuntimes(
         AccountManagerInputs inputs,
         AccountBindingService binding,
         QuotaProviderCompositionResolver resolver) =>
-        AccountRuntimeFactory.Create(
+        new(
             inputs.TimeProvider,
             QuotaRefreshPolicy.Default,
             resolver,
             inputs.Publish,
             configuration => binding.ReadProviderSecret(configuration));
+
+    private static AccountBindingWorkflow CreateBindingWorkflow(
+        AccountManagerInputs inputs,
+        AccountBindingService binding,
+        AccountRuntimeSet runtimes,
+        QuotaProviderCompositionResolver resolver) =>
+        new(
+            inputs.Store,
+            binding,
+            runtimes,
+            new AccountLocalState(
+                CreateLocalStateCleanup(resolver),
+                CreateLocalStateEnrollment(resolver)));
+
+    private static AccountSettingsService CreateSettings(
+        AccountManagerInputs inputs,
+        AccountBindingService binding,
+        AccountRuntimeSet runtimes,
+        AccountBindingWorkflow bindingWorkflow) =>
+        new(
+            inputs.Store,
+            runtimes,
+            binding,
+            bindingWorkflow,
+            inputs.ShowMessage);
+
+    private static AccountEnrollmentCoordinator CreateEnrollment(
+        AccountManagerInputs inputs,
+        AccountRuntimeSet runtimes,
+        AccountBindingWorkflow bindingWorkflow) =>
+        new(
+            runtimes,
+            bindingWorkflow,
+            inputs.Compositions,
+            runtimes.OperationLimiter,
+            new AccountEnrollmentReservations());
 
     private static Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>>
         CreateLocalStateCleanup(QuotaProviderCompositionResolver resolver) =>
@@ -93,23 +100,4 @@ internal static class AccountManagerComposition
                 ? enrollment.CreateLocalStateAsync(settings, cancellationToken)
                 : Task.FromResult(true);
         };
-
-    private static AccountEnrollmentCoordinator CreateEnrollment(
-        AccountRuntime runtime,
-        AccountBindingWorkflow bindingWorkflow,
-        AccountManagerInputs inputs) =>
-        new(runtime, bindingWorkflow, inputs.Compositions, inputs.OperationGate);
-
-    private static AccountSettingsService CreateSettings(
-        AccountBindingService binding,
-        AccountRuntime runtime,
-        AccountBindingWorkflow bindingWorkflow,
-        AccountManagerInputs inputs) =>
-        new(
-            inputs.Store,
-            runtime,
-            binding,
-            bindingWorkflow,
-            inputs.ShowMessage,
-            inputs.OperationGate);
 }

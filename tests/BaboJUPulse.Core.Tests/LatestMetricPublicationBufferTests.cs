@@ -98,23 +98,31 @@ public sealed class LatestMetricPublicationBufferTests
     }
 
     [Fact]
-    public void QuotaPublicationCoalescesAndCanExplicitlyClear()
+    public void QuotaPublicationsCoalescePerAccountAndCarryExplicitRemoval()
     {
         var buffer = new LatestMetricPublicationBuffer();
-        var state = QuotaState();
+        var first = QuotaState();
+        var second = QuotaState();
 
-        Assert.True(buffer.PublishQuota(state, isEnabled: true));
-        Assert.False(buffer.PublishQuota(state, isEnabled: true));
+        Assert.True(buffer.PublishQuota(first.Account.AccountId, first, isEnabled: true));
+        Assert.False(buffer.PublishQuota(first.Account.AccountId, first, isEnabled: true));
+        Assert.False(buffer.PublishQuota(second.Account.AccountId, second, isEnabled: true));
         var batch = buffer.Drain();
         Assert.True(batch.HasQuotaUpdate);
-        Assert.True(batch.QuotaEnabled);
-        Assert.Same(state, batch.Quota);
+        Assert.Equal(2, batch.QuotaPublications.Count);
+        Assert.Contains(
+            batch.QuotaPublications,
+            publication => publication.AccountId == first.Account.AccountId &&
+                ReferenceEquals(publication.State, first) &&
+                publication.Enabled);
 
-        Assert.True(buffer.PublishQuota(null, isEnabled: false));
+        Assert.True(buffer.PublishQuota(first.Account.AccountId, null, isEnabled: false));
         var cleared = buffer.Drain();
         Assert.True(cleared.HasQuotaUpdate);
-        Assert.Null(cleared.Quota);
-        Assert.False(cleared.QuotaEnabled);
+        Assert.Single(cleared.QuotaPublications);
+        Assert.Equal(first.Account.AccountId, cleared.QuotaPublications[0].AccountId);
+        Assert.Null(cleared.QuotaPublications[0].State);
+        Assert.False(cleared.QuotaPublications[0].Enabled);
     }
 
     [Fact]

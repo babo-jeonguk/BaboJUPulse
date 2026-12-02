@@ -52,6 +52,8 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     public QuotaAccount? Account => _account;
 
+    internal Task RetiredReadsCompletion => _retiredReads.Completion;
+
     public QuotaAccountState? GetCurrentState() =>
         !_enabled && _localState is not null
             ? _localState
@@ -315,14 +317,19 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         return result.Outcome == QuotaRefreshShutdownOutcome.TimedOut;
     }
 
-    public async Task RemoveAsync()
+    /// <summary>
+    /// Stops and clears this Account. Returns true when an owned read outlived the bounded
+    /// stop grace; the caller must retain this runtime until
+    /// <see cref="RetiredReadsCompletion"/> completes before disposing it.
+    /// </summary>
+    public async Task<bool> RemoveAsync()
     {
         QuotaRefreshCoordinator? coordinator;
         lock (_stateGate)
         {
             if (_disposed)
             {
-                return;
+                return false;
             }
 
             _publicationGate.Invalidate();
@@ -334,11 +341,13 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             _localState = null;
         }
 
+        var timedOut = false;
         if (coordinator is not null)
         {
             var stopResult = await coordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
             if (stopResult.Outcome == QuotaRefreshShutdownOutcome.TimedOut)
             {
+                timedOut = true;
                 _retiredReads.Add(coordinator);
             }
             else
@@ -348,6 +357,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         }
 
         _publish(null, false);
+        return timedOut;
     }
 
     public void Dispose()
@@ -366,18 +376,16 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             _enabled = false;
         }
 
-        if (coordinator is null)
+        if (coordinator is not null)
         {
-            return;
-        }
+            var stopTask = coordinator.StopAsync(ShutdownGrace);
+            lock (_stateGate)
+            {
+                _stopTask ??= stopTask;
+            }
 
-        var stopTask = coordinator.StopAsync(ShutdownGrace);
-        lock (_stateGate)
-        {
-            _stopTask ??= stopTask;
+            coordinator.Dispose();
         }
-
-        coordinator.Dispose();
     }
 
     private QuotaRefreshCoordinator CreateCoordinator(
@@ -385,15 +393,17 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         byte[] key,
         object generation)
     {
-        var verifier = new HmacQuotaBindingVerifier(key, configuration.BindingFingerprint);
+        HmacQuotaBindingVerifier? verifier =
+            new HmacQuotaBindingVerifier(key, configuration.BindingFingerprint);
         try
         {
-            return CreateCoordinator(configuration, verifier, generation);
+            var coordinator = CreateCoordinator(configuration, verifier, generation);
+            verifier = null;
+            return coordinator;
         }
-        catch
+        finally
         {
-            verifier.Dispose();
-            throw;
+            verifier?.Dispose();
         }
     }
 
@@ -402,17 +412,10 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         HmacQuotaBindingVerifier verifier,
         object generation)
     {
-        var provider = CreateProvider(configuration, verifier);
-        var ownedResource = new OwnedQuotaResources(verifier, provider as IDisposable);
+        var ownedResource = CreateOwnedResources(configuration, verifier);
         try
         {
-            return new QuotaRefreshCoordinator(
-                configuration.CreateQuotaAccount(),
-                provider,
-                _policy,
-                _timeProvider,
-                state => _publicationGate.TryPublish(generation, () => _publish(state, _enabled)),
-                ownedResource: ownedResource);
+            return BuildCoordinator(configuration, ownedResource, generation);
         }
         catch
         {
@@ -420,6 +423,37 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             throw;
         }
     }
+
+    private OwnedQuotaResources CreateOwnedResources(
+        AccountConfiguration configuration,
+        HmacQuotaBindingVerifier verifier)
+    {
+        var provider = CreateProvider(configuration, verifier);
+        return new OwnedQuotaResources(verifier, provider);
+    }
+
+    private QuotaRefreshCoordinator BuildCoordinator(
+        AccountConfiguration configuration,
+        OwnedQuotaResources ownedResource,
+        object generation)
+    {
+        return new QuotaRefreshCoordinator(
+            configuration.CreateQuotaAccount(),
+            ownedResource.Provider,
+            _policy,
+            _timeProvider,
+            CreatePublisher(generation),
+            ownedResource: ownedResource,
+            acquireOperationLease: AcquireOperationLease);
+    }
+
+    private Action<QuotaAccountState> CreatePublisher(object generation) =>
+        state => _publicationGate.TryPublish(generation, () => _publish(state, _enabled));
+
+    private Func<CancellationToken, Task<IDisposable>>? AcquireOperationLease =>
+        _providerFactory.OperationLimiter is { } limiter
+            ? limiter.AcquireAsync
+            : null;
 
     private IQuotaProvider CreateProvider(
         AccountConfiguration configuration,
@@ -456,16 +490,31 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     private sealed class OwnedQuotaResources : IDisposable
     {
-        private readonly IDisposable?[] _resources;
+        private readonly HmacQuotaBindingVerifier _verifier;
+        private readonly IDisposable? _providerResource;
+        private bool _disposed;
 
-        internal OwnedQuotaResources(params IDisposable?[] resources) => _resources = resources;
+        internal OwnedQuotaResources(
+            HmacQuotaBindingVerifier verifier,
+            IQuotaProvider provider)
+        {
+            _verifier = verifier;
+            Provider = provider;
+            _providerResource = provider as IDisposable;
+        }
+
+        internal IQuotaProvider Provider { get; }
 
         public void Dispose()
         {
-            for (var index = _resources.Length - 1; index >= 0; index--)
+            if (_disposed)
             {
-                _resources[index]?.Dispose();
+                return;
             }
+
+            _disposed = true;
+            _providerResource?.Dispose();
+            _verifier.Dispose();
         }
     }
 }

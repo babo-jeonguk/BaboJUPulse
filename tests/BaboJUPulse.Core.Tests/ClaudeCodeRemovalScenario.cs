@@ -129,21 +129,23 @@ internal sealed class ClaudeCodeRemovalServices : IDisposable
     internal ClaudeCodeRemovalServices(DateTimeOffset start)
     {
         Store = CreateStore();
-        Gate = CreateGate();
         CaptureRoot = CreateCaptureRoot(Store);
         Time = new ManualTimeProvider(start);
         Composition = new ClaudeCodeProviderComposition(Time, CaptureRoot);
         Keys = new InMemoryAccountKeyStore();
         var binding = CreateBinding(Keys, Time);
-        Runtime = CreateRuntime(Time, Composition);
-        var workflow = CreateWorkflow(Store, binding, Runtime, Composition);
-        Enrollment = new AccountEnrollmentWorkflow(Runtime, workflow, Composition, Gate);
-        Settings = CreateSettings(Store, Runtime, binding, workflow, Gate);
+        Runtimes = CreateRuntimes(Time, Composition);
+        var workflow = CreateWorkflow(Store, binding, Runtimes, Composition);
+        Enrollment = new AccountEnrollmentWorkflow(
+            Runtimes,
+            workflow,
+            Composition,
+            Runtimes.OperationLimiter,
+            new AccountEnrollmentReservations());
+        Settings = CreateSettings(Store, Runtimes, binding, workflow);
     }
 
     private static AccountStoreTestSupport.TempStore CreateStore() => new();
-
-    private static SemaphoreSlim CreateGate() => new(1, 1);
 
     private static string CreateCaptureRoot(AccountStoreTestSupport.TempStore store) =>
         Path.Combine(store.Directory, "capture");
@@ -153,24 +155,24 @@ internal sealed class ClaudeCodeRemovalServices : IDisposable
         TimeProvider time) =>
         new(keys, time);
 
-    private static AccountRuntime CreateRuntime(
+    private static AccountRuntimeSet CreateRuntimes(
         TimeProvider time,
         ClaudeCodeProviderComposition composition) =>
-        AccountRuntimeFactory.Create(
+        new(
             time,
             new QuotaRefreshPolicy(minimumManualRefreshAge: TimeSpan.Zero),
-            composition,
-            static (_, _) => { });
+            new QuotaProviderCompositionResolver([composition]),
+            static (_, _, _) => { });
 
     private static AccountBindingWorkflow CreateWorkflow(
         AccountStoreTestSupport.TempStore store,
         AccountBindingService binding,
-        AccountRuntime runtime,
+        AccountRuntimeSet runtimes,
         ClaudeCodeProviderComposition composition) =>
         new(
             store.Store,
             binding,
-            runtime,
+            runtimes,
             new AccountLocalState(
                 (_, settings, _) =>
                     composition.RemoveLocalStateAsync(settings, CancellationToken.None),
@@ -179,21 +181,19 @@ internal sealed class ClaudeCodeRemovalServices : IDisposable
 
     private static AccountSettingsService CreateSettings(
         AccountStoreTestSupport.TempStore store,
-        AccountRuntime runtime,
+        AccountRuntimeSet runtimes,
         AccountBindingService binding,
-        AccountBindingWorkflow workflow,
-        SemaphoreSlim gate) =>
+        AccountBindingWorkflow workflow) =>
         new(
             store.Store,
-            runtime,
+            runtimes,
             binding,
             workflow,
-            static _ => { },
-            gate);
+            static _ => { });
 
     internal AccountStoreTestSupport.TempStore Store { get; }
 
-    internal SemaphoreSlim Gate { get; }
+    internal AccountRuntimeSet Runtimes { get; }
 
     internal string CaptureRoot { get; }
 
@@ -203,7 +203,7 @@ internal sealed class ClaudeCodeRemovalServices : IDisposable
 
     internal InMemoryAccountKeyStore Keys { get; }
 
-    internal AccountRuntime Runtime { get; }
+    internal AccountRuntime Runtime => Runtimes.Runtimes[0];
 
     internal AccountEnrollmentWorkflow Enrollment { get; }
 
@@ -211,8 +211,7 @@ internal sealed class ClaudeCodeRemovalServices : IDisposable
 
     public void Dispose()
     {
-        Runtime.Dispose();
-        Gate.Dispose();
+        Runtimes.Dispose();
         Store.Dispose();
     }
 }

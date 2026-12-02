@@ -14,12 +14,16 @@ internal sealed class AccountProviderFactory
 
     internal AccountProviderFactory(
         QuotaProviderCompositionResolver compositions,
-        Func<AccountConfiguration, byte[]?>? providerSecretReader)
+        Func<AccountConfiguration, byte[]?>? providerSecretReader,
+        IProviderOperationLimiter? operationLimiter = null)
     {
         ArgumentNullException.ThrowIfNull(compositions);
         _compositions = compositions;
         _providerSecretReader = providerSecretReader;
+        OperationLimiter = operationLimiter;
     }
+
+    internal IProviderOperationLimiter? OperationLimiter { get; }
 
     internal IQuotaProvider Create(
         AccountConfiguration configuration,

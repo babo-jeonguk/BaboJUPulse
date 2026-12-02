@@ -1,30 +1,28 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Accounts;
 
 public sealed record AccountProviderChoice(ProviderId ProviderId, string DisplayName);
 
 /// <summary>
-/// Facade for one explicitly configured provider account. Provider enrollment,
-/// composition resolution, local settings, and the running refresh runtime are separate
-/// modules; the shared operation gate keeps their local state transitions serialized.
+/// Facade for the local **Account Collection**. Enrollment, composition resolution,
+/// local settings, and every running refresh runtime are separate modules; lifecycle
+/// commands target one explicit **QuotaAccountId** and never an alias or list index.
 /// </summary>
 internal sealed class AccountManager : IDisposable
 {
-    private readonly AccountRuntime _runtime;
+    private readonly LocalAccountStore _store;
+    private readonly AccountRuntimeSet _runtimes;
     private readonly AccountEnrollmentCoordinator _enrollment;
     private readonly AccountSettingsService _settings;
-    private readonly SemaphoreSlim _operationGate = new(1, 1);
     private bool _disposed;
-    private bool _stopped;
 
     internal AccountManager(
         LocalAccountStore store,
         TimeProvider timeProvider,
         IReadOnlyList<IQuotaProviderComposition> compositions,
-        Action<QuotaAccountState?, bool> publish,
+        Action<QuotaAccountId, QuotaAccountState?, bool> publish,
         Action<string> showMessage)
     {
         ArgumentNullException.ThrowIfNull(store);
@@ -43,25 +41,58 @@ internal sealed class AccountManager : IDisposable
                 store,
                 timeProvider,
                 compositions,
-                _operationGate,
                 publish,
                 showMessage));
-        _runtime = components.Runtime;
+        _store = store;
+        _runtimes = components.Runtimes;
         _enrollment = components.Enrollment;
         _settings = components.Settings;
     }
 
     internal IReadOnlyList<AccountProviderChoice> Providers => _enrollment.Providers;
 
-    internal bool IsEnabled => _runtime.IsEnabled;
+    internal async Task<IReadOnlyList<AccountProviderChoice>> GetAvailableProvidersAsync(
+        CancellationToken cancellationToken)
+    {
+        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (load.IsReadOnly)
+        {
+            return [];
+        }
 
-    internal bool HasAccount => _runtime.HasAccount;
+        var reserved = load.Accounts
+            .Select(account => account.ProviderId)
+            .ToHashSet(StringComparer.Ordinal);
+        return _enrollment.Providers
+            .Where(provider => !reserved.Contains(provider.ProviderId.Value))
+            .ToArray();
+    }
 
-    internal QuotaAccountState? GetCurrentState() => _runtime.GetCurrentState();
+    internal AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>
+        _runtimes.TryGet(accountId, out var runtime) ? runtime.Configuration : null;
 
-    internal bool TryRequestRefresh(QuotaRefreshTrigger trigger) => _runtime.TryRequestRefresh(trigger);
+    internal async Task<AccountConfiguration?> FindConfigurationAsync(
+        ProviderId providerId,
+        CancellationToken cancellationToken)
+    {
+        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return load.Accounts.FirstOrDefault(account => string.Equals(
+            account.ProviderId,
+            providerId.Value,
+            StringComparison.Ordinal));
+    }
 
-    internal Task LoadAsync(CancellationToken cancellationToken) => _settings.LoadAsync(cancellationToken);
+    internal bool IsEnabled(QuotaAccountId accountId) =>
+        _runtimes.TryGet(accountId, out var runtime) && runtime.IsEnabled;
+
+    internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
+        _runtimes.TryGet(accountId, out var runtime) ? runtime.GetCurrentState() : null;
+
+    internal bool TryRequestRefresh(QuotaAccountId accountId, QuotaRefreshTrigger trigger) =>
+        _runtimes.TryGet(accountId, out var runtime) && runtime.TryRequestRefresh(trigger);
+
+    internal Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken) =>
+        _settings.LoadAsync(cancellationToken);
 
     internal Task<AccountOperationResult> EnrollAsync(
         ProviderId providerId,
@@ -77,40 +108,33 @@ internal sealed class AccountManager : IDisposable
         _enrollment.EnrollAsync(providerId, request, providerSecret, cancellationToken);
 
     internal Task<AccountOperationResult> RebindAsync(
+        QuotaAccountId accountId,
         AccountEnrollmentRequest request,
         CancellationToken cancellationToken) =>
-        _enrollment.RebindAsync(request, cancellationToken);
+        _enrollment.RebindAsync(accountId, request, cancellationToken);
 
-    internal Task<AccountOperationResult> EnableAsync(CancellationToken cancellationToken) =>
-        _settings.EnableAsync(cancellationToken);
+    internal Task<AccountOperationResult> EnableAsync(
+        QuotaAccountId accountId,
+        CancellationToken cancellationToken) =>
+        _settings.EnableAsync(accountId, cancellationToken);
 
-    internal Task<AccountOperationResult> DisableAsync(CancellationToken cancellationToken) =>
-        _settings.DisableAsync(cancellationToken);
+    internal Task<AccountOperationResult> DisableAsync(
+        QuotaAccountId accountId,
+        CancellationToken cancellationToken) =>
+        _settings.DisableAsync(accountId, cancellationToken);
 
-    internal Task<AccountOperationResult> UpdateAliasAsync(string alias, CancellationToken cancellationToken) =>
-        _settings.UpdateAliasAsync(alias, cancellationToken);
+    internal Task<AccountOperationResult> UpdateAliasAsync(
+        QuotaAccountId accountId,
+        string alias,
+        CancellationToken cancellationToken) =>
+        _settings.UpdateAliasAsync(accountId, alias, cancellationToken);
 
-    internal Task<AccountOperationResult> RemoveAsync(CancellationToken cancellationToken) =>
-        _settings.RemoveAsync(cancellationToken);
+    internal Task<AccountOperationResult> RemoveAsync(
+        QuotaAccountId accountId,
+        CancellationToken cancellationToken) =>
+        _settings.RemoveAsync(accountId, cancellationToken);
 
-    internal async Task<bool> StopAsync()
-    {
-        var timedOut = false;
-        await _operationGate.WaitAsync().ConfigureAwait(false);
-        try
-        {
-            timedOut = await _runtime.StopAsync().ConfigureAwait(false);
-            _stopped = true;
-        }
-        finally
-        {
-            _operationGate.Release();
-        }
-
-        return timedOut;
-    }
-
-    internal AccountConfiguration? Configuration => _runtime.Configuration;
+    internal Task<bool> StopAsync() => _runtimes.StopAllAsync();
 
     public void Dispose()
     {
@@ -120,10 +144,7 @@ internal sealed class AccountManager : IDisposable
         }
 
         _disposed = true;
-        _runtime.Dispose();
-        if (_stopped)
-        {
-            _operationGate.Dispose();
-        }
+        _runtimes.Dispose();
+        _store.Dispose();
     }
 }

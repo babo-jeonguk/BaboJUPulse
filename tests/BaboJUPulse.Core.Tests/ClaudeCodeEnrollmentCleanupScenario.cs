@@ -25,13 +25,19 @@ internal sealed class ClaudeCodeEnrollmentCleanupServices : IDisposable
     {
         CaptureRoot = Path.Combine(Store.Directory, "capture");
         Composition = new ClaudeCodeProviderComposition(Time, CaptureRoot);
-        Binding = new AccountBindingService(Keys, Time);
-        Runtime = CreateRuntime();
         Faults = new ClaudeCodeLocalStateFaults(Composition, CaptureRoot);
-        Workflow = CreateWorkflow();
-        Settings = CreateSettings();
-        Enrollment = CreateEnrollment();
+        var components = ClaudeCodeEnrollmentCleanupFactory.Create(
+            Time,
+            Store.Store,
+            Keys,
+            Composition,
+            Faults);
+        Runtimes = components.Runtimes;
+        Settings = components.Settings;
+        Enrollment = components.Enrollment;
     }
+
+    internal AccountRuntimeSet Runtimes { get; private set; }
 
     internal AccountStoreTestSupport.TempStore Store { get; } = new();
 
@@ -39,19 +45,13 @@ internal sealed class ClaudeCodeEnrollmentCleanupServices : IDisposable
 
     internal ManualTimeProvider Time { get; } = new(Start);
 
-    internal SemaphoreSlim Gate { get; } = new(1, 1);
-
     internal string CaptureRoot { get; }
 
     internal ClaudeCodeProviderComposition Composition { get; }
 
-    internal AccountBindingService Binding { get; }
-
-    internal AccountRuntime Runtime { get; private set; }
+    internal AccountRuntime Runtime => Runtimes.Runtimes[0];
 
     internal ClaudeCodeLocalStateFaults Faults { get; }
-
-    internal AccountBindingWorkflow Workflow { get; private set; }
 
     internal AccountSettingsService Settings { get; private set; }
 
@@ -67,40 +67,87 @@ internal sealed class ClaudeCodeEnrollmentCleanupServices : IDisposable
 
     internal async Task RestartAsync()
     {
-        Runtime.Dispose();
-        Runtime = CreateRuntime();
-        Workflow = CreateWorkflow();
-        Settings = CreateSettings();
-        Enrollment = CreateEnrollment();
+        Runtimes.Dispose();
+        var components = ClaudeCodeEnrollmentCleanupFactory.Create(
+            Time,
+            Store.Store,
+            Keys,
+            Composition,
+            Faults);
+        Runtimes = components.Runtimes;
+        Settings = components.Settings;
+        Enrollment = components.Enrollment;
         await Settings.LoadAsync(CancellationToken.None);
     }
 
-    private AccountRuntime CreateRuntime() =>
-        AccountRuntimeFactory.Create(
-            Time,
-            new QuotaRefreshPolicy(minimumManualRefreshAge: TimeSpan.Zero),
-            Composition,
-            static (_, _) => { });
-
-    private AccountBindingWorkflow CreateWorkflow() =>
-        new(
-            Store.Store,
-            Binding,
-            Runtime,
-            new AccountLocalState(Faults.RemoveAsync, Faults.CreateAsync));
-
-    private AccountSettingsService CreateSettings() =>
-        new(Store.Store, Runtime, Binding, Workflow, static _ => { }, Gate);
-
-    private AccountEnrollmentWorkflow CreateEnrollment() =>
-        new(Runtime, Workflow, Composition, Gate);
-
     public void Dispose()
     {
-        Runtime.Dispose();
-        Gate.Dispose();
+        Runtimes.Dispose();
         Store.Dispose();
     }
+}
+
+internal sealed record ClaudeCodeEnrollmentCleanupComponents(
+    AccountRuntimeSet Runtimes,
+    AccountSettingsService Settings,
+    AccountEnrollmentWorkflow Enrollment);
+
+internal static class ClaudeCodeEnrollmentCleanupFactory
+{
+    internal static ClaudeCodeEnrollmentCleanupComponents Create(
+        TimeProvider time,
+        LocalAccountStore store,
+        InMemoryAccountKeyStore keys,
+        ClaudeCodeProviderComposition composition,
+        ClaudeCodeLocalStateFaults faults)
+    {
+        var binding = new AccountBindingService(keys, time);
+        AccountRuntimeSet? runtimes = CreateRuntimes(time, composition);
+        try
+        {
+            var workflow = CreateWorkflow(store, binding, runtimes, faults);
+            var settings = new AccountSettingsService(store, runtimes, binding, workflow, static _ => { });
+            var enrollment = CreateEnrollment(runtimes, workflow, composition);
+            var components = new ClaudeCodeEnrollmentCleanupComponents(runtimes, settings, enrollment);
+            runtimes = null;
+            return components;
+        }
+        finally
+        {
+            runtimes?.Dispose();
+        }
+    }
+
+    private static AccountRuntimeSet CreateRuntimes(
+        TimeProvider time,
+        ClaudeCodeProviderComposition composition) =>
+        new(
+            time,
+            new QuotaRefreshPolicy(minimumManualRefreshAge: TimeSpan.Zero),
+            new QuotaProviderCompositionResolver([composition]),
+            static (_, _, _) => { });
+
+    private static AccountBindingWorkflow CreateWorkflow(
+        LocalAccountStore store,
+        AccountBindingService binding,
+        AccountRuntimeSet runtimes,
+        ClaudeCodeLocalStateFaults faults) =>
+        new(
+            store,
+            binding,
+            runtimes,
+            new AccountLocalState(faults.RemoveAsync, faults.CreateAsync));
+
+    private static AccountEnrollmentWorkflow CreateEnrollment(
+        AccountRuntimeSet runtimes,
+        AccountBindingWorkflow workflow,
+        ClaudeCodeProviderComposition composition) =>
+        new(
+            runtimes,
+            workflow,
+            composition,
+            runtimes.OperationLimiter,
+            new AccountEnrollmentReservations());
 }
 
 internal sealed class ClaudeCodeLocalStateFaults

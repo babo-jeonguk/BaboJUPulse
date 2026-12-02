@@ -13,7 +13,7 @@ internal static class AccountSettingsTestSupport
             CancellationToken.None);
         var configuration = await context.Binding.LoadAsync() ??
             throw new InvalidOperationException("The test account was not persisted.");
-        context.Runtime.SetLocalAccount(configuration);
+        context.SetLocalAccount(configuration);
         return configuration;
     }
 

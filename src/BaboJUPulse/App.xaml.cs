@@ -1,10 +1,5 @@
-using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
-using System.Windows.Markup;
-using BaboJUPulse.Core.Metrics;
 using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Sampling;
 using BaboJUPulse.Infrastructure;
 using BaboJUPulse.Tray;
 
@@ -25,40 +20,16 @@ public partial class App : System.Windows.Application, IDisposable
     private TrayPopupViewModel? _viewModel;
     private TrayIconHost? _trayIcon;
     private TrayUiUpdater? _uiUpdater;
-    private SystemMetricsMonitor? _monitor;
+    private SystemMetricsHost? _metricsHost;
     private AccountUiController? _accountUiController;
-    private Task<SamplingShutdownResult>? _shutdownTask;
+    private Task<bool>? _shutdownTask;
     private volatile bool _isShuttingDown;
     private bool _disposed;
 
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
-
-        try
-        {
-            Start();
-        }
-        catch (ArgumentException)
-        {
-            FailStartup();
-        }
-        catch (InvalidOperationException)
-        {
-            FailStartup();
-        }
-        catch (IOException)
-        {
-            FailStartup();
-        }
-        catch (ExternalException)
-        {
-            FailStartup();
-        }
-        catch (XamlParseException)
-        {
-            FailStartup();
-        }
+        AppStartup.Run(Start, FailStartup);
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -86,7 +57,7 @@ public partial class App : System.Windows.Application, IDisposable
             _uiUpdater?.Stop();
             _uiUpdater = null;
             _ = BeginShutdownAsync();
-            _monitor?.Dispose();
+            _metricsHost?.Dispose();
             _accountUiController?.Dispose();
             _accountUiController = null;
             _trayIcon?.Dispose();
@@ -111,9 +82,9 @@ public partial class App : System.Windows.Application, IDisposable
             _trayIcon,
             Dispatcher,
             FreshnessTickInterval,
-            () => _accountUiController?.GetCurrentState(),
-            () => _accountUiController?.IsEnabled ?? false);
-        _accountUiController = AccountUiController.TryCreate(
+            accountId => _accountUiController?.GetCurrentState(accountId),
+            accountId => _accountUiController?.IsEnabled(accountId) ?? false);
+        _accountUiController = AccountUiControllerFactory.TryCreate(
             _timeProvider,
             _uiUpdater.PublishQuota,
             _popup,
@@ -131,21 +102,20 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void StartSampling()
     {
-        _monitor = SystemMetricsComposition.Create(
+        if (_uiUpdater is not { } updater)
+        {
+            return;
+        }
+
+        _metricsHost = new SystemMetricsHost(
             _timeProvider,
             SamplingInterval,
             GpuSamplingInterval,
-            PublishCpu,
-            PublishRam,
-            PublishGpu);
-        _monitor.Start();
+            updater.PublishCpu,
+            updater.PublishRam,
+            updater.PublishGpu);
+        _metricsHost.Start();
     }
-
-    private void PublishCpu(CpuUtilizationReading reading) => _uiUpdater?.PublishCpu(reading);
-
-    private void PublishRam(RamUsageReading reading) => _uiUpdater?.PublishRam(reading);
-
-    private void PublishGpu(GpuMetricsReading reading) => _uiUpdater?.PublishGpu(reading);
 
     private void OpenPopup()
     {
@@ -192,14 +162,14 @@ public partial class App : System.Windows.Application, IDisposable
         }
 
         _isShuttingDown = true;
-        var outcome = SamplingShutdownOutcome.Completed;
+        var timedOut = false;
         try
         {
-            outcome = (await BeginShutdownAsync()).Outcome;
+            timedOut = await BeginShutdownAsync();
         }
         finally
         {
-            Shutdown(outcome == SamplingShutdownOutcome.TimedOut ? 1 : 0);
+            Shutdown(timedOut ? 1 : 0);
         }
     }
 
@@ -215,7 +185,7 @@ public partial class App : System.Windows.Application, IDisposable
         Shutdown();
     }
 
-    private Task<SamplingShutdownResult> BeginShutdownAsync()
+    private Task<bool> BeginShutdownAsync()
     {
         lock (_shutdownGate)
         {
@@ -223,18 +193,12 @@ public partial class App : System.Windows.Application, IDisposable
         }
     }
 
-    private async Task<SamplingShutdownResult> StopSamplingAsync()
+    private async Task<bool> StopSamplingAsync()
     {
         _uiUpdater?.Stop();
         var quotaTimedOut = _accountUiController is not null && await _accountUiController.StopAsync();
-        var monitor = _monitor;
-        var metricResult = monitor is null
-            ? SamplingShutdownResult.Completed
-            : await monitor.StopAsync(ShutdownGrace);
-
-        return quotaTimedOut || metricResult.Outcome == SamplingShutdownOutcome.TimedOut
-            ? SamplingShutdownResult.TimedOut
-            : metricResult;
+        var metricsTimedOut = _metricsHost is not null && await _metricsHost.StopAsync(ShutdownGrace);
+        return quotaTimedOut || metricsTimedOut;
     }
 
     private void FailStartup()

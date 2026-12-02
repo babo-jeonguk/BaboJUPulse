@@ -1,28 +1,116 @@
+using System.Globalization;
 using System.IO;
-using System.Text.Json;
-using System.Text.Json.Serialization;
+using System.Text;
 
 namespace BaboJUPulse.Core.Accounts;
 
-public sealed record LocalAccountLoadResult(
-    AccountConfiguration? Configuration,
-    bool RequiresReconfirmation);
+public enum AccountCollectionProblemKind
+{
+    InvalidRecord,
+    DuplicateAccountId,
+    DuplicateCaptureGeneration,
+}
 
 /// <summary>
-/// Stores the minimal non-secret account configuration beside the current user's
-/// local application data. Writes use a temporary file in the same directory and an
-/// atomic replace. The file is not roaming and is marked not content-indexed.
+/// A non-destructive description of a record-level collection problem. It never carries
+/// raw record content, credentials, or capture material.
 /// </summary>
-public sealed class LocalAccountStore
+public sealed record AccountCollectionProblem(
+    AccountCollectionProblemKind Kind,
+    Guid? AccountId,
+    string Reason);
+
+/// <summary>
+/// The typed result of reading the local account configuration. A collection with any
+/// problem is read-only recovery: <see cref="Accounts"/> exposes uniquely valid records
+/// for display only and never authorizes a read, cleanup, or rewrite.
+/// </summary>
+public sealed record LocalAccountLoadResult
 {
-    private static readonly JsonSerializerOptions SerializerOptions = new()
+    public LocalAccountLoadResult(
+        IReadOnlyList<AccountConfiguration> accounts,
+        IReadOnlyList<AccountCollectionProblem> problems,
+        bool envelopeUnreadable,
+        bool isLegacyVersion2)
     {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-    };
+        ArgumentNullException.ThrowIfNull(accounts);
+        ArgumentNullException.ThrowIfNull(problems);
+
+        Accounts = accounts;
+        Problems = problems;
+        EnvelopeUnreadable = envelopeUnreadable;
+        IsLegacyVersion2 = isLegacyVersion2;
+    }
+
+    public IReadOnlyList<AccountConfiguration> Accounts { get; }
+
+    public IReadOnlyList<AccountCollectionProblem> Problems { get; }
+
+    public bool EnvelopeUnreadable { get; }
+
+    public bool IsLegacyVersion2 { get; }
+
+    public bool IsReadOnly => EnvelopeUnreadable || Problems.Count > 0;
+
+    public bool RequiresReconfirmation => IsReadOnly;
+
+    public AccountConfiguration? Configuration =>
+        !IsReadOnly && Accounts.Count == 1 ? Accounts[0] : null;
+
+    public static LocalAccountLoadResult Missing { get; } = new([], [], false, false);
+}
+
+public enum AccountStoreOutcome
+{
+    Success,
+    ReadOnly,
+    LimitReached,
+    DuplicateProvider,
+    DuplicateAccountId,
+    AccountNotFound,
+    StorageFailure,
+}
+
+public sealed record AccountStoreResult(AccountStoreOutcome Outcome)
+{
+    public bool IsSuccess => Outcome == AccountStoreOutcome.Success;
+
+    public static AccountStoreResult Success { get; } = new(AccountStoreOutcome.Success);
+
+    public static AccountStoreResult StorageFailure { get; } = new(AccountStoreOutcome.StorageFailure);
+
+    public static AccountStoreResult ReadOnly { get; } = new(AccountStoreOutcome.ReadOnly);
+}
+
+/// <summary>
+/// Stores the local non-secret **Account Collection**. Version-2 reads are migrated
+/// lazily on the first successful mutation. Every mutation is account-scoped, serialized
+/// in-process and across processes through a same-directory lease, and written through a
+/// same-directory temporary file. Invalid or ambiguously owned records make the whole
+/// collection read-only rather than silently rewriting or dropping them.
+/// </summary>
+public sealed class LocalAccountStore : IDisposable
+{
+    /// <summary>
+    /// This release permits one Account for each of the four implemented Providers.
+    /// The schema is provider-neutral and does not encode that product limit.
+    /// </summary>
+    public const int MaximumEnrollmentSlots = 4;
+
+    /// <summary>
+    /// A larger parse bound keeps an unexpected hand-edited file read-only instead of
+    /// partially loading it. It is not a product promise.
+    /// </summary>
+    public const int MaximumParsedRecords = 32;
+
+    public const int MaximumFileBytes = 256 * 1024;
+
+    private static readonly TimeSpan CrossProcessLeaseTimeout = TimeSpan.FromSeconds(5);
 
     private readonly string _filePath;
+    private readonly IAccountStoreFileSystem _fileSystem;
+    private readonly SemaphoreSlim _mutationGate = new(1, 1);
+    private bool _disposed;
 
     public LocalAccountStore()
         : this(CreateDefaultPath())
@@ -30,127 +118,246 @@ public sealed class LocalAccountStore
     }
 
     public LocalAccountStore(string filePath)
+        : this(filePath, PhysicalAccountStoreFileSystem.Instance)
+    {
+    }
+
+    internal LocalAccountStore(string filePath, IAccountStoreFileSystem fileSystem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(fileSystem);
         _filePath = Path.GetFullPath(filePath);
+        _fileSystem = fileSystem;
     }
 
     public string FilePath => _filePath;
 
     public async Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken)
     {
-        if (!File.Exists(_filePath))
-        {
-            return new LocalAccountLoadResult(null, RequiresReconfirmation: false);
-        }
-
-        string json;
-        try
-        {
-            json = await File.ReadAllTextAsync(_filePath, cancellationToken).ConfigureAwait(false);
-        }
-        catch (IOException)
-        {
-            return new LocalAccountLoadResult(null, RequiresReconfirmation: true);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return new LocalAccountLoadResult(null, RequiresReconfirmation: true);
-        }
-
-        try
-        {
-            var file = JsonSerializer.Deserialize<AccountConfigurationFile>(json, SerializerOptions);
-            if (file is null ||
-                file.Version != AccountConfiguration.CurrentVersion ||
-                file.Account is null ||
-                !file.Account.IsUsable(out _))
-            {
-                return new LocalAccountLoadResult(null, RequiresReconfirmation: true);
-            }
-
-            return new LocalAccountLoadResult(file.Account, RequiresReconfirmation: false);
-        }
-        catch (JsonException)
-        {
-            return new LocalAccountLoadResult(null, RequiresReconfirmation: true);
-        }
+        var read = await _fileSystem
+            .ReadAllTextAsync(_filePath, MaximumFileBytes, cancellationToken)
+            .ConfigureAwait(false);
+        return AccountCollectionReader.Read(read);
     }
 
-    public async Task SaveAsync(AccountConfiguration? configuration, CancellationToken cancellationToken)
+    /// <summary>
+    /// Adds one new Account only when the collection is healthy, the provider has no
+    /// reserved record, and the account identity is unique.
+    /// </summary>
+    public Task<AccountStoreResult> AddAsync(
+        AccountConfiguration configuration,
+        CancellationToken cancellationToken)
     {
-        if (configuration is null)
+        ArgumentNullException.ThrowIfNull(configuration);
+        return MutateAsync(
+            records =>
+            {
+                if (!configuration.IsUsable(out _))
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.StorageFailure);
+                }
+
+                if (records.Count >= MaximumEnrollmentSlots)
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.LimitReached);
+                }
+
+                if (records.Any(record => record.AccountId == configuration.AccountId))
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.DuplicateAccountId);
+                }
+
+                if (records.Any(record => string.Equals(
+                    record.ProviderId,
+                    configuration.ProviderId,
+                    StringComparison.Ordinal)))
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.DuplicateProvider);
+                }
+
+                return MutationResult.Accepted([.. records, configuration]);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Replaces exactly one existing record by its local account identity. It never
+    /// creates a missing record and never changes an unrelated record.
+    /// </summary>
+    public Task<AccountStoreResult> UpdateAsync(
+        AccountConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return MutateAsync(
+            records =>
+            {
+                if (!configuration.IsUsable(out _))
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.StorageFailure);
+                }
+
+                var index = IndexOf(records, configuration.AccountId);
+                if (index < 0)
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.AccountNotFound);
+                }
+
+                if (records.Where((_, candidate) => candidate != index).Any(record =>
+                    string.Equals(record.ProviderId, configuration.ProviderId, StringComparison.Ordinal)))
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.DuplicateProvider);
+                }
+
+                var updated = records.ToArray();
+                updated[index] = configuration;
+                return MutationResult.Accepted(updated);
+            },
+            cancellationToken);
+    }
+
+    /// <summary>
+    /// Removes exactly one record by its local account identity. An already-absent record
+    /// is a successful idempotent retry.
+    /// </summary>
+    public Task<AccountStoreResult> RemoveAsync(
+        Guid accountId,
+        CancellationToken cancellationToken) =>
+        MutateAsync(
+            records =>
+            {
+                var index = IndexOf(records, accountId);
+                if (index < 0)
+                {
+                    return MutationResult.Accepted(records);
+                }
+
+                var remaining = records.ToList();
+                remaining.RemoveAt(index);
+                return MutationResult.Accepted(remaining);
+            },
+            cancellationToken);
+
+    public void Dispose()
+    {
+        if (_disposed)
         {
-            await DeleteAsync(cancellationToken).ConfigureAwait(false);
             return;
         }
 
-        if (!configuration.IsUsable(out var reason))
-        {
-            throw new ArgumentException(reason, nameof(configuration));
-        }
+        _disposed = true;
+        _mutationGate.Dispose();
+    }
 
-        var directory = Path.GetDirectoryName(_filePath) ??
-            throw new InvalidOperationException("The account configuration directory is unavailable.");
-        Directory.CreateDirectory(directory);
-
-        var temporaryPath = Path.Combine(
-            directory,
-            $"{Path.GetFileName(_filePath)}.{Guid.NewGuid():N}.tmp");
-        var file = new AccountConfigurationFile
-        {
-            Version = AccountConfiguration.CurrentVersion,
-            Account = configuration,
-        };
-
+    private async Task<AccountStoreResult> MutateAsync(
+        Func<IReadOnlyList<AccountConfiguration>, MutationResult> mutation,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(mutation);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        await _mutationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            await WriteFileAsync(temporaryPath, file, cancellationToken).ConfigureAwait(false);
-            ReplaceFile(temporaryPath, _filePath);
+            using var lease = await _fileSystem
+                .AcquireExclusiveLeaseAsync(_filePath, CrossProcessLeaseTimeout, cancellationToken)
+                .ConfigureAwait(false);
+            return await MutateUnderLeaseAsync(mutation, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception) ||
+            exception is TimeoutException)
+        {
+            return AccountStoreResult.StorageFailure;
         }
         finally
         {
-            if (File.Exists(temporaryPath))
-            {
-                File.Delete(temporaryPath);
-            }
+            _mutationGate.Release();
         }
     }
 
-    public Task DeleteAsync(CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (File.Exists(_filePath))
-        {
-            File.Delete(_filePath);
-        }
-
-        return Task.CompletedTask;
-    }
-
-    private static async Task WriteFileAsync(
-        string temporaryPath,
-        AccountConfigurationFile file,
+    private async Task<AccountStoreResult> MutateUnderLeaseAsync(
+        Func<IReadOnlyList<AccountConfiguration>, MutationResult> mutation,
         CancellationToken cancellationToken)
     {
-        await using var stream = new FileStream(
-            temporaryPath,
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            FileOptions.Asynchronous | FileOptions.WriteThrough);
-        await JsonSerializer.SerializeAsync(stream, file, SerializerOptions, cancellationToken).ConfigureAwait(false);
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+        CleanupOwnedTemporaryFiles();
+        var load = await ReadCurrentAsync(cancellationToken).ConfigureAwait(false);
+        if (load.IsReadOnly)
+        {
+            return AccountStoreResult.ReadOnly;
+        }
+
+        return await ApplyAsync(mutation, load.Accounts, cancellationToken).ConfigureAwait(false);
     }
 
-    private static void ReplaceFile(string temporaryPath, string destinationPath)
+    private async Task<LocalAccountLoadResult> ReadCurrentAsync(CancellationToken cancellationToken)
     {
-        File.Move(temporaryPath, destinationPath, overwrite: true);
-        if (OperatingSystem.IsWindows())
+        var read = await _fileSystem
+            .ReadAllTextAsync(_filePath, MaximumFileBytes, cancellationToken)
+            .ConfigureAwait(false);
+        return AccountCollectionReader.Read(read);
+    }
+
+    private async Task<AccountStoreResult> ApplyAsync(
+        Func<IReadOnlyList<AccountConfiguration>, MutationResult> mutation,
+        IReadOnlyList<AccountConfiguration> records,
+        CancellationToken cancellationToken)
+    {
+        var result = mutation(records);
+        if (result.Records is null)
         {
-            File.SetAttributes(destinationPath, File.GetAttributes(destinationPath) | FileAttributes.NotContentIndexed);
+            return new AccountStoreResult(result.Outcome);
         }
+
+        if (result.Records.Count == 0)
+        {
+            _fileSystem.Delete(_filePath);
+            return AccountStoreResult.Success;
+        }
+
+        return await AccountCollectionWriter
+            .CommitAsync(_fileSystem, _filePath, result.Records, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private void CleanupOwnedTemporaryFiles()
+    {
+        var directory = Path.GetDirectoryName(_filePath);
+        if (string.IsNullOrEmpty(directory) || !Directory.Exists(directory))
+        {
+            return;
+        }
+
+        foreach (var candidate in _fileSystem.EnumerateOwnedTemporaryFiles(directory, Path.GetFileName(_filePath)))
+        {
+            TryDelete(candidate);
+        }
+    }
+
+    private void TryDelete(string path)
+    {
+        try
+        {
+            _fileSystem.Delete(path);
+        }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+        {
+        }
+    }
+
+    private static int IndexOf(IReadOnlyList<AccountConfiguration> records, Guid accountId)
+    {
+        for (var index = 0; index < records.Count; index++)
+        {
+            if (records[index].AccountId == accountId)
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private static string CreateDefaultPath()
@@ -162,5 +369,209 @@ public sealed class LocalAccountStore
         }
 
         return Path.Combine(localApplicationData, "BaboJUPulse", "accounts.json");
+    }
+
+    private readonly record struct MutationResult(
+        AccountStoreOutcome Outcome,
+        IReadOnlyList<AccountConfiguration>? Records)
+    {
+        internal static MutationResult Accepted(IReadOnlyList<AccountConfiguration> records) =>
+            new(AccountStoreOutcome.Success, records);
+
+        internal static MutationResult Rejected(AccountStoreOutcome outcome) => new(outcome, null);
+    }
+}
+
+internal enum AccountFileReadStatus
+{
+    Missing,
+    Success,
+    TooLarge,
+    Failed,
+}
+
+internal sealed record AccountFileReadResult(AccountFileReadStatus Status, string Text)
+{
+    internal static AccountFileReadResult Missing { get; } = new(AccountFileReadStatus.Missing, string.Empty);
+
+    internal static AccountFileReadResult Failed { get; } = new(AccountFileReadStatus.Failed, string.Empty);
+}
+
+internal interface IAccountStoreFileSystem
+{
+    Task<AccountFileReadResult> ReadAllTextAsync(
+        string path,
+        int maximumBytes,
+        CancellationToken cancellationToken);
+
+    Task WriteAllTextAsync(string path, string text, CancellationToken cancellationToken);
+
+    void MoveReplace(string sourcePath, string destinationPath);
+
+    void Delete(string path);
+
+    void CreateDirectory(string path);
+
+    IEnumerable<string> EnumerateOwnedTemporaryFiles(string directory, string fileNamePrefix);
+
+    Task<IDisposable> AcquireExclusiveLeaseAsync(
+        string path,
+        TimeSpan timeout,
+        CancellationToken cancellationToken);
+}
+
+internal sealed class PhysicalAccountStoreFileSystem : IAccountStoreFileSystem
+{
+    private static readonly UTF8Encoding StrictUtf8Instance = new(
+        encoderShouldEmitUTF8Identifier: false,
+        throwOnInvalidBytes: true);
+
+    internal static PhysicalAccountStoreFileSystem Instance { get; } = new();
+
+    public async Task<AccountFileReadResult> ReadAllTextAsync(
+        string path,
+        int maximumBytes,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 4096,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[8192];
+            while (true)
+            {
+                var read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false);
+                if (read == 0)
+                {
+                    break;
+                }
+
+                if (buffer.Length + read > maximumBytes)
+                {
+                    return new AccountFileReadResult(AccountFileReadStatus.TooLarge, string.Empty);
+                }
+
+                await buffer
+                    .WriteAsync(chunk.AsMemory(0, read), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            return new AccountFileReadResult(
+                AccountFileReadStatus.Success,
+                StrictUtf8Instance.GetString(buffer.ToArray()));
+        }
+        catch (FileNotFoundException)
+        {
+            return AccountFileReadResult.Missing;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return AccountFileReadResult.Missing;
+        }
+        catch (IOException)
+        {
+            return AccountFileReadResult.Failed;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return AccountFileReadResult.Failed;
+        }
+        catch (DecoderFallbackException)
+        {
+            return AccountFileReadResult.Failed;
+        }
+    }
+
+    public async Task WriteAllTextAsync(string path, string text, CancellationToken cancellationToken)
+    {
+        await using var stream = new FileStream(
+            path,
+            FileMode.CreateNew,
+            FileAccess.Write,
+            FileShare.None,
+            bufferSize: 4096,
+            FileOptions.Asynchronous | FileOptions.WriteThrough);
+        await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+        await writer.WriteAsync(text.AsMemory(), cancellationToken).ConfigureAwait(false);
+        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
+        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public void MoveReplace(string sourcePath, string destinationPath)
+    {
+        File.Move(sourcePath, destinationPath, overwrite: true);
+        if (OperatingSystem.IsWindows())
+        {
+            try
+            {
+                File.SetAttributes(
+                    destinationPath,
+                    File.GetAttributes(destinationPath) | FileAttributes.NotContentIndexed);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    public void Delete(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
+    public void CreateDirectory(string path) => Directory.CreateDirectory(path);
+
+    public IEnumerable<string> EnumerateOwnedTemporaryFiles(string directory, string fileNamePrefix) =>
+        Directory.EnumerateFiles(
+            directory,
+            string.Create(CultureInfo.InvariantCulture, $"{fileNamePrefix}.*.tmp"));
+
+    public async Task<IDisposable> AcquireExclusiveLeaseAsync(
+        string path,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        var leasePath = path + ".lock";
+        var directory = Path.GetDirectoryName(leasePath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var deadline = DateTimeOffset.UtcNow + timeout;
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return new FileStream(
+                    leasePath,
+                    FileMode.OpenOrCreate,
+                    FileAccess.ReadWrite,
+                    FileShare.None,
+                    bufferSize: 1,
+                    FileOptions.None);
+            }
+            catch (IOException) when (DateTimeOffset.UtcNow < deadline)
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(25), cancellationToken).ConfigureAwait(false);
+            }
+            catch (IOException exception)
+            {
+                throw new TimeoutException("The account collection lease could not be acquired.", exception);
+            }
+        }
     }
 }

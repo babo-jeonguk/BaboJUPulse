@@ -154,6 +154,29 @@ internal sealed class ClaudeCodeCaptureStore
         return WriteSnapshotCore(paths, generation, contextMarker, payload, receivedAt);
     }
 
+    /// <summary>
+    /// Reports whether any app-owned generation directory may remain without naming one.
+    /// A query failure is treated as possibly-owned so removal never claims success while
+    /// capture state may still exist.
+    /// </summary>
+    internal bool HasGenerationState()
+    {
+        try
+        {
+            return Directory.Exists(_rootDirectory) &&
+                Directory.EnumerateDirectories(_rootDirectory)
+                    .Any(path => Guid.TryParseExact(Path.GetFileName(path), "D", out _));
+        }
+        catch (IOException)
+        {
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
     internal bool Remove(Guid generation, CancellationToken cancellationToken)
     {
         var paths = ClaudeCodeCapturePaths.Create(_rootDirectory, generation);

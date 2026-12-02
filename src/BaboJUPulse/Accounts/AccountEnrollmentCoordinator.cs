@@ -5,35 +5,39 @@ namespace BaboJUPulse.Accounts;
 
 /// <summary>
 /// Selects the explicit provider composition for enrollment and rebind. It is the host's
-/// small two-provider lookup, not a provider registry shared by runtime or presentation.
+/// small lookup, not a provider registry shared by runtime or presentation. All provider
+/// workflows share one enrollment reservation set and one operation bound.
 /// </summary>
 internal sealed class AccountEnrollmentCoordinator
 {
-    private readonly AccountRuntime _runtime;
     private readonly Dictionary<string, AccountEnrollmentWorkflow> _enrollments;
+    private readonly AccountRuntimeSet _runtimes;
 
     internal AccountEnrollmentCoordinator(
-        AccountRuntime runtime,
+        AccountRuntimeSet runtimes,
         AccountBindingWorkflow bindingWorkflow,
         IReadOnlyList<IQuotaProviderComposition> compositions,
-        SemaphoreSlim operationGate)
+        IProviderOperationLimiter operationLimiter,
+        AccountEnrollmentReservations reservations)
     {
-        ArgumentNullException.ThrowIfNull(runtime);
+        ArgumentNullException.ThrowIfNull(runtimes);
         ArgumentNullException.ThrowIfNull(bindingWorkflow);
         ArgumentNullException.ThrowIfNull(compositions);
-        ArgumentNullException.ThrowIfNull(operationGate);
+        ArgumentNullException.ThrowIfNull(operationLimiter);
+        ArgumentNullException.ThrowIfNull(reservations);
 
-        _runtime = runtime;
+        _runtimes = runtimes;
         _enrollments = new Dictionary<string, AccountEnrollmentWorkflow>(StringComparer.Ordinal);
         foreach (var composition in compositions)
         {
             _enrollments.Add(
                 composition.ProviderId.Value,
                 new AccountEnrollmentWorkflow(
-                    runtime,
+                    runtimes,
                     bindingWorkflow,
                     composition,
-                    operationGate));
+                    operationLimiter,
+                    reservations));
         }
 
         Providers = compositions
@@ -59,17 +63,20 @@ internal sealed class AccountEnrollmentCoordinator
         Find(providerId)?.EnrollAsync(request, providerSecret, cancellationToken) ?? Unsupported();
 
     internal Task<AccountOperationResult> RebindAsync(
+        QuotaAccountId accountId,
         AccountEnrollmentRequest request,
         CancellationToken cancellationToken)
     {
-        var configuration = _runtime.Configuration;
-        if (configuration is null)
+        if (!_runtimes.TryGet(accountId, out var runtime) ||
+            runtime.Configuration is not { } configuration)
         {
             return Unsupported();
         }
 
-        return Find(new ProviderId(configuration.ProviderId))?.RebindAsync(request, cancellationToken) ??
-            Unsupported();
+        return Find(new ProviderId(configuration.ProviderId))?.RebindAsync(
+            accountId,
+            request,
+            cancellationToken) ?? Unsupported();
     }
 
     private AccountEnrollmentWorkflow? Find(ProviderId providerId) =>

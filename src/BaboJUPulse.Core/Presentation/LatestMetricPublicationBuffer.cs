@@ -16,8 +16,7 @@ public sealed class LatestMetricPublicationBuffer
     private CpuUtilizationReading? _cpu;
     private RamUsageReading? _ram;
     private GpuMetricsReading? _gpu;
-    private QuotaAccountState? _quota;
-    private bool _quotaEnabled;
+    private readonly Dictionary<Guid, QuotaAccountPublication> _quotaPublications = [];
     private bool _quotaUpdated;
     private bool _drainPending;
     private bool _stopped;
@@ -87,7 +86,7 @@ public sealed class LatestMetricPublicationBuffer
     /// Stores the latest quota state. Returns <see langword="true"/> only when the
     /// caller must schedule a drain.
     /// </summary>
-    public bool PublishQuota(QuotaAccountState? state, bool isEnabled)
+    public bool PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
         lock (_gate)
         {
@@ -96,8 +95,7 @@ public sealed class LatestMetricPublicationBuffer
                 return false;
             }
 
-            _quota = state;
-            _quotaEnabled = isEnabled;
+            _quotaPublications[accountId.Value] = new QuotaAccountPublication(accountId, state, isEnabled);
             _quotaUpdated = true;
             return TryArmDrain();
         }
@@ -120,13 +118,12 @@ public sealed class LatestMetricPublicationBuffer
                 _cpu,
                 _ram,
                 _gpu,
-                _quota,
-                _quotaEnabled,
+                [.. _quotaPublications.Values],
                 _quotaUpdated);
             _cpu = null;
             _ram = null;
             _gpu = null;
-            _quota = null;
+            _quotaPublications.Clear();
             _quotaUpdated = false;
             _drainPending = false;
             return publications;
@@ -145,7 +142,7 @@ public sealed class LatestMetricPublicationBuffer
             _cpu = null;
             _ram = null;
             _gpu = null;
-            _quota = null;
+            _quotaPublications.Clear();
             _quotaUpdated = false;
             _drainPending = false;
         }
@@ -163,12 +160,16 @@ public sealed class LatestMetricPublicationBuffer
     }
 }
 
+public readonly record struct QuotaAccountPublication(
+    QuotaAccountId AccountId,
+    QuotaAccountState? State,
+    bool Enabled);
+
 public readonly record struct LatestMetricPublications(
     CpuUtilizationReading? Cpu,
     RamUsageReading? Ram,
     GpuMetricsReading? Gpu,
-    QuotaAccountState? Quota,
-    bool QuotaEnabled,
+    IReadOnlyList<QuotaAccountPublication> QuotaPublications,
     bool HasQuotaUpdate)
 {
     public static LatestMetricPublications Empty => default;

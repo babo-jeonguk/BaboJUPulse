@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
 
@@ -5,6 +7,12 @@ namespace BaboJUPulse.Core.Tests;
 
 public sealed class LocalAccountStoreTests
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
     [Fact]
     public async Task MissingFileIsNotCorrupt()
     {
@@ -12,57 +20,275 @@ public sealed class LocalAccountStoreTests
 
         var load = await temp.Store.LoadAsync(CancellationToken.None);
 
-        Assert.Null(load.Configuration);
+        Assert.Empty(load.Accounts);
+        Assert.Empty(load.Problems);
         Assert.False(load.RequiresReconfirmation);
+        Assert.False(load.IsReadOnly);
     }
 
     [Fact]
-    public async Task RoundTripPersistsOnlyMinimalConfiguration()
+    public async Task AddingOneAccountWritesAHealthyVersionThreeCollection()
     {
         using var temp = new AccountStoreTestSupport.TempStore();
-        await temp.SaveAsync();
+        var configuration = temp.CreateConfiguration();
 
+        var result = await temp.Store.AddAsync(configuration, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
         var load = await temp.Store.LoadAsync(CancellationToken.None);
-        var configuration = load.Configuration;
-
-        Assert.NotNull(configuration);
-        Assert.True(load.RequiresReconfirmation == false);
-        Assert.Equal("Work account", configuration.Alias);
-        Assert.Equal("codex", configuration.ProviderId);
-        Assert.Equal(QuotaAuthorizationKind.DelegatedProviderLogin, configuration.AuthorizationKind);
-        Assert.Equal(Path.Combine(temp.Directory, "codex.exe"), configuration.ProviderSettings["executablePath"]);
-        Assert.NotEqual(Guid.Empty, configuration.BindingKeyId);
-        Assert.False(string.IsNullOrWhiteSpace(configuration.BindingFingerprint));
-
+        Assert.NotNull(load.Configuration);
+        Assert.Equal(configuration.AccountId, load.Configuration.AccountId);
+        Assert.Equal("Work account", load.Configuration.Alias);
+        Assert.Equal(QuotaAuthorizationKind.DelegatedProviderLogin, load.Configuration.AuthorizationKind);
+        Assert.False(load.IsLegacyVersion2);
         var json = temp.ReadRaw();
+        Assert.Contains("\"version\": 3", json, StringComparison.Ordinal);
         Assert.DoesNotContain("person@", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("token", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("userId", json, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("email", json, StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task OverwriteKeepsTheLatestConfigurationAndNoTemporaryFile()
-    {
-        using var temp = new AccountStoreTestSupport.TempStore();
-        await temp.SaveAsync(alias: "First");
-        await temp.SaveAsync(alias: "Second");
-
-        var load = await temp.Store.LoadAsync(CancellationToken.None);
-
-        Assert.Equal("Second", load.Configuration?.Alias);
         Assert.Empty(Directory.GetFiles(temp.Directory, "*.tmp"));
     }
 
     [Fact]
-    public async Task DeleteRemovesTheLocalRecord()
+    public async Task UpdatingOneAccountPreservesTheOtherRecord()
     {
         using var temp = new AccountStoreTestSupport.TempStore();
-        await temp.SaveAsync();
+        var first = temp.CreateConfiguration("codex", "First");
+        var second = temp.CreateConfiguration("opencode-go", "Second");
+        Assert.True((await temp.Store.AddAsync(first, CancellationToken.None)).IsSuccess);
+        Assert.True((await temp.Store.AddAsync(second, CancellationToken.None)).IsSuccess);
 
-        await temp.Store.SaveAsync(null, CancellationToken.None);
+        var result = await temp.Store.UpdateAsync(first with { Alias = "Renamed" }, CancellationToken.None);
 
+        Assert.True(result.IsSuccess);
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        Assert.Equal(2, load.Accounts.Count);
+        Assert.Equal("Renamed", load.Accounts[0].Alias);
+        Assert.Equal("Second", load.Accounts[1].Alias);
+    }
+
+    [Fact]
+    public async Task RemovingOneAccountPreservesTheOtherAndDeletesOnlyItsOwnTarget()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var first = temp.CreateConfiguration("codex", "First");
+        var second = temp.CreateConfiguration("opencode-go", "Second");
+        Assert.True((await temp.Store.AddAsync(first, CancellationToken.None)).IsSuccess);
+        Assert.True((await temp.Store.AddAsync(second, CancellationToken.None)).IsSuccess);
+
+        var result = await temp.Store.RemoveAsync(first.AccountId, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        Assert.Single(load.Accounts);
+        Assert.Equal(second.AccountId, load.Accounts[0].AccountId);
+    }
+
+    [Fact]
+    public async Task RemovingTheLastAccountDeletesTheConfigurationFile()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var configuration = temp.CreateConfiguration();
+        Assert.True((await temp.Store.AddAsync(configuration, CancellationToken.None)).IsSuccess);
+
+        var result = await temp.Store.RemoveAsync(configuration.AccountId, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
         Assert.False(temp.Exists);
+    }
+
+    [Fact]
+    public async Task VersionTwoRecordMigratesLazilyWithoutChangingIdentity()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var legacy = temp.CreateConfiguration();
+        temp.WriteRaw(JsonSerializer.Serialize(
+            new AccountConfigurationFile { Version = 2, Account = legacy },
+            JsonOptions));
+
+        var first = await temp.Store.LoadAsync(CancellationToken.None);
+        Assert.False(first.IsReadOnly);
+        Assert.True(first.IsLegacyVersion2);
+        Assert.Equal(legacy.AccountId, first.Configuration?.AccountId);
+        Assert.Contains("\"version\":2", temp.ReadRaw(), StringComparison.Ordinal);
+
+        var result = await temp.Store.UpdateAsync(legacy with { Alias = "Migrated" }, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var second = await temp.Store.LoadAsync(CancellationToken.None);
+        Assert.False(second.IsLegacyVersion2);
+        Assert.Equal(legacy.AccountId, second.Configuration?.AccountId);
+        Assert.Equal("Migrated", second.Configuration?.Alias);
+        Assert.Contains("\"version\": 3", temp.ReadRaw(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("""{"version":99,"accounts":[]}""")]
+    [InlineData("""{"version":3,"accounts":{}}""")]
+    [InlineData("""{"version":3,"accounts":[],"version":3}""")]
+    public async Task CorruptOrUnsupportedEnvelopeFailsClosedWithoutMutation(string json)
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        temp.WriteRaw(json);
+        var original = temp.ReadRaw();
+
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        var result = await temp.Store.AddAsync(temp.CreateConfiguration("codex", "New"), CancellationToken.None);
+
+        Assert.True(load.EnvelopeUnreadable);
+        Assert.True(load.IsReadOnly);
+        Assert.Equal(AccountStoreOutcome.ReadOnly, result.Outcome);
+        Assert.Equal(original, temp.ReadRaw());
+    }
+
+    [Fact]
+    public async Task InvalidRecordMakesTheCollectionReadOnlyAndIsPreserved()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var valid = temp.CreateConfiguration("codex", "Valid");
+        var json = $$"""{"version":3,"accounts":[{{JsonSerializer.Serialize(valid, JsonOptions)}},{"accountId":"not-a-guid"}]}""";
+        temp.WriteRaw(json);
+
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        var result = await temp.Store.AddAsync(temp.CreateConfiguration("opencode-go", "New"), CancellationToken.None);
+
+        Assert.True(load.IsReadOnly);
+        Assert.Single(load.Problems);
+        Assert.Equal(AccountCollectionProblemKind.InvalidRecord, load.Problems[0].Kind);
+        Assert.Equal(AccountStoreOutcome.ReadOnly, result.Outcome);
+        Assert.Equal(json, temp.ReadRaw());
+    }
+
+    [Fact]
+    public async Task DuplicateAccountIdsQuarantineEverySharingRecord()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var first = temp.CreateConfiguration("codex", "First");
+        var duplicate = first with { ProviderId = "opencode-go", Alias = "Duplicate" };
+        temp.WriteRaw(SerializeCollection(first, duplicate));
+
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+
+        Assert.True(load.IsReadOnly);
+        Assert.Empty(load.Accounts);
+        Assert.All(load.Problems, problem =>
+            Assert.Equal(AccountCollectionProblemKind.DuplicateAccountId, problem.Kind));
+    }
+
+    [Fact]
+    public async Task DuplicateCaptureGenerationQuarantinesBothAccounts()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var generation = Guid.NewGuid().ToString("D");
+        var first = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration("antigravity", generation);
+        var second = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration(
+            "antigravity",
+            generation.ToUpperInvariant());
+        temp.WriteRaw(SerializeCollection(first, second));
+
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+
+        Assert.True(load.IsReadOnly);
+        Assert.Empty(load.Accounts);
+        Assert.Contains(load.Problems, problem =>
+            problem.Kind == AccountCollectionProblemKind.DuplicateCaptureGeneration);
+        Assert.Contains(load.Problems, problem =>
+            problem.Kind == AccountCollectionProblemKind.DuplicateProvider);
+    }
+
+    [Fact]
+    public async Task DuplicateProviderCollectionIsReadOnly()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var first = temp.CreateConfiguration("codex", "First");
+        var second = temp.CreateConfiguration("codex", "Second");
+        temp.WriteRaw(SerializeCollection(first, second));
+
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        var result = await temp.Store.RemoveAsync(first.AccountId, CancellationToken.None);
+
+        Assert.True(load.IsReadOnly);
+        Assert.Empty(load.Accounts);
+        Assert.Contains(load.Problems, problem =>
+            problem.Kind == AccountCollectionProblemKind.DuplicateProvider);
+        Assert.Equal(AccountStoreOutcome.ReadOnly, result.Outcome);
+    }
+
+    [Fact]
+    public async Task CollectionOverTheStageLimitIsReadOnly()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        temp.WriteRaw(SerializeCollection(
+            temp.CreateConfiguration("codex", "Codex"),
+            temp.CreateConfiguration("opencode-go", "OpenCode"),
+            temp.CreateConfiguration("claude-code", "Claude"),
+            temp.CreateConfiguration("antigravity", "Antigravity"),
+            temp.CreateConfiguration("codex", "Extra")));
+
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+
+        Assert.True(load.IsReadOnly);
+        Assert.Empty(load.Accounts);
+        Assert.Contains(load.Problems, problem =>
+            problem.Kind == AccountCollectionProblemKind.AccountLimitExceeded);
+    }
+
+    [Fact]
+    public async Task DuplicateProviderIsRejectedWithoutChangingTheExistingRecord()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var first = temp.CreateConfiguration("codex", "First");
+        Assert.True((await temp.Store.AddAsync(first, CancellationToken.None)).IsSuccess);
+
+        var result = await temp.Store.AddAsync(
+            temp.CreateConfiguration("codex", "Second"),
+            CancellationToken.None);
+
+        Assert.Equal(AccountStoreOutcome.DuplicateProvider, result.Outcome);
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        Assert.Single(load.Accounts);
+        Assert.Equal("First", load.Accounts[0].Alias);
+    }
+
+    [Fact]
+    public async Task ConcurrentStoreInstancesCannotLoseEachOthersAccounts()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        using var firstStore = new LocalAccountStore(temp.Store.FilePath);
+        using var secondStore = new LocalAccountStore(temp.Store.FilePath);
+
+        var codex = temp.CreateConfiguration("codex", "Codex");
+        var openCode = temp.CreateConfiguration("opencode-go", "OpenCode");
+
+        var results = await Task.WhenAll(
+            firstStore.AddAsync(codex, CancellationToken.None),
+            secondStore.AddAsync(openCode, CancellationToken.None));
+
+        Assert.All(results, result => Assert.True(result.IsSuccess));
+        var load = await firstStore.LoadAsync(CancellationToken.None);
+        Assert.Equal(2, load.Accounts.Count);
+        Assert.Contains(load.Accounts, account => account.ProviderId == "codex");
+        Assert.Contains(load.Accounts, account => account.ProviderId == "opencode-go");
+    }
+
+    [Fact]
+    public async Task FailedPrecommitWriteRetainsThePreviousCommittedFile()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var first = temp.CreateConfiguration("codex", "First");
+        Assert.True((await temp.Store.AddAsync(first, CancellationToken.None)).IsSuccess);
+        var original = temp.ReadRaw();
+
+        using var failing = new LocalAccountStore(
+            temp.Store.FilePath,
+            new AccountStoreTestSupport.FailingFileSystem());
+        var result = await failing.AddAsync(
+            temp.CreateConfiguration("opencode-go", "Second"),
+            CancellationToken.None);
+
+        Assert.Equal(AccountStoreOutcome.StorageFailure, result.Outcome);
+        Assert.Equal(original, temp.ReadRaw());
     }
 
     [Fact]
@@ -75,31 +301,16 @@ public sealed class LocalAccountStoreTests
             AuthorizationKind = QuotaAuthorizationKind.UserSuppliedKey,
         };
 
-        await Assert.ThrowsAsync<ArgumentException>(
-            () => temp.Store.SaveAsync(configuration, CancellationToken.None));
+        var result = await temp.Store.AddAsync(configuration, CancellationToken.None);
 
-        temp.WriteRaw(
-            """{"version":2,"account":{"accountId":"11111111-1111-1111-1111-111111111111","providerId":"opencode-go","alias":"x","enabled":true,"providerSettings":{},"bindingKeyId":"22222222-2222-2222-2222-222222222222","bindingFingerprint":"abc","authorizationKind":1}}""");
-        var load = await temp.Store.LoadAsync(CancellationToken.None);
-        Assert.Null(load.Configuration);
-        Assert.True(load.RequiresReconfirmation);
+        Assert.Equal(AccountStoreOutcome.StorageFailure, result.Outcome);
+        Assert.False(temp.Exists);
     }
 
-    [Theory]
-    [InlineData("{")]
-    [InlineData("""{"version":99,"account":null}""")]
-    [InlineData("""{"version":2,"account":{"accountId":"00000000-0000-0000-0000-000000000000","providerId":"codex","alias":"x","enabled":true,"providerSettings":{},"bindingKeyId":"00000000-0000-0000-0000-000000000000","bindingFingerprint":"","authorizationKind":0}}""")]
-    [InlineData("""{"version":2,"account":{"accountId":"11111111-1111-1111-1111-111111111111","providerId":"fake","alias":"x","enabled":true,"providerSettings":{},"bindingKeyId":"22222222-2222-2222-2222-222222222222","bindingFingerprint":"abc"}}""")]
-    public async Task CorruptOrUnsupportedLocalStateRequiresReconfirmation(string json)
-    {
-        using var temp = new AccountStoreTestSupport.TempStore();
-        temp.WriteRaw(json);
-
-        var load = await temp.Store.LoadAsync(CancellationToken.None);
-
-        Assert.Null(load.Configuration);
-        Assert.True(load.RequiresReconfirmation);
-    }
+    private static string SerializeCollection(params AccountConfiguration[] accounts) =>
+        JsonSerializer.Serialize(
+            new AccountCollectionFile { Version = 3, Accounts = accounts },
+            JsonOptions);
 }
 
 internal static class AccountStoreTestSupport
@@ -122,26 +333,44 @@ internal static class AccountStoreTestSupport
 
         internal bool Exists => File.Exists(Store.FilePath);
 
-        internal AccountConfiguration CreateConfiguration(string alias = "Work account") =>
+        internal AccountConfiguration CreateConfiguration(
+            string providerId = "codex",
+            string alias = "Work account") =>
             new()
             {
-                AccountId = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-                ProviderId = "codex",
+                AccountId = Guid.NewGuid(),
+                ProviderId = providerId,
                 Alias = alias,
                 Enabled = true,
                 ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["executablePath"] = Path.Combine(Directory, "codex.exe"),
-                    ["codexHome"] = Directory,
                 },
-                BindingKeyId = Guid.Parse("22222222-2222-2222-2222-222222222222"),
+                BindingKeyId = Guid.NewGuid(),
                 BindingFingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
                 AuthorizationKind = QuotaAuthorizationKind.DelegatedProviderLogin,
                 LastVerifiedAt = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero),
             };
 
-        internal Task SaveAsync(string alias = "Work account") =>
-            Store.SaveAsync(CreateConfiguration(alias), CancellationToken.None);
+        internal static AccountConfiguration CreateLocalCaptureConfiguration(
+            string providerId,
+            string generation) =>
+            new()
+            {
+                AccountId = Guid.NewGuid(),
+                ProviderId = providerId,
+                Alias = providerId,
+                Enabled = true,
+                ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    ["captureGeneration"] = generation,
+                    ["captureContext"] = Guid.NewGuid().ToString("D"),
+                },
+                BindingKeyId = Guid.NewGuid(),
+                BindingFingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                AuthorizationKind = QuotaAuthorizationKind.LocalCapture,
+                LastVerifiedAt = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero),
+            };
 
         internal void WriteRaw(string json) => File.WriteAllText(Store.FilePath, json);
 
@@ -149,6 +378,7 @@ internal static class AccountStoreTestSupport
 
         public void Dispose()
         {
+            Store.Dispose();
             try
             {
                 System.IO.Directory.Delete(Directory, recursive: true);
@@ -160,5 +390,35 @@ internal static class AccountStoreTestSupport
             {
             }
         }
+    }
+
+    internal sealed class FailingFileSystem : IAccountStoreFileSystem
+    {
+        private readonly PhysicalAccountStoreFileSystem _inner = PhysicalAccountStoreFileSystem.Instance;
+
+        public Task<AccountFileReadResult> ReadAllTextAsync(
+            string path,
+            int maximumBytes,
+            CancellationToken cancellationToken) =>
+            _inner.ReadAllTextAsync(path, maximumBytes, cancellationToken);
+
+        public Task WriteAllTextAsync(string path, string text, CancellationToken cancellationToken) =>
+            throw new IOException("Injected precommit write failure.");
+
+        public void MoveReplace(string sourcePath, string destinationPath) =>
+            _inner.MoveReplace(sourcePath, destinationPath);
+
+        public void Delete(string path) => _inner.Delete(path);
+
+        public void CreateDirectory(string path) => _inner.CreateDirectory(path);
+
+        public IEnumerable<string> EnumerateOwnedTemporaryFiles(string directory, string fileNamePrefix) =>
+            _inner.EnumerateOwnedTemporaryFiles(directory, fileNamePrefix);
+
+        public Task<IDisposable> AcquireExclusiveLeaseAsync(
+            string path,
+            TimeSpan timeout,
+            CancellationToken cancellationToken) =>
+            _inner.AcquireExclusiveLeaseAsync(path, timeout, cancellationToken);
     }
 }

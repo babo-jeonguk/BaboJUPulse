@@ -24,14 +24,13 @@ public sealed class AccountRuntimeLifecycleTests
     }
 
     [Fact]
-    public async Task RemovedReadBlocksEnrollmentUntilTheOwnedReadCompletes()
+    public async Task RemovedAccountRetainsItsReadWithoutBlockingANewAccount()
     {
         var result = await AccountRuntimeRetiredReadScenario.RunAsync();
 
-        Assert.True(result.DeferredWhileRunning);
-        Assert.True(result.ReadyAfterCompletion);
-        Assert.Equal(0, result.EnrollmentReadsWhileRunning);
-        Assert.True(result.RetriedEnrollmentSucceeded);
+        Assert.True(result.OldRuntimeDeferred);
+        Assert.Equal(1, result.EnrollmentReadsWhileRunning);
+        Assert.True(result.NewEnrollmentSucceededWhileRunning);
         Assert.Equal(1, result.EnrollmentReadsAfterCompletion);
     }
 }

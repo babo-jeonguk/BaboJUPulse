@@ -15,7 +15,7 @@ public sealed class AccountSettingsServiceTests
             CancellationToken.None);
         var configuration = await context.Binding.LoadAsync();
         Assert.NotNull(configuration);
-        context.Runtime.SetLocalAccount(configuration);
+        context.SetLocalAccount(configuration);
 
         Assert.True((await context.Settings.DisableAsync(CancellationToken.None)).IsSuccess);
         Assert.True((await context.Settings.UpdateAliasAsync("Renamed", CancellationToken.None)).IsSuccess);
@@ -62,7 +62,7 @@ public sealed class AccountSettingsServiceTests
         Assert.True(bind.IsSuccess);
         var configuration = await context.Binding.LoadAsync();
         Assert.NotNull(configuration);
-        context.Runtime.SetLocalAccount(configuration with { Enabled = false });
+        context.SetLocalAccount(configuration with { Enabled = false });
 
         var result = await context.Settings.UpdateAliasAsync("Renamed", CancellationToken.None);
         var state = context.Runtime.GetCurrentState();
@@ -85,7 +85,7 @@ public sealed class AccountSettingsServiceTests
             CancellationToken.None);
         var configuration = await context.Binding.LoadAsync();
         Assert.NotNull(configuration);
-        context.Runtime.SetLocalAccount(configuration);
+        context.SetLocalAccount(configuration);
         Assert.True((await context.Settings.DisableAsync(CancellationToken.None)).IsSuccess);
 
         var result = await context.Settings.EnableAsync(CancellationToken.None);

@@ -1,3 +1,5 @@
+using BaboJUPulse.Core.Quotas;
+
 namespace BaboJUPulse.Core.Accounts;
 
 internal enum AccountReconciliationOutcome
@@ -10,27 +12,69 @@ internal enum AccountReconciliationOutcome
 }
 
 /// <summary>
-/// Keeps the running account aligned with the recoverable configuration that is
-/// actually persisted. A failed enrollment or rebind can leave a newer configuration
-/// and pending protected-entry targets on disk while the runtime still holds no
-/// account or an older binding. Lifecycle operations adopt that record before they
-/// write or delete credentials, so pending cleanup references cannot be overwritten.
+/// Keeps one running **Account** aligned with the recoverable record that is actually
+/// persisted. A failed enrollment or rebind can leave a newer configuration and pending
+/// protected-entry targets on disk while the runtime still holds no account or an older
+/// binding. Lifecycle operations adopt that exact record before they write or delete
+/// credentials, so pending cleanup references cannot be overwritten.
 /// </summary>
 internal static class AccountRuntimeReconciliation
 {
-    internal static async Task<AccountReconciliationOutcome> ReconcileAsync(
+    internal static Task<AccountReconciliationOutcome> ReconcileAsync(
         LocalAccountLoadResult load,
+        QuotaAccountId accountId,
+        AccountRuntimeSet runtimes,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(load);
+        ArgumentNullException.ThrowIfNull(runtimes);
+        return ReconcileCoreAsync(load, accountId, runtimes, runtime: null, cancellationToken);
+    }
+
+    internal static Task<AccountReconciliationOutcome> ReconcileAsync(
+        LocalAccountLoadResult load,
+        QuotaAccountId accountId,
         AccountRuntime runtime,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(load);
         ArgumentNullException.ThrowIfNull(runtime);
+        return ReconcileCoreAsync(load, accountId, runtimes: null, runtime, cancellationToken);
+    }
 
-        if (load.Configuration is not { } persisted)
+    private static async Task<AccountReconciliationOutcome> ReconcileCoreAsync(
+        LocalAccountLoadResult load,
+        QuotaAccountId accountId,
+        AccountRuntimeSet? runtimes,
+        AccountRuntime? runtime,
+        CancellationToken cancellationToken)
+    {
+        if (load.IsReadOnly)
         {
-            return load.RequiresReconfirmation
-                ? AccountReconciliationOutcome.Unreadable
-                : AccountReconciliationOutcome.NoConfiguration;
+            return AccountReconciliationOutcome.Unreadable;
+        }
+
+        var persisted = load.Accounts.FirstOrDefault(
+            account => account.AccountId == accountId.Value);
+        if (persisted is null)
+        {
+            return AccountReconciliationOutcome.NoConfiguration;
+        }
+
+        if (runtime is null)
+        {
+            if (runtimes is null)
+            {
+                return AccountReconciliationOutcome.NoConfiguration;
+            }
+
+            if (!runtimes.TryGet(accountId, out runtime))
+            {
+                runtime = runtimes.GetOrCreate(persisted);
+                runtime.SetLocalAccount(persisted);
+                runtime.PublishDisabled();
+                return AccountReconciliationOutcome.Reconciled;
+            }
         }
 
         if (runtime.Configuration is { } current && HasSameProtectedReferences(current, persisted))

@@ -65,6 +65,37 @@ public sealed class AccountBindingWorkflowTests
     }
 
     [Fact]
+    public async Task RemovalWithStaleConfigurationDoesNotDeleteANewerRecord()
+    {
+        using var context = new AccountBindingTestContext();
+        var enrollment = AccountBindingTestContext.Enrollment("one");
+        Assert.True((await context.Workflow.BindNewAsync(
+            AccountBindingTestContext.Input,
+            enrollment,
+            CancellationToken.None)).IsSuccess);
+        var original = await context.LoadAsync();
+        Assert.NotNull(original);
+
+        var replacementKey = new byte[32];
+        var newer = original with
+        {
+            BindingKeyId = Guid.NewGuid(),
+            BindingFingerprint = QuotaBindingFingerprint.Create(
+                replacementKey,
+                enrollment.BindingMaterial),
+        };
+        Assert.True((await context.Store.UpdateAsync(newer, CancellationToken.None)).IsSuccess);
+
+        var result = await context.Workflow.RemoveAsync(original, CancellationToken.None);
+
+        Assert.True(result.IsCleanupIncomplete);
+        var persisted = await context.LoadAsync();
+        Assert.NotNull(persisted);
+        Assert.Equal(newer.BindingKeyId, persisted.BindingKeyId);
+        Assert.Equal(newer.BindingFingerprint, persisted.BindingFingerprint);
+    }
+
+    [Fact]
     public async Task LocalStateCreationFailureAfterSaveReportsStorageFailureAndRemovesTheAccount()
     {
         using var context = new AccountBindingTestContext();

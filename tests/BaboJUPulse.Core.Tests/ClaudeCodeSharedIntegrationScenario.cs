@@ -50,11 +50,10 @@ internal static class ClaudeCodeSharedIntegrationScenario
     {
         private readonly AccountStoreTestSupport.TempStore _store = new();
         private readonly InMemoryAccountKeyStore _keys = new();
-        private readonly SemaphoreSlim _gate = new(1, 1);
         private readonly ClaudeCodeProviderComposition _composition;
         private readonly AccountBindingService _binding;
         private readonly ClaudeCodeCaptureStore _captureStore;
-        private AccountRuntime _runtime;
+        private AccountRuntimeSet _runtimes;
         private AccountEnrollmentWorkflow _enrollment;
 
         internal Fixture()
@@ -65,12 +64,11 @@ internal static class ClaudeCodeSharedIntegrationScenario
             _captureStore = new ClaudeCodeCaptureStore(captureRoot, Time);
             _binding = new AccountBindingService(_keys, Time);
             Probe = new Probe();
-            (_runtime, _enrollment) = SharedRuntimeFactory.Create(
+            (_runtimes, _enrollment) = SharedRuntimeFactory.Create(
                 Time,
                 _composition,
                 _store.Store,
                 _binding,
-                _gate,
                 Probe);
         }
 
@@ -88,7 +86,7 @@ internal static class ClaudeCodeSharedIntegrationScenario
             AccountConfiguration configuration)
         {
             await SharedCaptureWriter.WriteAsync(configuration, _captureStore);
-            Assert.True(_runtime.TryRequestRefresh(QuotaRefreshTrigger.Manual));
+            Assert.True(_runtimes.Runtimes[0].TryRequestRefresh(QuotaRefreshTrigger.Manual));
             return await Probe.WaitForStatusAsync(QuotaRefreshStatus.Ready);
         }
 
@@ -101,26 +99,25 @@ internal static class ClaudeCodeSharedIntegrationScenario
 
         private async Task RestartAsync(AccountConfiguration configuration)
         {
-            _runtime.Dispose();
-            (_runtime, _enrollment) = SharedRuntimeFactory.Create(
+            _runtimes.Dispose();
+            (_runtimes, _enrollment) = SharedRuntimeFactory.Create(
                 Time,
                 _composition,
                 _store.Store,
                 _binding,
-                _gate,
                 Probe);
-            _runtime.SetLocalAccount(configuration);
+            var runtime = _runtimes.GetOrCreate(configuration);
+            runtime.SetLocalAccount(configuration);
             var key = _binding.ReadKey(configuration) ??
                 throw new InvalidOperationException("The binding key is missing.");
             Assert.Equal(
                 QuotaActivationOutcome.Activated,
-                await _runtime.ActivateAsync(configuration, key, CancellationToken.None));
+                await runtime.ActivateAsync(configuration, key, CancellationToken.None));
         }
 
         public void Dispose()
         {
-            _runtime.Dispose();
-            _gate.Dispose();
+            _runtimes.Dispose();
             _store.Dispose();
         }
     }
@@ -163,47 +160,46 @@ internal static class ClaudeCodeSharedIntegrationScenario
 
     private static class SharedRuntimeFactory
     {
-        internal static (AccountRuntime Runtime, AccountEnrollmentWorkflow Enrollment) Create(
+        internal static (AccountRuntimeSet Runtimes, AccountEnrollmentWorkflow Enrollment) Create(
             TimeProvider time,
             ClaudeCodeProviderComposition composition,
             LocalAccountStore store,
             AccountBindingService binding,
-            SemaphoreSlim gate,
             Probe probe)
         {
-            var runtime = CreateRuntime(time, composition, probe);
-            return (runtime, CreateEnrollment(runtime, composition, store, binding, gate));
+            var runtimes = CreateRuntimes(time, composition, probe);
+            return (runtimes, CreateEnrollment(runtimes, composition, store, binding));
         }
 
-        private static AccountRuntime CreateRuntime(
+        private static AccountRuntimeSet CreateRuntimes(
             TimeProvider time,
             ClaudeCodeProviderComposition composition,
             Probe probe) =>
-            AccountRuntimeFactory.Create(
+            new(
                 time,
                 new QuotaRefreshPolicy(minimumManualRefreshAge: TimeSpan.Zero),
-                composition,
+                new QuotaProviderCompositionResolver([composition]),
                 probe.Publish);
 
         private static AccountEnrollmentWorkflow CreateEnrollment(
-            AccountRuntime runtime,
+            AccountRuntimeSet runtimes,
             ClaudeCodeProviderComposition composition,
             LocalAccountStore store,
-            AccountBindingService binding,
-            SemaphoreSlim gate) =>
+            AccountBindingService binding) =>
             new(
-                runtime,
+                runtimes,
                 new AccountBindingWorkflow(
                     store,
                     binding,
-                    runtime,
+                    runtimes,
                     new AccountLocalState(
                         (_, settings, _) =>
                             composition.RemoveLocalStateAsync(settings, CancellationToken.None),
                         (_, settings, cancellationToken) =>
                             composition.CreateLocalStateAsync(settings, cancellationToken))),
                 composition,
-                gate);
+                runtimes.OperationLimiter,
+                new AccountEnrollmentReservations());
     }
 
     internal sealed class Probe
@@ -211,8 +207,9 @@ internal static class ClaudeCodeSharedIntegrationScenario
         private readonly object _gate = new();
         private readonly List<QuotaAccountState> _states = [];
 
-        internal void Publish(QuotaAccountState? state, bool enabled)
+        internal void Publish(QuotaAccountId accountId, QuotaAccountState? state, bool enabled)
         {
+            _ = accountId;
             _ = enabled;
             if (state is null)
             {

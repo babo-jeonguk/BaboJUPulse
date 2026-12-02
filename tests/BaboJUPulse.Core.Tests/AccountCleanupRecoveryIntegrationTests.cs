@@ -227,7 +227,7 @@ public sealed class AccountCleanupRecoveryIntegrationTests
     }
 
     [Fact]
-    public async Task UnreadableSavedConfigurationCanBeReplacedByExplicitReenrollment()
+    public async Task UnreadableSavedConfigurationIsNotReplacedByExplicitReenrollment()
     {
         using var context = new RecoveryContext(new RecoveryKeyComposition());
         context.WriteUnreadableConfiguration();
@@ -239,15 +239,13 @@ public sealed class AccountCleanupRecoveryIntegrationTests
             Key,
             CancellationToken.None);
 
-        Assert.True(enrollment.IsSuccess);
-        Assert.NotNull(await context.LoadAsync());
-        Assert.True((await context.Settings.RemoveAsync(CancellationToken.None)).IsSuccess);
-        Assert.False(context.ConfigurationFileExists);
+        Assert.True(enrollment.IsStorageFailure);
+        Assert.True(context.ConfigurationFileExists);
         Assert.Equal(0, context.Keys.Count);
     }
 
     [Fact]
-    public async Task UnreadableSavedConfigurationCanBeRemoved()
+    public async Task UnreadableSavedConfigurationIsReadOnlyAndRemovalIsNonDestructive()
     {
         using var context = new RecoveryContext(new RecoveryDelegatedComposition());
         context.WriteUnreadableConfiguration();
@@ -255,12 +253,12 @@ public sealed class AccountCleanupRecoveryIntegrationTests
 
         var removal = await context.Settings.RemoveAsync(CancellationToken.None);
 
-        Assert.True(removal.IsSuccess);
-        Assert.False(context.ConfigurationFileExists);
+        Assert.True(removal.IsStorageFailure);
+        Assert.True(context.ConfigurationFileExists);
     }
 
     [Fact]
-    public async Task UnreadableSavedConfigurationRebindFailsClosedAndRemovalRecoversKnownEntries()
+    public async Task UnreadableSavedConfigurationRebindFailsClosedAndRemovalStaysNonDestructive()
     {
         using var context = new RecoveryContext(new RecoveryDelegatedComposition());
         Assert.True((await context.Enrollment.EnrollAsync(
@@ -271,12 +269,13 @@ public sealed class AccountCleanupRecoveryIntegrationTests
         var rebind = await context.Enrollment.RebindAsync(
             AccountBindingTestContext.Input,
             CancellationToken.None);
+        var removal = await context.Settings.RemoveAsync(CancellationToken.None);
 
         Assert.True(rebind.IsStorageFailure);
         Assert.True(context.Runtime.IsEnabled);
-        Assert.True((await context.Settings.RemoveAsync(CancellationToken.None)).IsSuccess);
-        Assert.False(context.ConfigurationFileExists);
-        Assert.Equal(0, context.Keys.Count);
+        Assert.True(removal.IsStorageFailure);
+        Assert.True(context.ConfigurationFileExists);
+        Assert.Equal(1, context.Keys.Count);
     }
 
     [Fact]
@@ -311,10 +310,9 @@ public sealed class AccountCleanupRecoveryIntegrationTests
     private sealed class RecoveryContext : IDisposable
     {
         private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-        private readonly SemaphoreSlim _operationGate = new(1, 1);
         private readonly AccountStoreTestSupport.TempStore _store = new();
         private readonly ManualTimeProvider _time = new(Start);
-        private AccountRuntime _runtime;
+        private AccountRuntimeSet _runtimes;
         private AccountBindingWorkflow _workflow;
         private AccountSettingsService _settings;
         private AccountEnrollmentWorkflow _enrollment;
@@ -323,10 +321,10 @@ public sealed class AccountCleanupRecoveryIntegrationTests
         {
             Composition = composition;
             Binding = new AccountBindingService(Keys, _time);
-            _runtime = CreateRuntime();
-            _workflow = CreateWorkflow(_runtime);
-            _settings = CreateSettings(_runtime, _workflow);
-            _enrollment = CreateEnrollment(_runtime, _workflow);
+            _runtimes = CreateRuntimes();
+            _workflow = CreateWorkflow(_runtimes);
+            _settings = CreateSettings(_runtimes, _workflow);
+            _enrollment = CreateEnrollment(_runtimes, _workflow);
         }
 
         internal FaultingAccountKeyStore Keys { get; } = new();
@@ -335,7 +333,7 @@ public sealed class AccountCleanupRecoveryIntegrationTests
 
         internal AccountBindingService Binding { get; }
 
-        internal AccountRuntime Runtime => _runtime;
+        internal AccountRuntime Runtime => _runtimes.Runtimes[0];
 
         internal AccountBindingWorkflow Workflow => _workflow;
 
@@ -352,44 +350,47 @@ public sealed class AccountCleanupRecoveryIntegrationTests
 
         internal async Task RestartAsync()
         {
-            _runtime.Dispose();
-            _runtime = CreateRuntime();
-            _workflow = CreateWorkflow(_runtime);
-            _settings = CreateSettings(_runtime, _workflow);
-            _enrollment = CreateEnrollment(_runtime, _workflow);
+            _runtimes.Dispose();
+            _runtimes = CreateRuntimes();
+            _workflow = CreateWorkflow(_runtimes);
+            _settings = CreateSettings(_runtimes, _workflow);
+            _enrollment = CreateEnrollment(_runtimes, _workflow);
             await _settings.LoadAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
-        private AccountRuntime CreateRuntime() =>
-            AccountRuntimeFactory.Create(
+        private AccountRuntimeSet CreateRuntimes() =>
+            new(
                 _time,
                 QuotaRefreshPolicy.Default,
-                Composition,
-                static (_, _) => { });
+                new QuotaProviderCompositionResolver([Composition]),
+                static (_, _, _) => { });
 
-        private AccountBindingWorkflow CreateWorkflow(AccountRuntime runtime) =>
-            new(_store.Store, Binding, runtime);
+        private AccountBindingWorkflow CreateWorkflow(AccountRuntimeSet runtimes) =>
+            new(_store.Store, Binding, runtimes);
 
         private AccountSettingsService CreateSettings(
-            AccountRuntime runtime,
+            AccountRuntimeSet runtimes,
             AccountBindingWorkflow workflow) =>
             new(
                 _store.Store,
-                runtime,
+                runtimes,
                 Binding,
                 workflow,
-                static _ => { },
-                _operationGate);
+                static _ => { });
 
         private AccountEnrollmentWorkflow CreateEnrollment(
-            AccountRuntime runtime,
+            AccountRuntimeSet runtimes,
             AccountBindingWorkflow workflow) =>
-            new(runtime, workflow, Composition, _operationGate);
+            new(
+                runtimes,
+                workflow,
+                Composition,
+                runtimes.OperationLimiter,
+                new AccountEnrollmentReservations());
 
         public void Dispose()
         {
-            _runtime.Dispose();
-            _operationGate.Dispose();
+            _runtimes.Dispose();
             _store.Dispose();
         }
     }

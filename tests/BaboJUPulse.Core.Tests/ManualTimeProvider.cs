@@ -53,6 +53,17 @@ internal sealed class ManualTimeProvider : TimeProvider
         }
     }
 
+    internal int CountPendingTimers(TimeSpan dueIn)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(dueIn, TimeSpan.Zero);
+
+        lock (_gate)
+        {
+            var target = _timestamp + dueIn.Ticks;
+            return _timers.Count(timer => timer.HasDueTimestamp(target));
+        }
+    }
+
     public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
     {
         ArgumentNullException.ThrowIfNull(callback);

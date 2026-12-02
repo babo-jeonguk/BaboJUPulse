@@ -1,6 +1,3 @@
-using System.ComponentModel;
-using System.IO;
-using System.Windows;
 using System.Windows.Threading;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
@@ -10,8 +7,9 @@ using BaboJUPulse.Core.Quotas;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Hosts the account dialogs and user intent for the tray popup. It forwards operations
-/// to the account manager and never starts a provider or interprets a provider payload.
+/// Hosts the account dialogs and user intent for the tray popup. Every action captures
+/// the selected **QuotaAccountId** before it awaits, so a later selection change can
+/// never redirect the operation to another **Account**.
 /// </summary>
 internal sealed class AccountUiController : IDisposable
 {
@@ -26,31 +24,9 @@ internal sealed class AccountUiController : IDisposable
     private bool _stopped;
     private bool _lifetimeDisposed;
 
-    internal static AccountUiController? TryCreate(
-        TimeProvider timeProvider,
-        Action<QuotaAccountState?, bool> publish,
-        TrayPopup popup,
-        TrayPopupViewModel viewModel,
-        Dispatcher dispatcher)
-    {
-        try
-        {
-            return new AccountUiController(timeProvider, publish, popup, viewModel, dispatcher);
-        }
-        catch (Exception exception) when (
-            exception is IOException or
-            UnauthorizedAccessException or
-            InvalidOperationException or
-            ArgumentException or
-            Win32Exception)
-        {
-            return null;
-        }
-    }
-
     internal AccountUiController(
         TimeProvider timeProvider,
-        Action<QuotaAccountState?, bool> publish,
+        Action<QuotaAccountId, QuotaAccountState?, bool> publish,
         TrayPopup popup,
         TrayPopupViewModel viewModel,
         Dispatcher dispatcher)
@@ -82,26 +58,42 @@ internal sealed class AccountUiController : IDisposable
         _popup.RemoveAccountRequested += OnRemoveAccountRequested;
     }
 
-    internal bool IsEnabled => _accountManager.IsEnabled;
-
-    internal QuotaAccountState? GetCurrentState() => _accountManager.GetCurrentState();
-
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
-        await _accountManager.LoadAsync(linked.Token);
+        var load = await _accountManager.LoadAsync(linked.Token).ConfigureAwait(true);
+        if (load.IsReadOnly)
+        {
+            _viewModel.ShowQuotaUnavailable(
+                "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.");
+        }
+        else if (load.Accounts.Count == 0)
+        {
+            _viewModel.ShowQuotaUnavailable("No accounts configured. Add an account to monitor provider quota.");
+        }
     }
 
     internal async Task<bool> StopAsync()
     {
-        var timedOut = await _accountManager.StopAsync();
+        var timedOut = await _accountManager.StopAsync().ConfigureAwait(false);
         _stopped = true;
         DisposeLifetime();
         return timedOut;
     }
 
-    internal void RequestPopupOpenRefresh() =>
-        _accountManager.TryRequestRefresh(QuotaRefreshTrigger.PopupOpen);
+    internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
+        _accountManager.GetCurrentState(accountId);
+
+    internal bool IsEnabled(QuotaAccountId accountId) =>
+        _accountManager.IsEnabled(accountId);
+
+    internal void RequestPopupOpenRefresh()
+    {
+        if (_viewModel.AccountList.SelectedAccountId is { } selected)
+        {
+            _accountManager.TryRequestRefresh(new QuotaAccountId(selected), QuotaRefreshTrigger.PopupOpen);
+        }
+    }
 
     internal void ShowMessage(string message) =>
         _ = _dispatcher.InvokeAsync(() => _viewModel.ShowQuotaNotice(message));
@@ -139,7 +131,26 @@ internal sealed class AccountUiController : IDisposable
 
     private async void OnAddAccountRequested(object? sender, EventArgs e)
     {
-        var dialog = new ProviderChooserDialog(_accountManager.Providers)
+        IReadOnlyList<AccountProviderChoice> providers;
+        try
+        {
+            providers = await _accountManager
+                .GetAvailableProvidersAsync(_lifetime.Token)
+                .ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (providers.Count == 0)
+        {
+            ShowMessage(
+                "Every available provider already has an account. Remove an existing account before adding another; same-provider accounts are not available in this release.");
+            return;
+        }
+
+        var dialog = new ProviderChooserDialog(providers)
         {
             Owner = _popup,
         };
@@ -151,19 +162,36 @@ internal sealed class AccountUiController : IDisposable
         await _enrollmentFlow.EnrollAsync(provider.ProviderId, _lifetime.Token);
     }
 
-    private async void OnRebindAccountRequested(object? sender, EventArgs e) =>
-        await _enrollmentFlow.RebindAsync(_lifetime.Token);
-
-    private async void OnReplaceKeyRequested(object? sender, EventArgs e) =>
-        await _enrollmentFlow.ReplaceKeyAsync(_lifetime.Token);
-
-    private async void OnRenameAccountRequested(object? sender, EventArgs e)
+    private async void OnRebindAccountRequested(object? sender, EventArgs e)
     {
-        if (_accountManager.GetCurrentState()?.Account is not { } account)
+        if (SelectedAccount() is not { } account ||
+            _accountManager.GetConfiguration(account.AccountId) is not { } configuration)
         {
             return;
         }
 
+        await _enrollmentFlow.RebindAsync(account.AccountId, configuration, _lifetime.Token);
+    }
+
+    private async void OnReplaceKeyRequested(object? sender, EventArgs e)
+    {
+        if (SelectedAccount() is not { } account ||
+            _accountManager.GetConfiguration(account.AccountId) is not { } configuration)
+        {
+            return;
+        }
+
+        await _enrollmentFlow.ReplaceKeyAsync(account.AccountId, configuration, _lifetime.Token);
+    }
+
+    private async void OnRenameAccountRequested(object? sender, EventArgs e)
+    {
+        if (SelectedAccount() is not { } account)
+        {
+            return;
+        }
+
+        var accountId = account.AccountId;
         var dialog = new AccountAliasDialog(account.Alias)
         {
             Owner = _popup,
@@ -173,31 +201,55 @@ internal sealed class AccountUiController : IDisposable
             return;
         }
 
-        await _feedback.RunAsync(() => _accountManager.UpdateAliasAsync(dialog.Alias, _lifetime.Token));
+        await _feedback.RunAsync(
+            () => _accountManager.UpdateAliasAsync(accountId, dialog.Alias, _lifetime.Token));
     }
 
-    private async void OnDisableAccountRequested(object? sender, EventArgs e) =>
-        await _feedback.RunAsync(() => _accountManager.DisableAsync(_lifetime.Token));
-
-    private async void OnEnableAccountRequested(object? sender, EventArgs e) =>
-        await _feedback.RunAsync(() => _accountManager.EnableAsync(_lifetime.Token));
-
-    private async void OnRemoveAccountRequested(object? sender, EventArgs e)
+    private async void OnDisableAccountRequested(object? sender, EventArgs e)
     {
-        if (System.Windows.MessageBox.Show(
-            _popup,
-            "Remove this account from BaboJUPulse? The local configuration, protected credentials, and any owned local capture files are deleted. Provider-side access is unchanged; revoke a user-supplied key in the provider Console when you no longer need it. If you installed a Claude Code or Antigravity forwarding command, remove it from your own statusLine settings; BaboJUPulse never edits or restores provider settings.",
-            "BaboJUPulse",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (SelectedAccount() is not { } account)
         {
             return;
         }
 
-        await _feedback.RunAsync(() => _accountManager.RemoveAsync(_lifetime.Token));
+        var accountId = account.AccountId;
+        await _feedback.RunAsync(() => _accountManager.DisableAsync(accountId, _lifetime.Token));
     }
 
-    private void OnRefreshQuotaRequested(object? sender, EventArgs e) =>
-        _accountManager.TryRequestRefresh(QuotaRefreshTrigger.Manual);
+    private async void OnEnableAccountRequested(object? sender, EventArgs e)
+    {
+        if (SelectedAccount() is not { } account)
+        {
+            return;
+        }
 
+        var accountId = account.AccountId;
+        await _feedback.RunAsync(() => _accountManager.EnableAsync(accountId, _lifetime.Token));
+    }
+
+    private async void OnRemoveAccountRequested(object? sender, EventArgs e)
+    {
+        if (SelectedAccount() is not { } account)
+        {
+            return;
+        }
+
+        var accountId = account.AccountId;
+        if (!AccountRemovalPrompt.Confirm(_popup))
+        {
+            return;
+        }
+
+        await _feedback.RunAsync(() => _accountManager.RemoveAsync(accountId, _lifetime.Token));
+    }
+
+    private void OnRefreshQuotaRequested(object? sender, EventArgs e)
+    {
+        if (SelectedAccount() is { } account)
+        {
+            _accountManager.TryRequestRefresh(account.AccountId, QuotaRefreshTrigger.Manual);
+        }
+    }
+
+    private AccountListItemViewModel? SelectedAccount() => _viewModel.AccountList.SelectedAccount;
 }

@@ -74,6 +74,7 @@ internal sealed class AccountBindingTestContext : IDisposable
 
     public void Dispose()
     {
+        Store.Dispose();
         try
         {
             System.IO.Directory.Delete(Directory, recursive: true);

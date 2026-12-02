@@ -15,7 +15,7 @@
                  FontWeight="SemiBold"
                  Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
       <TextBlock Margin="0,6,0,0"
-                 Text="One account can be configured at a time. Remove the current account before adding a different provider."
+                 Text="Each provider can have one account in this release. Providers that already have an account are not listed; same-provider multiple accounts are not available yet."
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
       <ComboBox x:Name="ProviderComboBox"

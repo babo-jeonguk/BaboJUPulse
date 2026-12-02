@@ -183,26 +183,24 @@ internal static class OpenCodeGoSharedIntegrationScenario
     private sealed class SharedSetup : IDisposable
     {
         private readonly AccountBindingService _binding;
-        private readonly SemaphoreSlim _gate;
+        private readonly AccountRuntimeSet _runtimes;
         private readonly int[] _handlerCalls;
 
         private SharedSetup(
             AccountStoreTestSupport.TempStore store,
             InMemoryAccountKeyStore keys,
             AccountBindingService binding,
-            AccountRuntime runtime,
+            AccountRuntimeSet runtimes,
             AccountEnrollmentWorkflow enrollment,
             SharedPublicationProbe probe,
-            SemaphoreSlim gate,
             int[] handlerCalls)
         {
             Store = store;
             Keys = keys;
             _binding = binding;
-            Runtime = runtime;
+            _runtimes = runtimes;
             Enrollment = enrollment;
             Probe = probe;
-            _gate = gate;
             _handlerCalls = handlerCalls;
         }
 
@@ -210,7 +208,7 @@ internal static class OpenCodeGoSharedIntegrationScenario
 
         internal InMemoryAccountKeyStore Keys { get; }
 
-        internal AccountRuntime Runtime { get; }
+        internal AccountRuntime Runtime => _runtimes.Runtimes[0];
 
         internal AccountEnrollmentWorkflow Enrollment { get; }
 
@@ -229,13 +227,13 @@ internal static class OpenCodeGoSharedIntegrationScenario
             var actualKeys = keys ?? new InMemoryAccountKeyStore();
             var binding = CreateBinding(actualKeys);
             var probe = new SharedPublicationProbe();
-            var gate = new SemaphoreSlim(1, 1);
             var handlerCalls = new int[1];
             var composition = CreateComposition(handlerCalls);
-            var runtime = CreateRuntime(binding, composition, probe, secretReader, policy);
-            var enrollment = CreateEnrollment(actualStore, binding, runtime, composition, gate);
+            var runtimes = CreateRuntimes(binding, composition, probe, secretReader, policy);
+            var enrollment = CreateEnrollment(actualStore, binding, runtimes, composition);
             if (configuration is not null)
             {
+                var runtime = runtimes.GetOrCreate(configuration);
                 runtime.SetLocalAccount(configuration);
             }
 
@@ -243,10 +241,9 @@ internal static class OpenCodeGoSharedIntegrationScenario
                 actualStore,
                 actualKeys,
                 binding,
-                runtime,
+                runtimes,
                 enrollment,
                 probe,
-                gate,
                 handlerCalls);
         }
 
@@ -258,13 +255,13 @@ internal static class OpenCodeGoSharedIntegrationScenario
                 TimeProvider.System,
                 () => OpenCodeGoHttpTestSupport.CreateCountingHandler(handlerCalls));
 
-        private static AccountRuntime CreateRuntime(
+        private static AccountRuntimeSet CreateRuntimes(
             AccountBindingService binding,
             OpenCodeGoProviderComposition composition,
             SharedPublicationProbe probe,
             Func<AccountConfiguration, byte[]?>? secretReader,
             QuotaRefreshPolicy? policy) =>
-            AccountRuntimeFactory.Create(
+            new(
                 TimeProvider.System,
                 policy ?? QuotaRefreshPolicy.Default,
                 new QuotaProviderCompositionResolver([composition]),
@@ -274,24 +271,20 @@ internal static class OpenCodeGoSharedIntegrationScenario
         private static AccountEnrollmentWorkflow CreateEnrollment(
             AccountStoreTestSupport.TempStore store,
             AccountBindingService binding,
-            AccountRuntime runtime,
-            OpenCodeGoProviderComposition composition,
-            SemaphoreSlim gate) =>
+            AccountRuntimeSet runtimes,
+            OpenCodeGoProviderComposition composition) =>
             new(
-                runtime,
-                new AccountBindingWorkflow(store.Store, binding, runtime),
+                runtimes,
+                new AccountBindingWorkflow(store.Store, binding, runtimes),
                 composition,
-                gate);
+                runtimes.OperationLimiter,
+                new AccountEnrollmentReservations());
 
         internal byte[] ReadKey(AccountConfiguration configuration) =>
             _binding.ReadKey(configuration) ??
                 throw new InvalidOperationException("The binding key is missing.");
 
-        public void Dispose()
-        {
-            Runtime.Dispose();
-            _gate.Dispose();
-        }
+        public void Dispose() => _runtimes.Dispose();
     }
 
     private sealed class SharedPublicationProbe
@@ -307,8 +300,9 @@ internal static class OpenCodeGoSharedIntegrationScenario
         internal Task<QuotaAccountState> WaitForSettledAsync() =>
             _settled.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
-        internal void Publish(QuotaAccountState? state, bool enabled)
+        internal void Publish(QuotaAccountId accountId, QuotaAccountState? state, bool enabled)
         {
+            _ = accountId;
             _ = enabled;
             if (state?.Status == QuotaRefreshStatus.Ready)
             {

@@ -36,6 +36,24 @@ internal sealed class QuotaRetiredReads
             TaskScheduler.Default);
     }
 
+    /// <summary>
+    /// Completes when every currently retired read has actually finished. It does not
+    /// wait for a bounded grace and is used by a collection that keeps a removed runtime
+    /// alive until its owned work ends.
+    /// </summary>
+    internal Task Completion
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _coordinators.Count == 0
+                    ? Task.CompletedTask
+                    : Task.WhenAll(_coordinators.Select(coordinator => coordinator.Completion));
+            }
+        }
+    }
+
     internal async Task<bool> WaitAsync(
         TimeSpan grace,
         TimeProvider timeProvider,

@@ -65,12 +65,12 @@ internal sealed class ProviderEnrollmentFlow
         }
     }
 
-    internal async Task RebindAsync(CancellationToken cancellationToken)
+    internal async Task RebindAsync(
+        QuotaAccountId accountId,
+        AccountConfiguration configuration,
+        CancellationToken cancellationToken)
     {
-        if (_accountManager.Configuration is not { } configuration)
-        {
-            return;
-        }
+        ArgumentNullException.ThrowIfNull(configuration);
 
         var dialog = new CodexAccountDialog(isRebind: true)
         {
@@ -86,14 +86,18 @@ internal sealed class ProviderEnrollmentFlow
         }
 
         await _runOperation(() => _accountManager.RebindAsync(
+            accountId,
             CodexAccountEnrollmentRequests.FromConfiguration(configuration),
             cancellationToken)).ConfigureAwait(true);
     }
 
-    internal async Task ReplaceKeyAsync(CancellationToken cancellationToken)
+    internal async Task ReplaceKeyAsync(
+        QuotaAccountId accountId,
+        AccountConfiguration configuration,
+        CancellationToken cancellationToken)
     {
-        if (_accountManager.Configuration is not { } configuration ||
-            configuration.AuthorizationKind != QuotaAuthorizationKind.UserSuppliedKey)
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration.AuthorizationKind != QuotaAuthorizationKind.UserSuppliedKey)
         {
             return;
         }
@@ -111,7 +115,7 @@ internal sealed class ProviderEnrollmentFlow
         AccountOperationResult removed;
         try
         {
-            removed = await _accountManager.RemoveAsync(cancellationToken).ConfigureAwait(true);
+            removed = await _accountManager.RemoveAsync(accountId, cancellationToken).ConfigureAwait(true);
         }
         catch (AccountCleanupException)
         {
@@ -170,12 +174,17 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        ShowAntigravityInstallation();
+        await ShowAntigravityInstallationAsync(providerId, cancellationToken).ConfigureAwait(true);
     }
 
-    private void ShowAntigravityInstallation()
+    private async Task ShowAntigravityInstallationAsync(
+        ProviderId providerId,
+        CancellationToken cancellationToken)
     {
-        if (_accountManager.Configuration is not { } configuration)
+        var configuration = await _accountManager
+            .FindConfigurationAsync(providerId, cancellationToken)
+            .ConfigureAwait(true);
+        if (configuration is null)
         {
             return;
         }
@@ -218,7 +227,7 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        ShowClaudeCodeInstallation();
+        await ShowClaudeCodeInstallationAsync(providerId, cancellationToken).ConfigureAwait(true);
     }
 
     private async Task<AccountOperationResult> EnrollClaudeCodeCoreAsync(
@@ -243,9 +252,14 @@ internal sealed class ProviderEnrollmentFlow
         }
     }
 
-    private void ShowClaudeCodeInstallation()
+    private async Task ShowClaudeCodeInstallationAsync(
+        ProviderId providerId,
+        CancellationToken cancellationToken)
     {
-        if (_accountManager.Configuration is not { } configuration)
+        var configuration = await _accountManager
+            .FindConfigurationAsync(providerId, cancellationToken)
+            .ConfigureAwait(true);
+        if (configuration is null)
         {
             return;
         }

@@ -132,9 +132,9 @@ public sealed class AntigravityProviderComposition :
             return Task.FromResult(_store.Remove(generation, cancellationToken));
         }
 
-        // Without a usable generation no owned target can be named. Report an explicit
-        // cleanup-incomplete result rather than claiming success while app-owned state
-        // may remain, and avoid deleting an unrelated generation directory.
+        // Without a usable generation no owned target can be named. Claim success only
+        // when no app-owned generation directory exists at all; another account's state
+        // makes the result explicitly incomplete rather than being scanned or deleted.
         return Task.FromResult(!_store.HasGenerationState());
     }
 

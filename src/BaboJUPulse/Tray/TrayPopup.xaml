@@ -173,9 +173,8 @@
                   BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}" />
 
           <StackPanel Grid.Row="2"
-                      Margin="0,14,0,0"
-                      AutomationProperties.Name="{Binding Quota.AccessibleName}">
-            <TextBlock Text="Quota"
+                      Margin="0,14,0,0">
+            <TextBlock Text="Accounts"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
             <TextBlock Text="{Binding Quota.NoticeText}"
@@ -184,17 +183,60 @@
                        TextWrapping="Wrap"
                        Visibility="{Binding Quota.HasNotice, Converter={StaticResource BooleanToVisibilityConverter}}" />
 
+            <ListBox ItemsSource="{Binding AccountList.Items}"
+                     SelectedItem="{Binding AccountList.SelectedAccount, Mode=TwoWay}"
+                     Margin="0,8,0,0"
+                     MaxHeight="170"
+                     MinHeight="36"
+                     BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}"
+                     Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="Configured accounts">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="0,3"
+                              AutomationProperties.Name="{Binding AccessibleName}">
+                    <TextBlock Text="{Binding ProviderName}"
+                               FontSize="11"
+                               Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                               TextTrimming="CharacterEllipsis" />
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0"
+                                 Text="{Binding Alias}"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Grid.Column="1"
+                                 Text="{Binding StatusText}"
+                                 Margin="8,0,0,0"
+                                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                                 TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
             <Button Content="Add account"
                     Margin="0,8,0,0"
                     Padding="12,4"
                     HorizontalAlignment="Left"
                     Click="OnAddAccountClick"
-                    Visibility="{Binding Quota.IsConfigured, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
                     AutomationProperties.Name="Add account" />
 
-            <StackPanel Visibility="{Binding Quota.IsConfigured, Converter={StaticResource BooleanToVisibilityConverter}}">
+            <StackPanel Visibility="{Binding Quota.IsConfigured, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        AutomationProperties.Name="{Binding Quota.AccessibleName}">
+              <TextBlock Text="{Binding Quota.ProviderName}"
+                         Margin="0,10,0,0"
+                         FontSize="11"
+                         Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                         TextWrapping="Wrap" />
               <TextBlock Text="{Binding Quota.Alias}"
-                         Margin="0,4,0,0"
+                         Margin="0,2,0,0"
                          FontWeight="SemiBold"
                          Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
                          TextWrapping="Wrap" />

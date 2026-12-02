@@ -17,8 +17,8 @@ internal sealed class TrayUiUpdater
     private readonly TrayIconHost _trayIcon;
     private readonly Dispatcher _dispatcher;
     private readonly LatestMetricPublicationBuffer _publications = new();
-    private readonly Func<QuotaAccountState?>? _quotaStateProvider;
-    private readonly Func<bool>? _quotaEnabledProvider;
+    private readonly Func<QuotaAccountId, QuotaAccountState?>? _quotaStateProvider;
+    private readonly Func<QuotaAccountId, bool>? _quotaEnabledProvider;
     private readonly DispatcherTimer _freshnessTimer;
     private volatile bool _stopped;
 
@@ -27,8 +27,8 @@ internal sealed class TrayUiUpdater
         TrayIconHost trayIcon,
         Dispatcher dispatcher,
         TimeSpan freshnessTickInterval,
-        Func<QuotaAccountState?>? quotaStateProvider = null,
-        Func<bool>? quotaEnabledProvider = null)
+        Func<QuotaAccountId, QuotaAccountState?>? quotaStateProvider = null,
+        Func<QuotaAccountId, bool>? quotaEnabledProvider = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(trayIcon);
@@ -92,14 +92,14 @@ internal sealed class TrayUiUpdater
         }
     }
 
-    public void PublishQuota(QuotaAccountState? state, bool isEnabled)
+    public void PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
         if (_stopped || _dispatcher.HasShutdownStarted)
         {
             return;
         }
 
-        if (_publications.PublishQuota(state, isEnabled))
+        if (_publications.PublishQuota(accountId, state, isEnabled))
         {
             ScheduleDrain();
         }
@@ -117,9 +117,18 @@ internal sealed class TrayUiUpdater
         }
 
         _viewModel.RefreshFreshness();
-        if (_quotaStateProvider?.Invoke() is { } quotaState)
+        if (_quotaStateProvider is not null)
         {
-            _viewModel.UpdateQuota(quotaState, _quotaEnabledProvider?.Invoke() ?? false);
+            foreach (var item in _viewModel.AccountList.Items.ToArray())
+            {
+                if (_quotaStateProvider(item.AccountId) is { } state)
+                {
+                    _viewModel.UpdateQuota(
+                        item.AccountId,
+                        state,
+                        _quotaEnabledProvider?.Invoke(item.AccountId) ?? false);
+                }
+            }
         }
 
         UpdateTooltip();
@@ -180,7 +189,10 @@ internal sealed class TrayUiUpdater
 
         if (publications.HasQuotaUpdate)
         {
-            _viewModel.UpdateQuota(publications.Quota, publications.QuotaEnabled);
+            foreach (var publication in publications.QuotaPublications)
+            {
+                _viewModel.UpdateQuota(publication.AccountId, publication.State, publication.Enabled);
+            }
         }
 
         UpdateTooltip();

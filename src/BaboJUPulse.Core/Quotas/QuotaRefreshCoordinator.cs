@@ -16,6 +16,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
     private readonly Action<QuotaAccountState> _publish;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly Func<double> _jitterSample;
+    private readonly Func<CancellationToken, Task<IDisposable>>? _acquireOperationLease;
     private readonly QuotaRefreshStateStore _state = new();
     private readonly QuotaRefreshLifetime _lifetime;
     private readonly object _gate = new();
@@ -32,7 +33,8 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         Action<QuotaAccountState> publish,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
         Func<double>? jitterSample = null,
-        IDisposable? ownedResource = null)
+        IDisposable? ownedResource = null,
+        Func<CancellationToken, Task<IDisposable>>? acquireOperationLease = null)
     {
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(provider);
@@ -52,6 +54,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         _publish = publish;
         _delay = delay ?? ((duration, cancellationToken) => Task.Delay(duration, timeProvider, cancellationToken));
         _jitterSample = jitterSample ?? Random.Shared.NextDouble;
+        _acquireOperationLease = acquireOperationLease;
         _lifetime = new QuotaRefreshLifetime(ownedResource);
     }
 
@@ -258,9 +261,17 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         CancellationTokenSource? timeoutCancellation =
             CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var cancellation = timeoutCancellation;
+        IDisposable? operationLease = null;
         try
         {
+            if (_acquireOperationLease is not null)
+            {
+                operationLease = await _acquireOperationLease(cancellationToken).ConfigureAwait(false);
+            }
+
             var readTask = ReadProviderAsync(cancellation.Token);
+            ReleaseLeaseWhenReadCompletes(readTask, operationLease);
+            operationLease = null;
             var timeoutTask = Task.Delay(_policy.ReadTimeout, _timeProvider, cancellation.Token);
 
             var finished = await Task.WhenAny(readTask, timeoutTask).ConfigureAwait(false);
@@ -298,8 +309,30 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         }
         finally
         {
+            operationLease?.Dispose();
             timeoutCancellation?.Dispose();
         }
+    }
+
+    private static void ReleaseLeaseWhenReadCompletes(Task readTask, IDisposable? lease)
+    {
+        if (lease is null)
+        {
+            return;
+        }
+
+        _ = readTask.ContinueWith(
+            static (_, state) =>
+            {
+                if (state is IDisposable disposable)
+                {
+                    disposable.Dispose();
+                }
+            },
+            lease,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private async Task<QuotaReadResult> ReadProviderAsync(CancellationToken cancellationToken) =>

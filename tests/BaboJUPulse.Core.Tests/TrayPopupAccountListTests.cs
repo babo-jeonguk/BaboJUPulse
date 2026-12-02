@@ -1,0 +1,115 @@
+using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas;
+
+namespace BaboJUPulse.Core.Tests;
+
+public sealed class TrayPopupAccountListTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void DuplicateAliasesStayDistinctAndSelectionUsesTheAccountId()
+    {
+        var viewModel = CreateViewModel();
+        var firstId = QuotaAccountId.New();
+        var secondId = QuotaAccountId.New();
+        viewModel.UpdateQuota(
+            firstId,
+            State(firstId, "same-alias", "provider-a", QuotaRefreshStatus.Ready),
+            isEnabled: true);
+        viewModel.UpdateQuota(
+            secondId,
+            State(secondId, "same-alias", "provider-b", QuotaRefreshStatus.AuthRequired),
+            isEnabled: true);
+
+        Assert.Equal(2, viewModel.AccountList.Items.Count);
+        Assert.Equal(firstId.Value, viewModel.AccountList.SelectedAccountId);
+        Assert.Equal("provider-a", viewModel.AccountList.Items[0].ProviderName);
+        Assert.Equal("provider-b", viewModel.AccountList.Items[1].ProviderName);
+        Assert.Equal("Current", viewModel.AccountList.Items[0].StatusText);
+        Assert.Equal("Sign-in required", viewModel.AccountList.Items[1].StatusText);
+
+        viewModel.AccountList.SelectedAccount = viewModel.AccountList.Items[1];
+
+        Assert.Equal(secondId.Value, viewModel.AccountList.SelectedAccountId);
+        Assert.Equal("same-alias", viewModel.Quota.Alias);
+        Assert.Equal("provider-b", viewModel.Quota.ProviderName);
+    }
+
+    [Fact]
+    public void RemovingTheSelectedAccountSelectsAnotherWithoutRedirectingAnOperation()
+    {
+        var viewModel = CreateViewModel();
+        var firstId = QuotaAccountId.New();
+        var secondId = QuotaAccountId.New();
+        viewModel.UpdateQuota(firstId, State(firstId, "first", "provider-a", QuotaRefreshStatus.Ready), true);
+        viewModel.UpdateQuota(secondId, State(secondId, "second", "provider-b", QuotaRefreshStatus.Ready), true);
+        viewModel.AccountList.SelectedAccount = viewModel.AccountList.Items[0];
+        var operationAccount = viewModel.AccountList.SelectedAccount?.AccountId;
+
+        viewModel.UpdateQuota(firstId, state: null, isEnabled: false);
+
+        Assert.Single(viewModel.AccountList.Items);
+        Assert.Equal(secondId.Value, viewModel.AccountList.SelectedAccountId);
+        Assert.Equal(firstId, operationAccount);
+    }
+
+    [Fact]
+    public void RemovingTheLastAccountClearsTheDetail()
+    {
+        var viewModel = CreateViewModel();
+        var accountId = QuotaAccountId.New();
+        viewModel.UpdateQuota(
+            accountId,
+            State(accountId, "only", "provider-a", QuotaRefreshStatus.Ready),
+            true);
+
+        viewModel.UpdateQuota(accountId, state: null, isEnabled: false);
+
+        Assert.Empty(viewModel.AccountList.Items);
+        Assert.False(viewModel.Quota.IsConfigured);
+    }
+
+    [Fact]
+    public void RefreshKeepsEachAccountsIndependentPublishedStatus()
+    {
+        var viewModel = CreateViewModel();
+        var firstId = QuotaAccountId.New();
+        var secondId = QuotaAccountId.New();
+        viewModel.UpdateQuota(
+            firstId,
+            State(firstId, "first", "provider-a", QuotaRefreshStatus.Ready, isStale: false),
+            true);
+        viewModel.UpdateQuota(
+            secondId,
+            State(secondId, "second", "provider-b", QuotaRefreshStatus.Ready, isStale: true),
+            true);
+
+        viewModel.RefreshFreshness();
+
+        Assert.Equal("Current", viewModel.AccountList.Items[0].StatusText);
+        Assert.Equal("Stale", viewModel.AccountList.Items[1].StatusText);
+    }
+
+    private static TrayPopupViewModel CreateViewModel() =>
+        new(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
+
+    private static QuotaAccountState State(
+        QuotaAccountId accountId,
+        string alias,
+        string providerId,
+        QuotaRefreshStatus status,
+        bool isStale = false) =>
+        new()
+        {
+            Account = new QuotaAccount(
+                accountId,
+                new ProviderId(providerId),
+                alias,
+                QuotaAuthorizationKind.DelegatedProviderLogin),
+            Status = status,
+            IsStale = isStale,
+            IsSuspended = status is QuotaRefreshStatus.AuthRequired,
+            CanRequestManualRefresh = status == QuotaRefreshStatus.Ready,
+        };
+}

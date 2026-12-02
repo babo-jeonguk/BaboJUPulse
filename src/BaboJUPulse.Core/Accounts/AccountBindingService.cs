@@ -152,20 +152,59 @@ public sealed class AccountBindingService
             secretId));
     }
 
-    public static async Task<bool> TrySaveAsync(
+    public static async Task<AccountStoreResult> TryAddAsync(
         LocalAccountStore store,
-        AccountConfiguration? configuration,
+        AccountConfiguration configuration,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(configuration);
+        return await TryStoreAsync(
+            () => store.AddAsync(configuration, cancellationToken)).ConfigureAwait(false);
+    }
+
+    public static async Task<AccountStoreResult> TryUpdateAsync(
+        LocalAccountStore store,
+        AccountConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(configuration);
+        return await TryStoreAsync(
+            () => store.UpdateAsync(configuration, cancellationToken)).ConfigureAwait(false);
+    }
+
+    public static async Task<AccountStoreResult> TryRemoveAsync(
+        LocalAccountStore store,
+        Guid accountId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        return await TryStoreAsync(
+            () => store.RemoveAsync(accountId, cancellationToken)).ConfigureAwait(false);
+    }
+
+    public static async Task<AccountStoreResult> TryRemoveAsync(
+        LocalAccountStore store,
+        AccountConfiguration expected,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(expected);
+        return await TryStoreAsync(
+            () => store.RemoveAsync(expected, cancellationToken)).ConfigureAwait(false);
+    }
+
+    private static async Task<AccountStoreResult> TryStoreAsync(
+        Func<Task<AccountStoreResult>> operation)
+    {
         try
         {
-            await store.SaveAsync(configuration, cancellationToken).ConfigureAwait(false);
-            return true;
+            return await operation().ConfigureAwait(false);
         }
         catch (Exception exception) when (IsExpectedLocalFailure(exception))
         {
-            return false;
+            return AccountStoreResult.StorageFailure;
         }
     }
 

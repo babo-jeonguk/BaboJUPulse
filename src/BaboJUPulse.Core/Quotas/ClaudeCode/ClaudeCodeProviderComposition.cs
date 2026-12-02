@@ -99,9 +99,15 @@ public sealed class ClaudeCodeProviderComposition :
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(providerSettings);
-        return Task.FromResult(TryReadSettings(providerSettings, out var generation, out _)
-            ? _store.Remove(generation, cancellationToken)
-            : true);
+        if (TryReadSettings(providerSettings, out var generation, out _))
+        {
+            return Task.FromResult(_store.Remove(generation, cancellationToken));
+        }
+
+        // Without a usable generation no owned target can be named. Claim success only
+        // when no app-owned generation directory exists at all; another account's state
+        // makes the result explicitly incomplete instead of being scanned or deleted.
+        return Task.FromResult(!_store.HasGenerationState());
     }
 
     private static QuotaBindingMaterial CreateBindingMaterial(Guid generation, Guid contextMarker) =>

@@ -55,7 +55,7 @@ internal static class AccountSettingsDeferredEnableScenario
         await provider.WaitForCallsAsync(1);
         var configuration = await context.Binding.LoadAsync();
         Assert.NotNull(configuration);
-        context.Runtime.SetLocalAccount(configuration with { Enabled = false });
+        context.SetLocalAccount(configuration with { Enabled = false });
     }
 
     private static async Task AdvanceToDeferralAsync(AccountSettingsTestContext context)

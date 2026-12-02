@@ -127,9 +127,15 @@ public sealed class AntigravityProviderComposition :
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(providerSettings);
-        return Task.FromResult(TryReadGeneration(providerSettings, out var generation)
-            ? _store.Remove(generation, cancellationToken)
-            : true);
+        if (TryReadGeneration(providerSettings, out var generation))
+        {
+            return Task.FromResult(_store.Remove(generation, cancellationToken));
+        }
+
+        // Without a usable generation no owned target can be named. Report an explicit
+        // cleanup-incomplete result rather than claiming success while app-owned state
+        // may remain, and avoid deleting an unrelated generation directory.
+        return Task.FromResult(!_store.HasGenerationState());
     }
 
     private QuotaEnrollmentResult CreateResult(

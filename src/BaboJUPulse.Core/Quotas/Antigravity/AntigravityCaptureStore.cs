@@ -218,6 +218,9 @@ internal sealed class AntigravityCaptureStore
         AntigravityParseResult parseResult) =>
         Write(generation, contextMarker, parseResult, _timeProvider.GetUtcNow());
 
+    internal bool HasGenerationState() =>
+        AntigravityMarkerFile.HasGenerationState(_rootDirectory);
+
     internal bool Remove(Guid generation, CancellationToken cancellationToken)
     {
         var paths = CreatePaths(generation);

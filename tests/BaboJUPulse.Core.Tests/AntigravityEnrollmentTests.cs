@@ -117,6 +117,29 @@ public sealed class AntigravityEnrollmentTests
     }
 
     [Fact]
+    public async Task RemovalWithoutGenerationIsExplicitWhenOwnedStateMayRemain()
+    {
+        using var fixture = new AntigravityCompositionFixture();
+        var orphan = Path.Combine(fixture.CaptureRoot, Guid.NewGuid().ToString("D"));
+        Directory.CreateDirectory(orphan);
+
+        Assert.False(await fixture.Composition.RemoveLocalStateAsync(
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            CancellationToken.None));
+        Assert.True(Directory.Exists(orphan));
+    }
+
+    [Fact]
+    public async Task RemovalWithoutGenerationSucceedsWhenNoOwnedStateExists()
+    {
+        using var fixture = new AntigravityCompositionFixture();
+
+        Assert.True(await fixture.Composition.RemoveLocalStateAsync(
+            new Dictionary<string, string>(StringComparer.Ordinal),
+            CancellationToken.None));
+    }
+
+    [Fact]
     public async Task RemovalDeletesOnlyTheOwnedGenerationDirectory()
     {
         using var fixture = new AntigravityCompositionFixture();

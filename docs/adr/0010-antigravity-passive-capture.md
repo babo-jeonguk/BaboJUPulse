@@ -72,12 +72,14 @@ The snapshot policy reuses the passive ordering rules proven by the Claude Code 
 - Changed content from a different producer, or from an unknown producer while one is already selected, is recorded as an explicit ambiguity. It cannot advance the value-content time or replace the selected value.
 - A receipt whose content matches the retained value clears the ambiguity and may hand producer selection to the writer that reported the matching value. A changed value does not clear ambiguity.
 - A first valid value is adopted even when no producer is known. A subsequent changed value with no producer identity is ambiguous because concurrent local writers cannot be distinguished.
+- A valid empty receipt is accepted value content, not a never-adopted observation. A later nonempty receipt from a different or unknown producer is ambiguous and cannot advance the value-content time or replace the retained empty value. Empty-to-nonempty from the selected producer remains a legitimate changed value.
+- A matching empty receipt may hand producer selection to another writer before that writer reports changed content. This is the documented matching-content handoff, but an empty retained value proves no backend observation, so the handoff remains a conservative local-source limitation rather than freshness evidence.
 - A missing, malformed, or unsupported snapshot is not a fresh observation and does not erase a retained historical observation.
 - A reported reset whose absolute time has passed is expired even without a new helper event. It is shown as expired, never replaced by zero. Windows keep independent availability.
 
 Alternating cached content A/B/A from concurrent sessions therefore does not repeatedly advance value age or silently become current: B is ambiguous while A is retained, and a later A clears the ambiguity without creating a new value time. A legitimate change from the selected producer remains representable. A normal conversation rollover can safely hand off when the new producer first reports the same retained value.
 
-The policy does not prove backend sample order, does not assume monotonic remaining quota, and does not use a quiet window or last-writer-wins freshness.
+The snapshot version 2 record makes content acceptance explicit, so a previously accepted empty value is distinct from an identity-failure placeholder that never adopted content. A version-1 record is migrated only when adoption is provable from nonempty windows, a matched identity state, or a retained producer marker. A version-1 identity-failure record with no windows and no producer marker is ambiguous: it could be a placeholder or an accepted empty value followed by an identity failure. It is reported as unsupported and is not overwritten or guessed; the user removes and re-enrolls. The policy does not prove backend sample order, does not assume monotonic remaining quota, and does not use a quiet window or last-writer-wins freshness.
 
 ### Honest freshness
 

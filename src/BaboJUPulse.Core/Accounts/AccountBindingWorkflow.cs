@@ -25,13 +25,13 @@ public sealed class AccountBindingWorkflow
     private readonly LocalAccountStore _store;
     private readonly AccountBindingService _binding;
     private readonly IAccountActivation _activation;
-    private readonly AccountLocalStateCleanup? _localStateCleanup;
+    private readonly AccountLocalState? _localState;
 
     public AccountBindingWorkflow(
         LocalAccountStore store,
         AccountBindingService binding,
         IAccountActivation activation,
-        AccountLocalStateCleanup? localStateCleanup = null)
+        AccountLocalState? localState = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(binding);
@@ -40,7 +40,7 @@ public sealed class AccountBindingWorkflow
         _store = store;
         _binding = binding;
         _activation = activation;
-        _localStateCleanup = localStateCleanup;
+        _localState = localState;
     }
 
     internal Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken) =>
@@ -79,6 +79,7 @@ public sealed class AccountBindingWorkflow
             accountId,
             enrollment.BindingMaterial,
             providerSecretValue);
+        var localStateAttempted = false;
         try
         {
             var configuration = await TryStoreNewAsync(
@@ -89,7 +90,21 @@ public sealed class AccountBindingWorkflow
                 cancellationToken).ConfigureAwait(false);
             if (configuration is null)
             {
-                return await TryDeleteFailedNewAsync(secrets, enrollment).ConfigureAwait(false)
+                return await TryDeleteFailedNewAsync(
+                    secrets,
+                    enrollment,
+                    removeLocalState: false).ConfigureAwait(false)
+                    ? AccountOperationResult.StorageFailure
+                    : AccountOperationResult.CleanupIncomplete;
+            }
+
+            localStateAttempted = true;
+            if (!await TryCreateLocalStateAsync(enrollment, cancellationToken).ConfigureAwait(false))
+            {
+                return await TryDeleteFailedNewAsync(
+                    secrets,
+                    enrollment,
+                    removeLocalState: true).ConfigureAwait(false)
                     ? AccountOperationResult.StorageFailure
                     : AccountOperationResult.CleanupIncomplete;
             }
@@ -99,7 +114,10 @@ public sealed class AccountBindingWorkflow
         }
         catch (OperationCanceledException exception)
         {
-            if (!await TryDeleteFailedNewAsync(secrets, enrollment).ConfigureAwait(false))
+            if (!await TryDeleteFailedNewAsync(
+                secrets,
+                enrollment,
+                localStateAttempted).ConfigureAwait(false))
             {
                 throw CleanupFailure("The new account cleanup did not complete.", exception);
             }
@@ -112,11 +130,20 @@ public sealed class AccountBindingWorkflow
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
-            return await TryDeleteFailedNewAsync(secrets, enrollment).ConfigureAwait(false)
+            return await TryDeleteFailedNewAsync(
+                secrets,
+                enrollment,
+                localStateAttempted).ConfigureAwait(false)
                 ? AccountOperationResult.StorageFailure
                 : AccountOperationResult.CleanupIncomplete;
         }
     }
+
+    private async Task<bool> TryCreateLocalStateAsync(
+        QuotaEnrollment enrollment,
+        CancellationToken cancellationToken) =>
+        _localState is not { } localState ||
+        await localState.TryCreateAsync(enrollment, cancellationToken).ConfigureAwait(false);
 
     private static bool NeedsMissingProviderSecret(
         QuotaEnrollment enrollment,
@@ -183,10 +210,12 @@ public sealed class AccountBindingWorkflow
 
     private async Task<bool> TryDeleteFailedNewAsync(
         AccountSecretSet secrets,
-        QuotaEnrollment enrollment)
+        QuotaEnrollment enrollment,
+        bool removeLocalState)
     {
-        if (_localStateCleanup is { } enrollmentCleanup &&
-            !await enrollmentCleanup.TryRemoveAsync(enrollment).ConfigureAwait(false))
+        if (removeLocalState &&
+            _localState is { } localState &&
+            !await localState.TryRemoveAsync(enrollment).ConfigureAwait(false))
         {
             return false;
         }
@@ -205,8 +234,8 @@ public sealed class AccountBindingWorkflow
         AccountConfiguration configuration,
         CancellationToken cancellationToken)
     {
-        if (_localStateCleanup is { } configurationCleanup &&
-            !await configurationCleanup.TryRemoveAsync(configuration).ConfigureAwait(false))
+        if (_localState is { } localState &&
+            !await localState.TryRemoveAsync(configuration).ConfigureAwait(false))
         {
             return false;
         }
@@ -452,8 +481,8 @@ public sealed class AccountBindingWorkflow
 
         try
         {
-            if (_localStateCleanup is { } cleanup &&
-                !await cleanup.TryRemoveAsync(configuration).ConfigureAwait(false))
+            if (_localState is { } localState &&
+                !await localState.TryRemoveAsync(configuration).ConfigureAwait(false))
             {
                 return AccountOperationResult.CleanupIncomplete;
             }

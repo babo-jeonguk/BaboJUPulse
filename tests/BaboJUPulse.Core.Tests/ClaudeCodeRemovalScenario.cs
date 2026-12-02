@@ -110,14 +110,14 @@ internal static class ClaudeCodeRemovalScenario
                 configuration,
                 _captureRoot,
                 Services.Time,
-                """{"rate_limits":{"five_hour":{"used_percentage":25}}}""");
+                """{"session_id":"removal-session","rate_limits":{"five_hour":{"used_percentage":25}}}""");
 
         internal Task ForwardOldCommandAsync(AccountConfiguration configuration) =>
             RemovalCaptureWriter.WriteAsync(
                 configuration,
                 _captureRoot,
                 Services.Time,
-                """{"rate_limits":{"five_hour":{"used_percentage":50}}}""");
+                """{"session_id":"removal-session","rate_limits":{"five_hour":{"used_percentage":50}}}""");
 
         public void Dispose() => Services.Dispose();
     }
@@ -170,8 +170,11 @@ internal sealed class ClaudeCodeRemovalServices : IDisposable
             store.Store,
             binding,
             runtime,
-            new AccountLocalStateCleanup((_, settings, _) =>
-                composition.RemoveLocalStateAsync(settings, CancellationToken.None)));
+            new AccountLocalState(
+                (_, settings, _) =>
+                    composition.RemoveLocalStateAsync(settings, CancellationToken.None),
+                (_, settings, cancellationToken) =>
+                    composition.CreateLocalStateAsync(settings, cancellationToken)));
 
     private static AccountSettingsService CreateSettings(
         AccountStoreTestSupport.TempStore store,

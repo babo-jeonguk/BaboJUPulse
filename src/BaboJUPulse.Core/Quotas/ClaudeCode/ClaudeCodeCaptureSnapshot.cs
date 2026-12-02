@@ -9,6 +9,7 @@ internal sealed record ClaudeCodeCaptureSnapshot(
     int Version,
     Guid Generation,
     Guid ContextMarker,
+    string? ProducerMarker,
     string? CliVersion,
     long Sequence,
     DateTimeOffset LastReceivedAt,
@@ -17,8 +18,10 @@ internal sealed record ClaudeCodeCaptureSnapshot(
     ClaudeCodeWindowSnapshot? FiveHour,
     ClaudeCodeWindowSnapshot? SevenDay)
 {
-    internal bool HasSameValueContent(ClaudeCodeCaptureSnapshot other) =>
-        Equals(FiveHour, other.FiveHour) && Equals(SevenDay, other.SevenDay);
+    internal bool HasSameValueContent(
+        ClaudeCodeWindowSnapshot? fiveHour,
+        ClaudeCodeWindowSnapshot? sevenDay) =>
+        Equals(FiveHour, fiveHour) && Equals(SevenDay, sevenDay);
 }
 
 internal enum ClaudeCodeSnapshotParseOutcome
@@ -34,7 +37,8 @@ internal enum ClaudeCodeSnapshotParseOutcome
 /// </summary>
 internal static class ClaudeCodeCaptureSnapshotSerializer
 {
-    internal const int CurrentVersion = 1;
+    internal const int CurrentVersion = 2;
+    private const int LegacyVersionWithoutProducer = 1;
 
     internal static ClaudeCodeSnapshotParseOutcome TryRead(
         ReadOnlySpan<byte> utf8,
@@ -60,9 +64,16 @@ internal static class ClaudeCodeCaptureSnapshotSerializer
                 return ClaudeCodeSnapshotParseOutcome.Malformed;
             }
 
-            if (version != CurrentVersion)
+            if (version is not (LegacyVersionWithoutProducer or CurrentVersion))
             {
                 return ClaudeCodeSnapshotParseOutcome.UnsupportedVersion;
+            }
+
+            string? producerMarker = null;
+            if (version >= CurrentVersion &&
+                !TryReadProducerMarker(root, out producerMarker))
+            {
+                return ClaudeCodeSnapshotParseOutcome.Malformed;
             }
 
             if (!TryReadGuid(root, "generation", out var generation) ||
@@ -85,6 +96,7 @@ internal static class ClaudeCodeCaptureSnapshotSerializer
                 version,
                 generation,
                 contextMarker,
+                producerMarker,
                 TryReadVersion(root),
                 sequence,
                 lastReceivedAt,
@@ -110,6 +122,11 @@ internal static class ClaudeCodeCaptureSnapshotSerializer
         writer.WriteNumber("version", snapshot.Version);
         writer.WriteString("generation", snapshot.Generation.ToString("D"));
         writer.WriteString("contextMarker", snapshot.ContextMarker.ToString("D"));
+        if (snapshot.ProducerMarker is { } producerMarker)
+        {
+            writer.WriteString("producer", producerMarker);
+        }
+
         if (snapshot.CliVersion is { } version)
         {
             writer.WriteString("cliVersion", version);
@@ -195,6 +212,22 @@ internal static class ClaudeCodeCaptureSnapshotSerializer
         return root.TryGetProperty(name, out var element) &&
             element.ValueKind == JsonValueKind.Number &&
             element.TryGetInt64(out value);
+    }
+
+    private static bool TryReadProducerMarker(JsonElement root, out string? value)
+    {
+        value = null;
+        if (!root.TryGetProperty("producer", out var element) ||
+            element.ValueKind != JsonValueKind.String ||
+            element.GetString() is not { } text ||
+            text.Length != ClaudeCodeProducerMarker.Length ||
+            !text.All(Uri.IsHexDigit))
+        {
+            return false;
+        }
+
+        value = text;
+        return true;
     }
 
     private static bool TryReadGuid(JsonElement root, string name, out Guid value)

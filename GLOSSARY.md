@@ -34,6 +34,10 @@ _Avoid_: server time, observation time, fresh receipt
 A random identifier created for one passive local capture enrollment. It routes a forwarding helper to the intended enrollment and prevents an old command or a late writer from writing into a removed or different enrollment. It is routing metadata, not a secret or an authentication proof.
 _Avoid_: session ID, account ID, context hash
 
+**Local Producer Marker**:
+An opaque, enrollment-scoped value derived from a passive source's documented session identifier and stored instead of the raw identifier. It distinguishes local writers for ordering and ambiguity decisions. It is local routing evidence, not verified account identity, a secret, or proof that two sessions share a subscription.
+_Avoid_: account identity, user ID, verified producer
+
 **GPU Adapter**:
 A graphics adapter reported for the current Windows session. Its identity is session-local and is not persisted across sessions. The adapter description is only a label.
 _Avoid_: GPU, graphics card, hardware ID
@@ -123,7 +127,7 @@ _Avoid_: tray window, flyout, dashboard
 - A **GPU Adapter** identity is session-local. It is not a stable identity across sessions and does not select a default adapter when more than one hardware adapter is present.
 - An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**.
 - A **Key-Bound Enrollment** creates a new **Account** and never deduplicates keys or infers that two keys belong to the same provider workspace.
-- A **Passive Capture Context** creates a **Capture Generation** and a **Local Receipt** flow for one **Account**. It does not establish a verified provider identity, and an old or different generation is never adopted.
+- A **Passive Capture Context** creates a **Capture Generation**, one selected **Local Producer Marker**, and a **Local Receipt** flow for one **Account**. It does not establish a verified provider identity, and an old or different generation is never adopted.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.
 - A **Quota Reset** and a **Banked Reset** may affect quota reported through a **Quota Window**, but the exact relationship is provider-specific.

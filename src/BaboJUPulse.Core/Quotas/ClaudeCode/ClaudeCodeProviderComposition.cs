@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.IO;
 using BaboJUPulse.Core.Accounts;
 
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
@@ -9,7 +8,9 @@ namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 /// generation marker, snapshot reader, consent gate, and cleanup capability. Shared
 /// account code sees only the provider composition contract.
 /// </summary>
-public sealed class ClaudeCodeProviderComposition : IProviderLocalStateCleanup
+public sealed class ClaudeCodeProviderComposition :
+    IProviderLocalStateEnrollment,
+    IProviderLocalStateCleanup
 {
     public const string CaptureGenerationKey = "captureGeneration";
     public const string CaptureContextKey = "captureContext";
@@ -41,12 +42,21 @@ public sealed class ClaudeCodeProviderComposition : IProviderLocalStateCleanup
 
         var generation = Guid.NewGuid();
         var contextMarker = Guid.NewGuid();
-        if (!_store.CreateEnrollment(generation, contextMarker))
+        return Task.FromResult(CreateResult(generation, contextMarker));
+    }
+
+    public Task<bool> CreateLocalStateAsync(
+        IReadOnlyDictionary<string, string> providerSettings,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(providerSettings);
+        if (!TryReadSettings(providerSettings, out var generation, out var contextMarker))
         {
-            throw new IOException("The Claude Code local capture enrollment could not be created.");
+            return Task.FromResult(false);
         }
 
-        return Task.FromResult(CreateResult(generation, contextMarker));
+        return Task.FromResult(
+            _store.CreateEnrollment(generation, contextMarker, cancellationToken));
     }
 
     private QuotaEnrollmentResult CreateResult(Guid generation, Guid contextMarker) =>

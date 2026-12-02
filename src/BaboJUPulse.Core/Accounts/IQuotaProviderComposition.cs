@@ -93,6 +93,20 @@ public interface IProviderSecretComposition : IQuotaProviderComposition
 }
 
 /// <summary>
+/// Optional capability for a provider whose enrollment owns non-credential local files.
+/// The provider allocates the opaque references during enrollment without touching the
+/// filesystem. Shared binding saves the durable configuration reference first, then asks
+/// the provider to create the owned state, so a failed save cannot orphan an unreferenced
+/// marker and a partial creation keeps a reference that removal can retry.
+/// </summary>
+public interface IProviderLocalStateEnrollment : IQuotaProviderComposition
+{
+    Task<bool> CreateLocalStateAsync(
+        IReadOnlyDictionary<string, string> providerSettings,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>
 /// Optional capability for a provider that owns non-credential local files. Shared
 /// removal calls it before deleting the account record so an old helper cannot recreate
 /// removed state and a failed cleanup keeps the generation reference for retry.

@@ -46,7 +46,9 @@ internal static class AccountManagerComposition
             inputs.Store,
             binding,
             runtime,
-            new AccountLocalStateCleanup(CreateLocalStateCleanup(resolver)));
+            new AccountLocalState(
+                CreateLocalStateCleanup(resolver),
+                CreateLocalStateEnrollment(resolver)));
 
     private static AccountManagerComponents CreateComponents(
         AccountManagerInputs inputs,
@@ -79,6 +81,16 @@ internal static class AccountManagerComposition
             var composition = resolver.Find(providerId);
             return composition is IProviderLocalStateCleanup cleanup
                 ? cleanup.RemoveLocalStateAsync(settings, cancellationToken)
+                : Task.FromResult(true);
+        };
+
+    private static Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>>
+        CreateLocalStateEnrollment(QuotaProviderCompositionResolver resolver) =>
+        (providerId, settings, cancellationToken) =>
+        {
+            var composition = resolver.Find(providerId);
+            return composition is IProviderLocalStateEnrollment enrollment
+                ? enrollment.CreateLocalStateAsync(settings, cancellationToken)
                 : Task.FromResult(true);
         };
 

@@ -123,6 +123,9 @@ internal static class ClaudeCodeProviderTestFactory
         var time = new ManualTimeProvider(start);
         var composition = new ClaudeCodeProviderComposition(time, root);
         var enrollment = await EnrollAsync(composition);
+        Assert.True(await composition.CreateLocalStateAsync(
+            enrollment.ProviderSettings,
+            CancellationToken.None));
         var (generation, contextMarker) = ReadIdentifiers(enrollment.ProviderSettings);
         var key = RandomNumberGenerator.GetBytes(32);
         return new ClaudeCodeProviderTestContext(

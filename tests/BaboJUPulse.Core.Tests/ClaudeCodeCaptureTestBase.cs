@@ -52,11 +52,15 @@ public abstract class ClaudeCodeCaptureTestBase : IDisposable
         await ClaudeCodeStatusLineForwarder.RunAsync(input, generation, context, store, CancellationToken.None);
     }
 
-    private protected static ClaudeCodeStatusLinePayload Payload(decimal fiveHour, decimal sevenDay) =>
+    private protected static ClaudeCodeStatusLinePayload Payload(
+        decimal fiveHour,
+        decimal sevenDay,
+        string sessionId = "session-a") =>
         new(
             new ClaudeCodeStatusLineWindow(fiveHour, null),
             new ClaudeCodeStatusLineWindow(sevenDay, null),
-            "2.1.312");
+            "2.1.312",
+            sessionId);
 
     private protected static ClaudeCodeStatusLinePayload[] CreateConcurrentPayloads() =>
         Enumerable.Range(0, 8).Select(index => Payload(index, index)).ToArray();

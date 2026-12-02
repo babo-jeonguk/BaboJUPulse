@@ -141,7 +141,7 @@ internal static class ClaudeCodeSharedIntegrationScenario
             ClaudeCodeCaptureStore captureStore)
         {
             using var input = new MemoryStream(Encoding.UTF8.GetBytes("""
-                {"version":"2.1.312","rate_limits":{
+                {"session_id":"shared-session","version":"2.1.312","rate_limits":{
                   "five_hour":{"used_percentage":25,"resets_at":1893456000},
                   "seven_day":{"used_percentage":0}
                 }}
@@ -193,7 +193,15 @@ internal static class ClaudeCodeSharedIntegrationScenario
             SemaphoreSlim gate) =>
             new(
                 runtime,
-                new AccountBindingWorkflow(store, binding, runtime),
+                new AccountBindingWorkflow(
+                    store,
+                    binding,
+                    runtime,
+                    new AccountLocalState(
+                        (_, settings, _) =>
+                            composition.RemoveLocalStateAsync(settings, CancellationToken.None),
+                        (_, settings, cancellationToken) =>
+                            composition.CreateLocalStateAsync(settings, cancellationToken))),
                 composition,
                 gate);
     }

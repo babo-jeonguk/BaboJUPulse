@@ -11,7 +11,7 @@ This is an **unverified local capture context**, not a verified subscription ide
 - Enroll only the account you intend to monitor. Enrollment creates a keyed comparison marker from the confirmed email; a receipt from a different email is rejected instead of silently binding to it.
 - Copy the capture generation and context marker shown after enrollment. The forwarding command must name that generation.
 - Run one ordinary Antigravity conversation at a time when you need a stable value. Concurrent conversations for the same account can report different cached values; BaboJUPulse keeps the retained value and shows the account as ambiguous rather than choosing a newest local write.
-- A normal conversation rollover is not an account change. When the new conversation first reports the same retained value, BaboJUPulse hands producer selection to it without re-enrollment. If it reports a different value, the account stays ambiguous until the retained value is observed again or you remove and re-enroll.
+- A normal conversation rollover is not an account change. When the new conversation first reports the same retained value, BaboJUPulse hands producer selection to it without re-enrollment. If it reports a different value, the account stays ambiguous until the retained value is observed again or you remove and re-enroll. A receipt without a conversation identifier is an unknown producer: a first value is accepted, but a later changed value is ambiguous rather than assumed current. A delayed, equal-time, or clock-rollback changed write is rejected.
 - Stop old sessions, remove and re-enroll the account, and install a new forwarding command before switching account emails. Never reuse an old capture generation.
 
 ## Install the helper

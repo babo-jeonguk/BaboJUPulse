@@ -44,7 +44,7 @@ public sealed class AccountBindingWorkflowTests
     }
 
     [Fact]
-    public async Task SaveFailureAfterEnrollmentInvokesLocalStateCleanupAndReportsStorageFailure()
+    public async Task SaveFailureBeforeLocalStateCreationDoesNotInvokeCleanup()
     {
         using var context = new AccountBindingTestContext();
         ProviderId? cleanedProvider = null;
@@ -59,25 +59,66 @@ public sealed class AccountBindingWorkflowTests
             CancellationToken.None);
 
         Assert.True(result.IsStorageFailure);
-        Assert.Equal(new ProviderId("fake"), cleanedProvider);
+        Assert.Null(cleanedProvider);
         Assert.Equal(0, context.Keys.Count);
         Assert.Null(await context.LoadAsync());
     }
 
     [Fact]
-    public async Task SaveFailureWithFailedLocalStateCleanupReportsCleanupIncomplete()
+    public async Task LocalStateCreationFailureAfterSaveReportsStorageFailureAndRemovesTheAccount()
     {
         using var context = new AccountBindingTestContext();
-        var workflow = CreateFailingStoreWorkflow(context, cleanupSucceeds: false, observe: null);
+
+        var result = await CreateLocalStateFailureWorkflow(context, creationSucceeds: false, cleanupSucceeds: true)
+            .BindNewAsync(
+                AccountBindingTestContext.Input,
+                AccountBindingTestContext.Enrollment("one"),
+                CancellationToken.None);
+
+        Assert.True(result.IsStorageFailure);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task LocalStateCreationFailureWithFailedCleanupRetainsTheSavedReference()
+    {
+        using var context = new AccountBindingTestContext();
+
+        var result = await CreateLocalStateFailureWorkflow(context, creationSucceeds: false, cleanupSucceeds: false)
+            .BindNewAsync(
+                AccountBindingTestContext.Input,
+                AccountBindingTestContext.Enrollment("one"),
+                CancellationToken.None);
+
+        Assert.True(result.IsCleanupIncomplete);
+        Assert.Equal(1, context.Keys.Count);
+        Assert.NotNull(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task LocalStateCreationIsAttemptedOnlyAfterTheConfigurationIsSaved()
+    {
+        using var context = new AccountBindingTestContext();
+        var configurationSavedBeforeCreation = false;
+        var workflow = new AccountBindingWorkflow(
+            context.Store,
+            context.Binding,
+            context.Activation,
+            localState: new AccountLocalState((_, _, _) => Task.FromResult(true),
+                (_, _, _) =>
+            {
+                configurationSavedBeforeCreation = File.Exists(context.Store.FilePath);
+                return Task.FromResult(true);
+            }));
 
         var result = await workflow.BindNewAsync(
             AccountBindingTestContext.Input,
             AccountBindingTestContext.Enrollment("one"),
             CancellationToken.None);
 
-        Assert.True(result.IsCleanupIncomplete);
-        Assert.Equal(0, context.Keys.Count);
-        Assert.Null(await context.LoadAsync());
+        Assert.True(result.IsSuccess);
+        Assert.True(configurationSavedBeforeCreation);
     }
 
     private static AccountBindingWorkflow CreateFailingStoreWorkflow(
@@ -90,12 +131,24 @@ public sealed class AccountBindingWorkflowTests
             context.Store,
             context.Binding,
             context.Activation,
-            new AccountLocalStateCleanup((providerId, _, _) =>
+            new AccountLocalState((providerId, _, _) =>
             {
                 observe?.Invoke(providerId);
                 return Task.FromResult(cleanupSucceeds);
             }));
     }
+
+    private static AccountBindingWorkflow CreateLocalStateFailureWorkflow(
+        AccountBindingTestContext context,
+        bool creationSucceeds,
+        bool cleanupSucceeds) =>
+        new(
+            context.Store,
+            context.Binding,
+            context.Activation,
+            new AccountLocalState(
+                (_, _, _) => Task.FromResult(cleanupSucceeds),
+                (_, _, _) => Task.FromResult(creationSucceeds)));
 
     [Fact]
     public async Task CancellationDuringNewBindRemovesTheNewKeyAndConfiguration()

@@ -36,7 +36,12 @@ internal sealed class ClaudeCodeCaptureStore
     internal static ClaudeCodeCaptureStore CreateDefault(TimeProvider timeProvider) =>
         new(ClaudeCodeCapturePaths.CreateDefaultRoot(), timeProvider);
 
-    internal bool CreateEnrollment(Guid generation, Guid contextMarker)
+    internal DateTimeOffset GetUtcNow() => _timeProvider.GetUtcNow();
+
+    internal bool CreateEnrollment(
+        Guid generation,
+        Guid contextMarker,
+        CancellationToken cancellationToken = default)
     {
         var paths = ClaudeCodeCapturePaths.Create(_rootDirectory, generation);
         try
@@ -52,6 +57,7 @@ internal sealed class ClaudeCodeCaptureStore
             return false;
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         using var coordination = ClaudeCodeCaptureLock.TryAcquire(paths, CoordinationTimeout);
         if (coordination is null)
         {
@@ -120,7 +126,14 @@ internal sealed class ClaudeCodeCaptureStore
     internal bool Write(
         Guid generation,
         Guid contextMarker,
-        ClaudeCodeStatusLinePayload payload)
+        ClaudeCodeStatusLinePayload payload) =>
+        Write(generation, contextMarker, payload, _timeProvider.GetUtcNow());
+
+    internal bool Write(
+        Guid generation,
+        Guid contextMarker,
+        ClaudeCodeStatusLinePayload payload,
+        DateTimeOffset receivedAt)
     {
         ArgumentNullException.ThrowIfNull(payload);
 
@@ -137,7 +150,7 @@ internal sealed class ClaudeCodeCaptureStore
             return false;
         }
 
-        return WriteSnapshotCore(paths, generation, contextMarker, payload);
+        return WriteSnapshotCore(paths, generation, contextMarker, payload, receivedAt);
     }
 
     internal bool Remove(Guid generation, CancellationToken cancellationToken)
@@ -166,11 +179,12 @@ internal sealed class ClaudeCodeCaptureStore
         return success;
     }
 
-    private bool WriteSnapshotCore(
+    private static bool WriteSnapshotCore(
         ClaudeCodeCapturePaths paths,
         Guid generation,
         Guid contextMarker,
-        ClaudeCodeStatusLinePayload payload)
+        ClaudeCodeStatusLinePayload payload,
+        DateTimeOffset receivedAt)
     {
         var existing = ReadExistingSnapshot(paths, generation, contextMarker);
         if (!existing.CanWrite)
@@ -183,7 +197,7 @@ internal sealed class ClaudeCodeCaptureStore
             generation,
             contextMarker,
             payload,
-            _timeProvider.GetUtcNow());
+            receivedAt);
         if (snapshot is null)
         {
             return false;

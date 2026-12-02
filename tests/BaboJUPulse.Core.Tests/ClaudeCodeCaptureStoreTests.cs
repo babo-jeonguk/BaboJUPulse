@@ -45,12 +45,29 @@ public sealed class ClaudeCodeCaptureStoreTests : ClaudeCodeCaptureTestBase
         Assert.DoesNotContain("private/project", text, StringComparison.Ordinal);
         Assert.DoesNotContain("transcript", text, StringComparison.Ordinal);
         Assert.DoesNotContain("spend_limit", text, StringComparison.Ordinal);
+        Assert.Contains("\"producer\"", text, StringComparison.Ordinal);
         Assert.Contains("2.1.312", text, StringComparison.Ordinal);
 
         var read = store.Read(generation, context);
         Assert.NotNull(read.Snapshot);
         Assert.Equal(12.5m, read.Snapshot.FiveHour?.UsedPercentage);
         Assert.Equal(0m, read.Snapshot.SevenDay?.UsedPercentage);
+    }
+
+    [Fact]
+    public void ProducerMarkerIsScopedToTheEnrollmentAndSession()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var first = ClaudeCodeProducerMarker.Create(generation, context, "session-a");
+        var same = ClaudeCodeProducerMarker.Create(generation, context, "session-a");
+        var otherSession = ClaudeCodeProducerMarker.Create(generation, context, "session-b");
+        var otherEnrollment = ClaudeCodeProducerMarker.Create(Guid.NewGuid(), context, "session-a");
+
+        Assert.Equal(first, same);
+        Assert.NotEqual(first, otherSession);
+        Assert.NotEqual(first, otherEnrollment);
+        Assert.Equal(ClaudeCodeProducerMarker.Length, first.Length);
     }
 
     [Fact]
@@ -73,7 +90,7 @@ public sealed class ClaudeCodeCaptureStoreTests : ClaudeCodeCaptureTestBase
     }
 
     [Fact]
-    public void ChangedContentAdvancesValueAgeOnlyAfterTheConflictWindow()
+    public void ChangedContentFromTheSelectedProducerAdvancesValueAge()
     {
         var time = new ManualTimeProvider(Start);
         var store = CreateEnrolledStore(time);
@@ -90,6 +107,106 @@ public sealed class ClaudeCodeCaptureStoreTests : ClaudeCodeCaptureTestBase
     }
 
     [Fact]
+    public void ChangedContentFromADifferentProducerDoesNotAdvanceValueAge()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context) = ReadEnrollment(store);
+
+        Assert.True(store.Write(generation, context, Payload(10m, 20m, "session-a")));
+        time.Advance(TimeSpan.FromMinutes(5));
+        Assert.True(store.Write(generation, context, Payload(11m, 21m, "session-b")));
+
+        Assert.Equal(QuotaFailureKind.Conflict, store.Read(generation, context).Failure);
+        var snapshot = ReadSnapshotFile(generation);
+        Assert.NotNull(snapshot);
+        Assert.True(snapshot.Conflict);
+        Assert.Equal(Start, snapshot.ContentReceivedAt);
+        Assert.Equal(10m, snapshot.FiveHour?.UsedPercentage);
+        Assert.Equal(Start.AddMinutes(5), snapshot.LastReceivedAt);
+    }
+
+    [Fact]
+    public void VersionOneSnapshotUpgradesAndPersistsTheProducerOnIdenticalContent()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context) = ReadEnrollment(store);
+        WriteRawSnapshot(Paths(generation), VersionOneSnapshotJson(
+            generation,
+            context,
+            lastReceivedAt: Start,
+            contentReceivedAt: Start));
+
+        time.Advance(TimeSpan.FromMinutes(2));
+        Assert.True(store.Write(generation, context, Payload(10m, 20m, "session-a")));
+
+        var snapshot = ReadSnapshotFile(generation);
+        Assert.NotNull(snapshot);
+        Assert.Equal(
+            ClaudeCodeCaptureSnapshotSerializer.CurrentVersion,
+            snapshot.Version);
+        Assert.NotNull(snapshot.ProducerMarker);
+        Assert.Equal(Start, snapshot.ContentReceivedAt);
+        Assert.Equal(Start.AddMinutes(2), snapshot.LastReceivedAt);
+    }
+
+    [Fact]
+    public void VersionOneSnapshotUpgradesOnAnEqualTimeIdenticalReceipt()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context) = ReadEnrollment(store);
+        WriteRawSnapshot(Paths(generation), VersionOneSnapshotJson(
+            generation,
+            context,
+            lastReceivedAt: Start,
+            contentReceivedAt: Start));
+
+        Assert.True(store.Write(generation, context, Payload(10m, 20m, "session-a")));
+
+        var snapshot = ReadSnapshotFile(generation);
+        Assert.NotNull(snapshot);
+        Assert.Equal(
+            ClaudeCodeCaptureSnapshotSerializer.CurrentVersion,
+            snapshot.Version);
+        Assert.NotNull(snapshot.ProducerMarker);
+        Assert.Equal(Start, snapshot.ContentReceivedAt);
+    }
+
+    [Fact]
+    public void VersionOneSnapshotSelectsTheFirstWriterAndThenRejectsADifferentProducer()
+    {
+        var time = new ManualTimeProvider(Start);
+        var store = CreateEnrolledStore(time);
+        var (generation, context) = ReadEnrollment(store);
+        WriteRawSnapshot(Paths(generation), VersionOneSnapshotJson(
+            generation,
+            context,
+            lastReceivedAt: Start,
+            contentReceivedAt: Start));
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        Assert.True(store.Write(generation, context, Payload(11m, 21m, "session-a")));
+        var migrated = ReadSnapshotFile(generation);
+        Assert.NotNull(migrated);
+        Assert.Equal(
+            ClaudeCodeCaptureSnapshotSerializer.CurrentVersion,
+            migrated.Version);
+        Assert.NotNull(migrated.ProducerMarker);
+        Assert.False(migrated.Conflict);
+        Assert.Equal(Start, migrated.ContentReceivedAt);
+        Assert.Equal(11m, migrated.FiveHour?.UsedPercentage);
+
+        time.Advance(TimeSpan.FromMinutes(1));
+        Assert.True(store.Write(generation, context, Payload(30m, 40m, "session-b")));
+        var conflicted = ReadSnapshotFile(generation);
+        Assert.NotNull(conflicted);
+        Assert.True(conflicted.Conflict);
+        Assert.Equal(Start, conflicted.ContentReceivedAt);
+        Assert.Equal(11m, conflicted.FiveHour?.UsedPercentage);
+    }
+
+    [Fact]
     public async Task ConcurrentWritersLeaveOneCompleteValidSnapshot()
     {
         var (store, generation, context) = CreateStoreWithEnrollment(Start);
@@ -98,4 +215,25 @@ public sealed class ClaudeCodeCaptureStoreTests : ClaudeCodeCaptureTestBase
 
         AssertConcurrentSnapshot(generation, results, payloads);
     }
+
+    private static string VersionOneSnapshotJson(
+        Guid generation,
+        Guid context,
+        DateTimeOffset lastReceivedAt,
+        DateTimeOffset contentReceivedAt) =>
+        $$"""
+        {
+          "version": 1,
+          "generation": "{{generation:D}}",
+          "contextMarker": "{{context:D}}",
+          "sequence": 1,
+          "lastReceivedAt": "{{lastReceivedAt.ToUniversalTime():O}}",
+          "contentReceivedAt": "{{contentReceivedAt.ToUniversalTime():O}}",
+          "conflict": false,
+          "windows": {
+            "fiveHour": { "usedPercentage": 10 },
+            "sevenDay": { "usedPercentage": 20 }
+          }
+        }
+        """;
 }

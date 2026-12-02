@@ -8,7 +8,8 @@ internal sealed record ClaudeCodeStatusLineWindow(decimal UsedPercentage, long? 
 internal sealed record ClaudeCodeStatusLinePayload(
     ClaudeCodeStatusLineWindow? FiveHour,
     ClaudeCodeStatusLineWindow? SevenDay,
-    string? CliVersion);
+    string? CliVersion,
+    string SessionId);
 
 /// <summary>
 /// Reads the documented status-line JSON into the small allowlisted payload. Only the
@@ -64,6 +65,11 @@ internal static class ClaudeCodeStatusLineParser
                 return false;
             }
 
+            if (ReadSessionId(root) is not { } sessionId)
+            {
+                return false;
+            }
+
             ClaudeCodeStatusLineWindow? fiveHour = null;
             ClaudeCodeStatusLineWindow? sevenDay = null;
             if (root.TryGetProperty("rate_limits", out var rateLimits) &&
@@ -84,7 +90,8 @@ internal static class ClaudeCodeStatusLineParser
             payload = new ClaudeCodeStatusLinePayload(
                 fiveHour,
                 sevenDay,
-                ReadVersion(root));
+                ReadVersion(root),
+                sessionId);
             return true;
         }
         catch (JsonException)
@@ -125,6 +132,28 @@ internal static class ClaudeCodeStatusLineParser
 
         window = new ClaudeCodeStatusLineWindow(percent, resetsAt);
         return true;
+    }
+
+    private static string? ReadSessionId(JsonElement root)
+    {
+        if (!root.TryGetProperty("session_id", out var element) ||
+            element.ValueKind != JsonValueKind.String ||
+            element.GetString() is not { } sessionId ||
+            sessionId.Length == 0 ||
+            sessionId.Length > ClaudeCodeProducerMarker.MaximumSessionIdLength)
+        {
+            return null;
+        }
+
+        foreach (var character in sessionId)
+        {
+            if (char.IsControl(character))
+            {
+                return null;
+            }
+        }
+
+        return sessionId;
     }
 
     private static string? ReadVersion(JsonElement root)

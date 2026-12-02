@@ -6,7 +6,7 @@ namespace BaboJUPulse.Core.Tests;
 public sealed class ClaudeCodeStatusLineParserTests
 {
     [Fact]
-    public void MapsFractionalZeroAndOptionalResetsWithoutSessionData()
+    public void MapsFractionalZeroAndOptionalResetsAndKeepsSessionOnlyInMemory()
     {
         const string json = """
             {
@@ -31,20 +31,22 @@ public sealed class ClaudeCodeStatusLineParserTests
         Assert.Equal(0m, payload.SevenDay?.UsedPercentage);
         Assert.Null(payload.SevenDay?.ResetsAtEpochSeconds);
         Assert.Equal("2.1.312", payload.CliVersion);
+        Assert.Equal("private-session", payload.SessionId);
     }
 
     [Fact]
     public void AbsentRateLimitsAndAbsentWindowsAreValidEmptyContent()
     {
         Assert.True(ClaudeCodeStatusLineParser.TryParse(
-            Encoding.UTF8.GetBytes("""{"version":"2.1.312"}"""),
+            Encoding.UTF8.GetBytes("""{"session_id":"session-a","version":"2.1.312"}"""),
             out var noRateLimits));
         Assert.NotNull(noRateLimits);
         Assert.Null(noRateLimits.FiveHour);
         Assert.Null(noRateLimits.SevenDay);
 
         Assert.True(ClaudeCodeStatusLineParser.TryParse(
-            Encoding.UTF8.GetBytes("""{"rate_limits":{"seven_day":null}}"""),
+            Encoding.UTF8.GetBytes(
+                """{"session_id":"session-a","rate_limits":{"seven_day":null}}"""),
             out var absentWindows));
         Assert.NotNull(absentWindows);
         Assert.Null(absentWindows.FiveHour);
@@ -52,12 +54,22 @@ public sealed class ClaudeCodeStatusLineParserTests
     }
 
     [Theory]
-    [InlineData("""{"rate_limits":{"five_hour":{"used_percentage":-1}}}""")]
-    [InlineData("""{"rate_limits":{"five_hour":{"used_percentage":101}}}""")]
-    [InlineData("""{"rate_limits":{"five_hour":{"used_percentage":"12"}}}""")]
-    [InlineData("""{"rate_limits":{"five_hour":{}}}""")]
-    [InlineData("""{"rate_limits":{"five_hour":{"used_percentage":12},"five_hour":{"used_percentage":13}}}""")]
-    [InlineData("""{"rate_limits":{"five_hour":{"used_percentage":12,"used_percentage":13}}}""")]
+    [InlineData("""{"version":"2.1.312"}""")]
+    [InlineData("""{"session_id":null,"version":"2.1.312"}""")]
+    [InlineData("""{"session_id":12,"version":"2.1.312"}""")]
+    [InlineData("""{"session_id":"","version":"2.1.312"}""")]
+    public void MissingOrInvalidSessionIdFailsClosed(string json)
+    {
+        Assert.False(ClaudeCodeStatusLineParser.TryParse(Encoding.UTF8.GetBytes(json), out _));
+    }
+
+    [Theory]
+    [InlineData("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":-1}}}""")]
+    [InlineData("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":101}}}""")]
+    [InlineData("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":"12"}}}""")]
+    [InlineData("""{"session_id":"session-a","rate_limits":{"five_hour":{}}}""")]
+    [InlineData("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":12},"five_hour":{"used_percentage":13}}}""")]
+    [InlineData("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":12,"used_percentage":13}}}""")]
     [InlineData("[]")]
     [InlineData("not-json")]
     public void MalformedPercentageOrDuplicateKeyIsRejected(string json)
@@ -69,7 +81,8 @@ public sealed class ClaudeCodeStatusLineParserTests
     public void InvalidOptionalResetIsOmittedWithoutDiscardingTheWindow()
     {
         Assert.True(ClaudeCodeStatusLineParser.TryParse(
-            Encoding.UTF8.GetBytes("""{"rate_limits":{"five_hour":{"used_percentage":10,"resets_at":"later"}}}"""),
+            Encoding.UTF8.GetBytes(
+                """{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":10,"resets_at":"later"}}}"""),
             out var payload));
 
         Assert.NotNull(payload?.FiveHour);
@@ -81,7 +94,8 @@ public sealed class ClaudeCodeStatusLineParserTests
     public void UnsafeVersionTextIsDropped()
     {
         Assert.True(ClaudeCodeStatusLineParser.TryParse(
-            Encoding.UTF8.GetBytes("""{"version":"2.1.312 secret/path","rate_limits":{}}"""),
+            Encoding.UTF8.GetBytes(
+                """{"session_id":"session-a","version":"2.1.312 secret/path","rate_limits":{}}"""),
             out var payload));
         Assert.Null(payload?.CliVersion);
     }

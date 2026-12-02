@@ -62,7 +62,8 @@ public static class ClaudeCodeStatusLineForwarder
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        _ = store.Write(generation, contextMarker, payload);
+        var receivedAt = store.GetUtcNow();
+        _ = store.Write(generation, contextMarker, payload, receivedAt);
     }
 
     internal static bool TryReadCaptureArguments(

@@ -12,7 +12,7 @@ public sealed class ClaudeCodeProviderTests
     {
         using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
         await context.WriteAsync("""
-            {"version":"2.1.312","rate_limits":{
+            {"session_id":"session-a","version":"2.1.312","rate_limits":{
               "five_hour":{"used_percentage":12.5,"resets_at":1893456000},
               "seven_day":{"used_percentage":0}
             }}
@@ -37,7 +37,7 @@ public sealed class ClaudeCodeProviderTests
     public async Task ValidReceiptWithNoWindowsIsSuccessNotAuthFailureOrZero()
     {
         using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await context.WriteAsync("""{"version":"2.1.312"}""");
+        await context.WriteAsync("""{"session_id":"session-a","version":"2.1.312"}""");
 
         var result = await context.CreateProvider().ReadQuotaAsync(
             context.Configuration.CreateQuotaAccount(),
@@ -65,7 +65,7 @@ public sealed class ClaudeCodeProviderTests
     {
         using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
         using var other = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await other.WriteAsync("""{"rate_limits":{"five_hour":{"used_percentage":50}}}""");
+        await other.WriteAsync("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":50}}}""");
         context.CopySnapshotFrom(other);
 
         var result = await context.CreateProvider().ReadQuotaAsync(
@@ -79,7 +79,7 @@ public sealed class ClaudeCodeProviderTests
     public async Task ChangedBindingKeyIsAnAccountMismatch()
     {
         using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await context.WriteAsync("""{"rate_limits":{"five_hour":{"used_percentage":50}}}""");
+        await context.WriteAsync("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":50}}}""");
 
         var result = await context.CreateProvider(
             RandomNumberGenerator.GetBytes(32)).ReadQuotaAsync(
@@ -110,9 +110,9 @@ public sealed class ClaudeCodeProviderTests
     public async Task ConflictingValuesAreUnavailableInsteadOfFresh()
     {
         using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await context.WriteAsync("""{"rate_limits":{"five_hour":{"used_percentage":10}}}""");
+        await context.WriteAsync("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":10}}}""");
         context.Time.Advance(TimeSpan.FromSeconds(1));
-        await context.WriteAsync("""{"rate_limits":{"five_hour":{"used_percentage":11}}}""");
+        await context.WriteAsync("""{"session_id":"session-b","rate_limits":{"five_hour":{"used_percentage":11}}}""");
 
         var result = await context.CreateProvider().ReadQuotaAsync(
             context.Configuration.CreateQuotaAccount(),

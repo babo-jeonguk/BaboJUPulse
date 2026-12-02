@@ -40,6 +40,9 @@ public sealed class AccountBindingWorkflow
         _activation = activation;
     }
 
+    internal Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken) =>
+        _store.LoadAsync(cancellationToken);
+
     public Task<AccountOperationResult> BindNewAsync(
         AccountEnrollmentRequest request,
         QuotaEnrollment enrollment,

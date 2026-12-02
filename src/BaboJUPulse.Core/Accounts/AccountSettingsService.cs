@@ -107,6 +107,11 @@ public sealed class AccountSettingsService
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (await ReconcileBeforeOperationAsync(cancellationToken).ConfigureAwait(false) is { } failure)
+            {
+                return failure;
+            }
+
             if (_runtime.Configuration is not { } configuration)
             {
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
@@ -181,6 +186,11 @@ public sealed class AccountSettingsService
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (await ReconcileBeforeOperationAsync(cancellationToken).ConfigureAwait(false) is { } failure)
+            {
+                return failure;
+            }
+
             if (_runtime.Configuration is not { } configuration)
             {
                 return AccountOperationResult.Success;
@@ -208,6 +218,11 @@ public sealed class AccountSettingsService
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            if (await ReconcileBeforeOperationAsync(cancellationToken).ConfigureAwait(false) is { } failure)
+            {
+                return failure;
+            }
+
             if (_runtime.Configuration is not { } configuration || _runtime.Account is not { } account)
             {
                 return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
@@ -244,7 +259,22 @@ public sealed class AccountSettingsService
         await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_runtime.Configuration is not { } configuration)
+            var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+            var outcome = await AccountRuntimeReconciliation
+                .ReconcileAsync(load, _runtime, cancellationToken)
+                .ConfigureAwait(false);
+            if (outcome == AccountReconciliationOutcome.Unreadable)
+            {
+                return AccountOperationResult.StorageFailure;
+            }
+
+            if (outcome == AccountReconciliationOutcome.Deferred)
+            {
+                return AccountOperationResult.DeferredActivation;
+            }
+
+            var configuration = load.Configuration ?? _runtime.Configuration;
+            if (configuration is null)
             {
                 await _runtime.RemoveAsync().ConfigureAwait(false);
                 return AccountOperationResult.Success;
@@ -269,6 +299,21 @@ public sealed class AccountSettingsService
         {
             _operationGate.Release();
         }
+    }
+
+    private async Task<AccountOperationResult?> ReconcileBeforeOperationAsync(
+        CancellationToken cancellationToken)
+    {
+        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        var outcome = await AccountRuntimeReconciliation
+            .ReconcileAsync(load, _runtime, cancellationToken)
+            .ConfigureAwait(false);
+        return outcome switch
+        {
+            AccountReconciliationOutcome.Unreadable => AccountOperationResult.StorageFailure,
+            AccountReconciliationOutcome.Deferred => AccountOperationResult.DeferredActivation,
+            _ => null,
+        };
     }
 
     private static string FormatBindingFailureMessage(AccountConfiguration configuration) =>

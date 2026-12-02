@@ -19,6 +19,7 @@ internal static class AccountRuntimeRetiredReadScenario
         await BindAndStartBlockedReadAsync(context, provider);
 
         await context.Runtime.RemoveAsync();
+        await context.Binding.Store.SaveAsync(null, CancellationToken.None);
         var deferred = !await context.Runtime.PrepareForEnrollmentAsync(CancellationToken.None);
         var enrollmentWhileRunning = context.Enrollment.EnrollAsync(
             AccountBindingTestContext.Input,

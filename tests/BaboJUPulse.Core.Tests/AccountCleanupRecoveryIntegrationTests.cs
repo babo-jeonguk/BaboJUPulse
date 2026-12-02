@@ -1,0 +1,359 @@
+using System.Text;
+using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Quotas;
+
+namespace BaboJUPulse.Core.Tests;
+
+public sealed class AccountCleanupRecoveryIntegrationTests
+{
+    private static readonly byte[] Key =
+        Encoding.UTF8.GetBytes("oc_sk_cleanup_recovery_0123456789");
+
+    [Fact]
+    public async Task FailedEnrollmentPublishesARecoverableAccountThatRemovalCanRetry()
+    {
+        using var context = new RecoveryContext(new RecoveryKeyComposition());
+        context.Composition.FailActivation = true;
+        context.Keys.FailDeleteOnCall(1);
+
+        var enrollment = await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            Key,
+            CancellationToken.None);
+
+        Assert.True(enrollment.IsCleanupIncomplete);
+        Assert.True(context.Runtime.HasAccount);
+        Assert.NotNull(await context.LoadAsync());
+        Assert.Equal(2, context.Keys.Count);
+
+        var removal = await context.Settings.RemoveAsync(CancellationToken.None);
+
+        Assert.True(removal.IsSuccess);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task ReenrollmentAfterFailedEnrollmentDoesNotOverwriteRecoverableCleanupReferences()
+    {
+        using var context = new RecoveryContext(new RecoveryKeyComposition());
+        context.Composition.FailActivation = true;
+        context.Keys.FailDeleteOnCall(1);
+        _ = await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            Key,
+            CancellationToken.None);
+        var recoverable = await context.LoadAsync();
+        Assert.NotNull(recoverable);
+        Assert.Equal(2, context.Keys.Count);
+
+        var reenrollment = await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            Key,
+            CancellationToken.None);
+
+        Assert.False(reenrollment.IsSuccess);
+        Assert.True(context.Runtime.HasAccount);
+        var current = await context.LoadAsync();
+        Assert.NotNull(current);
+        Assert.Equal(recoverable.BindingKeyId, current.BindingKeyId);
+        Assert.Equal(recoverable.AccountId, current.AccountId);
+        Assert.Equal(2, context.Keys.Count);
+
+        var removal = await context.Settings.RemoveAsync(CancellationToken.None);
+
+        Assert.True(removal.IsSuccess);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task FailedRebindPublishesPendingTargetsThatRemovalCanRetry()
+    {
+        using var context = new RecoveryContext(new RecoveryDelegatedComposition());
+        var observation = await FailRebindAsync(context);
+
+        Assert.NotEqual(observation.PreviousBindingKeyId, observation.Updated.BindingKeyId);
+        Assert.Contains(observation.OldBindingTarget, observation.Updated.PendingCleanupTargets ?? []);
+        Assert.True(observation.OldTargetPresent);
+        Assert.Equal(observation.Updated.BindingKeyId, observation.RuntimeBindingKeyId);
+        Assert.Equal(2, observation.KeyCount);
+
+        var removal = await context.Settings.RemoveAsync(CancellationToken.None);
+
+        Assert.True(removal.IsSuccess);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    private static async Task<FailedRebindObservation> FailRebindAsync(RecoveryContext context)
+    {
+        Assert.True((await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None)).IsSuccess);
+        var previous = await context.LoadAsync();
+        Assert.NotNull(previous);
+        context.Composition.FailActivation = true;
+        context.Keys.FailDeleteOnCall(1);
+
+        Assert.True((await context.Enrollment.RebindAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None)).IsCleanupIncomplete);
+
+        var updated = await context.LoadAsync();
+        Assert.NotNull(updated);
+        var oldBindingTarget = AccountKeyTarget.Create(
+            previous.ProviderId,
+            previous.AccountId,
+            previous.BindingKeyId);
+        return new FailedRebindObservation(
+            previous.BindingKeyId,
+            updated,
+            oldBindingTarget,
+            context.Keys.Contains(oldBindingTarget),
+            context.Runtime.Configuration?.BindingKeyId,
+            context.Keys.Count);
+    }
+
+    [Fact]
+    public async Task RebindRetryAfterFailedCleanupPreservesEveryProtectedTarget()
+    {
+        using var context = new RecoveryContext(new RecoveryDelegatedComposition());
+        Assert.True((await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None)).IsSuccess);
+        context.Composition.FailActivation = true;
+        context.Keys.FailDeleteOnCall(1);
+        _ = await context.Enrollment.RebindAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None);
+
+        context.Composition.FailActivation = false;
+        var retry = await context.Enrollment.RebindAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None);
+
+        Assert.True(retry.IsSuccess);
+        var finalConfiguration = await context.LoadAsync();
+        Assert.NotNull(finalConfiguration);
+        Assert.Null(finalConfiguration.PendingCleanupTargets);
+        Assert.Equal(1, context.Keys.Count);
+
+        var removal = await context.Settings.RemoveAsync(CancellationToken.None);
+
+        Assert.True(removal.IsSuccess);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task RestartAfterFailedEnrollmentRecoversThePendingProtectedEntries()
+    {
+        using var context = new RecoveryContext(new RecoveryKeyComposition());
+        context.Composition.FailActivation = true;
+        context.Keys.FailDeleteOnCall(1);
+        _ = await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            Key,
+            CancellationToken.None);
+        Assert.Equal(2, context.Keys.Count);
+
+        context.Composition.FailActivation = false;
+        await context.RestartAsync();
+
+        Assert.True(context.Runtime.HasAccount);
+        Assert.NotNull(await context.LoadAsync());
+        var removal = await context.Settings.RemoveAsync(CancellationToken.None);
+
+        Assert.True(removal.IsSuccess);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    [Fact]
+    public async Task RestartAfterFailedRebindRecoversPendingAttributesAndRemovesBothBindings()
+    {
+        using var context = new RecoveryContext(new RecoveryDelegatedComposition());
+        Assert.True((await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None)).IsSuccess);
+        var previous = await context.LoadAsync();
+        Assert.NotNull(previous);
+        context.Composition.FailActivation = true;
+        context.Keys.FailDeleteOnCall(1);
+        _ = await context.Enrollment.RebindAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None);
+        Assert.Equal(2, context.Keys.Count);
+
+        context.Composition.FailActivation = false;
+        await context.RestartAsync();
+
+        var recovered = await context.LoadAsync();
+        Assert.NotNull(recovered);
+        Assert.Contains(
+            AccountKeyTarget.Create(previous.ProviderId, previous.AccountId, previous.BindingKeyId),
+            recovered.PendingCleanupTargets ?? []);
+        var removal = await context.Settings.RemoveAsync(CancellationToken.None);
+
+        Assert.True(removal.IsSuccess);
+        Assert.Equal(0, context.Keys.Count);
+        Assert.Null(await context.LoadAsync());
+    }
+
+    private sealed record FailedRebindObservation(
+        Guid PreviousBindingKeyId,
+        AccountConfiguration Updated,
+        string OldBindingTarget,
+        bool OldTargetPresent,
+        Guid? RuntimeBindingKeyId,
+        int KeyCount);
+
+    private sealed class RecoveryContext : IDisposable
+    {
+        private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        private readonly SemaphoreSlim _operationGate = new(1, 1);
+        private readonly AccountStoreTestSupport.TempStore _store = new();
+        private readonly ManualTimeProvider _time = new(Start);
+        private AccountRuntime _runtime;
+        private AccountBindingWorkflow _workflow;
+        private AccountSettingsService _settings;
+        private AccountEnrollmentWorkflow _enrollment;
+
+        internal RecoveryContext(RecoveryComposition composition)
+        {
+            Composition = composition;
+            Binding = new AccountBindingService(Keys, _time);
+            _runtime = CreateRuntime();
+            _workflow = CreateWorkflow(_runtime);
+            _settings = CreateSettings(_runtime, _workflow);
+            _enrollment = CreateEnrollment(_runtime, _workflow);
+        }
+
+        internal FaultingAccountKeyStore Keys { get; } = new();
+
+        internal RecoveryComposition Composition { get; }
+
+        internal AccountBindingService Binding { get; }
+
+        internal AccountRuntime Runtime => _runtime;
+
+        internal AccountBindingWorkflow Workflow => _workflow;
+
+        internal AccountSettingsService Settings => _settings;
+
+        internal AccountEnrollmentWorkflow Enrollment => _enrollment;
+
+        internal async Task<AccountConfiguration?> LoadAsync() =>
+            (await _store.Store.LoadAsync(CancellationToken.None).ConfigureAwait(false)).Configuration;
+
+        internal async Task RestartAsync()
+        {
+            _runtime.Dispose();
+            _runtime = CreateRuntime();
+            _workflow = CreateWorkflow(_runtime);
+            _settings = CreateSettings(_runtime, _workflow);
+            _enrollment = CreateEnrollment(_runtime, _workflow);
+            await _settings.LoadAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        private AccountRuntime CreateRuntime() =>
+            AccountRuntimeFactory.Create(
+                _time,
+                QuotaRefreshPolicy.Default,
+                Composition,
+                static (_, _) => { });
+
+        private AccountBindingWorkflow CreateWorkflow(AccountRuntime runtime) =>
+            new(_store.Store, Binding, runtime);
+
+        private AccountSettingsService CreateSettings(
+            AccountRuntime runtime,
+            AccountBindingWorkflow workflow) =>
+            new(
+                _store.Store,
+                runtime,
+                Binding,
+                workflow,
+                static _ => { },
+                _operationGate);
+
+        private AccountEnrollmentWorkflow CreateEnrollment(
+            AccountRuntime runtime,
+            AccountBindingWorkflow workflow) =>
+            new(runtime, workflow, Composition, _operationGate);
+
+        public void Dispose()
+        {
+            _runtime.Dispose();
+            _operationGate.Dispose();
+            _store.Dispose();
+        }
+    }
+
+    private abstract class RecoveryComposition : IQuotaProviderComposition
+    {
+        internal bool FailActivation { get; set; }
+
+        public abstract ProviderId ProviderId { get; }
+
+        public virtual Task<QuotaEnrollmentResult> EnrollAsync(
+            AccountEnrollmentRequest request,
+            CancellationToken cancellationToken)
+        {
+            _ = cancellationToken;
+            return Task.FromResult(QuotaEnrollmentResult.Success(
+                CreateEnrollment(request, QuotaAuthorizationKind.DelegatedProviderLogin)));
+        }
+
+        public IQuotaProvider CreateProvider(
+            AccountConfiguration configuration,
+            IQuotaBindingVerifier bindingVerifier)
+        {
+            _ = bindingVerifier;
+            if (FailActivation)
+            {
+                throw new ArgumentException("The test activation was rejected.", nameof(configuration));
+            }
+
+            var account = configuration.CreateQuotaAccount();
+            return new FixedTestQuotaProvider(
+                account.ProviderId,
+                ProviderAgnosticActivationData.CreateObservation(account));
+        }
+
+        protected QuotaEnrollment CreateEnrollment(
+            AccountEnrollmentRequest request,
+            QuotaAuthorizationKind authorizationKind) =>
+            new(
+                ProviderId,
+                authorizationKind,
+                new QuotaSource("Recovery provider", "1.0", QuotaDeliveryMode.OnDemand),
+                QuotaBindingMaterial.FromStableParts(ProviderId.Value, request.Alias),
+                planLabel: null,
+                request.ProviderSettings);
+    }
+
+    private sealed class RecoveryKeyComposition :
+        RecoveryComposition,
+        IUserSuppliedKeyEnrollment
+    {
+        public override ProviderId ProviderId { get; } = new("opencode-go");
+
+        public Task<QuotaEnrollmentResult> EnrollAsync(
+            AccountEnrollmentRequest request,
+            ReadOnlyMemory<byte> providerSecret,
+            CancellationToken cancellationToken)
+        {
+            _ = providerSecret;
+            _ = cancellationToken;
+            return Task.FromResult(QuotaEnrollmentResult.Success(
+                CreateEnrollment(request, QuotaAuthorizationKind.UserSuppliedKey)));
+        }
+    }
+
+    private sealed class RecoveryDelegatedComposition : RecoveryComposition
+    {
+        public override ProviderId ProviderId { get; } = new("fake");
+    }
+}

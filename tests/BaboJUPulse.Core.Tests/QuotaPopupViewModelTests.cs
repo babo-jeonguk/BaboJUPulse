@@ -316,6 +316,24 @@ public sealed class QuotaPopupViewModelTests
     }
 
     [Fact]
+    public void MissingPassiveIdentityIsDistinctFromWaitingAndMismatch()
+    {
+        var viewModel = CreateViewModel();
+        var state = EmptyState(
+            QuotaRefreshStatus.IdentityUnavailable,
+            failure: new QuotaReadFailure(QuotaFailureKind.IdentityUnavailable),
+            suspended: false,
+            authorizationKind: QuotaAuthorizationKind.LocalCapture);
+
+        viewModel.Update(state, isEnabled: true);
+
+        Assert.Contains("account email", viewModel.StatusText, StringComparison.Ordinal);
+        Assert.Contains("No quota is adopted", viewModel.StatusText, StringComparison.Ordinal);
+        Assert.DoesNotContain("does not match", viewModel.StatusText, StringComparison.Ordinal);
+        Assert.False(viewModel.IsSuspended);
+    }
+
+    [Fact]
     public void ConflictingPassiveValuesAreExplicitInsteadOfFreshness()
     {
         var viewModel = CreateViewModel();

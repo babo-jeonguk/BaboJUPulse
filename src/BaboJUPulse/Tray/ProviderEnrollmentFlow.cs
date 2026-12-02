@@ -3,6 +3,7 @@ using System.Windows;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.Antigravity;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
@@ -40,6 +41,12 @@ internal sealed class ProviderEnrollmentFlow
 
     internal async Task EnrollAsync(ProviderId providerId, CancellationToken cancellationToken)
     {
+        if (providerId == AntigravityQuotaProvider.AntigravityProviderId)
+        {
+            await EnrollAntigravityAsync(providerId, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
         if (providerId == ClaudeCodeQuotaProvider.ClaudeCodeProviderId)
         {
             await EnrollClaudeCodeAsync(providerId, cancellationToken).ConfigureAwait(true);
@@ -118,6 +125,67 @@ internal sealed class ProviderEnrollmentFlow
         }
 
         await EnrollAsync(new ProviderId(configuration.ProviderId), cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task EnrollAntigravityAsync(
+        ProviderId providerId,
+        CancellationToken cancellationToken)
+    {
+        var dialog = new AntigravityAccountDialog
+        {
+            Owner = _owner,
+        };
+        if (dialog.ShowDialog() != true)
+        {
+            return;
+        }
+
+        AccountOperationResult result;
+        try
+        {
+            result = await _accountManager.EnrollAsync(
+                providerId,
+                AntigravityAccountEnrollmentRequests.Create(
+                    dialog.Alias,
+                    dialog.Email,
+                    consentGranted: true),
+                cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (AccountCleanupException)
+        {
+            result = AccountOperationResult.CleanupIncomplete;
+        }
+        catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
+        {
+            result = AccountOperationResult.StorageFailure;
+        }
+
+        if (!result.IsSuccess)
+        {
+            await _runOperation(() => Task.FromResult(result)).ConfigureAwait(true);
+            return;
+        }
+
+        ShowAntigravityInstallation();
+    }
+
+    private void ShowAntigravityInstallation()
+    {
+        if (_accountManager.Configuration is not { } configuration)
+        {
+            return;
+        }
+
+        System.Windows.MessageBox.Show(
+            _owner,
+            AntigravityAccountEnrollmentRequests.CreateInstallationMessage(configuration),
+            "BaboJUPulse",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
     }
 
     private async Task EnrollClaudeCodeAsync(ProviderId providerId, CancellationToken cancellationToken)

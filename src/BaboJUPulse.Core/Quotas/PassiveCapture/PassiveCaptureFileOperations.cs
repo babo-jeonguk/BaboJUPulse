@@ -1,8 +1,8 @@
 using System.IO;
 
-namespace BaboJUPulse.Core.Quotas.ClaudeCode;
+namespace BaboJUPulse.Core.Quotas.PassiveCapture;
 
-internal enum ClaudeCodeFileReadStatus
+internal enum PassiveCaptureFileReadStatus
 {
     Missing,
     Success,
@@ -10,22 +10,24 @@ internal enum ClaudeCodeFileReadStatus
     Failed,
 }
 
-internal sealed record ClaudeCodeFileReadResult(ClaudeCodeFileReadStatus Status, byte[] Content);
+internal sealed record PassiveCaptureFileReadResult(
+    PassiveCaptureFileReadStatus Status,
+    byte[] Content);
 
 /// <summary>
-/// Bounded, atomic file primitives for the fixed capture directory. A temporary file is
+/// Bounded, atomic file primitives for a fixed capture directory. A temporary file is
 /// created in the same directory, flushed, and moved over the destination so a reader
 /// sees a complete old or new file, never a partial write.
 /// </summary>
-internal static class ClaudeCodeFileOperations
+internal static class PassiveCaptureFileOperations
 {
-    internal static ClaudeCodeFileReadResult ReadBounded(string path)
+    internal static PassiveCaptureFileReadResult ReadBounded(string path)
     {
         try
         {
             if (!File.Exists(path))
             {
-                return new ClaudeCodeFileReadResult(ClaudeCodeFileReadStatus.Missing, []);
+                return new PassiveCaptureFileReadResult(PassiveCaptureFileReadStatus.Missing, []);
             }
 
             using var stream = new FileStream(
@@ -45,28 +47,28 @@ internal static class ClaudeCodeFileOperations
                     break;
                 }
 
-                if (buffer.Length + read > ClaudeCodeCapturePaths.MaximumFileBytes)
+                if (buffer.Length + read > PassiveCapturePaths.MaximumFileBytes)
                 {
-                    return new ClaudeCodeFileReadResult(ClaudeCodeFileReadStatus.TooLarge, []);
+                    return new PassiveCaptureFileReadResult(PassiveCaptureFileReadStatus.TooLarge, []);
                 }
 
                 buffer.Write(chunk, 0, read);
             }
 
-            return new ClaudeCodeFileReadResult(ClaudeCodeFileReadStatus.Success, buffer.ToArray());
+            return new PassiveCaptureFileReadResult(PassiveCaptureFileReadStatus.Success, buffer.ToArray());
         }
         catch (IOException)
         {
-            return new ClaudeCodeFileReadResult(ClaudeCodeFileReadStatus.Failed, []);
+            return new PassiveCaptureFileReadResult(PassiveCaptureFileReadStatus.Failed, []);
         }
         catch (UnauthorizedAccessException)
         {
-            return new ClaudeCodeFileReadResult(ClaudeCodeFileReadStatus.Failed, []);
+            return new PassiveCaptureFileReadResult(PassiveCaptureFileReadStatus.Failed, []);
         }
     }
 
     internal static bool WriteAtomically(
-        ClaudeCodeCapturePaths paths,
+        PassiveCapturePaths paths,
         string destinationPath,
         Action<Stream> write)
     {
@@ -110,7 +112,7 @@ internal static class ClaudeCodeFileOperations
         }
     }
 
-    internal static bool CleanupTemporaryFiles(ClaudeCodeCapturePaths paths, bool ignoreFailures)
+    internal static bool CleanupTemporaryFiles(PassiveCapturePaths paths, bool ignoreFailures)
     {
         if (!Directory.Exists(paths.GenerationDirectory))
         {
@@ -118,7 +120,7 @@ internal static class ClaudeCodeFileOperations
         }
 
         var success = true;
-        foreach (var prefix in new[] { ClaudeCodeCapturePaths.MarkerFileName, ClaudeCodeCapturePaths.SnapshotFileName })
+        foreach (var prefix in new[] { PassiveCapturePaths.MarkerFileName, PassiveCapturePaths.SnapshotFileName })
         {
             IEnumerable<string> candidates;
             try
@@ -127,7 +129,7 @@ internal static class ClaudeCodeFileOperations
                     paths.GenerationDirectory,
                     string.Create(
                         System.Globalization.CultureInfo.InvariantCulture,
-                        $"{prefix}.*{ClaudeCodeCapturePaths.TemporaryFileSuffix}"));
+                        $"{prefix}.*{PassiveCapturePaths.TemporaryFileSuffix}"));
             }
             catch (IOException)
             {

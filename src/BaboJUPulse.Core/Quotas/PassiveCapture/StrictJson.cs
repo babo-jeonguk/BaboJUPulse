@@ -1,13 +1,13 @@
 using System.Text.Json;
 
-namespace BaboJUPulse.Core.Quotas.ClaudeCode;
+namespace BaboJUPulse.Core.Quotas.PassiveCapture;
 
 /// <summary>
-/// Strict shared JSON validation for the status-line payload and the local snapshot.
-/// Duplicate property names are rejected at every object depth because the last-wins
-/// behavior of a normal JSON DOM is not acceptable for quota data.
+/// Strict shared JSON validation for passive payloads and local snapshots. Duplicate
+/// property names are rejected at every object depth because the last-wins behavior of a
+/// normal JSON DOM is not acceptable for quota data.
 /// </summary>
-internal static class ClaudeCodeJson
+internal static class StrictJson
 {
     internal static bool HasNoDuplicateProperties(ReadOnlySpan<byte> utf8)
     {

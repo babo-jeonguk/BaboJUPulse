@@ -48,7 +48,8 @@ public sealed class DependencyBoundaryTests
     {
         var rule = Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Presentation")
             .Should().NotDependOnAny(
-                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.ClaudeCode")
+                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Antigravity")
+                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.ClaudeCode")
                     .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Codex")
                     .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.OpenCodeGo"));
 
@@ -61,7 +62,8 @@ public sealed class DependencyBoundaryTests
     {
         var rule = Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Accounts")
             .Should().NotDependOnAny(
-                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.ClaudeCode")
+                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Antigravity")
+                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.ClaudeCode")
                     .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Codex")
                     .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.OpenCodeGo"));
 

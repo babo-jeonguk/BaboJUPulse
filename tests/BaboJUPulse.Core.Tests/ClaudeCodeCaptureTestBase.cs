@@ -1,5 +1,6 @@
 using System.Text;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
+using BaboJUPulse.Core.Quotas.PassiveCapture;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -87,18 +88,21 @@ public abstract class ClaudeCodeCaptureTestBase : IDisposable
         Assert.False(snapshot.Conflict);
     }
 
-    private protected ClaudeCodeCapturePaths Paths(Guid generation) =>
+    private protected PassiveCapturePaths Paths(Guid generation) =>
         ClaudeCodeCapturePaths.Create(_root, generation);
 
     private protected static void WriteRawSnapshot(
-        ClaudeCodeCapturePaths paths,
+        PassiveCapturePaths paths,
         string json) =>
         File.WriteAllText(paths.SnapshotPath, json);
 
     private protected static void WriteRawMarker(
-        ClaudeCodeCapturePaths paths,
+        PassiveCapturePaths paths,
         string json) =>
         File.WriteAllText(paths.MarkerPath, json);
+
+    private protected Task<string> ReadSnapshotTextAsync(Guid generation) =>
+        File.ReadAllTextAsync(ClaudeCodeCapturePaths.Create(_root, generation).SnapshotPath);
 
     private protected ClaudeCodeCaptureSnapshot? ReadSnapshotFile(Guid generation)
     {

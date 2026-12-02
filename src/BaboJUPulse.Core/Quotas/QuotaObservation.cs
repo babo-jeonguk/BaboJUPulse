@@ -130,7 +130,8 @@ public sealed record QuotaObservation
         QuotaSource source,
         DateTimeOffset contentReceivedAt,
         DateTimeOffset lastReceivedAt,
-        IReadOnlyList<QuotaWindow> windows) =>
+        IReadOnlyList<QuotaWindow> windows,
+        string? planLabel = null) =>
         new(
             account,
             source,
@@ -138,7 +139,7 @@ public sealed record QuotaObservation
             lastReceivedAt,
             windows,
             bankedResets: null,
-            planLabel: null,
+            planLabel,
             QuotaObservationTimeBasis.LocalContentReceipt);
 
     /// <summary>

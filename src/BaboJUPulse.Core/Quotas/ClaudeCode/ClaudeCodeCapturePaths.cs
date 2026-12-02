@@ -1,60 +1,22 @@
-using System.IO;
+using BaboJUPulse.Core.Quotas.PassiveCapture;
 
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
 /// <summary>
-/// The fixed app-owned file layout for one capture generation. The generation directory
-/// is derived only from a validated identifier; status-line payload fields and command
-/// arguments cannot select an arbitrary path.
+/// Claude Code-specific use of the shared passive capture layout. The fixed directory
+/// and coordination names keep one provider's helper from selecting another's state.
 /// </summary>
-internal sealed class ClaudeCodeCapturePaths
+internal static class ClaudeCodeCapturePaths
 {
-    internal const string CaptureDirectoryName = "claude-code";
-    internal const string MarkerFileName = "capture.json";
-    internal const string SnapshotFileName = "snapshot.json";
-    internal const string TemporaryFileSuffix = ".tmp";
-    internal const int MaximumFileBytes = 64 * 1024;
+    internal static int MaximumFileBytes => PassiveCapturePaths.MaximumFileBytes;
 
-    private ClaudeCodeCapturePaths(string rootDirectory, Guid generation)
-    {
-        RootDirectory = Path.GetFullPath(rootDirectory);
-        GenerationDirectory = Path.Combine(RootDirectory, generation.ToString("D"));
-        MarkerPath = Path.Combine(GenerationDirectory, MarkerFileName);
-        SnapshotPath = Path.Combine(GenerationDirectory, SnapshotFileName);
-        Generation = generation;
-    }
+    internal static string MarkerFileName => PassiveCapturePaths.MarkerFileName;
 
-    internal string RootDirectory { get; }
+    internal static string SnapshotFileName => PassiveCapturePaths.SnapshotFileName;
 
-    internal string GenerationDirectory { get; }
+    internal static PassiveCapturePaths Create(string rootDirectory, Guid generation) =>
+        PassiveCapturePaths.Create(rootDirectory, generation, PassiveCaptureLayout.ClaudeCode);
 
-    internal string MarkerPath { get; }
-
-    internal string SnapshotPath { get; }
-
-    internal Guid Generation { get; }
-
-    internal static ClaudeCodeCapturePaths Create(string rootDirectory, Guid generation)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(rootDirectory);
-        return new ClaudeCodeCapturePaths(rootDirectory, generation);
-    }
-
-    internal static string CreateDefaultRoot()
-    {
-        var localApplicationData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(localApplicationData))
-        {
-            throw new InvalidOperationException("The local application data directory is unavailable.");
-        }
-
-        return Path.Combine(localApplicationData, "BaboJUPulse", CaptureDirectoryName);
-    }
-
-    internal string CreateTemporaryPath(string fileName) =>
-        Path.Combine(
-            GenerationDirectory,
-            string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
-                $"{fileName}.{Guid.NewGuid():N}{TemporaryFileSuffix}"));
+    internal static string CreateDefaultRoot() =>
+        PassiveCapturePaths.CreateDefaultRoot(PassiveCaptureLayout.ClaudeCode);
 }

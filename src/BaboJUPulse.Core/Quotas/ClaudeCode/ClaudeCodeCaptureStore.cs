@@ -1,4 +1,5 @@
 using System.IO;
+using BaboJUPulse.Core.Quotas.PassiveCapture;
 
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
@@ -91,13 +92,13 @@ internal sealed class ClaudeCodeCaptureStore
             return ClaudeCodeCaptureReadResult.Failed(markerFailure);
         }
 
-        var file = ClaudeCodeFileOperations.ReadBounded(paths.SnapshotPath);
-        if (file.Status == ClaudeCodeFileReadStatus.Missing)
+        var file = PassiveCaptureFileOperations.ReadBounded(paths.SnapshotPath);
+        if (file.Status == PassiveCaptureFileReadStatus.Missing)
         {
             return ClaudeCodeCaptureReadResult.Failed(QuotaFailureKind.NotAvailable);
         }
 
-        if (file.Status != ClaudeCodeFileReadStatus.Success)
+        if (file.Status != PassiveCaptureFileReadStatus.Success)
         {
             return ClaudeCodeCaptureReadResult.Failed(QuotaFailureKind.Malformed);
         }
@@ -167,12 +168,12 @@ internal sealed class ClaudeCodeCaptureStore
             return false;
         }
 
-        var success = ClaudeCodeFileOperations.TryDelete(paths.MarkerPath);
-        success &= ClaudeCodeFileOperations.TryDelete(paths.SnapshotPath);
-        success &= ClaudeCodeFileOperations.CleanupTemporaryFiles(paths, ignoreFailures: false);
+        var success = PassiveCaptureFileOperations.TryDelete(paths.MarkerPath);
+        success &= PassiveCaptureFileOperations.TryDelete(paths.SnapshotPath);
+        success &= PassiveCaptureFileOperations.CleanupTemporaryFiles(paths, ignoreFailures: false);
         if (success)
         {
-            ClaudeCodeFileOperations.TryDeleteEmptyDirectory(paths.GenerationDirectory);
+            PassiveCaptureFileOperations.TryDeleteEmptyDirectory(paths.GenerationDirectory);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -180,7 +181,7 @@ internal sealed class ClaudeCodeCaptureStore
     }
 
     private static bool WriteSnapshotCore(
-        ClaudeCodeCapturePaths paths,
+        PassiveCapturePaths paths,
         Guid generation,
         Guid contextMarker,
         ClaudeCodeStatusLinePayload payload,
@@ -203,8 +204,8 @@ internal sealed class ClaudeCodeCaptureStore
             return false;
         }
 
-        _ = ClaudeCodeFileOperations.CleanupTemporaryFiles(paths, ignoreFailures: true);
-        return ClaudeCodeFileOperations.WriteAtomically(
+        _ = PassiveCaptureFileOperations.CleanupTemporaryFiles(paths, ignoreFailures: true);
+        return PassiveCaptureFileOperations.WriteAtomically(
             paths,
             paths.SnapshotPath,
             stream => ClaudeCodeCaptureSnapshotSerializer.Write(stream, snapshot));
@@ -226,15 +227,15 @@ internal sealed class ClaudeCodeCaptureStore
             _ => QuotaFailureKind.Malformed,
         };
 
-    private static MarkerReadResult ReadMarker(ClaudeCodeCapturePaths paths)
+    private static MarkerReadResult ReadMarker(PassiveCapturePaths paths)
     {
-        var file = ClaudeCodeFileOperations.ReadBounded(paths.MarkerPath);
-        if (file.Status == ClaudeCodeFileReadStatus.Missing)
+        var file = PassiveCaptureFileOperations.ReadBounded(paths.MarkerPath);
+        if (file.Status == PassiveCaptureFileReadStatus.Missing)
         {
             return new MarkerReadResult(ClaudeCodeMarkerParseOutcome.Missing, null);
         }
 
-        if (file.Status != ClaudeCodeFileReadStatus.Success)
+        if (file.Status != PassiveCaptureFileReadStatus.Success)
         {
             return new MarkerReadResult(ClaudeCodeMarkerParseOutcome.Malformed, null);
         }
@@ -244,17 +245,17 @@ internal sealed class ClaudeCodeCaptureStore
     }
 
     private static ExistingSnapshot ReadExistingSnapshot(
-        ClaudeCodeCapturePaths paths,
+        PassiveCapturePaths paths,
         Guid generation,
         Guid contextMarker)
     {
-        var file = ClaudeCodeFileOperations.ReadBounded(paths.SnapshotPath);
-        if (file.Status is ClaudeCodeFileReadStatus.Missing or ClaudeCodeFileReadStatus.TooLarge)
+        var file = PassiveCaptureFileOperations.ReadBounded(paths.SnapshotPath);
+        if (file.Status is PassiveCaptureFileReadStatus.Missing or PassiveCaptureFileReadStatus.TooLarge)
         {
             return new ExistingSnapshot(true, null);
         }
 
-        if (file.Status != ClaudeCodeFileReadStatus.Success)
+        if (file.Status != PassiveCaptureFileReadStatus.Success)
         {
             return new ExistingSnapshot(false, null);
         }
@@ -276,7 +277,7 @@ internal sealed class ClaudeCodeCaptureStore
     }
 
     private static bool WriteMarker(
-        ClaudeCodeCapturePaths paths,
+        PassiveCapturePaths paths,
         Guid generation,
         Guid contextMarker)
     {
@@ -284,7 +285,7 @@ internal sealed class ClaudeCodeCaptureStore
             ClaudeCodeCaptureMarkerSerializer.CurrentVersion,
             generation,
             contextMarker);
-        return ClaudeCodeFileOperations.WriteAtomically(
+        return PassiveCaptureFileOperations.WriteAtomically(
             paths,
             paths.MarkerPath,
             stream => ClaudeCodeCaptureMarkerSerializer.Write(stream, marker));

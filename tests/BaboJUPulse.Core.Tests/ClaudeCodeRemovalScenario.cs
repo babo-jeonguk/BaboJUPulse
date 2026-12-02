@@ -2,6 +2,7 @@ using System.Text;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
+using BaboJUPulse.Core.Quotas.PassiveCapture;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -102,7 +103,7 @@ internal static class ClaudeCodeRemovalScenario
         internal async Task<AccountConfiguration?> LoadConfigurationAsync() =>
             (await Services.Store.Store.LoadAsync(CancellationToken.None)).Configuration;
 
-        internal ClaudeCodeCapturePaths Paths(AccountConfiguration configuration) =>
+        internal PassiveCapturePaths Paths(AccountConfiguration configuration) =>
             RemovalScenarioActions.Paths(_captureRoot, configuration);
 
         internal Task WriteDataAsync(AccountConfiguration configuration) =>
@@ -230,7 +231,7 @@ internal static class RemovalScenarioActions
             throw new InvalidOperationException("The test account was not persisted.");
     }
 
-    internal static ClaudeCodeCapturePaths Paths(
+    internal static PassiveCapturePaths Paths(
         string captureRoot,
         AccountConfiguration configuration) =>
         ClaudeCodeCapturePaths.Create(

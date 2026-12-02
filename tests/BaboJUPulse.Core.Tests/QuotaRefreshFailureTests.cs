@@ -55,6 +55,24 @@ public sealed class QuotaRefreshFailureTests
     }
 
     [Fact]
+    public async Task MissingIdentityIsDistinctFromMissingQuotaAndIsNonSuspending()
+    {
+        using var scenario = new QuotaRefreshScenario(
+            failure: QuotaFailureKind.IdentityUnavailable,
+            waitForStatus: QuotaRefreshStatus.IdentityUnavailable,
+            minimumManualMinutes: 0);
+        scenario.StartScenario();
+
+        var state = await scenario.WaitAsync();
+
+        Assert.False(state.IsSuspended);
+        Assert.NotNull(state.NextRefreshAt);
+        Assert.Equal(QuotaFailureKind.IdentityUnavailable, state.Failure?.Kind);
+        Assert.True(scenario.RequestManual());
+        await scenario.StopAsync();
+    }
+
+    [Fact]
     public async Task ConflictingPassiveDataIsNonSuspendingAndRetriesOnTheNormalInterval()
     {
         using var scenario = new QuotaRefreshScenario(

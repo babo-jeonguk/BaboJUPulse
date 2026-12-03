@@ -21,4 +21,14 @@ public sealed class AccountRuntimeShutdownTests
         Assert.True(result.CompletionAfterRelease);
         Assert.True(result.SlotReleasedAfterCompletion);
     }
+
+    [Fact]
+    public async Task AdmittedWorkCannotStartAReadThatOutlivesTheShutdownDrain()
+    {
+        var result = await AccountRuntimeStopCompletionScenario.RunAdmittedRuntimeAsync();
+
+        Assert.False(result.CompletedBeforeRelease);
+        Assert.True(result.CompletedAfterRelease);
+        Assert.True(result.SlotReleasedAfterCompletion);
+    }
 }

@@ -9,6 +9,11 @@ internal sealed record StopCompletionResult(
     bool CompletionAfterRelease,
     bool SlotReleasedAfterCompletion);
 
+internal sealed record AdmittedRuntimeStopResult(
+    bool CompletedBeforeRelease,
+    bool CompletedAfterRelease,
+    bool SlotReleasedAfterCompletion);
+
 internal static class AccountRuntimeStopCompletionScenario
 {
     internal static async Task<StopCompletionResult> RunAsync()
@@ -42,6 +47,59 @@ internal static class AccountRuntimeStopCompletionScenario
             set.Dispose();
             limiter.Dispose();
         }
+    }
+
+    internal static async Task<AdmittedRuntimeStopResult> RunAdmittedRuntimeAsync()
+    {
+        var account = ProviderAgnosticActivationData.CreateAccount();
+        var provider = CreateBlockingProvider(account);
+        var limiter = new ProviderOperationLimiter(1);
+        var set = CreateSet(account, provider, limiter);
+        var operation = set.TryBeginOperation();
+        Assert.NotNull(operation);
+        try
+        {
+            var stopTask = set.StopAndCompleteAsync();
+            var key = new byte[32];
+            var configuration = ProviderAgnosticActivationData.CreateConfiguration(account, key);
+            Assert.Equal(
+                QuotaActivationOutcome.Activated,
+                await set.ActivateAsync(configuration, key));
+            await provider.WaitForCallsAsync(1);
+            operation.Dispose();
+
+            await WaitForRuntimeStoppedAsync(set, account.AccountId);
+            var completedBeforeRelease = stopTask.IsCompleted;
+            provider.ReleaseSuccess();
+            await stopTask.WaitAsync(TimeSpan.FromSeconds(10));
+            return new AdmittedRuntimeStopResult(
+                completedBeforeRelease,
+                stopTask.IsCompleted,
+                limiter.AvailableSlots == 1);
+        }
+        finally
+        {
+            provider.ReleaseSuccess();
+            set.Dispose();
+            limiter.Dispose();
+        }
+    }
+
+    private static async Task WaitForRuntimeStoppedAsync(
+        AccountRuntimeSet set,
+        QuotaAccountId accountId)
+    {
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            if (set.TryGet(accountId, out var runtime) && !runtime.IsEnabled)
+            {
+                return;
+            }
+
+            await Task.Delay(10);
+        }
+
+        throw new TimeoutException("The runtime created by admitted work was not stopped.");
     }
 
     private static AccountRuntimeSet CreateSet(

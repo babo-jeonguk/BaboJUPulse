@@ -47,13 +47,14 @@ public sealed class AccountCollectionOwner : IDisposable
 
         var ownerPath = accountCollectionPath + OwnerFileSuffix;
         var directory = Path.GetDirectoryName(ownerPath);
-        if (!string.IsNullOrEmpty(directory))
-        {
-            Directory.CreateDirectory(directory);
-        }
 
         try
         {
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
             // FileShare.None denies a second owner and leaves the short-lived
             // accounts.json.lock mutation lease untouched. FileMode.OpenOrCreate makes a
             // file left by an earlier crashed process harmless: it is a path, not a lock.

@@ -38,8 +38,7 @@ internal static class AccountManagerShutdown
     {
         try
         {
-            _ = await runtimes.StopAllAsync().ConfigureAwait(false);
-            await runtimes.Completion.ConfigureAwait(false);
+            _ = await runtimes.StopAndCompleteAsync().ConfigureAwait(false);
         }
         finally
         {

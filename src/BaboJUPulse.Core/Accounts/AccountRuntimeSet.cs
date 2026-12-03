@@ -278,6 +278,40 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
     }
 
     /// <summary>
+    /// Closes admission, lets already-admitted Account operations finish, stops every
+    /// runtime they created, and waits for every owned read to actually complete. This is
+    /// the ownership-drain boundary for application shutdown; <see cref="StopAllAsync"/>
+    /// alone is bounded and may not include a runtime created by admitted work.
+    /// </summary>
+    public async Task<bool> StopAndCompleteAsync()
+    {
+        var timedOut = await StopAllAsync().ConfigureAwait(false);
+        await WaitForOperationsDrainedAsync().ConfigureAwait(false);
+        timedOut |= await StopCurrentRuntimesAsync().ConfigureAwait(false);
+        await Completion.ConfigureAwait(false);
+        return timedOut;
+    }
+
+    private Task WaitForOperationsDrainedAsync()
+    {
+        lock (_gate)
+        {
+            return _operationsDrained.Task;
+        }
+    }
+
+    private Task<bool> StopCurrentRuntimesAsync()
+    {
+        AccountRuntime[] runtimes;
+        lock (_gate)
+        {
+            runtimes = [.. _runtimes.Values];
+        }
+
+        return StopAllCoreAsync(runtimes);
+    }
+
+    /// <summary>
     /// Completes only after every owned runtime, including one retained after a timed-out
     /// stop or removal, and every admitted Account operation has actually finished. The
     /// bounded shutdown result does not satisfy this separately.

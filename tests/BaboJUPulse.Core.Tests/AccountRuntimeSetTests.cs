@@ -80,10 +80,7 @@ public sealed class AccountRuntimeSetTests
         var timedOut = await set.StopAllAsync();
 
         Assert.False(timedOut);
-        Assert.Throws<ObjectDisposedException>(
-            () => set.GetLifecycleGate(new QuotaAccountId(Guid.NewGuid())));
-        Assert.Throws<ObjectDisposedException>(
-            () => set.GetOrCreate(TestAccount.Create("fake", "late").Configuration));
+        Assert.Null(set.TryBeginOperation());
     }
 
     private static AccountRuntimeSet CreateEmptySet() =>

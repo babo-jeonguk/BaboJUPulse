@@ -91,7 +91,7 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
     {
         lock (_gate)
         {
-            ThrowIfNotAcceptingOperationsLocked();
+            ThrowIfDisposedLocked();
             if (!_lifecycleGates.TryGetValue(accountId.Value, out var gate))
             {
                 gate = new AccountLifecycleGate();
@@ -152,9 +152,9 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         }
     }
 
-    private void ThrowIfNotAcceptingOperationsLocked()
+    private void ThrowIfDisposedLocked()
     {
-        ObjectDisposedException.ThrowIf(_disposed || !_acceptingOperations, this);
+        ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
     public AccountRuntime GetOrCreate(AccountConfiguration configuration)
@@ -163,7 +163,7 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         var accountId = new QuotaAccountId(configuration.AccountId);
         lock (_gate)
         {
-            ThrowIfNotAcceptingOperationsLocked();
+            ThrowIfDisposedLocked();
             if (!_lifecycleGates.ContainsKey(accountId.Value))
             {
                 _lifecycleGates.Add(accountId.Value, new AccountLifecycleGate());

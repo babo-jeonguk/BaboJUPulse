@@ -174,17 +174,15 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        await ShowAntigravityInstallationAsync(providerId, cancellationToken).ConfigureAwait(true);
+        if (result.AccountId is { } accountId)
+        {
+            ShowAntigravityInstallation(accountId);
+        }
     }
 
-    private async Task ShowAntigravityInstallationAsync(
-        ProviderId providerId,
-        CancellationToken cancellationToken)
+    private void ShowAntigravityInstallation(QuotaAccountId accountId)
     {
-        var configuration = await _accountManager
-            .FindConfigurationAsync(providerId, cancellationToken)
-            .ConfigureAwait(true);
-        if (configuration is null)
+        if (_accountManager.GetConfiguration(accountId) is not { } configuration)
         {
             return;
         }
@@ -227,7 +225,10 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        await ShowClaudeCodeInstallationAsync(providerId, cancellationToken).ConfigureAwait(true);
+        if (result.AccountId is { } accountId)
+        {
+            ShowClaudeCodeInstallation(accountId);
+        }
     }
 
     private async Task<AccountOperationResult> EnrollClaudeCodeCoreAsync(
@@ -252,14 +253,9 @@ internal sealed class ProviderEnrollmentFlow
         }
     }
 
-    private async Task ShowClaudeCodeInstallationAsync(
-        ProviderId providerId,
-        CancellationToken cancellationToken)
+    private void ShowClaudeCodeInstallation(QuotaAccountId accountId)
     {
-        var configuration = await _accountManager
-            .FindConfigurationAsync(providerId, cancellationToken)
-            .ConfigureAwait(true);
-        if (configuration is null)
+        if (_accountManager.GetConfiguration(accountId) is not { } configuration)
         {
             return;
         }

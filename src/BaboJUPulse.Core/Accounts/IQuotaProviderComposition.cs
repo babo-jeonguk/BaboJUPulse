@@ -68,6 +68,27 @@ public interface IQuotaProviderComposition
 }
 
 /// <summary>
+/// A callback evaluated inside the collection write lease. It returns a rejected store
+/// outcome when a Provider-local context became invalid after the pre-check.
+/// </summary>
+internal delegate AccountStoreOutcome? AccountStoreDurableValidator(
+    IReadOnlyList<AccountConfiguration> accounts);
+
+/// <summary>
+/// Optional provider-local enrollment guard for context that must not collide with a
+/// sibling Account. The shared workflow passes the persisted collection and the Account
+/// being rebound, if any; a Provider that does not implement this has no local context
+/// rule. The implementation must not perform a provider request or inspect credentials.
+/// </summary>
+public interface IProviderEnrollmentContextValidator
+{
+    QuotaReadFailure? ValidateEnrollmentContext(
+        AccountEnrollmentRequest request,
+        IReadOnlyList<AccountConfiguration> existingAccounts,
+        QuotaAccountId? rebindAccountId);
+}
+
+/// <summary>
 /// Optional capability for a provider whose account is authorized by a key that
 /// BaboJUPulse owns. The key is transient input and never part of the shared request.
 /// </summary>

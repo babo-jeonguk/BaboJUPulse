@@ -37,6 +37,39 @@ public sealed class TrayPopupAccountListTests
     }
 
     [Fact]
+    public void DuplicateAliasesReceiveADistinctLocalIdDisambiguator()
+    {
+        var viewModel = CreateViewModel();
+        var firstId = QuotaAccountId.New();
+        var secondId = QuotaAccountId.New();
+        viewModel.UpdateQuota(firstId, State(firstId, "same-alias", "codex", QuotaRefreshStatus.Ready), true);
+        viewModel.UpdateQuota(secondId, State(secondId, "same-alias", "codex", QuotaRefreshStatus.Ready), true);
+
+        var first = viewModel.AccountList.Items[0];
+        var second = viewModel.AccountList.Items[1];
+
+        Assert.NotEqual(first.DisplayAlias, second.DisplayAlias);
+        Assert.StartsWith("same-alias (", first.DisplayAlias, StringComparison.Ordinal);
+        Assert.StartsWith("same-alias (", second.DisplayAlias, StringComparison.Ordinal);
+        Assert.Equal("same-alias", viewModel.Quota.Alias);
+    }
+
+    [Fact]
+    public void DuplicateAliasDisambiguatorClearsWhenTheSiblingIsRemoved()
+    {
+        var viewModel = CreateViewModel();
+        var firstId = QuotaAccountId.New();
+        var secondId = QuotaAccountId.New();
+        viewModel.UpdateQuota(firstId, State(firstId, "same-alias", "codex", QuotaRefreshStatus.Ready), true);
+        viewModel.UpdateQuota(secondId, State(secondId, "same-alias", "codex", QuotaRefreshStatus.Ready), true);
+
+        viewModel.UpdateQuota(secondId, state: null, isEnabled: false);
+
+        Assert.Single(viewModel.AccountList.Items);
+        Assert.Equal("same-alias", viewModel.AccountList.Items[0].DisplayAlias);
+    }
+
+    [Fact]
     public void RemovingTheSelectedAccountSelectsAnotherWithoutRedirectingAnOperation()
     {
         var viewModel = CreateViewModel();

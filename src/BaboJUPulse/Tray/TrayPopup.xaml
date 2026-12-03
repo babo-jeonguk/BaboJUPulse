@@ -206,7 +206,8 @@
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
                       <TextBlock Grid.Column="0"
-                                 Text="{Binding Alias}"
+                                 Text="{Binding DisplayAlias}"
+                                 ToolTip="{Binding DisplayAlias}"
                                  FontWeight="SemiBold"
                                  Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
                                  TextTrimming="CharacterEllipsis" />

@@ -67,6 +67,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
                 SelectedAccount = Items.FirstOrDefault();
             }
 
+            RefreshDisambiguators();
             return;
         }
 
@@ -79,6 +80,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         }
 
         item.Update(state, isEnabled);
+        RefreshDisambiguators();
         if (SelectedAccount is null)
         {
             SelectedAccount = item;
@@ -93,6 +95,21 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
             {
                 item.Update(state, _enabled[item.AccountId.Value]);
             }
+        }
+
+        RefreshDisambiguators();
+    }
+
+    private void RefreshDisambiguators()
+    {
+        var duplicateAliases = Items
+            .GroupBy(item => item.Alias, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var item in Items)
+        {
+            item.SetDisambiguator(duplicateAliases.Contains(item.Alias));
         }
     }
 

@@ -46,7 +46,7 @@
                  Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
 
       <TextBlock Margin="0,14,0,4"
-                 Text="Codex home (optional)"
+                 Text="Codex home (required for an additional account)"
                  FontWeight="SemiBold"
                  Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
       <Grid>
@@ -66,7 +66,7 @@
                 Click="OnBrowseHomeClick" />
       </Grid>
       <TextBlock Margin="0,4,0,0"
-                 Text="Leave blank to use the Codex CLI's normal Windows configuration. An explicit home selects a different existing configuration context."
+                 Text="Leave blank only for the first Codex account using the normal Windows configuration. Additional accounts require a distinct existing home. Do not create or copy homes automatically."
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
 

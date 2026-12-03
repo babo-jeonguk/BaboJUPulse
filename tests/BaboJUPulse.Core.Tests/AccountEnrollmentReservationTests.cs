@@ -34,6 +34,153 @@ public sealed class AccountEnrollmentReservationTests
         Assert.Equal(2, result.AccountCount);
         Assert.Equal(2, result.RuntimeCount);
     }
+
+    [Fact]
+    public void PendingReservationsShareTheThirtyTwoAccountLimitAcrossProviders()
+    {
+        var reservations = new AccountEnrollmentReservations();
+
+        Assert.True(reservations.TryReserve("codex", existingAccountCount: 31));
+        Assert.False(reservations.TryReserve("opencode-go", existingAccountCount: 31));
+        reservations.Release("codex");
+        Assert.True(reservations.TryReserve("opencode-go", existingAccountCount: 31));
+        Assert.False(reservations.TryReserve("codex", existingAccountCount: 32));
+    }
+
+    [Fact]
+    public void SingleAccountProvidersRejectAConcurrentReservationUntilRelease()
+    {
+        var reservations = new AccountEnrollmentReservations();
+
+        Assert.True(reservations.TryReserve("claude-code", existingAccountCount: 0));
+        Assert.False(reservations.TryReserve("claude-code", existingAccountCount: 0));
+        reservations.Release("claude-code");
+        Assert.True(reservations.TryReserve("claude-code", existingAccountCount: 0));
+    }
+
+    [Fact]
+    public async Task MultipleCodexEnrollmentsCreateDistinctLocalAccounts()
+    {
+        using var environment = MultiAccountEnrollmentEnvironment.Create("codex");
+        var first = await environment.EnrollAsync("Work");
+        var second = await environment.EnrollAsync("Personal");
+
+        Assert.True(first.IsSuccess);
+        Assert.True(second.IsSuccess);
+        Assert.NotNull(first.AccountId);
+        Assert.NotNull(second.AccountId);
+        Assert.NotEqual(first.AccountId, second.AccountId);
+        Assert.Equal(2, await environment.AccountCountAsync());
+    }
+
+    [Fact]
+    public async Task ConcurrentCodexEnrollmentsDoNotCollapseIntoOneRecord()
+    {
+        using var environment = MultiAccountEnrollmentEnvironment.Create("codex");
+        var results = await Task.WhenAll(
+            environment.EnrollAsync("Work"),
+            environment.EnrollAsync("Personal"));
+
+        Assert.All(results, result => Assert.True(result.IsSuccess));
+        Assert.Equal(2, await environment.AccountCountAsync());
+    }
+
+    [Fact]
+    public async Task ContextConflictDiscoveredInsideTheWriteLeaseRejectsTheDurableWrite()
+    {
+        using var environment = MultiAccountEnrollmentEnvironment.Create("codex");
+        environment.Composition.FailOnValidationCall = 2;
+
+        var result = await environment.EnrollAsync("Work");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(QuotaFailureKind.DuplicateContext, result.Failure?.Kind);
+        Assert.Equal(0, await environment.AccountCountAsync());
+        Assert.Equal(1, environment.Composition.EnrollCalls);
+    }
+
+    [Fact]
+    public async Task PassiveProviderStillRejectsASecondEnrollment()
+    {
+        using var environment = MultiAccountEnrollmentEnvironment.Create("claude-code");
+        var first = await environment.EnrollAsync("Work");
+        var readsAfterFirst = environment.Composition.EnrollCalls;
+        var second = await environment.EnrollAsync("Personal");
+
+        Assert.True(first.IsSuccess);
+        Assert.False(second.IsSuccess);
+        Assert.Equal(readsAfterFirst, environment.Composition.EnrollCalls);
+        Assert.Equal(1, await environment.AccountCountAsync());
+    }
+}
+
+internal sealed class MultiAccountEnrollmentEnvironment : IDisposable
+{
+    private readonly AccountStoreTestSupport.TempStore _store;
+    private readonly AccountRuntimeSet _runtimes;
+    private readonly AccountEnrollmentWorkflow _enrollment;
+
+    private MultiAccountEnrollmentEnvironment(
+        AccountStoreTestSupport.TempStore store,
+        AccountRuntimeSet runtimes,
+        SuccessfulComposition composition,
+        AccountEnrollmentWorkflow enrollment)
+    {
+        _store = store;
+        _runtimes = runtimes;
+        Composition = composition;
+        _enrollment = enrollment;
+    }
+
+    internal SuccessfulComposition Composition { get; }
+
+    internal async Task<int> AccountCountAsync() =>
+        (await _store.Store.LoadAsync(CancellationToken.None)).Accounts.Count;
+
+    internal static MultiAccountEnrollmentEnvironment Create(string providerId)
+    {
+        var store = new AccountStoreTestSupport.TempStore();
+        var composition = new SuccessfulComposition(providerId);
+        var runtimes = CreateRuntimes(composition);
+        var workflow = new AccountBindingWorkflow(store.Store, CreateBinding(), runtimes);
+        var enrollment = CreateEnrollment(runtimes, workflow, composition);
+        return new MultiAccountEnrollmentEnvironment(store, runtimes, composition, enrollment);
+    }
+
+    private static AccountRuntimeSet CreateRuntimes(SuccessfulComposition composition) =>
+        new(
+            TimeProvider.System,
+            QuotaRefreshPolicy.Default,
+            new QuotaProviderCompositionResolver([composition]),
+            static (_, _, _) => { });
+
+    private static AccountBindingService CreateBinding() =>
+        new(new InMemoryAccountKeyStore(), TimeProvider.System);
+
+    private static AccountEnrollmentWorkflow CreateEnrollment(
+        AccountRuntimeSet runtimes,
+        AccountBindingWorkflow workflow,
+        SuccessfulComposition composition) =>
+        new(
+            runtimes,
+            workflow,
+            composition,
+            runtimes.OperationLimiter,
+            new AccountEnrollmentReservations());
+
+    internal Task<AccountOperationResult> EnrollAsync(string alias) =>
+        _enrollment.EnrollAsync(
+            new AccountEnrollmentRequest(
+                alias,
+                consentGranted: true,
+                new Dictionary<string, string>(StringComparer.Ordinal)),
+            CancellationToken.None);
+
+    public void Dispose()
+    {
+        _runtimes.Dispose();
+        _store.Dispose();
+    }
 }
 
 internal sealed record SameProviderResult(
@@ -182,17 +329,41 @@ internal sealed class DifferentProviderEnvironment : IDisposable
     }
 }
 
-internal sealed class SuccessfulComposition : IQuotaProviderComposition
+internal sealed class SuccessfulComposition :
+    IQuotaProviderComposition,
+    IProviderEnrollmentContextValidator
 {
+    private int _enrollCalls;
+    private int _validationCalls;
+
     internal SuccessfulComposition(string providerId) => ProviderId = new ProviderId(providerId);
 
+    internal int EnrollCalls => Volatile.Read(ref _enrollCalls);
+
+    internal int? FailOnValidationCall { get; set; }
+
     public ProviderId ProviderId { get; }
+
+    public QuotaReadFailure? ValidateEnrollmentContext(
+        AccountEnrollmentRequest request,
+        IReadOnlyList<AccountConfiguration> existingAccounts,
+        QuotaAccountId? rebindAccountId)
+    {
+        _ = request;
+        _ = existingAccounts;
+        _ = rebindAccountId;
+        var call = Interlocked.Increment(ref _validationCalls);
+        return FailOnValidationCall == call
+            ? new QuotaReadFailure(QuotaFailureKind.DuplicateContext)
+            : null;
+    }
 
     public Task<QuotaEnrollmentResult> EnrollAsync(
         AccountEnrollmentRequest request,
         CancellationToken cancellationToken)
     {
         _ = cancellationToken;
+        _ = Interlocked.Increment(ref _enrollCalls);
         var enrollment = new QuotaEnrollment(
             ProviderId,
             QuotaAuthorizationKind.DelegatedProviderLogin,

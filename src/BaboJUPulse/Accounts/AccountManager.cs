@@ -3,7 +3,10 @@ using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Accounts;
 
-public sealed record AccountProviderChoice(ProviderId ProviderId, string DisplayName);
+public sealed record AccountProviderChoice(
+    ProviderId ProviderId,
+    string DisplayName,
+    string Detail);
 
 /// <summary>
 /// Facade for the local **Account Collection**. Enrollment, composition resolution,
@@ -63,27 +66,39 @@ internal sealed class AccountManager : IDisposable
             return [];
         }
 
+        if (load.Accounts.Count >= ProviderEnrollmentPolicy.MaximumAccounts)
+        {
+            return [];
+        }
+
         var reserved = load.Accounts
             .Select(account => account.ProviderId)
             .ToHashSet(StringComparer.Ordinal);
         return _enrollment.Providers
-            .Where(provider => !reserved.Contains(provider.ProviderId.Value))
+            .Where(provider =>
+                ProviderEnrollmentPolicy.AllowsMultipleAccounts(provider.ProviderId.Value) ||
+                !reserved.Contains(provider.ProviderId.Value))
             .ToArray();
+    }
+
+    internal static string DescribeUnavailableProviders(LocalAccountLoadResult load)
+    {
+        ArgumentNullException.ThrowIfNull(load);
+        if (load.IsReadOnly)
+        {
+            return "The saved account collection needs recovery before another account can be added.";
+        }
+
+        if (load.Accounts.Count >= ProviderEnrollmentPolicy.MaximumAccounts)
+        {
+            return "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
+        }
+
+        return "Claude Code and Antigravity already have their one supported account. Codex and OpenCode Go still allow another account with a distinct context.";
     }
 
     internal AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>
         _runtimes.TryGet(accountId, out var runtime) ? runtime.Configuration : null;
-
-    internal async Task<AccountConfiguration?> FindConfigurationAsync(
-        ProviderId providerId,
-        CancellationToken cancellationToken)
-    {
-        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        return load.Accounts.FirstOrDefault(account => string.Equals(
-            account.ProviderId,
-            providerId.Value,
-            StringComparison.Ordinal));
-    }
 
     internal bool IsEnabled(QuotaAccountId accountId) =>
         _runtimes.TryGet(accountId, out var runtime) && runtime.IsEnabled;

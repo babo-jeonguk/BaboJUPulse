@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Accounts;
 
@@ -71,12 +72,29 @@ public enum AccountStoreOutcome
     DuplicateAccountId,
     AccountNotFound,
     Conflict,
+    ContextConflict,
+    ContextRequired,
+    ContextUnavailable,
     StorageFailure,
 }
 
 public sealed record AccountStoreResult(AccountStoreOutcome Outcome)
 {
     public bool IsSuccess => Outcome == AccountStoreOutcome.Success;
+
+    internal AccountOperationResult ToAccountOperationResult() => Outcome switch
+    {
+        AccountStoreOutcome.DuplicateProvider or AccountStoreOutcome.LimitReached =>
+            AccountOperationResult.ProviderFailure(
+                new QuotaReadFailure(QuotaFailureKind.EnrollmentLimitReached)),
+        AccountStoreOutcome.ContextConflict =>
+            AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.DuplicateContext)),
+        AccountStoreOutcome.ContextRequired =>
+            AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.ContextRequired)),
+        AccountStoreOutcome.ContextUnavailable =>
+            AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.ContextUnavailable)),
+        _ => AccountOperationResult.StorageFailure,
+    };
 
     public static AccountStoreResult Success { get; } = new(AccountStoreOutcome.Success);
 
@@ -95,16 +113,18 @@ public sealed record AccountStoreResult(AccountStoreOutcome Outcome)
 public sealed class LocalAccountStore : IDisposable
 {
     /// <summary>
-    /// This release permits one Account for each of the four implemented Providers.
-    /// The schema is provider-neutral and does not encode that product limit.
+    /// This release permits up to 32 configured or recoverable Accounts in total,
+    /// including disabled and cleanup-incomplete records. The schema does not encode
+    /// this implementation guard, and it is not a provider entitlement.
     /// </summary>
-    public const int MaximumEnrollmentSlots = 4;
+    public const int MaximumEnrollmentSlots = ProviderEnrollmentPolicy.MaximumAccounts;
 
     /// <summary>
-    /// A larger parse bound keeps an unexpected hand-edited file read-only instead of
-    /// partially loading it. It is not a product promise.
+    /// A larger parse bound lets the reader report an over-capacity collection as a
+    /// read-only record problem instead of treating every oversized file as an
+    /// unreadable envelope. It is not a product promise and never enables a write.
     /// </summary>
-    public const int MaximumParsedRecords = 32;
+    public const int MaximumParsedRecords = ProviderEnrollmentPolicy.MaximumAccounts * 2;
 
     public const int MaximumFileBytes = 256 * 1024;
 
@@ -150,15 +170,32 @@ public sealed class LocalAccountStore : IDisposable
     }
 
     /// <summary>
-    /// Adds one new Account only when the collection is healthy, the provider has no
-    /// reserved record, and the account identity is unique.
+    /// Adds one new Account only when the collection is healthy, the provider-local
+    /// policy permits another record, and the account identity is unique.
     /// </summary>
     public Task<AccountStoreResult> AddAsync(
         AccountConfiguration configuration,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return MutateAsync(
+        return AddCoreAsync(configuration, durableValidator: null, cancellationToken);
+    }
+
+    internal Task<AccountStoreResult> AddAsync(
+        AccountConfiguration configuration,
+        AccountStoreDurableValidator durableValidator,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        ArgumentNullException.ThrowIfNull(durableValidator);
+        return AddCoreAsync(configuration, durableValidator, cancellationToken);
+    }
+
+    private Task<AccountStoreResult> AddCoreAsync(
+        AccountConfiguration configuration,
+        AccountStoreDurableValidator? durableValidator,
+        CancellationToken cancellationToken) =>
+        MutateAsync(
             records =>
             {
                 if (!configuration.IsUsable(out _))
@@ -176,18 +213,23 @@ public sealed class LocalAccountStore : IDisposable
                     return MutationResult.Rejected(AccountStoreOutcome.DuplicateAccountId);
                 }
 
-                if (records.Any(record => string.Equals(
-                    record.ProviderId,
-                    configuration.ProviderId,
-                    StringComparison.Ordinal)))
+                if (!ProviderEnrollmentPolicy.AllowsMultipleAccounts(configuration.ProviderId) &&
+                    records.Any(record => string.Equals(
+                        record.ProviderId,
+                        configuration.ProviderId,
+                        StringComparison.Ordinal)))
                 {
                     return MutationResult.Rejected(AccountStoreOutcome.DuplicateProvider);
+                }
+
+                if (durableValidator?.Invoke(records) is { } validationOutcome)
+                {
+                    return MutationResult.Rejected(validationOutcome);
                 }
 
                 return MutationResult.Accepted([.. records, configuration]);
             },
             cancellationToken);
-    }
 
     /// <summary>
     /// Replaces exactly one existing record by its local account identity only when the
@@ -198,7 +240,7 @@ public sealed class LocalAccountStore : IDisposable
     public Task<AccountStoreResult> UpdateAsync(
         AccountConfiguration configuration,
         CancellationToken cancellationToken) =>
-        UpdateCoreAsync(configuration, configuration, cancellationToken);
+        UpdateCoreAsync(configuration, configuration, durableValidator: null, cancellationToken);
 
     /// <summary>
     /// Replaces one record only when the current record still matches the expected
@@ -211,12 +253,24 @@ public sealed class LocalAccountStore : IDisposable
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(expected);
-        return UpdateCoreAsync(expected, configuration, cancellationToken);
+        return UpdateCoreAsync(expected, configuration, durableValidator: null, cancellationToken);
+    }
+
+    internal Task<AccountStoreResult> UpdateAsync(
+        AccountConfiguration expected,
+        AccountConfiguration configuration,
+        AccountStoreDurableValidator durableValidator,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(durableValidator);
+        return UpdateCoreAsync(expected, configuration, durableValidator, cancellationToken);
     }
 
     private Task<AccountStoreResult> UpdateCoreAsync(
         AccountConfiguration expected,
         AccountConfiguration configuration,
+        AccountStoreDurableValidator? durableValidator,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -244,10 +298,16 @@ public sealed class LocalAccountStore : IDisposable
                     return MutationResult.Rejected(AccountStoreOutcome.Conflict);
                 }
 
-                if (records.Where((_, candidate) => candidate != index).Any(record =>
-                    string.Equals(record.ProviderId, configuration.ProviderId, StringComparison.Ordinal)))
+                if (!ProviderEnrollmentPolicy.AllowsMultipleAccounts(configuration.ProviderId) &&
+                    records.Where((_, candidate) => candidate != index).Any(record =>
+                        string.Equals(record.ProviderId, configuration.ProviderId, StringComparison.Ordinal)))
                 {
                     return MutationResult.Rejected(AccountStoreOutcome.DuplicateProvider);
+                }
+
+                if (durableValidator?.Invoke(records) is { } validationOutcome)
+                {
+                    return MutationResult.Rejected(validationOutcome);
                 }
 
                 var updated = records.ToArray();

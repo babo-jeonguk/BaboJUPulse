@@ -10,9 +10,11 @@ namespace BaboJUPulse.Core.Presentation;
 public sealed class AccountListItemViewModel : INotifyPropertyChanged
 {
     private string _alias = string.Empty;
+    private string _displayAlias = string.Empty;
     private string _providerName = string.Empty;
     private string _statusText = "Waiting";
     private string _accessibleName = "Account";
+    private bool _showDisambiguator;
 
     public AccountListItemViewModel(QuotaAccountId accountId) => AccountId = accountId;
 
@@ -24,6 +26,12 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     {
         get => _alias;
         private set => SetField(ref _alias, value);
+    }
+
+    public string DisplayAlias
+    {
+        get => _displayAlias;
+        private set => SetField(ref _displayAlias, value);
     }
 
     public string ProviderName
@@ -50,7 +58,26 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         Alias = state.Account.Alias;
         ProviderName = ProviderDisplayName.Format(state.Account.ProviderId);
         StatusText = FormatStatus(state, isEnabled);
-        AccessibleName = $"{ProviderName}. {state.Account.Alias}. {StatusText}";
+        RefreshDisplayAlias();
+    }
+
+    /// <summary>
+    /// A duplicate alias never selects an Account. When two rows share a label, a short
+    /// suffix of the local **QuotaAccountId** keeps the rows distinguishable without
+    /// exposing a provider identity.
+    /// </summary>
+    public void SetDisambiguator(bool show)
+    {
+        _showDisambiguator = show;
+        RefreshDisplayAlias();
+    }
+
+    private void RefreshDisplayAlias()
+    {
+        DisplayAlias = _showDisambiguator
+            ? $"{Alias} ({AccountId.Value.ToString("N", System.Globalization.CultureInfo.InvariantCulture)[..6]})"
+            : Alias;
+        AccessibleName = $"{ProviderName}. {DisplayAlias}. {StatusText}";
     }
 
     private static string FormatStatus(QuotaAccountState state, bool isEnabled)

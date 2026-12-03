@@ -43,7 +43,8 @@ internal sealed class AccountEnrollmentCoordinator
         Providers = compositions
             .Select(composition => new AccountProviderChoice(
                 composition.ProviderId,
-                FormatDisplayName(composition.ProviderId)))
+                FormatDisplayName(composition.ProviderId),
+                FormatDetail(composition.ProviderId)))
             .ToArray();
     }
 
@@ -93,5 +94,14 @@ internal sealed class AccountEnrollmentCoordinator
         "codex" => "Codex",
         "opencode-go" => "OpenCode Go",
         _ => providerId.Value,
+    };
+
+    private static string FormatDetail(ProviderId providerId) => providerId.Value switch
+    {
+        "antigravity" => "One account in this release. Uses an unverified local capture context.",
+        "claude-code" => "One account in this release. Uses an unverified local capture context.",
+        "codex" => "Multiple accounts are allowed. Each requires a distinct existing Codex home.",
+        "opencode-go" => "Multiple accounts are allowed. Each requires its own key.",
+        _ => "One account in this release.",
     };
 }

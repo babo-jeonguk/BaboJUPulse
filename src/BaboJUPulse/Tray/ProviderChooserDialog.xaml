@@ -15,7 +15,7 @@
                  FontWeight="SemiBold"
                  Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
       <TextBlock Margin="0,6,0,0"
-                 Text="Each provider can have one account in this release. Providers that already have an account are not listed; same-provider multiple accounts are not available yet."
+                 Text="Codex and OpenCode Go can have multiple accounts. Claude Code and Antigravity allow one account each in this release. Providers that reached their limit are not listed."
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
       <ComboBox x:Name="ProviderComboBox"
@@ -23,6 +23,10 @@
                 Padding="6,4"
                 DisplayMemberPath="DisplayName"
                 SelectedIndex="0" />
+      <TextBlock Margin="0,6,0,0"
+                 Text="{Binding SelectedItem.Detail, ElementName=ProviderComboBox}"
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
       <StackPanel Orientation="Horizontal"
                   HorizontalAlignment="Right"
                   Margin="0,18,0,0">

@@ -84,7 +84,7 @@ public sealed class AccountBindingWorkflowTests
                 replacementKey,
                 enrollment.BindingMaterial),
         };
-        Assert.True((await context.Store.UpdateAsync(newer, CancellationToken.None)).IsSuccess);
+        Assert.True((await context.Store.UpdateAsync(original, newer, CancellationToken.None)).IsSuccess);
 
         var result = await context.Workflow.RemoveAsync(original, CancellationToken.None);
 

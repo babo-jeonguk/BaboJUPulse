@@ -15,9 +15,13 @@ BaboJUPulse reports that the saved account collection needs recovery when the fi
 
 In this state BaboJUPulse does not start a provider read, delete a credential or capture target, rewrite the file, or accept a new enrollment. System metrics continue to work.
 
+## Exclusive use
+
+Only one BaboJUPulse process can own the current user's account collection at a time. If a second process starts, it reports that the collection is already owned and does not read, activate, or change any Account. Close the other process and try again. A leftover `accounts.json.owner` file is not a lock; the operating system releases ownership when the process ends, including after a crash.
+
 ## Recovery steps
 
-1. Exit BaboJUPulse from the **Tray Icon** menu. Do not edit the file while the application is running.
+1. Exit every BaboJUPulse process from the **Tray Icon** menu. Do not edit the file while the application is running.
 2. Make a copy of the account collection file before changing anything. The file is `accounts.json` under the current user's local application data directory for BaboJUPulse. Do not publish or share that file; it contains opaque account and provider routing metadata even though it does not contain raw credentials.
 3. Review the copy for the problem described by the application. Keep every record you still need and preserve its `accountId`, binding fields, provider settings, protected-secret reference, pending cleanup targets, and capture generation.
 4. Correct or remove only the offending record. Do not merge records, invent a missing binding, or copy protected references from another account. If you cannot identify the offending record safely, preserve the file and ask the maintainer for recovery guidance instead of guessing.

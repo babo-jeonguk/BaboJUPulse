@@ -95,6 +95,7 @@ public sealed class AccountBindingWorkflow
         CancellationToken cancellationToken)
     {
         var localStateAttempted = false;
+        AccountConfiguration? storedConfiguration = null;
         try
         {
             var stored = await TryStoreNewAsync(
@@ -108,6 +109,7 @@ public sealed class AccountBindingWorkflow
                 return RejectNew(stored);
             }
 
+            storedConfiguration = stored.Configuration;
             localStateAttempted = true;
             if (!await TryCreateLocalStateAsync(enrollment, cancellationToken).ConfigureAwait(false))
             {
@@ -115,7 +117,8 @@ public sealed class AccountBindingWorkflow
                     accountId.Value,
                     secrets,
                     enrollment,
-                    removeLocalState: true).ConfigureAwait(false)
+                    removeLocalState: true,
+                    expected: storedConfiguration).ConfigureAwait(false)
                     ? AccountOperationResult.StorageFailure
                     : AccountOperationResult.CleanupIncomplete;
             }
@@ -132,7 +135,8 @@ public sealed class AccountBindingWorkflow
                 accountId.Value,
                 secrets,
                 enrollment,
-                localStateAttempted).ConfigureAwait(false))
+                localStateAttempted,
+                expected: storedConfiguration).ConfigureAwait(false))
             {
                 throw CleanupFailure("The new account cleanup did not complete.", exception);
             }
@@ -149,7 +153,8 @@ public sealed class AccountBindingWorkflow
                 accountId.Value,
                 secrets,
                 enrollment,
-                localStateAttempted).ConfigureAwait(false)
+                localStateAttempted,
+                expected: storedConfiguration).ConfigureAwait(false)
                 ? AccountOperationResult.StorageFailure
                 : AccountOperationResult.CleanupIncomplete;
         }
@@ -240,7 +245,8 @@ public sealed class AccountBindingWorkflow
         Guid accountId,
         AccountSecretSet secrets,
         QuotaEnrollment enrollment,
-        bool removeLocalState)
+        bool removeLocalState,
+        AccountConfiguration? expected)
     {
         if (removeLocalState &&
             _localState is { } localState &&
@@ -254,9 +260,13 @@ public sealed class AccountBindingWorkflow
             return false;
         }
 
-        var removed = await AccountBindingService
-            .TryRemoveAsync(_store, accountId, CancellationToken.None)
-            .ConfigureAwait(false);
+        var removed = expected is null
+            ? await AccountBindingService
+                .TryRemoveAsync(_store, accountId, CancellationToken.None)
+                .ConfigureAwait(false)
+            : await AccountBindingService
+                .TryRemoveAsync(_store, expected, CancellationToken.None)
+                .ConfigureAwait(false);
         return removed.IsSuccess;
     }
 
@@ -276,7 +286,7 @@ public sealed class AccountBindingWorkflow
         }
 
         var removed = await AccountBindingService
-            .TryRemoveAsync(_store, configuration.AccountId, cancellationToken)
+            .TryRemoveAsync(_store, configuration, CancellationToken.None)
             .ConfigureAwait(false);
         return removed.IsSuccess;
     }
@@ -335,22 +345,23 @@ public sealed class AccountBindingWorkflow
         }
 
         using var secrets = CreateRebindSecrets(configuration, enrollment);
+        AccountConfiguration? storedRebind = null;
         try
         {
-            var updated = await TryStoreRebindAsync(
+            storedRebind = await TryStoreRebindAsync(
                 configuration,
                 request,
                 enrollment,
                 secrets,
                 cancellationToken).ConfigureAwait(false);
-            if (updated is null)
+            if (storedRebind is null)
             {
                 return AccountOperationResult.StorageFailure;
             }
 
             var failure = await TryActivateRebindAsync(
                 configuration,
-                updated,
+                storedRebind,
                 secrets,
                 cancellationToken).ConfigureAwait(false);
             if (failure is not null)
@@ -359,7 +370,7 @@ public sealed class AccountBindingWorkflow
             }
 
             return await TryCompleteRebindCleanupAsync(
-                updated,
+                storedRebind,
                 AccountKeyTarget.Create(
                     configuration.ProviderId,
                     configuration.AccountId,
@@ -371,6 +382,7 @@ public sealed class AccountBindingWorkflow
         {
             if (!await TryRollBackRebindAsync(
                 secrets,
+                storedRebind,
                 configuration,
                 CancellationToken.None).ConfigureAwait(false))
             {
@@ -387,6 +399,7 @@ public sealed class AccountBindingWorkflow
         {
             return await TryRollBackRebindAsync(
                 secrets,
+                storedRebind,
                 configuration,
                 CancellationToken.None).ConfigureAwait(false)
                 ? AccountOperationResult.StorageFailure
@@ -436,6 +449,7 @@ public sealed class AccountBindingWorkflow
         var saved = await AccountBindingService
             .TryUpdateAsync(
                 _store,
+                updated,
                 updated with { PendingCleanupTargets = null },
                 CancellationToken.None)
             .ConfigureAwait(false);
@@ -456,7 +470,7 @@ public sealed class AccountBindingWorkflow
             secrets,
             _binding.GetUtcNow());
         var saved = await AccountBindingService
-            .TryUpdateAsync(_store, updated, cancellationToken)
+            .TryUpdateAsync(_store, configuration, updated, cancellationToken)
             .ConfigureAwait(false);
         if (!saved.IsSuccess)
         {
@@ -483,13 +497,21 @@ public sealed class AccountBindingWorkflow
                 return null;
             }
 
-            return await TryRollBackRebindAsync(secrets, previous, cancellationToken).ConfigureAwait(false)
+            return await TryRollBackRebindAsync(
+                secrets,
+                updated,
+                previous,
+                CancellationToken.None).ConfigureAwait(false)
                 ? AccountOperationResult.DeferredActivation
                 : AccountOperationResult.CleanupIncomplete;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
-            return await TryRollBackRebindAsync(secrets, previous, cancellationToken).ConfigureAwait(false)
+            return await TryRollBackRebindAsync(
+                secrets,
+                updated,
+                previous,
+                CancellationToken.None).ConfigureAwait(false)
                 ? AccountOperationResult.StorageFailure
                 : AccountOperationResult.CleanupIncomplete;
         }
@@ -497,6 +519,7 @@ public sealed class AccountBindingWorkflow
 
     private async Task<bool> TryRollBackRebindAsync(
         AccountSecretSet secrets,
+        AccountConfiguration? storedRebind,
         AccountConfiguration previous,
         CancellationToken cancellationToken)
     {
@@ -505,8 +528,13 @@ public sealed class AccountBindingWorkflow
             return false;
         }
 
+        if (storedRebind is null)
+        {
+            return true;
+        }
+
         var saved = await AccountBindingService
-            .TryUpdateAsync(_store, previous, cancellationToken)
+            .TryUpdateAsync(_store, storedRebind, previous, cancellationToken)
             .ConfigureAwait(false);
         return saved.IsSuccess;
     }
@@ -517,6 +545,7 @@ public sealed class AccountBindingWorkflow
     {
         ArgumentNullException.ThrowIfNull(configuration);
 
+        var cleanupVerified = false;
         try
         {
             if (_localState is { } localState &&
@@ -562,6 +591,7 @@ public sealed class AccountBindingWorkflow
                 }
             }
 
+            cleanupVerified = true;
             var removed = await AccountBindingService
                 .TryRemoveAsync(_store, configuration, cancellationToken)
                 .ConfigureAwait(false);
@@ -574,6 +604,15 @@ public sealed class AccountBindingWorkflow
         }
         catch (OperationCanceledException exception)
         {
+            if (!cleanupVerified)
+            {
+                // The durable record still names the unfinished cleanup targets. Keep it
+                // recoverable even when the caller's token was already canceled.
+                throw CleanupFailure("The account removal cleanup did not complete.", exception);
+            }
+
+            // Cleanup was already verified. Commit the durable removal without the
+            // canceled token, but do not claim success for a canceled operation.
             var removed = await AccountBindingService
                 .TryRemoveAsync(_store, configuration, CancellationToken.None)
                 .ConfigureAwait(false);

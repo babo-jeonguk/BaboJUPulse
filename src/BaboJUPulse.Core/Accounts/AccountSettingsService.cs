@@ -43,6 +43,12 @@ public sealed class AccountSettingsService
     /// </summary>
     public async Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken)
     {
+        using var operation = _runtimes.TryBeginOperation();
+        if (operation is null)
+        {
+            return LocalAccountLoadResult.Missing;
+        }
+
         var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
         if (load.IsReadOnly)
         {
@@ -173,6 +179,12 @@ public sealed class AccountSettingsService
         QuotaAccountId accountId,
         CancellationToken cancellationToken)
     {
+        using var operation = _runtimes.TryBeginOperation();
+        if (operation is null)
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
         var runtime = await FindRuntimeAsync(accountId, cancellationToken).ConfigureAwait(false);
         if (runtime is null)
         {
@@ -280,6 +292,12 @@ public sealed class AccountSettingsService
         QuotaAccountId accountId,
         CancellationToken cancellationToken)
     {
+        using var operation = _runtimes.TryBeginOperation();
+        if (operation is null)
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
         var runtime = await FindRuntimeAsync(accountId, cancellationToken).ConfigureAwait(false);
         if (runtime is null)
         {
@@ -326,6 +344,12 @@ public sealed class AccountSettingsService
         string alias,
         CancellationToken cancellationToken)
     {
+        using var operation = _runtimes.TryBeginOperation();
+        if (operation is null)
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
         var runtime = await FindRuntimeAsync(accountId, cancellationToken).ConfigureAwait(false);
         if (runtime is null)
         {
@@ -391,6 +415,12 @@ public sealed class AccountSettingsService
         QuotaAccountId accountId,
         CancellationToken cancellationToken)
     {
+        using var operation = _runtimes.TryBeginOperation();
+        if (operation is null)
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
         var (runtime, readOnly) = await EnsureRuntimeForRemovalAsync(accountId, cancellationToken)
             .ConfigureAwait(false);
         if (readOnly)

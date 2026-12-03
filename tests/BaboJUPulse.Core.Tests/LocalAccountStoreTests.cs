@@ -292,6 +292,49 @@ public sealed class LocalAccountStoreTests
     }
 
     [Fact]
+    public async Task AStaleUpdateCannotOverwriteANewerBindingOrAnotherAccount()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var first = temp.CreateConfiguration("codex", "First");
+        var second = temp.CreateConfiguration("opencode-go", "Second");
+        Assert.True((await temp.Store.AddAsync(first, CancellationToken.None)).IsSuccess);
+        Assert.True((await temp.Store.AddAsync(second, CancellationToken.None)).IsSuccess);
+        var stale = await temp.Store.LoadAsync(CancellationToken.None);
+        var staleFirst = stale.Accounts.Single(account => account.AccountId == first.AccountId);
+
+        var rebind = first with
+        {
+            BindingKeyId = Guid.NewGuid(),
+            BindingFingerprint = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=",
+        };
+        Assert.True((await temp.Store.UpdateAsync(staleFirst, rebind, CancellationToken.None)).IsSuccess);
+
+        var rename = await temp.Store.UpdateAsync(staleFirst with { Alias = "Stale rename" }, CancellationToken.None);
+        var staleRemoval = await temp.Store.RemoveAsync(staleFirst, CancellationToken.None);
+
+        Assert.Equal(AccountStoreOutcome.Conflict, rename.Outcome);
+        Assert.Equal(AccountStoreOutcome.Conflict, staleRemoval.Outcome);
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        Assert.Equal(2, load.Accounts.Count);
+        var persistedFirst = load.Accounts.Single(account => account.AccountId == first.AccountId);
+        Assert.Equal(rebind.BindingKeyId, persistedFirst.BindingKeyId);
+        Assert.Equal(rebind.BindingFingerprint, persistedFirst.BindingFingerprint);
+        Assert.Equal("First", persistedFirst.Alias);
+        Assert.Equal("Second", load.Accounts.Single(account => account.AccountId == second.AccountId).Alias);
+    }
+
+    [Fact]
+    public async Task AnExpectedUpdateStillRejectsAMissingAccount()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var missing = temp.CreateConfiguration("codex", "Missing");
+
+        var result = await temp.Store.UpdateAsync(missing, missing with { Alias = "Renamed" }, CancellationToken.None);
+
+        Assert.Equal(AccountStoreOutcome.AccountNotFound, result.Outcome);
+    }
+
+    [Fact]
     public async Task UserSuppliedKeyRecordWithoutSecretReferenceIsRejected()
     {
         using var temp = new AccountStoreTestSupport.TempStore();

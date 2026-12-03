@@ -43,6 +43,52 @@ public sealed class AccountRuntimeSetTests
         Assert.True(result.SlotHeldAfterTimeout);
         Assert.True(result.SlotReleasedAfterCompletion);
     }
+
+    [Fact]
+    public async Task LateLeaseReleaseAfterDisposalDoesNotFault()
+    {
+        var limiter = new ProviderOperationLimiter(1);
+        var lease = await limiter.AcquireAsync(CancellationToken.None);
+        limiter.Dispose();
+
+        lease.Dispose();
+        limiter.Dispose();
+        await Assert.ThrowsAsync<ObjectDisposedException>(
+            () => limiter.AcquireAsync(CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task LateLifecycleGateReleaseAfterSetDisposalDoesNotFault()
+    {
+        using var set = CreateEmptySet();
+        var accountId = new QuotaAccountId(Guid.NewGuid());
+        var gate = set.GetLifecycleGate(accountId);
+        await gate.WaitAsync(CancellationToken.None);
+
+        set.Dispose();
+        gate.Release();
+
+        Assert.Throws<ObjectDisposedException>(
+            () => set.GetLifecycleGate(accountId));
+    }
+
+    [Fact]
+    public async Task StopAllClosesAdmissionBeforeTeardown()
+    {
+        using var set = CreateEmptySet();
+
+        var timedOut = await set.StopAllAsync();
+
+        Assert.False(timedOut);
+        Assert.Null(set.TryBeginOperation());
+    }
+
+    private static AccountRuntimeSet CreateEmptySet() =>
+        new(
+            new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero)),
+            QuotaRefreshPolicy.Default,
+            new QuotaProviderCompositionResolver([new FixedComposition("fake")]),
+            static (_, _, _) => { });
 }
 
 internal sealed record ProviderLeaseResult(

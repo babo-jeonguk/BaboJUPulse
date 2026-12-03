@@ -116,7 +116,7 @@ public sealed class LocalAccountStore : IDisposable
     private bool _disposed;
 
     public LocalAccountStore()
-        : this(CreateDefaultPath())
+        : this(DefaultFilePath)
     {
     }
 
@@ -134,6 +134,12 @@ public sealed class LocalAccountStore : IDisposable
     }
 
     public string FilePath => _filePath;
+
+    /// <summary>
+    /// The current user's local **Account Collection** path. The application-lifetime
+    /// owner and the store must use this same path.
+    /// </summary>
+    public static string DefaultFilePath => CreateDefaultPath();
 
     public async Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken)
     {
@@ -184,10 +190,32 @@ public sealed class LocalAccountStore : IDisposable
     }
 
     /// <summary>
-    /// Replaces exactly one existing record by its local account identity. It never
-    /// creates a missing record and never changes an unrelated record.
+    /// Replaces exactly one existing record by its local account identity only when the
+    /// protected ownership still matches the record the caller inspected. It never
+    /// creates a missing record, changes an unrelated record, or overwrites a newer
+    /// binding with stale references.
     /// </summary>
     public Task<AccountStoreResult> UpdateAsync(
+        AccountConfiguration configuration,
+        CancellationToken cancellationToken) =>
+        UpdateCoreAsync(configuration, configuration, cancellationToken);
+
+    /// <summary>
+    /// Replaces one record only when the current record still matches the expected
+    /// protected ownership. Rebinds and rollbacks pass the exact record version they
+    /// wrote so a stale transaction cannot overwrite a newer binding.
+    /// </summary>
+    internal Task<AccountStoreResult> UpdateAsync(
+        AccountConfiguration expected,
+        AccountConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(expected);
+        return UpdateCoreAsync(expected, configuration, cancellationToken);
+    }
+
+    private Task<AccountStoreResult> UpdateCoreAsync(
+        AccountConfiguration expected,
         AccountConfiguration configuration,
         CancellationToken cancellationToken)
     {
@@ -200,10 +228,20 @@ public sealed class LocalAccountStore : IDisposable
                     return MutationResult.Rejected(AccountStoreOutcome.StorageFailure);
                 }
 
+                if (expected.AccountId != configuration.AccountId)
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.Conflict);
+                }
+
                 var index = IndexOf(records, configuration.AccountId);
                 if (index < 0)
                 {
                     return MutationResult.Rejected(AccountStoreOutcome.AccountNotFound);
+                }
+
+                if (!HasSameProtectedOwnership(records[index], expected))
+                {
+                    return MutationResult.Rejected(AccountStoreOutcome.Conflict);
                 }
 
                 if (records.Where((_, candidate) => candidate != index).Any(record =>

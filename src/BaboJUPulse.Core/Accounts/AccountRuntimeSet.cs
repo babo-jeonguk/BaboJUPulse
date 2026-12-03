@@ -17,8 +17,13 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
     private readonly Action<QuotaAccountId, QuotaAccountState?, bool> _publish;
     private readonly object _gate = new();
     private readonly Dictionary<Guid, AccountRuntime> _runtimes = [];
-    private readonly Dictionary<Guid, SemaphoreSlim> _lifecycleGates = [];
+    private readonly Dictionary<Guid, AccountLifecycleGate> _lifecycleGates = [];
     private readonly List<AccountRuntime> _retired = [];
+    private readonly TaskCompletionSource _operationsDrained =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Task<bool>? _stopTask;
+    private int _activeOperations;
+    private bool _acceptingOperations = true;
     private bool _disposed;
 
     public AccountRuntimeSet(
@@ -82,13 +87,14 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
     /// and released only when the whole set is disposed, so an in-flight removal cannot
     /// race a newly created gate.
     /// </summary>
-    internal SemaphoreSlim GetLifecycleGate(QuotaAccountId accountId)
+    internal AccountLifecycleGate GetLifecycleGate(QuotaAccountId accountId)
     {
         lock (_gate)
         {
+            ThrowIfDisposedLocked();
             if (!_lifecycleGates.TryGetValue(accountId.Value, out var gate))
             {
-                gate = new SemaphoreSlim(1, 1);
+                gate = new AccountLifecycleGate();
                 _lifecycleGates.Add(accountId.Value, gate);
             }
 
@@ -101,8 +107,54 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         lock (_gate)
         {
             return _lifecycleGates.TryGetValue(accountId.Value, out var gate) &&
-                gate.CurrentCount == 0;
+                gate.IsHeld;
         }
+    }
+
+    /// <summary>
+    /// Admits one in-process Account operation. Once shutdown starts, new operations are
+    /// rejected and <see cref="Completion"/> waits for the admitted ones to finish.
+    /// </summary>
+    internal IDisposable? TryBeginOperation()
+    {
+        lock (_gate)
+        {
+            if (_disposed || !_acceptingOperations)
+            {
+                return null;
+            }
+
+            _activeOperations++;
+            return new OperationScope(this);
+        }
+    }
+
+    private void EndOperation()
+    {
+        lock (_gate)
+        {
+            _activeOperations--;
+            TrySignalOperationsDrainedLocked();
+        }
+    }
+
+    private void CloseAdmissionLocked()
+    {
+        _acceptingOperations = false;
+        TrySignalOperationsDrainedLocked();
+    }
+
+    private void TrySignalOperationsDrainedLocked()
+    {
+        if (!_acceptingOperations && _activeOperations == 0)
+        {
+            _operationsDrained.TrySetResult();
+        }
+    }
+
+    private void ThrowIfDisposedLocked()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
     public AccountRuntime GetOrCreate(AccountConfiguration configuration)
@@ -111,10 +163,10 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         var accountId = new QuotaAccountId(configuration.AccountId);
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            ThrowIfDisposedLocked();
             if (!_lifecycleGates.ContainsKey(accountId.Value))
             {
-                _lifecycleGates.Add(accountId.Value, new SemaphoreSlim(1, 1));
+                _lifecycleGates.Add(accountId.Value, new AccountLifecycleGate());
             }
 
             if (_runtimes.TryGetValue(accountId.Value, out var existing))
@@ -202,7 +254,53 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
     /// Stops every owned runtime concurrently, so the overall wait is bounded by one
     /// stop grace rather than one grace per Account.
     /// </summary>
-    public async Task<bool> StopAllAsync()
+    public Task<bool> StopAllAsync()
+    {
+        lock (_gate)
+        {
+            CloseAdmissionLocked();
+            if (_stopTask is not null)
+            {
+                return _stopTask;
+            }
+
+            _stopTask = StopAllCoreAsync([.. _runtimes.Values]);
+            return _stopTask;
+        }
+    }
+
+    private static async Task<bool> StopAllCoreAsync(IReadOnlyList<AccountRuntime> runtimes)
+    {
+        var outcomes = await Task
+            .WhenAll(runtimes.Select(runtime => runtime.StopAsync()))
+            .ConfigureAwait(false);
+        return outcomes.Any(timedOut => timedOut);
+    }
+
+    /// <summary>
+    /// Closes admission, lets already-admitted Account operations finish, stops every
+    /// runtime they created, and waits for every owned read to actually complete. This is
+    /// the ownership-drain boundary for application shutdown; <see cref="StopAllAsync"/>
+    /// alone is bounded and may not include a runtime created by admitted work.
+    /// </summary>
+    public async Task<bool> StopAndCompleteAsync()
+    {
+        var timedOut = await StopAllAsync().ConfigureAwait(false);
+        await WaitForOperationsDrainedAsync().ConfigureAwait(false);
+        timedOut |= await StopCurrentRuntimesAsync().ConfigureAwait(false);
+        await Completion.ConfigureAwait(false);
+        return timedOut;
+    }
+
+    private Task WaitForOperationsDrainedAsync()
+    {
+        lock (_gate)
+        {
+            return _operationsDrained.Task;
+        }
+    }
+
+    private Task<bool> StopCurrentRuntimesAsync()
     {
         AccountRuntime[] runtimes;
         lock (_gate)
@@ -210,10 +308,41 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
             runtimes = [.. _runtimes.Values];
         }
 
-        var outcomes = await Task
-            .WhenAll(runtimes.Select(runtime => runtime.StopAsync()))
-            .ConfigureAwait(false);
-        return outcomes.Any(timedOut => timedOut);
+        return StopAllCoreAsync(runtimes);
+    }
+
+    /// <summary>
+    /// Completes only after every owned runtime, including one retained after a timed-out
+    /// stop or removal, and every admitted Account operation has actually finished. The
+    /// bounded shutdown result does not satisfy this separately.
+    /// </summary>
+    public Task Completion
+    {
+        get
+        {
+            AccountRuntime[] runtimes;
+            bool admissionClosed;
+            lock (_gate)
+            {
+                runtimes = [.. _runtimes.Values, .. _retired];
+                admissionClosed = !_acceptingOperations;
+            }
+
+            var tasks = runtimes
+                .Select(runtime => runtime.Completion)
+                .ToList();
+            if (admissionClosed)
+            {
+                lock (_gate)
+                {
+                    tasks.Add(_operationsDrained.Task);
+                }
+            }
+
+            return tasks.Count == 0
+                ? Task.CompletedTask
+                : Task.WhenAll(tasks);
+        }
     }
 
     public void Dispose()
@@ -227,6 +356,7 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
             }
 
             _disposed = true;
+            CloseAdmissionLocked();
             runtimes = [.. _runtimes.Values, .. _retired];
             _runtimes.Clear();
             _retired.Clear();
@@ -246,6 +376,19 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         if (_operationLimiter is IDisposable disposable)
         {
             disposable.Dispose();
+        }
+    }
+
+    private sealed class OperationScope : IDisposable
+    {
+        private AccountRuntimeSet? _owner;
+
+        internal OperationScope(AccountRuntimeSet owner) => _owner = owner;
+
+        public void Dispose()
+        {
+            var owner = Interlocked.Exchange(ref _owner, null);
+            owner?.EndOperation();
         }
     }
 }

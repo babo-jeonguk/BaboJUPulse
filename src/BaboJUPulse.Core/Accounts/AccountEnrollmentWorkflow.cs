@@ -62,6 +62,12 @@ public sealed class AccountEnrollmentWorkflow
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        using var operation = _runtimes.TryBeginOperation();
+        if (operation is null)
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
         if (!_reservations.TryReserve(_composition.ProviderId.Value))
         {
             return Unsupported();
@@ -216,6 +222,12 @@ public sealed class AccountEnrollmentWorkflow
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        using var operation = _runtimes.TryBeginOperation();
+        if (operation is null)
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
         var gate = _runtimes.GetLifecycleGate(accountId);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try

@@ -54,6 +54,23 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     internal Task RetiredReadsCompletion => _retiredReads.Completion;
 
+    /// <summary>
+    /// Completes only after the active coordinator and every retired read owned by this
+    /// Account have actually finished. A bounded stop timeout does not satisfy this.
+    /// </summary>
+    internal Task Completion
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _coordinator is { } coordinator
+                    ? Task.WhenAll(coordinator.Completion, _retiredReads.Completion)
+                    : _retiredReads.Completion;
+            }
+        }
+    }
+
     public QuotaAccountState? GetCurrentState() =>
         !_enabled && _localState is not null
             ? _localState
@@ -160,7 +177,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 return false;
             }
 
-            ObserveCompletion(completion);
+            QuotaCoordinatorOwnership.ObserveCompletion(completion);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -220,10 +237,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             QuotaRefreshStatus.ActivationDeferred,
             suspended: true);
 
-    private static void ObserveCompletion(Task completion) =>
-        _ = completion.ContinueWith(
-            static finished => _ = finished.Exception,
-            CancellationToken.None);
+
 
     public void UpdateConfiguration(AccountConfiguration configuration)
     {
@@ -384,7 +398,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 _stopTask ??= stopTask;
             }
 
-            coordinator.Dispose();
+            QuotaCoordinatorOwnership.DisposeAfterCompletion(coordinator);
         }
     }
 

@@ -173,4 +173,24 @@ public sealed class AccountSettingsServiceTests
         Assert.True(result.IsLocalBindingFailure);
         Assert.Equal(QuotaRefreshStatus.BindingUnavailable, context.Runtime.GetCurrentState()?.Status);
     }
+
+    [Fact]
+    public async Task StoppedRuntimeSetRejectsNewAccountOperations()
+    {
+        using var context = new AccountSettingsTestContext();
+        var configuration = await AccountSettingsTestSupport.BindAndSetLocalAsync(context);
+        var accountId = new QuotaAccountId(configuration.AccountId);
+        Assert.False(await context.Runtimes.StopAllAsync());
+
+        var rename = await context.Settings.UpdateAliasAsync(accountId, "Late", CancellationToken.None);
+        var removal = await context.Settings.RemoveAsync(accountId, CancellationToken.None);
+        var enrollment = await context.Enrollment.EnrollAsync(
+            AccountBindingTestContext.Input,
+            CancellationToken.None);
+
+        Assert.True(rename.IsStorageFailure);
+        Assert.True(removal.IsStorageFailure);
+        Assert.True(enrollment.IsStorageFailure);
+        Assert.NotNull(await context.Binding.LoadAsync());
+    }
 }

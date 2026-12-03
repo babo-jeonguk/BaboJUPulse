@@ -18,7 +18,9 @@ internal static class AccountManagerFactory
         Action<QuotaAccountId, QuotaAccountState?, bool> publish,
         Action<string> showMessage)
     {
-        var store = new LocalAccountStore();
+        var filePath = LocalAccountStore.DefaultFilePath;
+        var ownership = AccountCollectionOwner.Acquire(filePath);
+        var store = new LocalAccountStore(filePath);
         try
         {
             return new AccountManager(
@@ -31,11 +33,13 @@ internal static class AccountManagerFactory
                     new OpenCodeGoProviderComposition(timeProvider),
                 ],
                 publish,
-                showMessage);
+                showMessage,
+                ownership);
         }
         catch
         {
             store.Dispose();
+            ownership.Dispose();
             throw;
         }
     }

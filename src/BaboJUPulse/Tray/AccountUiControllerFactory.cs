@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Threading;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
@@ -17,11 +18,24 @@ internal static class AccountUiControllerFactory
         Action<QuotaAccountId, QuotaAccountState?, bool> publish,
         TrayPopup popup,
         TrayPopupViewModel viewModel,
-        Dispatcher dispatcher)
+        Dispatcher dispatcher,
+        out string failureMessage)
     {
         try
         {
-            return new AccountUiController(timeProvider, publish, popup, viewModel, dispatcher);
+            var controller = new AccountUiController(
+                timeProvider,
+                publish,
+                popup,
+                viewModel,
+                dispatcher);
+            failureMessage = string.Empty;
+            return controller;
+        }
+        catch (AccountCollectionOwnershipException exception)
+        {
+            failureMessage = exception.Message;
+            return null;
         }
         catch (Exception exception) when (
             exception is IOException or
@@ -30,6 +44,7 @@ internal static class AccountUiControllerFactory
             ArgumentException or
             Win32Exception)
         {
+            failureMessage = "Quota monitoring is unavailable on this system.";
             return null;
         }
     }

@@ -16,6 +16,7 @@ internal sealed class AccountManager : IDisposable
     private readonly AccountRuntimeSet _runtimes;
     private readonly AccountEnrollmentCoordinator _enrollment;
     private readonly AccountSettingsService _settings;
+    private readonly IDisposable? _ownership;
     private bool _disposed;
 
     internal AccountManager(
@@ -23,7 +24,8 @@ internal sealed class AccountManager : IDisposable
         TimeProvider timeProvider,
         IReadOnlyList<IQuotaProviderComposition> compositions,
         Action<QuotaAccountId, QuotaAccountState?, bool> publish,
-        Action<string> showMessage)
+        Action<string> showMessage,
+        IDisposable? ownership = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -47,6 +49,7 @@ internal sealed class AccountManager : IDisposable
         _runtimes = components.Runtimes;
         _enrollment = components.Enrollment;
         _settings = components.Settings;
+        _ownership = ownership;
     }
 
     internal IReadOnlyList<AccountProviderChoice> Providers => _enrollment.Providers;
@@ -144,7 +147,6 @@ internal sealed class AccountManager : IDisposable
         }
 
         _disposed = true;
-        _runtimes.Dispose();
-        _store.Dispose();
+        AccountManagerShutdown.Dispose(_runtimes, _store, _ownership);
     }
 }

@@ -54,6 +54,23 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     internal Task RetiredReadsCompletion => _retiredReads.Completion;
 
+    /// <summary>
+    /// Completes only after the active coordinator and every retired read owned by this
+    /// Account have actually finished. A bounded stop timeout does not satisfy this.
+    /// </summary>
+    internal Task Completion
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _coordinator is { } coordinator
+                    ? Task.WhenAll(coordinator.Completion, _retiredReads.Completion)
+                    : _retiredReads.Completion;
+            }
+        }
+    }
+
     public QuotaAccountState? GetCurrentState() =>
         !_enabled && _localState is not null
             ? _localState

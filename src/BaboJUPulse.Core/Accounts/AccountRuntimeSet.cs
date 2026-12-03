@@ -216,6 +216,27 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         return outcomes.Any(timedOut => timedOut);
     }
 
+    /// <summary>
+    /// Completes only after every owned runtime, including one retained after a timed-out
+    /// stop or removal, has actually finished its provider work. The bounded shutdown
+    /// result does not satisfy this separately.
+    /// </summary>
+    public Task Completion
+    {
+        get
+        {
+            AccountRuntime[] runtimes;
+            lock (_gate)
+            {
+                runtimes = [.. _runtimes.Values, .. _retired];
+            }
+
+            return runtimes.Length == 0
+                ? Task.CompletedTask
+                : Task.WhenAll(runtimes.Select(runtime => runtime.Completion));
+        }
+    }
+
     public void Dispose()
     {
         AccountRuntime[] runtimes;

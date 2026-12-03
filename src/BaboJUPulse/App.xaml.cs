@@ -89,10 +89,14 @@ public partial class App : System.Windows.Application, IDisposable
             _uiUpdater.PublishQuota,
             _popup,
             _viewModel,
-            Dispatcher);
+            Dispatcher,
+            out var accountFailureMessage);
         if (_accountUiController is null)
         {
-            _viewModel.ShowQuotaUnavailable("Quota monitoring is unavailable on this system.");
+            _viewModel.ShowQuotaUnavailable(
+                string.IsNullOrWhiteSpace(accountFailureMessage)
+                    ? "Quota monitoring is unavailable on this system."
+                    : accountFailureMessage);
         }
 
         StartSampling();

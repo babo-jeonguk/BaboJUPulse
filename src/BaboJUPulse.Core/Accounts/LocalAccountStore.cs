@@ -116,7 +116,7 @@ public sealed class LocalAccountStore : IDisposable
     private bool _disposed;
 
     public LocalAccountStore()
-        : this(CreateDefaultPath())
+        : this(DefaultFilePath)
     {
     }
 
@@ -134,6 +134,12 @@ public sealed class LocalAccountStore : IDisposable
     }
 
     public string FilePath => _filePath;
+
+    /// <summary>
+    /// The current user's local **Account Collection** path. The application-lifetime
+    /// owner and the store must use this same path.
+    /// </summary>
+    public static string DefaultFilePath => CreateDefaultPath();
 
     public async Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken)
     {

@@ -177,7 +177,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 return false;
             }
 
-            ObserveCompletion(completion);
+            QuotaCoordinatorOwnership.ObserveCompletion(completion);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -237,10 +237,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             QuotaRefreshStatus.ActivationDeferred,
             suspended: true);
 
-    private static void ObserveCompletion(Task completion) =>
-        _ = completion.ContinueWith(
-            static finished => _ = finished.Exception,
-            CancellationToken.None);
+
 
     public void UpdateConfiguration(AccountConfiguration configuration)
     {
@@ -401,7 +398,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 _stopTask ??= stopTask;
             }
 
-            coordinator.Dispose();
+            QuotaCoordinatorOwnership.DisposeAfterCompletion(coordinator);
         }
     }
 

@@ -57,6 +57,16 @@ One `AccountRuntime` exists per **QuotaAccountId**, reusing the existing account
 
 The aggregate bound of owned provider operations is four simultaneous operations, including enrollment validation, regular reads, and retired reads that have not actually completed. An operation releases its slot only on actual completion. This release needs no general scheduler or provider framework.
 
+### Application ownership, shutdown, and recovery
+
+The application takes one exclusive owner for the current user's **Account Collection** before it reads or activates any Account or permits a protected-state mutation. The owner is a same-directory file handle opened without sharing, held for the application lifetime and scoped by the user's local application data boundary, so it also covers separate Windows sessions for the same user. A second instance fails closed with an explicit message and does not start a second Account runtime. The short collection write lease remains separate and is never held across provider I/O.
+
+The operating system closes the owner handle on normal or abnormal process termination. A leftover owner file is a path, not a lock, so it does not create a stale permanent lockout. Ownership assumes a local filesystem that honors OS file-sharing semantics; a network or otherwise non-cooperating filesystem is unsupported.
+
+Collection updates and rollbacks carry the expected protected ownership of the record the caller inspected. A stale update, rename, removal, or rollback returns a conflict instead of overwriting a newer binding or deleting another Account's record. Removal verifies the named provider-local generation and every owned protected target before it deletes the durable record. Cancellation before that verification keeps the recoverable, non-active record and its retry references; cancellation after verified cleanup may complete the durable removal without the canceled token, but it does not report success. Repeated removal is idempotent.
+
+Shutdown closes admission for new Account operations before teardown, stops active runtimes within the bounded grace, and keeps ownership of a non-cooperative read, its operation lease, and collection ownership until the work actually completes or the process terminates. Late lease and lifecycle-gate releases are safe after a timed-out stop; they are not evidence that the read completed.
+
 ### Stage policy
 
 This release enforces one **Account** per **Provider**, including disabled and cleanup-incomplete records, through a shared enrollment reservation. A same-provider add is rejected rather than merged. The schema accepts more records, so the later same-provider stage does not need another envelope migration. There is no 32-account product promise in this stage.
@@ -103,8 +113,9 @@ Rejected for this change. Provider context collision and separate-login semantic
 
 ### Risks and limits
 
-- Cross-process exclusion relies on a same-directory lease and OS file-sharing behavior; a filesystem that does not honor it is unsupported.
-- Windows runtime acceptance remains a separate, explicit gate. Synthetic tests do not prove live provider, DPI, or accessibility behavior.
+- Cross-process exclusion relies on same-directory owner and write-lease files plus OS file-sharing behavior; a filesystem that does not honor those semantics is unsupported. Process-level acceptance on Windows remains unverified until it is run on a suitable Windows environment.
+- A non-cooperative synchronous read can outlive the bounded shutdown grace. The process then retains the read, its lease, and collection ownership until completion, or the operating system releases them on process termination. The timeout is not a completion claim.
+- Windows runtime acceptance remains a separate, explicit gate. Synthetic tests do not prove live provider, DPI, accessibility, or cross-process owner behavior.
 - Same-provider context collision, separate login semantics, and duplicate subscription attribution remain deferred.
 
 ## References

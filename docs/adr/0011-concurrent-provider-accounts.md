@@ -4,6 +4,7 @@
 - **Date:** 2026-12-03
 - **Deciders:** Maintainer
 - **Supersedes:** none
+- **Amended by:** [ADR-0012](0012-staged-same-provider-accounts.md) for the same-provider stage policy
 - **Related:** [ADR-0006](0006-provider-quota-sources.md), [ADR-0007](0007-account-identity-and-credential-ownership.md), [ADR-0008](0008-user-supplied-key-enrollment.md), [ADR-0009](0009-claude-code-passive-capture.md), [ADR-0010](0010-antigravity-passive-capture.md)
 
 ## Context

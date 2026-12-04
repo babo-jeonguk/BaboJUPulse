@@ -163,6 +163,21 @@ public sealed class AccountBindingService
             () => store.AddAsync(configuration, cancellationToken)).ConfigureAwait(false);
     }
 
+    internal static async Task<AccountStoreResult> TryAddAsync(
+        LocalAccountStore store,
+        AccountConfiguration configuration,
+        AccountStoreDurableValidator? durableValidator,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(configuration);
+        return await TryStoreAsync(
+            () => durableValidator is null
+                ? store.AddAsync(configuration, cancellationToken)
+                : store.AddAsync(configuration, durableValidator, cancellationToken))
+            .ConfigureAwait(false);
+    }
+
     public static async Task<AccountStoreResult> TryUpdateAsync(
         LocalAccountStore store,
         AccountConfiguration configuration,
@@ -185,6 +200,23 @@ public sealed class AccountBindingService
         ArgumentNullException.ThrowIfNull(configuration);
         return await TryStoreAsync(
             () => store.UpdateAsync(expected, configuration, cancellationToken)).ConfigureAwait(false);
+    }
+
+    internal static async Task<AccountStoreResult> TryUpdateAsync(
+        LocalAccountStore store,
+        AccountConfiguration expected,
+        AccountConfiguration configuration,
+        AccountStoreDurableValidator? durableValidator,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(expected);
+        ArgumentNullException.ThrowIfNull(configuration);
+        return await TryStoreAsync(
+            () => durableValidator is null
+                ? store.UpdateAsync(expected, configuration, cancellationToken)
+                : store.UpdateAsync(expected, configuration, durableValidator, cancellationToken))
+            .ConfigureAwait(false);
     }
 
     public static async Task<AccountStoreResult> TryRemoveAsync(

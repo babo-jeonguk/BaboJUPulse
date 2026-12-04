@@ -17,6 +17,10 @@ public enum QuotaFailureKind
     NotAvailable,
     IdentityUnavailable,
     Conflict,
+    DuplicateContext,
+    ContextRequired,
+    ContextUnavailable,
+    EnrollmentLimitReached,
 }
 
 /// <summary>

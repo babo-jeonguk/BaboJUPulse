@@ -198,11 +198,15 @@ public sealed class LocalAccountStoreTests
     }
 
     [Fact]
-    public async Task DuplicateProviderCollectionIsReadOnly()
+    public async Task DuplicatePassiveProviderCollectionIsReadOnly()
     {
         using var temp = new AccountStoreTestSupport.TempStore();
-        var first = temp.CreateConfiguration("codex", "First");
-        var second = temp.CreateConfiguration("codex", "Second");
+        var first = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration(
+            "claude-code",
+            Guid.NewGuid().ToString("D"));
+        var second = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration(
+            "claude-code",
+            Guid.NewGuid().ToString("D"));
         temp.WriteRaw(SerializeCollection(first, second));
 
         var load = await temp.Store.LoadAsync(CancellationToken.None);
@@ -216,39 +220,112 @@ public sealed class LocalAccountStoreTests
     }
 
     [Fact]
-    public async Task CollectionOverTheStageLimitIsReadOnly()
+    public async Task SameProviderCodexAndOpenCodeCollectionsLoadWithoutRepair()
     {
         using var temp = new AccountStoreTestSupport.TempStore();
-        temp.WriteRaw(SerializeCollection(
-            temp.CreateConfiguration("codex", "Codex"),
-            temp.CreateConfiguration("opencode-go", "OpenCode"),
-            temp.CreateConfiguration("claude-code", "Claude"),
-            temp.CreateConfiguration("antigravity", "Antigravity"),
-            temp.CreateConfiguration("codex", "Extra")));
+        var codex = temp.CreateConfiguration("codex", "Codex one");
+        var codexSecond = temp.CreateConfiguration("codex", "Codex two");
+        var openCode = temp.CreateConfiguration("opencode-go", "OpenCode one");
+        var openCodeSecond = temp.CreateConfiguration("opencode-go", "OpenCode two");
+        temp.WriteRaw(SerializeCollection(codex, codexSecond, openCode, openCodeSecond));
 
         var load = await temp.Store.LoadAsync(CancellationToken.None);
 
-        Assert.True(load.IsReadOnly);
-        Assert.Empty(load.Accounts);
-        Assert.Contains(load.Problems, problem =>
+        Assert.False(load.IsReadOnly);
+        Assert.Equal(4, load.Accounts.Count);
+        Assert.Empty(load.Problems);
+        Assert.Null(load.Configuration);
+    }
+
+    [Fact]
+    public async Task CollectionAtTheThirtyTwoAccountLimitLoadsAndThirtyThreeIsReadOnly()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var accounts = Enumerable
+            .Range(0, 32)
+            .Select(index => temp.CreateConfiguration(index % 2 == 0 ? "codex" : "opencode-go", $"Account {index}"))
+            .ToArray();
+        temp.WriteRaw(SerializeCollection(accounts));
+
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+
+        Assert.False(load.IsReadOnly);
+        Assert.Equal(32, load.Accounts.Count);
+
+        temp.WriteRaw(SerializeCollection([.. accounts, temp.CreateConfiguration("codex", "Extra")]));
+        var overLimit = await temp.Store.LoadAsync(CancellationToken.None);
+
+        Assert.True(overLimit.IsReadOnly);
+        Assert.Empty(overLimit.Accounts);
+        Assert.Contains(overLimit.Problems, problem =>
             problem.Kind == AccountCollectionProblemKind.AccountLimitExceeded);
     }
 
     [Fact]
-    public async Task DuplicateProviderIsRejectedWithoutChangingTheExistingRecord()
+    public async Task DuplicatePassiveProviderIsRejectedWithoutChangingTheExistingRecord()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var first = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration(
+            "claude-code",
+            Guid.NewGuid().ToString("D"));
+        Assert.True((await temp.Store.AddAsync(first, CancellationToken.None)).IsSuccess);
+        var second = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration(
+            "claude-code",
+            Guid.NewGuid().ToString("D"));
+
+        var result = await temp.Store.AddAsync(second, CancellationToken.None);
+
+        Assert.Equal(AccountStoreOutcome.DuplicateProvider, result.Outcome);
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        Assert.Single(load.Accounts);
+        Assert.Equal(first.AccountId, load.Accounts[0].AccountId);
+    }
+
+    [Fact]
+    public async Task AdditionalCodexAndOpenCodeAccountsAreStoredIndependently()
     {
         using var temp = new AccountStoreTestSupport.TempStore();
         var first = temp.CreateConfiguration("codex", "First");
         Assert.True((await temp.Store.AddAsync(first, CancellationToken.None)).IsSuccess);
 
-        var result = await temp.Store.AddAsync(
-            temp.CreateConfiguration("codex", "Second"),
+        var second = temp.CreateConfiguration("codex", "Second");
+        var third = temp.CreateConfiguration("opencode-go", "Third");
+        Assert.True((await temp.Store.AddAsync(second, CancellationToken.None)).IsSuccess);
+        Assert.True((await temp.Store.AddAsync(third, CancellationToken.None)).IsSuccess);
+
+        var result = await temp.Store.RemoveAsync(first.AccountId, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        var load = await temp.Store.LoadAsync(CancellationToken.None);
+        Assert.Equal(2, load.Accounts.Count);
+        Assert.DoesNotContain(load.Accounts, account => account.AccountId == first.AccountId);
+        Assert.Contains(load.Accounts, account => account.AccountId == second.AccountId);
+        Assert.Contains(load.Accounts, account => account.AccountId == third.AccountId);
+    }
+
+    [Fact]
+    public async Task ThirtyThirdAddIsRejectedWithoutChangingTheCommittedFile()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        for (var index = 0; index < 32; index++)
+        {
+            var configuration = temp.CreateConfiguration(
+                index % 2 == 0 ? "codex" : "opencode-go",
+                $"Account {index}") with
+            {
+                Enabled = index % 3 != 0,
+            };
+            Assert.True((await temp.Store.AddAsync(configuration, CancellationToken.None)).IsSuccess);
+        }
+
+        var original = temp.ReadRaw();
+        var overLimit = await temp.Store.AddAsync(
+            temp.CreateConfiguration("codex", "Over limit"),
             CancellationToken.None);
 
-        Assert.Equal(AccountStoreOutcome.DuplicateProvider, result.Outcome);
-        var load = await temp.Store.LoadAsync(CancellationToken.None);
-        Assert.Single(load.Accounts);
-        Assert.Equal("First", load.Accounts[0].Alias);
+        Assert.Equal(AccountStoreOutcome.LimitReached, overLimit.Outcome);
+        Assert.Equal(original, temp.ReadRaw());
+        Assert.Equal(32, (await temp.Store.LoadAsync(CancellationToken.None)).Accounts.Count);
     }
 
     [Fact]

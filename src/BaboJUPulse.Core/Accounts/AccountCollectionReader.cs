@@ -186,6 +186,7 @@ internal static class AccountCollectionReader
             .Select(group => group.Key)
             .ToHashSet();
         var duplicateProviders = records
+            .Where(record => !ProviderEnrollmentPolicy.AllowsMultipleAccounts(record.ProviderId))
             .GroupBy(record => record.ProviderId, StringComparer.Ordinal)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
@@ -224,7 +225,7 @@ internal static class AccountCollectionReader
                 problems.Add(new AccountCollectionProblem(
                     AccountCollectionProblemKind.DuplicateProvider,
                     record.AccountId,
-                    "More than one saved account uses this provider in the current stage."));
+                    "More than one saved account uses a provider that permits only one account."));
             }
         }
 

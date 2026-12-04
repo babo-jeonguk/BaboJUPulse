@@ -148,6 +148,10 @@ internal sealed class QuotaRefreshStateStore
                     _suspended = true;
                     break;
                 case QuotaFailureKind.Unsupported:
+                case QuotaFailureKind.DuplicateContext:
+                case QuotaFailureKind.ContextRequired:
+                case QuotaFailureKind.ContextUnavailable:
+                case QuotaFailureKind.EnrollmentLimitReached:
                     _status = QuotaRefreshStatus.Unsupported;
                     _suspended = true;
                     break;

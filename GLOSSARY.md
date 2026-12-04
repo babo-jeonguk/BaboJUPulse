@@ -81,7 +81,7 @@ The local opaque identifier assigned to one **Account** record. It names that re
 _Avoid_: account ID, user ID, stable account
 
 **Enrollment Reservation**:
-A temporary shared boundary that prevents a second **Account** for the same **Provider** during the current one-account-per-provider stage. It includes disabled and cleanup-incomplete records; it is not a provider-side entitlement or a permanent schema limit.
+A temporary shared boundary that applies the current provider-local enrollment policy before provider work. It permits additional Codex and OpenCode Go **Accounts** and prevents a second Claude Code or Antigravity Account. It includes disabled and cleanup-incomplete records; it is not a provider-side entitlement or a permanent schema limit.
 _Avoid_: lock, quota, slot
 
 **Read-Only Recovery**:
@@ -145,9 +145,9 @@ _Avoid_: tray window, flyout, dashboard
 - GPU utilization, dedicated GPU memory, and shared GPU memory are **Metrics** associated with a **GPU Adapter**. They keep independent **Availability** and **Freshness** even when one acquisition produces them together.
 - **Dedicated GPU Memory** and **Shared GPU Memory** are separate quantities. Their bytes are separate, and only dedicated memory has a capacity that can support a percentage.
 - A **GPU Adapter** identity is session-local. It is not a stable identity across sessions and does not select a default adapter when more than one hardware adapter is present.
-- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**. The current product stage enforces at most one **Account** per **Provider**, including disabled and cleanup-incomplete records; the **Account Collection** schema itself does not require that limit.
+- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**. The current product stage permits multiple Codex and OpenCode Go Accounts and at most one Claude Code and one Antigravity Account, including disabled and cleanup-incomplete records; the **Account Collection** schema itself does not require that limit.
 - An **Account Collection** contains zero or more **Accounts**, each identified by a **QuotaAccountId**. The collection is not a **Quota Snapshot** and is not a cross-provider aggregate.
-- An **Enrollment Reservation** covers the whole **Provider** for the current stage, so an existing disabled or cleanup-incomplete **Account** prevents a second **Account** for the same **Provider**.
+- An **Enrollment Reservation** applies the provider-local policy for the current stage. An existing disabled or cleanup-incomplete Claude Code or Antigravity Account prevents a second Account for that Provider; Codex and OpenCode Go may reserve another Account while total capacity remains.
 - A **Read-Only Recovery** collection may be inspected but not mutated. Its records do not authorize provider reads, credential deletion, capture cleanup, or the adoption of an **Account**. Recovery never guesses ownership.
 - A **Key-Bound Enrollment** creates a new **Account** and never deduplicates keys or infers that two keys belong to the same provider workspace.
 - A **Passive Capture Context** creates a **Capture Generation**, a **Local Receipt** flow, and may create a **Local Identity Comparison Marker** and one selected **Local Producer Marker** for one **Account**. It does not establish a verified provider identity, and an old or different generation is never adopted.

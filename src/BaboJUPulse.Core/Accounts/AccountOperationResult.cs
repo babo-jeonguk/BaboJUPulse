@@ -10,7 +10,8 @@ public sealed record AccountOperationResult
         bool isStorageFailure,
         bool isLocalBindingFailure,
         bool isDeferredActivation,
-        bool isCleanupIncomplete)
+        bool isCleanupIncomplete,
+        QuotaAccountId? accountId)
     {
         IsSuccess = isSuccess;
         Failure = failure;
@@ -18,6 +19,7 @@ public sealed record AccountOperationResult
         IsLocalBindingFailure = isLocalBindingFailure;
         IsDeferredActivation = isDeferredActivation;
         IsCleanupIncomplete = isCleanupIncomplete;
+        AccountId = accountId;
     }
 
     public bool IsSuccess { get; }
@@ -32,16 +34,40 @@ public sealed record AccountOperationResult
 
     public bool IsCleanupIncomplete { get; }
 
-    public static AccountOperationResult Success { get; } = new(true, null, false, false, false, false);
+    /// <summary>
+    /// The exact local Account that this successful enrollment created, when one exists.
+    /// UI and recovery routing use this identity instead of selecting a Provider's first
+    /// or last record.
+    /// </summary>
+    public QuotaAccountId? AccountId { get; }
+
+    public static AccountOperationResult Success { get; } =
+        new(true, null, false, false, false, false, null);
+
+    public static AccountOperationResult SuccessFor(QuotaAccountId accountId) =>
+        new(true, null, false, false, false, false, accountId);
 
     public static AccountOperationResult ProviderFailure(QuotaReadFailure failure) =>
-        new(false, failure, false, false, false, false);
+        new(false, failure, false, false, false, false, null);
 
-    public static AccountOperationResult StorageFailure { get; } = new(false, null, true, false, false, false);
+    public static AccountOperationResult StorageFailure { get; } =
+        new(false, null, true, false, false, false, null);
 
-    public static AccountOperationResult LocalBindingFailure { get; } = new(false, null, false, true, false, false);
+    public static AccountOperationResult LocalBindingFailure { get; } =
+        new(false, null, false, true, false, false, null);
 
-    public static AccountOperationResult DeferredActivation { get; } = new(false, null, false, false, true, false);
+    public static AccountOperationResult DeferredActivation { get; } =
+        new(false, null, false, false, true, false, null);
 
-    public static AccountOperationResult CleanupIncomplete { get; } = new(false, null, false, false, false, true);
+    public static AccountOperationResult CleanupIncomplete { get; } =
+        new(false, null, false, false, false, true, null);
+
+    internal static AccountOperationResult FailedEnrollment(QuotaEnrollmentResult result) =>
+        ProviderFailure(result.Failure ?? new QuotaReadFailure(QuotaFailureKind.Malformed));
+
+    internal static AccountOperationResult UnsupportedProvider() =>
+        ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+
+    internal static AccountOperationResult MissingProviderSecret() =>
+        ProviderFailure(new QuotaReadFailure(QuotaFailureKind.BindingUnavailable));
 }

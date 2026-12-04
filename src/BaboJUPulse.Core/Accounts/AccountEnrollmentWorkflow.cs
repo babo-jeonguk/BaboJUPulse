@@ -18,13 +18,6 @@ public sealed class AccountEnrollmentWorkflow
     private bool IsCurrentProvider(AccountConfiguration configuration) =>
         string.Equals(configuration.ProviderId, _composition.ProviderId.Value, StringComparison.Ordinal);
 
-    private static AccountOperationResult FailedEnrollment(QuotaEnrollmentResult result) =>
-        AccountOperationResult.ProviderFailure(
-            result.Failure ?? new QuotaReadFailure(QuotaFailureKind.Malformed));
-
-    private static AccountOperationResult Unsupported() =>
-        AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
-
     public AccountEnrollmentWorkflow(
         AccountRuntimeSet runtimes,
         AccountBindingWorkflow bindingWorkflow,
@@ -68,67 +61,116 @@ public sealed class AccountEnrollmentWorkflow
             return AccountOperationResult.StorageFailure;
         }
 
-        if (!_reservations.TryReserve(_composition.ProviderId.Value))
+        return await _reservations
+            .RunAdmittedAsync(
+                _composition.ProviderId.Value,
+                _bindingWorkflow.LoadAsync,
+                (load, onDurableCommit, token) => EnrollAdmittedAsync(
+                    request,
+                    providerSecret,
+                    load,
+                    onDurableCommit,
+                    token),
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<AccountOperationResult> EnrollAdmittedAsync(
+        AccountEnrollmentRequest request,
+        ReadOnlyMemory<byte>? providerSecret,
+        LocalAccountLoadResult load,
+        AccountDurableCommit onDurableCommit,
+        CancellationToken cancellationToken)
+    {
+        if (EnrollmentAdmission.ValidateContext(
+            _composition,
+            request,
+            load.Accounts,
+            rebindAccountId: null) is { } contextFailure)
         {
-            return Unsupported();
+            return AccountOperationResult.ProviderFailure(contextFailure);
         }
 
-        try
-        {
-            return await EnrollReservedAsync(request, providerSecret, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            _reservations.Release(_composition.ProviderId.Value);
-        }
+        return await EnrollReservedAsync(
+            request,
+            providerSecret,
+            EnrollmentAdmission.CreateDurableValidator(
+                _composition,
+                request,
+                rebindAccountId: null),
+            onDurableCommit,
+            cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<AccountOperationResult> EnrollReservedAsync(
         AccountEnrollmentRequest request,
         ReadOnlyMemory<byte>? providerSecret,
+        AccountStoreDurableValidator? durableValidator,
+        AccountDurableCommit onDurableCommit,
         CancellationToken cancellationToken)
     {
-        var load = await _bindingWorkflow.LoadAsync(cancellationToken).ConfigureAwait(false);
-        if (load.IsReadOnly)
-        {
-            return AccountOperationResult.StorageFailure;
-        }
-
-        if (!CanReserveSlot(load))
-        {
-            return Unsupported();
-        }
-
+        var accountId = QuotaAccountId.New();
         var enrollmentResult = await EnrollProviderAsync(
             request,
             providerSecret,
             cancellationToken).ConfigureAwait(false);
         if (enrollmentResult.Enrollment is not { } enrollment)
         {
-            return FailedEnrollment(enrollmentResult);
+            return AccountOperationResult.FailedEnrollment(enrollmentResult);
         }
 
         AccountOperationResult result;
         try
         {
-            result = providerSecret is { } value
-                ? await _bindingWorkflow
-                    .BindNewAsync(request, enrollment, value, cancellationToken)
-                    .ConfigureAwait(false)
-                : await _bindingWorkflow
-                    .BindNewAsync(request, enrollment, cancellationToken)
-                    .ConfigureAwait(false);
+            result = durableValidator is null
+                ? providerSecret is { } unvalidatedSecret
+                    ? await _bindingWorkflow
+                        .BindNewAsync(
+                            request,
+                            enrollment,
+                            accountId,
+                            unvalidatedSecret,
+                            onDurableCommit,
+                            cancellationToken)
+                        .ConfigureAwait(false)
+                    : await _bindingWorkflow
+                        .BindNewAsync(
+                            request,
+                            enrollment,
+                            accountId,
+                            onDurableCommit,
+                            cancellationToken)
+                        .ConfigureAwait(false)
+                : providerSecret is { } validatedSecret
+                    ? await _bindingWorkflow
+                        .BindNewAsync(
+                            request,
+                            enrollment,
+                            accountId,
+                            validatedSecret,
+                            durableValidator,
+                            onDurableCommit,
+                            cancellationToken)
+                        .ConfigureAwait(false)
+                    : await _bindingWorkflow
+                        .BindNewAsync(
+                            request,
+                            enrollment,
+                            accountId,
+                            durableValidator,
+                            onDurableCommit,
+                            cancellationToken)
+                        .ConfigureAwait(false);
         }
         catch (AccountCleanupException)
         {
-            await AdoptRecoverableAccountAsync(cancellationToken).ConfigureAwait(false);
+            await AdoptRecoverableAccountAsync(accountId, cancellationToken).ConfigureAwait(false);
             throw;
         }
 
         if (!result.IsSuccess)
         {
-            await AdoptRecoverableAccountAsync(cancellationToken).ConfigureAwait(false);
+            await AdoptRecoverableAccountAsync(accountId, cancellationToken).ConfigureAwait(false);
         }
 
         return result;
@@ -136,10 +178,12 @@ public sealed class AccountEnrollmentWorkflow
 
     /// <summary>
     /// A failed enrollment can leave its own committed record with cleanup references.
-    /// Adopt that exact provider record into a disabled runtime so the user can retry
-    /// removal; it never authorizes a read or adopts another provider's record.
+    /// Adopt only that exact local Account into a disabled runtime so the user can retry
+    /// removal; it never authorizes a read or adopts a sibling record.
     /// </summary>
-    private async Task AdoptRecoverableAccountAsync(CancellationToken cancellationToken)
+    private async Task AdoptRecoverableAccountAsync(
+        QuotaAccountId accountId,
+        CancellationToken cancellationToken)
     {
         var load = await _bindingWorkflow.LoadAsync(cancellationToken).ConfigureAwait(false);
         if (load.IsReadOnly)
@@ -147,11 +191,13 @@ public sealed class AccountEnrollmentWorkflow
             return;
         }
 
-        var recoverable = load.Accounts.FirstOrDefault(account => string.Equals(
-            account.ProviderId,
-            _composition.ProviderId.Value,
-            StringComparison.Ordinal));
-        if (recoverable is null)
+        var recoverable = load.Accounts.FirstOrDefault(
+            account => account.AccountId == accountId.Value);
+        if (recoverable is null ||
+            !string.Equals(
+                recoverable.ProviderId,
+                _composition.ProviderId.Value,
+                StringComparison.Ordinal))
         {
             return;
         }
@@ -160,13 +206,6 @@ public sealed class AccountEnrollmentWorkflow
         runtime.SetLocalAccount(recoverable);
         runtime.PublishDisabled();
     }
-
-    private bool CanReserveSlot(LocalAccountLoadResult load) =>
-        load.Accounts.Count < LocalAccountStore.MaximumEnrollmentSlots &&
-        !load.Accounts.Any(account => string.Equals(
-            account.ProviderId,
-            _composition.ProviderId.Value,
-            StringComparison.Ordinal));
 
     private async Task<QuotaEnrollmentResult> EnrollProviderAsync(
         AccountEnrollmentRequest request,
@@ -178,7 +217,7 @@ public sealed class AccountEnrollmentWorkflow
         {
             if (providerSecret is not { IsEmpty: false } secret)
             {
-                return QuotaEnrollmentResult.Failed(new QuotaReadFailure(QuotaFailureKind.BindingUnavailable));
+                return QuotaEnrollmentResult.MissingProviderSecret;
             }
 
             return await keyEnrollment
@@ -207,7 +246,7 @@ public sealed class AccountEnrollmentWorkflow
 
         if (load.Accounts.Count != 1)
         {
-            return Unsupported();
+            return AccountOperationResult.UnsupportedProvider();
         }
 
         return await RebindAsync(
@@ -254,7 +293,16 @@ public sealed class AccountEnrollmentWorkflow
 
         if (lookup.Load is not { } load || lookup.Configuration is not { } configuration)
         {
-            return Unsupported();
+            return AccountOperationResult.UnsupportedProvider();
+        }
+
+        if (EnrollmentAdmission.ValidateContext(
+            _composition,
+            request,
+            load.Accounts,
+            accountId) is { } contextFailure)
+        {
+            return AccountOperationResult.ProviderFailure(contextFailure);
         }
 
         var runtime = _runtimes.GetOrCreate(configuration);
@@ -270,7 +318,7 @@ public sealed class AccountEnrollmentWorkflow
 
         if (prepared.Configuration is not { } current)
         {
-            return Unsupported();
+            return AccountOperationResult.UnsupportedProvider();
         }
 
         return await CompleteRebindAsync(
@@ -278,6 +326,7 @@ public sealed class AccountEnrollmentWorkflow
             runtime,
             current,
             request,
+            EnrollmentAdmission.CreateDurableValidator(_composition, request, accountId),
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -298,7 +347,7 @@ public sealed class AccountEnrollmentWorkflow
             configuration.AuthorizationKind is
                 QuotaAuthorizationKind.UserSuppliedKey or QuotaAuthorizationKind.LocalCapture)
         {
-            return new RebindStep(Unsupported(), null, null);
+            return new RebindStep(AccountOperationResult.UnsupportedProvider(), null, null);
         }
 
         return new RebindStep(null, load, configuration);
@@ -325,7 +374,7 @@ public sealed class AccountEnrollmentWorkflow
 
         if (runtime.Configuration is not { } current || !IsCurrentProvider(current))
         {
-            return new RebindStep(Unsupported(), null, null);
+            return new RebindStep(AccountOperationResult.UnsupportedProvider(), null, null);
         }
 
         if (!await runtime.PrepareForEnrollmentAsync(cancellationToken).ConfigureAwait(false))
@@ -341,6 +390,7 @@ public sealed class AccountEnrollmentWorkflow
         AccountRuntime runtime,
         AccountConfiguration current,
         AccountEnrollmentRequest request,
+        AccountStoreDurableValidator? durableValidator,
         CancellationToken cancellationToken)
     {
         var enrollmentResult = await EnrollProviderAsync(
@@ -350,19 +400,32 @@ public sealed class AccountEnrollmentWorkflow
         if (enrollmentResult.Enrollment is not { } enrollment)
         {
             runtime.PublishDisabled();
-            return FailedEnrollment(enrollmentResult);
+            return AccountOperationResult.FailedEnrollment(enrollmentResult);
         }
 
-        var result = await _bindingWorkflow
-            .RebindAsync(current, request, enrollment, cancellationToken)
-            .ConfigureAwait(false);
+        var rollbackValidator = EnrollmentAdmission.CreateDurableValidatorForConfiguration(
+            _composition,
+            current);
+        var result = durableValidator is null
+            ? await _bindingWorkflow
+                .RebindAsync(current, request, enrollment, cancellationToken)
+                .ConfigureAwait(false)
+            : await _bindingWorkflow
+                .RebindAsync(
+                    current,
+                    request,
+                    enrollment,
+                    durableValidator,
+                    rollbackValidator,
+                    cancellationToken)
+                .ConfigureAwait(false);
         if (result.IsSuccess)
         {
             await SyncRuntimeAfterSuccessAsync(accountId).ConfigureAwait(false);
         }
         else
         {
-            await AdoptRecoverableAccountAsync(cancellationToken).ConfigureAwait(false);
+            await AdoptRecoverableAccountAsync(accountId, cancellationToken).ConfigureAwait(false);
         }
 
         return result;

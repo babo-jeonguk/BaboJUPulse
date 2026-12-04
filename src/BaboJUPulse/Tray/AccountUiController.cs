@@ -145,8 +145,17 @@ internal sealed class AccountUiController : IDisposable
 
         if (providers.Count == 0)
         {
-            ShowMessage(
-                "Every available provider already has an account. Remove an existing account before adding another; same-provider accounts are not available in this release.");
+            LocalAccountLoadResult load;
+            try
+            {
+                load = await _accountManager.LoadAsync(_lifetime.Token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            ShowMessage(AccountManager.DescribeUnavailableProviders(load));
             return;
         }
 

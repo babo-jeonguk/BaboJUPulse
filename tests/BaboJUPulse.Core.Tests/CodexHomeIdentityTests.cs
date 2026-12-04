@@ -96,6 +96,7 @@ public sealed class CodexHomeIdentityTests
         using var temp = new TempDirectory();
         var home = Path.Combine(temp.Root, "home");
         Directory.CreateDirectory(home);
+        Assert.True(CodexHomeIdentity.TryGetIdentity(home, out _, out _));
 
         var junction = Path.Combine(temp.Root, "junction-home");
         if (await TryRunAsync("cmd.exe", $"/c mklink /J \"{junction}\" \"{home}\""))

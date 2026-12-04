@@ -30,6 +30,18 @@ public sealed class AccountEnrollmentAdmissionInterleavingTests
     }
 
     [Fact]
+    public async Task AdmissionSnapshotCannotObserveACommitWithoutItsPendingSlot()
+    {
+        var result = await AdmissionSnapshotInterleavingScenario.RunAsync();
+
+        Assert.Equal(QuotaFailureKind.EnrollmentLimitReached, result.SecondResult.Failure?.Kind);
+        Assert.False(result.SecondWorkEntered);
+        Assert.True(result.FirstSucceeded);
+        Assert.True(result.FirstCommitBlockedBeforeSecondSnapshot);
+        Assert.True(result.FirstCommitted);
+    }
+
+    [Fact]
     public async Task CommittedReservationTransitionsBeforeActivationSoItIsNotDoubleCounted()
     {
         using var environment = await EnrollmentAdmissionEnvironment.CreateAsync(existingCount: 30);
@@ -56,6 +68,99 @@ public sealed class AccountEnrollmentAdmissionInterleavingTests
         blockingActivation.Release();
         Assert.True((await firstEnrollment.WaitAsync(TimeSpan.FromSeconds(10))).IsSuccess);
         Assert.Equal(32, await environment.AccountCountAsync());
+    }
+}
+
+internal sealed record AdmissionSnapshotInterleavingResult(
+    AccountOperationResult SecondResult,
+    bool SecondWorkEntered,
+    bool FirstSucceeded,
+    bool FirstCommitBlockedBeforeSecondSnapshot,
+    bool FirstCommitted);
+
+internal sealed record AdmissionSnapshotInterleavingState(
+    AccountEnrollmentReservations Reservations,
+    LocalAccountLoadResult StaleLoad,
+    TaskCompletionSource FirstWorkEntered,
+    TaskCompletionSource ReleaseFirstCommit,
+    TaskCompletionSource FirstCommitStarted,
+    TaskCompletionSource FirstCommitted,
+    TaskCompletionSource SecondLoadRead,
+    TaskCompletionSource ReleaseSecondLoad,
+    TaskCompletionSource SecondWorkEntered);
+
+internal static class AdmissionSnapshotInterleavingScenario
+{
+    internal static async Task<AdmissionSnapshotInterleavingResult> RunAsync()
+    {
+        var state = CreateState();
+        var first = state.Reservations.RunAdmittedAsync(
+            "codex",
+            _ => Task.FromResult(state.StaleLoad),
+            async (_, onCommitted, _) =>
+            {
+                state.FirstWorkEntered.TrySetResult();
+                await state.ReleaseFirstCommit.Task;
+                state.FirstCommitStarted.TrySetResult();
+                await onCommitted.NotifyAsync();
+                state.FirstCommitted.TrySetResult();
+                return AccountOperationResult.Success;
+            },
+            CancellationToken.None);
+        await state.FirstWorkEntered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var second = state.Reservations.RunAdmittedAsync(
+            "codex",
+            async _ =>
+            {
+                state.SecondLoadRead.TrySetResult();
+                await state.ReleaseSecondLoad.Task;
+                return state.StaleLoad;
+            },
+            (_, _, _) =>
+            {
+                state.SecondWorkEntered.TrySetResult();
+                return Task.FromResult(AccountOperationResult.Success);
+            },
+            CancellationToken.None);
+        await state.SecondLoadRead.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        state.ReleaseFirstCommit.TrySetResult();
+        await state.FirstCommitStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var commitWasBlocked = !state.FirstCommitted.Task.IsCompleted;
+
+        state.ReleaseSecondLoad.TrySetResult();
+        var secondResult = await second.WaitAsync(TimeSpan.FromSeconds(10));
+        var firstResult = await first.WaitAsync(TimeSpan.FromSeconds(10));
+
+        return new AdmissionSnapshotInterleavingResult(
+            secondResult,
+            state.SecondWorkEntered.Task.IsCompleted,
+            firstResult.IsSuccess,
+            commitWasBlocked,
+            state.FirstCommitted.Task.IsCompleted);
+    }
+
+    private static AdmissionSnapshotInterleavingState CreateState()
+    {
+        using var temp = new AccountStoreTestSupport.TempStore();
+        var accounts = Enumerable
+            .Range(0, 31)
+            .Select(index => temp.CreateConfiguration(
+                index % 2 == 0 ? "codex" : "opencode-go",
+                $"Existing {index}"))
+            .ToArray();
+        var staleLoad = new LocalAccountLoadResult(accounts, [], false, false);
+        return new AdmissionSnapshotInterleavingState(
+            new AccountEnrollmentReservations(),
+            staleLoad,
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
+            new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
     }
 }
 

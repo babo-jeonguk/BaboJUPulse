@@ -39,6 +39,10 @@ Comparison resolves an existing directory through a Windows file handle and its 
 
 Distinct homes are not proof of distinct subscriptions. The per-account binding remains authoritative, and raw provider identity is never correlated across Accounts. A same-UUID rebind may keep its own context but must not collide with a sibling.
 
+A failed rebind normally restores the previous record and keeps the abandoned protected target for removal to retry. If a sibling acquired the old home after the rebind commit, rollback cannot restore it. The existing Account then stays on the proposed home, is persisted disabled, and keeps the old binding target in its pending cleanup list; a restart does not activate it. Removal still cleans that Account without changing the sibling.
+
+The directory identity is checked when the Account is enrolled or rebound. A same-user process can replace or repoint a directory after that check and before the Codex child starts; BaboJUPulse does not pin the directory handle across the child launch or defend against a malicious same-user process. Distinct homes are a routing and collision boundary, not a security boundary between Windows users or processes.
+
 ### OpenCode Go contexts
 
 Each enrollment receives its own separately supplied key, local UUID, protected secret reference, and binding key. Two keys are never compared, deduplicated, or treated as proof of distinct workspaces. Replacement remains removal of the selected Account followed by explicit new enrollment. A missing or rejected key suspends only its Account.

@@ -273,7 +273,8 @@ internal sealed class AccountRebindTransaction
         }
 
         // The deleted target is now absent. Drop its retry reference; a failure here is
-        // harmless because removal retries an already-absent target.
+        // harmless because removal retries an already-absent target, but the record then
+        // keeps a stale cleanup reference until that removal.
         _ = await AccountBindingService
             .TryUpdateAsync(_store, rollbackRecord, previous, CancellationToken.None)
             .ConfigureAwait(false);

@@ -57,28 +57,52 @@ public sealed class AccountRebindContextOwnershipTests
     }
 
     [Fact]
+    public async Task FailedRebindCannotReclaimAHomeAcquiredByASiblingRebind()
+    {
+        using var environment = await RebindContextFactory.CreateAsync();
+        Assert.True((await RebindContextOperations.EnrollSiblingAtHomeZAsync(environment)).IsSuccess);
+        var initial = await RebindContextOperations.LoadSnapshotAsync(environment);
+        RebindContextOperations.SetSiblingRebindThenDeferredActivation(
+            environment,
+            new QuotaAccountId(initial.Sibling.AccountId));
+
+        var result = await RebindContextOperations.RebindPrimaryAsync(environment);
+
+        Assert.True(result.IsCleanupIncomplete);
+        var snapshot = await RebindContextOperations.LoadSnapshotAsync(environment);
+        Assert.False(snapshot.Primary.Enabled);
+        Assert.True(RebindContextAssertions.AreDistinctHomes(snapshot.Primary, snapshot.Sibling));
+        Assert.Equal(environment.HomeY, RebindContextAssertions.HomeOf(snapshot.Primary));
+        Assert.Equal(environment.HomeX, RebindContextAssertions.HomeOf(snapshot.Sibling));
+        Assert.Contains(environment.Primary.OriginalBindingTarget, snapshot.Primary.PendingCleanupTargets ?? []);
+        Assert.True(environment.Keys.Contains(environment.Primary.OriginalBindingTarget));
+        Assert.True(environment.Keys.Contains(RebindContextAssertions.BindingTarget(snapshot.Sibling)));
+    }
+
+    [Fact]
     public async Task ProtectedKeyWriteFailureAfterTheDurableCommitRollsBackTheRecord()
     {
         using var environment = await RebindContextFactory.CreateAsync();
-        var before = (await environment.Store.LoadAsync(CancellationToken.None)).Configuration ??
-            throw new InvalidOperationException("The primary account is unavailable.");
+        Assert.True((await RebindContextOperations.EnrollSiblingAtHomeZAsync(environment)).IsSuccess);
+        var before = await RebindContextOperations.LoadSnapshotAsync(environment);
+        var activationCallsBeforeRebind = environment.ActivationCalls;
         environment.Keys.FailWriteOnCall(environment.Keys.WriteCalls + 1);
 
         var result = await RebindContextOperations.RebindPrimaryAsync(environment);
 
         Assert.True(result.IsStorageFailure);
-        var load = await environment.Store.LoadAsync(CancellationToken.None);
-        Assert.Single(load.Accounts);
-        var snapshot = load.Configuration ??
-            throw new InvalidOperationException("The primary account is unavailable.");
-        Assert.Equal(environment.Primary.OriginalBindingKeyId, snapshot.BindingKeyId);
-        Assert.Equal(environment.Primary.HomeX, RebindContextAssertions.HomeOf(snapshot));
-        Assert.True(snapshot.Enabled);
-        Assert.Null(snapshot.PendingCleanupTargets);
-        Assert.Equal(1, environment.Keys.Count);
+        var snapshot = await RebindContextOperations.LoadSnapshotAsync(environment);
+        Assert.Equal(2, snapshot.Accounts.Count);
+        Assert.Equal(environment.Primary.OriginalBindingKeyId, snapshot.Primary.BindingKeyId);
+        Assert.Equal(environment.Primary.HomeX, RebindContextAssertions.HomeOf(snapshot.Primary));
+        Assert.True(snapshot.Primary.Enabled);
+        Assert.Null(snapshot.Primary.PendingCleanupTargets);
+        Assert.Equal(before.Sibling.BindingKeyId, snapshot.Sibling.BindingKeyId);
+        Assert.Equal(environment.HomeZ, RebindContextAssertions.HomeOf(snapshot.Sibling));
+        Assert.Equal(2, environment.Keys.Count);
         Assert.True(environment.Keys.Contains(environment.Primary.OriginalBindingTarget));
-        Assert.Equal(0, environment.ActivationCalls);
-        Assert.Equal(before.BindingKeyId, snapshot.BindingKeyId);
+        Assert.True(environment.Keys.Contains(RebindContextAssertions.BindingTarget(snapshot.Sibling)));
+        Assert.Equal(activationCallsBeforeRebind, environment.ActivationCalls);
     }
 }
 
@@ -98,8 +122,10 @@ internal sealed class RebindContextEnvironment : IDisposable
     {
         HomeX = Path.Combine(_store.Directory, "home-x");
         HomeY = Path.Combine(_store.Directory, "home-y");
+        HomeZ = Path.Combine(_store.Directory, "home-z");
         Directory.CreateDirectory(HomeX);
         Directory.CreateDirectory(HomeY);
+        Directory.CreateDirectory(HomeZ);
         Executable = Path.Combine(_store.Directory, "codex.exe");
         File.WriteAllText(Executable, string.Empty);
         _binding = new AccountBindingService(Keys, TimeProvider.System);
@@ -119,6 +145,8 @@ internal sealed class RebindContextEnvironment : IDisposable
     internal string HomeX { get; }
 
     internal string HomeY { get; }
+
+    internal string HomeZ { get; }
 
     internal string Executable { get; }
 
@@ -197,6 +225,36 @@ internal static class RebindContextOperations
             Assert.True(sibling.IsSuccess);
             throw new OperationCanceledException("The test rebind was canceled.");
         });
+
+    internal static void SetSiblingRebindThenDeferredActivation(
+        RebindContextEnvironment environment,
+        QuotaAccountId siblingId) =>
+        environment.SetActivationHandler(async (configuration, cancellationToken) =>
+        {
+            if (configuration.Alias != "Primary")
+            {
+                return QuotaActivationOutcome.Activated;
+            }
+
+            var sibling = await environment.Enrollment.RebindAsync(
+                siblingId,
+                RebindContextFactory.CreateRequest(
+                    environment.Executable,
+                    "Sibling",
+                    environment.HomeX),
+                cancellationToken);
+            Assert.True(sibling.IsSuccess);
+            return QuotaActivationOutcome.Deferred;
+        });
+
+    internal static Task<AccountOperationResult> EnrollSiblingAtHomeZAsync(
+        RebindContextEnvironment environment) =>
+        environment.Enrollment.EnrollAsync(
+            RebindContextFactory.CreateRequest(
+                environment.Executable,
+                "Sibling",
+                environment.HomeZ),
+            CancellationToken.None);
 
     internal static Task<AccountOperationResult> RebindPrimaryAsync(
         RebindContextEnvironment environment) =>

@@ -25,7 +25,7 @@ public sealed class AccountEnrollmentReservations
     internal async Task<AccountOperationResult> RunAdmittedAsync(
         string providerId,
         Func<CancellationToken, Task<LocalAccountLoadResult>> loadAsync,
-        Func<LocalAccountLoadResult, Action, CancellationToken, Task<AccountOperationResult>> workAsync,
+        Func<LocalAccountLoadResult, AccountDurableCommit, CancellationToken, Task<AccountOperationResult>> workAsync,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(workAsync);
@@ -35,7 +35,7 @@ public sealed class AccountEnrollmentReservations
             cancellationToken).ConfigureAwait(false);
         return admission.Failure ?? await workAsync(
             admission.Load,
-            admission.MarkCommitted,
+            admission.DurableCommit,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -59,6 +59,8 @@ public sealed class AccountEnrollmentReservations
 
             lock (_gate)
             {
+                // A commit waiting behind this admission snapshot is still counted as
+                // pending. That can reject conservatively, but it cannot exceed the bound.
                 if (load.Accounts.Count + _totalReserved >= ProviderEnrollmentPolicy.MaximumAccounts)
                 {
                     return EnrollmentAdmissionResult.LimitReached(load);
@@ -175,20 +177,28 @@ public sealed class AccountEnrollmentReservations
         /// The provider record is now durable, so its pending slot becomes a configured
         /// record. The Provider-local reservation stays held until the operation finishes.
         /// </summary>
-        internal void MarkCommitted()
+        internal async Task MarkCommittedAsync()
         {
-            lock (_owner._gate)
+            var release = await _owner.EnterAdmissionAsync().ConfigureAwait(false);
+            try
             {
-                if (!_pendingSlot)
+                lock (_owner._gate)
                 {
-                    return;
-                }
+                    if (!_pendingSlot)
+                    {
+                        return;
+                    }
 
-                _pendingSlot = false;
-                if (_owner._totalReserved > 0)
-                {
-                    _owner._totalReserved--;
+                    _pendingSlot = false;
+                    if (_owner._totalReserved > 0)
+                    {
+                        _owner._totalReserved--;
+                    }
                 }
+            }
+            finally
+            {
+                release.TrySetResult();
             }
         }
 
@@ -221,13 +231,15 @@ internal sealed class EnrollmentAdmissionResult : IDisposable
         Load = load;
         Failure = failure;
         _reservation = reservation;
+        DurableCommit = new AccountDurableCommit(
+            reservation is null ? null : reservation.MarkCommittedAsync);
     }
 
     internal LocalAccountLoadResult Load { get; }
 
     internal AccountOperationResult? Failure { get; }
 
-    internal void MarkCommitted() => _reservation?.MarkCommitted();
+    internal AccountDurableCommit DurableCommit { get; }
 
     internal static EnrollmentAdmissionResult Admitted(
         LocalAccountLoadResult load,

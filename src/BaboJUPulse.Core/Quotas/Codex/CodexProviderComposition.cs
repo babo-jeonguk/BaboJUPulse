@@ -93,7 +93,8 @@ public sealed class CodexProviderComposition :
         if (!TryCreateOptions(request.ProviderSettings, out var options) ||
             options is null)
         {
-            return HasUnavailableExplicitHome(request.ProviderSettings)
+            return HasUsableExecutablePath(request.ProviderSettings) &&
+                HasUnavailableExplicitHome(request.ProviderSettings)
                 ? UnavailableContext()
                 : UnsupportedContext();
         }
@@ -128,7 +129,8 @@ public sealed class CodexProviderComposition :
             if (!TryCreateOptions(existing.ProviderSettings, out var existingOptions) ||
                 existingOptions is null)
             {
-                return HasUnavailableExplicitHome(existing.ProviderSettings)
+                return HasUsableExecutablePath(existing.ProviderSettings) &&
+                    HasUnavailableExplicitHome(existing.ProviderSettings)
                     ? UnavailableContext()
                     : UnsupportedContext();
             }
@@ -149,6 +151,29 @@ public sealed class CodexProviderComposition :
         }
 
         return null;
+    }
+
+    private static bool HasUsableExecutablePath(IReadOnlyDictionary<string, string> settings)
+    {
+        if (!settings.TryGetValue(ExecutablePathKey, out var executable) ||
+            string.IsNullOrWhiteSpace(executable))
+        {
+            return false;
+        }
+
+        try
+        {
+            return Path.IsPathFullyQualified(executable) &&
+                File.Exists(Path.GetFullPath(executable));
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch (NotSupportedException)
+        {
+            return false;
+        }
     }
 
     private static bool HasUnavailableExplicitHome(IReadOnlyDictionary<string, string> settings)

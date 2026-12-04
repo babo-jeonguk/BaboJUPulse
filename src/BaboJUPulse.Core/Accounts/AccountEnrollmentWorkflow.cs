@@ -79,7 +79,7 @@ public sealed class AccountEnrollmentWorkflow
         AccountEnrollmentRequest request,
         ReadOnlyMemory<byte>? providerSecret,
         LocalAccountLoadResult load,
-        Action onDurableCommit,
+        AccountDurableCommit onDurableCommit,
         CancellationToken cancellationToken)
     {
         if (EnrollmentAdmission.ValidateContext(
@@ -106,7 +106,7 @@ public sealed class AccountEnrollmentWorkflow
         AccountEnrollmentRequest request,
         ReadOnlyMemory<byte>? providerSecret,
         AccountStoreDurableValidator? durableValidator,
-        Action onDurableCommit,
+        AccountDurableCommit onDurableCommit,
         CancellationToken cancellationToken)
     {
         var accountId = QuotaAccountId.New();

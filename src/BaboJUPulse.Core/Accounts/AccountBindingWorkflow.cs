@@ -97,7 +97,7 @@ public sealed class AccountBindingWorkflow
         QuotaEnrollment enrollment,
         QuotaAccountId accountId,
         AccountStoreDurableValidator durableValidator,
-        Action onDurableCommit,
+        AccountDurableCommit onDurableCommit,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(accountId.Value, Guid.Empty, nameof(accountId));
@@ -119,7 +119,7 @@ public sealed class AccountBindingWorkflow
         QuotaAccountId accountId,
         ReadOnlyMemory<byte> providerSecret,
         AccountStoreDurableValidator durableValidator,
-        Action onDurableCommit,
+        AccountDurableCommit onDurableCommit,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(accountId.Value, Guid.Empty, nameof(accountId));
@@ -139,7 +139,7 @@ public sealed class AccountBindingWorkflow
         AccountEnrollmentRequest request,
         QuotaEnrollment enrollment,
         QuotaAccountId accountId,
-        Action onDurableCommit,
+        AccountDurableCommit onDurableCommit,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(accountId.Value, Guid.Empty, nameof(accountId));
@@ -159,7 +159,7 @@ public sealed class AccountBindingWorkflow
         QuotaEnrollment enrollment,
         QuotaAccountId accountId,
         ReadOnlyMemory<byte> providerSecret,
-        Action onDurableCommit,
+        AccountDurableCommit onDurableCommit,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(accountId.Value, Guid.Empty, nameof(accountId));
@@ -195,7 +195,7 @@ public sealed class AccountBindingWorkflow
         ReadOnlyMemory<byte>? providerSecretValue,
         QuotaAccountId? accountId,
         AccountStoreDurableValidator? durableValidator,
-        Action? onDurableCommit,
+        AccountDurableCommit? onDurableCommit,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -203,7 +203,7 @@ public sealed class AccountBindingWorkflow
 
         if (NeedsMissingProviderSecret(enrollment, providerSecretValue))
         {
-            return MissingProviderSecretResult();
+            return AccountOperationResult.MissingProviderSecret();
         }
 
         var reservedAccountId = accountId ?? QuotaAccountId.New();
@@ -228,7 +228,7 @@ public sealed class AccountBindingWorkflow
         QuotaAccountId accountId,
         AccountSecretSet secrets,
         AccountStoreDurableValidator? durableValidator,
-        Action? onDurableCommit,
+        AccountDurableCommit? onDurableCommit,
         CancellationToken cancellationToken)
     {
         var localStateAttempted = false;
@@ -247,28 +247,15 @@ public sealed class AccountBindingWorkflow
                 return RejectNew(stored);
             }
 
-            storedConfiguration = stored.Configuration ??
-                throw new InvalidOperationException(
-                    "A successful account store result must carry its configuration.");
-            onDurableCommit?.Invoke();
+            storedConfiguration = RequireStoredConfiguration(stored);
+            await NotifyCommittedAsync(onDurableCommit).ConfigureAwait(false);
             localStateAttempted = true;
-            if (!await TryCreateLocalStateAsync(enrollment, cancellationToken).ConfigureAwait(false))
-            {
-                return await TryDeleteFailedNewAsync(
-                    accountId.Value,
-                    secrets,
-                    enrollment,
-                    removeLocalState: true,
-                    expected: storedConfiguration).ConfigureAwait(false)
-                    ? AccountOperationResult.StorageFailure
-                    : AccountOperationResult.CleanupIncomplete;
-            }
-
-            return await TryActivateNewAsync(
-                storedConfiguration,
+            return await CompleteBindNewAsync(
+                enrollment,
+                accountId,
                 secrets,
-                cancellationToken).ConfigureAwait(false) ??
-                AccountOperationResult.SuccessFor(accountId);
+                storedConfiguration,
+                cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException exception)
         {
@@ -301,6 +288,45 @@ public sealed class AccountBindingWorkflow
         }
     }
 
+    private static AccountConfiguration RequireStoredConfiguration(StoredAccount stored) =>
+        stored.Configuration ??
+        throw new InvalidOperationException(
+            "A successful account store result must carry its configuration.");
+
+    private static async Task NotifyCommittedAsync(AccountDurableCommit? onDurableCommit)
+    {
+        if (onDurableCommit is not null)
+        {
+            await onDurableCommit.NotifyAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async Task<AccountOperationResult> CompleteBindNewAsync(
+        QuotaEnrollment enrollment,
+        QuotaAccountId accountId,
+        AccountSecretSet secrets,
+        AccountConfiguration storedConfiguration,
+        CancellationToken cancellationToken)
+    {
+        if (!await TryCreateLocalStateAsync(enrollment, cancellationToken).ConfigureAwait(false))
+        {
+            return await TryDeleteFailedNewAsync(
+                accountId.Value,
+                secrets,
+                enrollment,
+                removeLocalState: true,
+                expected: storedConfiguration).ConfigureAwait(false)
+                ? AccountOperationResult.StorageFailure
+                : AccountOperationResult.CleanupIncomplete;
+        }
+
+        return await TryActivateNewAsync(
+            storedConfiguration,
+            secrets,
+            cancellationToken).ConfigureAwait(false) ??
+            AccountOperationResult.SuccessFor(accountId);
+    }
+
     private static AccountOperationResult RejectNew(StoredAccount stored) =>
         stored.Result.ToAccountOperationResult();
 
@@ -319,10 +345,6 @@ public sealed class AccountBindingWorkflow
         ReadOnlyMemory<byte>? providerSecret) =>
         enrollment.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey &&
         providerSecret is not { Length: > 0 };
-
-    private static AccountOperationResult MissingProviderSecretResult() =>
-        AccountOperationResult.ProviderFailure(
-            new QuotaReadFailure(QuotaFailureKind.BindingUnavailable));
 
     private async Task<StoredAccount> TryStoreNewAsync(
         AccountEnrollmentRequest request,

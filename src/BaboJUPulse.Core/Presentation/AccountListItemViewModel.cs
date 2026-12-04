@@ -84,7 +84,10 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     {
         if (!isEnabled &&
             state.Failure is null &&
-            state.Status is not (QuotaRefreshStatus.BindingUnavailable or QuotaRefreshStatus.ActivationDeferred))
+            state.Status is not (
+                QuotaRefreshStatus.BindingUnavailable or
+                QuotaRefreshStatus.ActivationDeferred or
+                QuotaRefreshStatus.ContextUnavailable))
         {
             return "Disabled";
         }
@@ -111,6 +114,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
             QuotaRefreshStatus.BindingUnavailable => "Binding unavailable",
             QuotaRefreshStatus.ActivationDeferred => "Deferred",
             QuotaRefreshStatus.Deferred => "Paused",
+            QuotaRefreshStatus.ContextUnavailable => "Context unavailable",
             _ => "Unavailable",
         };
     }

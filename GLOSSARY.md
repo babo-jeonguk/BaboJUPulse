@@ -81,7 +81,7 @@ The local opaque identifier assigned to one **Account** record. It names that re
 _Avoid_: account ID, user ID, stable account
 
 **Enrollment Reservation**:
-A temporary shared boundary that applies the current provider-local enrollment policy before provider work. It permits additional Codex and OpenCode Go **Accounts** and prevents a second Claude Code or Antigravity Account. It includes disabled and cleanup-incomplete records; it is not a provider-side entitlement or a permanent schema limit.
+A temporary shared boundary that applies the current provider-local enrollment policy before provider work. It permits additional Codex, OpenCode Go, and Claude Code **Accounts** with distinct local contexts and prevents a second Antigravity Account. It includes disabled and cleanup-incomplete records; it is not a provider-side entitlement or a permanent schema limit.
 _Avoid_: lock, quota, slot
 
 **Read-Only Recovery**:
@@ -99,6 +99,10 @@ _Avoid_: verified account, workspace binding
 **Passive Capture Context**:
 An explicitly enrolled local configuration context that supplies provider data without a provider request. It is not a verified subscription identity, and a path, alias, session identifier, current authentication status, or forwarding marker cannot prove which identity produced a value.
 _Avoid_: verified account, session account, profile identity
+
+**Declared Configuration Context**:
+An existing local directory that the user explicitly names for one Claude Code **Account** and uses as that Account's `CLAUDE_CONFIG_DIR`. BaboJUPulse uses it only as a routing declaration and collision guard: it does not read the directory's settings, credentials, or contents, and the directory does not prove a distinct login or subscription.
+_Avoid_: verified profile, account directory identity, login proof
 
 **Quota**:
 The subscription capacity that a **Provider** makes available to an **Account**, in the units that provider defines. Where the provider reports a **Quota Window**, quota is associated with that window.
@@ -145,12 +149,14 @@ _Avoid_: tray window, flyout, dashboard
 - GPU utilization, dedicated GPU memory, and shared GPU memory are **Metrics** associated with a **GPU Adapter**. They keep independent **Availability** and **Freshness** even when one acquisition produces them together.
 - **Dedicated GPU Memory** and **Shared GPU Memory** are separate quantities. Their bytes are separate, and only dedicated memory has a capacity that can support a percentage.
 - A **GPU Adapter** identity is session-local. It is not a stable identity across sessions and does not select a default adapter when more than one hardware adapter is present.
-- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**. The current product stage permits multiple Codex and OpenCode Go Accounts and at most one Claude Code and one Antigravity Account, including disabled and cleanup-incomplete records; the **Account Collection** schema itself does not require that limit.
+- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**. The current product stage permits multiple Codex, OpenCode Go, and Claude Code Accounts with distinct local contexts, and at most one Antigravity Account, including disabled and cleanup-incomplete records; the **Account Collection** schema itself does not require that limit.
 - An **Account Collection** contains zero or more **Accounts**, each identified by a **QuotaAccountId**. The collection is not a **Quota Snapshot** and is not a cross-provider aggregate.
-- An **Enrollment Reservation** applies the provider-local policy for the current stage. An existing disabled or cleanup-incomplete Claude Code or Antigravity Account prevents a second Account for that Provider; Codex and OpenCode Go may reserve another Account while total capacity remains.
+- An **Enrollment Reservation** applies the provider-local policy for the current stage. An existing disabled or cleanup-incomplete Antigravity Account prevents a second Account for that Provider; Claude Code, Codex, and OpenCode Go may reserve another Account with a distinct local context while total capacity remains.
+- A **Declared Configuration Context** belongs to one Claude Code **Account** and must resolve to a distinct local directory. A legacy Claude Code **Account** without one remains usable only while it is the sole Claude Code Account; adding a sibling requires explicit removal and re-enrollment. A missing or colliding context is an **Account**-local failure, not **Read-Only Recovery**.
 - A **Read-Only Recovery** collection may be inspected but not mutated. Its records do not authorize provider reads, credential deletion, capture cleanup, or the adoption of an **Account**. Recovery never guesses ownership.
 - A **Key-Bound Enrollment** creates a new **Account** and never deduplicates keys or infers that two keys belong to the same provider workspace.
 - A **Passive Capture Context** creates a **Capture Generation**, a **Local Receipt** flow, and may create a **Local Identity Comparison Marker** and one selected **Local Producer Marker** for one **Account**. It does not establish a verified provider identity, and an old or different generation is never adopted.
+- A Claude Code **Passive Capture Context** may also carry one **Declared Configuration Context**. Distinct directories are local routing declarations, not proof of distinct subscriptions; a copied command, broadcast wrapper, shared credential, project or managed status line, or same-directory login change can defeat the intended routing. A same-user process can replace or repoint the directory after the collision check.
 - A **Local Identity Comparison Marker** gates adoption of any value from its **Passive Capture Context**. A different marker is an account mismatch and never silently rebinds. A matching **Local Producer Marker** may hand off producer selection when it reports the retained value; a different value from a different producer is ambiguous rather than current.
 - A **Local Producer Marker** is conversation-scoped, not account-scoped. Ordinary conversation rollover is not an account change and does not require re-enrollment; a changed value that cannot be attributed to the selected producer stays ambiguous.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.

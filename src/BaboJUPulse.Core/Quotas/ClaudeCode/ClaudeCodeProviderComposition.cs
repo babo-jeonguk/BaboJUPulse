@@ -1,33 +1,38 @@
-using System.Collections.ObjectModel;
 using BaboJUPulse.Core.Accounts;
 
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
 /// <summary>
 /// Claude Code-specific composition. It owns the unverified local capture enrollment,
-/// generation marker, snapshot reader, consent gate, and cleanup capability. Shared
-/// account code sees only the provider composition contract.
+/// explicit configuration-directory declaration, generation marker, snapshot reader,
+/// consent gate, and cleanup capability. Shared account code sees only the provider
+/// composition contract. A configuration directory is a user-declared local routing and
+/// collision boundary; it is not a verified subscription identity and its contents are
+/// never read.
 /// </summary>
 public sealed class ClaudeCodeProviderComposition :
     IProviderLocalStateEnrollment,
-    IProviderLocalStateCleanup
+    IProviderLocalStateCleanup,
+    IProviderEnrollmentContextValidator,
+    IProviderActivationContextValidator
 {
     public const string CaptureGenerationKey = "captureGeneration";
     public const string CaptureContextKey = "captureContext";
+    public const string ConfigDirectoryKey = ClaudeCodeConfigDirectory.SettingKey;
 
-    private readonly TimeProvider _timeProvider;
+    private static readonly ProviderId ClaudeCodeProviderId = ClaudeCodeQuotaProvider.ClaudeCodeProviderId;
+
     private readonly ClaudeCodeCaptureStore _store;
 
     public ClaudeCodeProviderComposition(TimeProvider timeProvider, string? captureRootDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
-        _timeProvider = timeProvider;
         _store = new ClaudeCodeCaptureStore(
             captureRootDirectory ?? ClaudeCodeCapturePaths.CreateDefaultRoot(),
             timeProvider);
     }
 
-    public ProviderId ProviderId => ClaudeCodeQuotaProvider.ClaudeCodeProviderId;
+    public ProviderId ProviderId => ClaudeCodeProviderId;
 
     public Task<QuotaEnrollmentResult> EnrollAsync(
         AccountEnrollmentRequest request,
@@ -35,14 +40,22 @@ public sealed class ClaudeCodeProviderComposition :
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!request.ConsentGranted || request.ProviderSettings.Count != 0)
+        if (!request.ConsentGranted)
         {
-            return Task.FromResult(Rejected());
+            return Task.FromResult(Rejected(new QuotaReadFailure(QuotaFailureKind.Unsupported)));
+        }
+
+        if (!ClaudeCodeContextPolicy.TryResolveEnrollmentDirectory(
+            request.ProviderSettings,
+            out var configDirectory,
+            out var contextFailure))
+        {
+            return Task.FromResult(Rejected(contextFailure));
         }
 
         var generation = Guid.NewGuid();
         var contextMarker = Guid.NewGuid();
-        return Task.FromResult(CreateResult(generation, contextMarker));
+        return Task.FromResult(CreateResult(generation, contextMarker, configDirectory));
     }
 
     public Task<bool> CreateLocalStateAsync(
@@ -58,18 +71,6 @@ public sealed class ClaudeCodeProviderComposition :
         return Task.FromResult(
             _store.CreateEnrollment(generation, contextMarker, cancellationToken));
     }
-
-    private QuotaEnrollmentResult CreateResult(Guid generation, Guid contextMarker) =>
-        QuotaEnrollmentResult.Success(new QuotaEnrollment(
-            ProviderId,
-            QuotaAuthorizationKind.LocalCapture,
-            new QuotaSource("Claude Code status line", interfaceVersion: null, QuotaDeliveryMode.Passive),
-            CreateBindingMaterial(generation, contextMarker),
-            planLabel: null,
-            CreateSettings(generation, contextMarker)));
-
-    private static QuotaEnrollmentResult Rejected() =>
-        QuotaEnrollmentResult.Failed(new QuotaReadFailure(QuotaFailureKind.Unsupported));
 
     public IQuotaProvider CreateProvider(
         AccountConfiguration configuration,
@@ -99,16 +100,42 @@ public sealed class ClaudeCodeProviderComposition :
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(providerSettings);
-        if (TryReadSettings(providerSettings, out var generation, out _))
-        {
-            return Task.FromResult(_store.Remove(generation, cancellationToken));
-        }
-
-        // Without a usable generation no owned target can be named. Claim success only
-        // when no app-owned generation directory exists at all; another account's state
-        // makes the result explicitly incomplete instead of being scanned or deleted.
-        return Task.FromResult(!_store.HasGenerationState());
+        return Task.FromResult(
+            TryReadSettings(providerSettings, out var generation, out var contextMarker) &&
+            _store.Remove(generation, contextMarker, cancellationToken));
     }
+
+    public QuotaReadFailure? ValidateEnrollmentContext(
+        AccountEnrollmentRequest request,
+        IReadOnlyList<AccountConfiguration> existingAccounts,
+        QuotaAccountId? rebindAccountId) =>
+        ClaudeCodeContextPolicy.ValidateEnrollment(request, existingAccounts, rebindAccountId);
+
+    /// <summary>
+    /// Rechecks a persisted Account before restart activation. A legacy record with no
+    /// declared directory remains valid only while it is the sole Claude Code Account. A
+    /// missing or colliding directory is an Account-local failure; it never erases the
+    /// record or the capture generation, so removal and retry remain possible.
+    /// </summary>
+    public QuotaReadFailure? ValidateActivationContext(
+        AccountConfiguration configuration,
+        IReadOnlyList<AccountConfiguration> accounts) =>
+        ClaudeCodeContextPolicy.ValidateActivation(configuration, accounts);
+
+    private QuotaEnrollmentResult CreateResult(
+        Guid generation,
+        Guid contextMarker,
+        string configDirectory) =>
+        QuotaEnrollmentResult.Success(new QuotaEnrollment(
+            ProviderId,
+            QuotaAuthorizationKind.LocalCapture,
+            new QuotaSource("Claude Code status line", interfaceVersion: null, QuotaDeliveryMode.Passive),
+            CreateBindingMaterial(generation, contextMarker),
+            planLabel: null,
+            CreateSettings(generation, contextMarker, configDirectory)));
+
+    private static QuotaEnrollmentResult Rejected(QuotaReadFailure failure) =>
+        QuotaEnrollmentResult.Failed(failure);
 
     private static QuotaBindingMaterial CreateBindingMaterial(Guid generation, Guid contextMarker) =>
         QuotaBindingMaterial.FromStableParts(
@@ -116,14 +143,16 @@ public sealed class ClaudeCodeProviderComposition :
             generation.ToString("D"),
             contextMarker.ToString("D"));
 
-    private static ReadOnlyDictionary<string, string> CreateSettings(
+    private static Dictionary<string, string> CreateSettings(
         Guid generation,
-        Guid contextMarker) =>
-        new(new Dictionary<string, string>(StringComparer.Ordinal)
+        Guid contextMarker,
+        string configDirectory) =>
+        new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [CaptureGenerationKey] = generation.ToString("D"),
             [CaptureContextKey] = contextMarker.ToString("D"),
-        });
+            [ConfigDirectoryKey] = configDirectory,
+        };
 
     private static bool TryReadSettings(
         IReadOnlyDictionary<string, string> settings,

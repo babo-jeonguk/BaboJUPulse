@@ -9,9 +9,11 @@ BaboJUPulse reports that the saved account collection needs recovery when the fi
 - invalid JSON, an unsupported envelope version, or duplicate JSON properties;
 - an invalid or unreadable account record;
 - two records with the same local **QuotaAccountId**;
-- two Claude Code or Antigravity records for the same **Provider**;
+- two Antigravity records for the same **Provider**;
 - two records that name the same provider-local **Capture Generation**; or
 - more than 32 configured or recoverable records.
+
+A valid Claude Code record whose declared configuration directory is missing, unreadable, or resolves to the same directory as a sibling is not **Read-Only Recovery**. It is an Account-local context failure: the collection stays readable, that Account is not activated, and the retained record can be removed or corrected. Distinct declared directories are local routing declarations, not proof of distinct subscriptions.
 
 In this state BaboJUPulse does not start a provider read, delete a credential or capture target, rewrite the file, or accept a new enrollment. System metrics continue to work.
 
@@ -31,7 +33,7 @@ If a record was intentionally discarded, protected entries that it named may rem
 
 ## Downgrading after multiple Accounts
 
-A build before [ADR-0012](adr/0012-staged-same-provider-accounts.md) reads a collection with repeated Codex or OpenCode Go records, or more than four configured Accounts, as **Read-Only Recovery**. Reverting the application is therefore not a transparent downgrade, even though the version-3 envelope is unchanged.
+A build before [ADR-0012](adr/0012-staged-same-provider-accounts.md) reads a collection with repeated Codex or OpenCode Go records, or more than four configured Accounts, as **Read-Only Recovery**. A build before [ADR-0013](adr/0013-claude-code-independent-capture-contexts.md) also treats a second Claude Code record as a single-account violation. Reverting the application is therefore not a transparent downgrade, even though the version-3 envelope is unchanged.
 
 Before downgrading, use the current build to remove Accounts you do not need and keep a copy of the collection. If a downgraded build already reports Read-Only Recovery, follow the recovery steps above on a copy; do not assume that reinstalling the newer build restores deleted protected entries.
 
@@ -40,9 +42,10 @@ Before downgrading, use the current build to remove Accounts you do not need and
 - Do not delete an unnamed capture generation or credential target to make the warning disappear.
 - Do not hand-edit a record to point at another account's binding or capture state.
 - Do not infer that a provider subscription, workspace, or passive capture context is the same because two records share a path, alias, email marker, or key reference.
-- Do not use recovery to bypass the Codex home collision check or the single-account limit for Claude Code and Antigravity.
-- Do not assume that two Codex homes or two OpenCode Go keys prove distinct subscriptions. Each remains a separate local Account binding.
+- Do not use recovery to bypass the Codex home collision check, the Claude Code configuration-directory collision check, or the single-account limit for Antigravity.
+- Do not assume that two Codex homes, two Claude Code configuration directories, or two OpenCode Go keys prove distinct subscriptions. Each remains a separate local Account binding.
+- Do not infer a missing Claude Code configuration directory from a legacy record, and do not reuse an old capture generation after changing a context.
 
 ## Related limits
 
-The collection schema supports repeated Provider identifiers. The Codex and OpenCode Go multi-account policy, the Claude Code and Antigravity single-account rule, the Codex home collision check, and the 32-record total are stage policy, not provider entitlements. Same-provider passive capture remains a later stage that must define independent forwarding contexts, attribution, and removal semantics.
+The collection schema supports repeated Provider identifiers. The Codex, OpenCode Go, and Claude Code multi-account policies, the Antigravity single-account rule, the Codex home and Claude Code configuration-directory collision checks, and the 32-record total are stage policy, not provider entitlements. Antigravity multi-account remains a later stage that must define independent forwarding contexts, attribution, and removal semantics.

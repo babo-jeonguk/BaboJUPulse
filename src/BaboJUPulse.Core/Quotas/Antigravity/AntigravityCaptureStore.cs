@@ -219,10 +219,20 @@ internal sealed class AntigravityCaptureStore
         AntigravityParseResult parseResult) =>
         Write(generation, contextMarker, parseResult, _timeProvider.GetUtcNow());
 
-    internal bool HasGenerationState() =>
-        AntigravityMarkerFile.HasGenerationState(_rootDirectory);
+    internal bool Remove(Guid generation, CancellationToken cancellationToken) =>
+        Remove(generation, contextMarker: null, cancellationToken);
 
-    internal bool Remove(Guid generation, CancellationToken cancellationToken)
+    /// <summary>
+    /// Deletes only the named generation directory. An absent named target is an
+    /// idempotent success. A present directory is deleted only when its marker is missing
+    /// (a partial creation) or belongs to the named generation and context. An unreadable
+    /// or mismatched marker fails closed so the recoverable record and its references are
+    /// retained for retry.
+    /// </summary>
+    internal bool Remove(
+        Guid generation,
+        Guid? contextMarker,
+        CancellationToken cancellationToken)
     {
         var paths = CreatePaths(generation);
         if (!Directory.Exists(paths.GenerationDirectory))
@@ -232,6 +242,11 @@ internal sealed class AntigravityCaptureStore
 
         using var coordination = PassiveCaptureLock.TryAcquire(paths, CoordinationTimeout);
         if (coordination is null)
+        {
+            return false;
+        }
+
+        if (!MarkerBelongsToNamedTarget(paths, generation, contextMarker))
         {
             return false;
         }
@@ -246,6 +261,22 @@ internal sealed class AntigravityCaptureStore
 
         cancellationToken.ThrowIfCancellationRequested();
         return success;
+    }
+
+    private static bool MarkerBelongsToNamedTarget(
+        PassiveCapturePaths paths,
+        Guid generation,
+        Guid? contextMarker)
+    {
+        var markerRead = AntigravityMarkerFile.Read(paths);
+        return markerRead.Outcome switch
+        {
+            AntigravityMarkerParseOutcome.Missing => true,
+            AntigravityMarkerParseOutcome.Success when markerRead.Marker is { } marker =>
+                marker.Generation == generation &&
+                (contextMarker is not { } expected || marker.ContextMarker == expected),
+            _ => false,
+        };
     }
 
     private PassiveCapturePaths CreatePaths(Guid generation) =>

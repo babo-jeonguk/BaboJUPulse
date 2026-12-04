@@ -8,11 +8,18 @@ internal sealed class ClaudeCodeEnrollmentCleanupFixture : IDisposable
 {
     internal ClaudeCodeEnrollmentCleanupServices Services { get; } = new();
 
-    internal static AccountEnrollmentRequest EnrollmentRequest() =>
-        new(
+    internal static AccountEnrollmentRequest EnrollmentRequest(string storeDirectory)
+    {
+        var configDirectory = Path.Combine(storeDirectory, "claude-config");
+        Directory.CreateDirectory(configDirectory);
+        return new AccountEnrollmentRequest(
             "Claude Code",
             consentGranted: true,
-            new Dictionary<string, string>(StringComparer.Ordinal));
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [ClaudeCodeProviderComposition.ConfigDirectoryKey] = configDirectory,
+            });
+    }
 
     public void Dispose() => Services.Dispose();
 }
@@ -59,7 +66,7 @@ internal sealed class ClaudeCodeEnrollmentCleanupServices : IDisposable
 
     internal Task<AccountOperationResult> EnrollAsync() =>
         Enrollment.EnrollAsync(
-            ClaudeCodeEnrollmentCleanupFixture.EnrollmentRequest(),
+            ClaudeCodeEnrollmentCleanupFixture.EnrollmentRequest(Store.Directory),
             CancellationToken.None);
 
     internal async Task<AccountConfiguration?> LoadConfigurationAsync() =>

@@ -15,7 +15,7 @@
                  FontWeight="SemiBold"
                  Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
       <TextBlock Margin="0,6,0,0"
-                 Text="Codex and OpenCode Go can have multiple accounts. Claude Code and Antigravity allow one account each in this release. Providers that reached their limit are not listed."
+                 Text="Claude Code, Codex, and OpenCode Go can have multiple accounts with distinct local contexts. Antigravity allows one account in this release because the CLI documents one shared local sign-in and settings file. Providers that reached their limit are not listed."
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
       <ComboBox x:Name="ProviderComboBox"

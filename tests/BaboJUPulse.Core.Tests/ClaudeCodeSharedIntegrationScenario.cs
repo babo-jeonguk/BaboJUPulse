@@ -77,7 +77,7 @@ internal static class ClaudeCodeSharedIntegrationScenario
         internal Probe Probe { get; }
 
         internal Task<AccountOperationResult> EnrollAsync() =>
-            _enrollment.EnrollAsync(SharedEnrollmentRequest.Create(), CancellationToken.None);
+            _enrollment.EnrollAsync(SharedEnrollmentRequest.Create(_store.Directory), CancellationToken.None);
 
         internal async Task<AccountConfiguration?> LoadConfigurationAsync() =>
             (await _store.Store.LoadAsync(CancellationToken.None)).Configuration;
@@ -124,11 +124,18 @@ internal static class ClaudeCodeSharedIntegrationScenario
 
     private static class SharedEnrollmentRequest
     {
-        internal static AccountEnrollmentRequest Create() =>
-            new(
+        internal static AccountEnrollmentRequest Create(string storeDirectory)
+        {
+            var configDirectory = Path.Combine(storeDirectory, "claude-config");
+            Directory.CreateDirectory(configDirectory);
+            return new AccountEnrollmentRequest(
                 "Claude Code",
                 consentGranted: true,
-                new Dictionary<string, string>(StringComparer.Ordinal));
+                new Dictionary<string, string>(StringComparer.Ordinal)
+                {
+                    [ClaudeCodeProviderComposition.ConfigDirectoryKey] = configDirectory,
+                });
+        }
     }
 
     private static class SharedCaptureWriter

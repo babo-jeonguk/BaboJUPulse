@@ -14,6 +14,8 @@ public sealed class AccountSettingsService
     private readonly AccountRuntimeSet _runtimes;
     private readonly AccountBindingService _binding;
     private readonly AccountBindingWorkflow _bindingWorkflow;
+    private readonly Func<AccountConfiguration, IReadOnlyList<AccountConfiguration>, AccountOperationResult?>?
+        _validateActivationContext;
     private readonly Action<string> _showMessage;
 
     public AccountSettingsService(
@@ -21,7 +23,8 @@ public sealed class AccountSettingsService
         AccountRuntimeSet runtimes,
         AccountBindingService binding,
         AccountBindingWorkflow bindingWorkflow,
-        Action<string> showMessage)
+        Action<string> showMessage,
+        QuotaProviderCompositionResolver? compositions = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(runtimes);
@@ -34,6 +37,7 @@ public sealed class AccountSettingsService
         _binding = binding;
         _bindingWorkflow = bindingWorkflow;
         _showMessage = showMessage;
+        _validateActivationContext = AccountActivationContextGuard.CreateValidator(compositions);
     }
 
     /// <summary>
@@ -65,16 +69,24 @@ public sealed class AccountSettingsService
         }
 
         var failures = 0;
+        var contextFailures = 0;
         foreach (var configuration in load.Accounts)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!await TryLoadAccountAsync(configuration, cancellationToken).ConfigureAwait(false))
+            var outcome = await TryLoadAccountAsync(configuration, load.Accounts, cancellationToken)
+                .ConfigureAwait(false);
+            if (!outcome.Succeeded)
             {
                 failures++;
             }
+
+            if (outcome.IsContextFailure)
+            {
+                contextFailures++;
+            }
         }
 
-        if (failures > 0)
+        if (failures > 0 && contextFailures == 0)
         {
             _showMessage("One or more saved accounts could not be started. Rebind or remove the affected account.");
         }
@@ -82,8 +94,9 @@ public sealed class AccountSettingsService
         return load;
     }
 
-    private async Task<bool> TryLoadAccountAsync(
+    private async Task<(bool Succeeded, bool IsContextFailure)> TryLoadAccountAsync(
         AccountConfiguration configuration,
+        IReadOnlyList<AccountConfiguration> accounts,
         CancellationToken cancellationToken)
     {
         var accountId = new QuotaAccountId(configuration.AccountId);
@@ -96,7 +109,14 @@ public sealed class AccountSettingsService
         if (!configuration.Enabled)
         {
             runtime.PublishDisabled();
-            return true;
+            return (true, false);
+        }
+
+        if (ValidateActivationContext(configuration, accounts) is { } contextFailure)
+        {
+            runtime.PublishContextFailure();
+            _showMessage(AccountActivationContextGuard.FormatMessage(contextFailure.Failure));
+            return (false, true);
         }
 
         var key = _binding.ReadKey(configuration);
@@ -109,7 +129,7 @@ public sealed class AccountSettingsService
 
             runtime.PublishBindingFailure();
             _showMessage(FormatBindingFailureMessage(configuration));
-            return false;
+            return (false, false);
         }
 
         try
@@ -120,15 +140,15 @@ public sealed class AccountSettingsService
             if (activation != QuotaActivationOutcome.Activated)
             {
                 _showMessage("A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.");
-                return false;
+                return (false, false);
             }
 
-            return true;
+            return (true, false);
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
             runtime.PublishBindingFailure();
-            return false;
+            return (false, false);
         }
         finally
         {
@@ -169,7 +189,7 @@ public sealed class AccountSettingsService
 
         if (load.Accounts.Count != 1)
         {
-            return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+            return AccountOperationResult.UnsupportedProvider();
         }
 
         return await operation(new QuotaAccountId(load.Accounts[0].AccountId)).ConfigureAwait(false);
@@ -188,7 +208,7 @@ public sealed class AccountSettingsService
         var runtime = await FindRuntimeAsync(accountId, cancellationToken).ConfigureAwait(false);
         if (runtime is null)
         {
-            return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+            return AccountOperationResult.UnsupportedProvider();
         }
 
         var gate = _runtimes.GetLifecycleGate(accountId);
@@ -203,7 +223,13 @@ public sealed class AccountSettingsService
 
             if (runtime.Configuration is not { } configuration)
             {
-                return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+                return AccountOperationResult.UnsupportedProvider();
+            }
+
+            if (await ValidateContextBeforeEnableAsync(accountId, runtime, cancellationToken)
+                .ConfigureAwait(false) is { } contextFailure)
+            {
+                return contextFailure;
             }
 
             var key = _binding.ReadKey(configuration);
@@ -232,6 +258,34 @@ public sealed class AccountSettingsService
         {
             gate.Release();
         }
+    }
+
+    private async Task<AccountOperationResult?> ValidateContextBeforeEnableAsync(
+        QuotaAccountId accountId,
+        AccountRuntime runtime,
+        CancellationToken cancellationToken)
+    {
+        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (load.IsReadOnly)
+        {
+            return AccountOperationResult.StorageFailure;
+        }
+
+        var persisted = load.Accounts.FirstOrDefault(
+            account => account.AccountId == accountId.Value);
+        if (persisted is null)
+        {
+            return null;
+        }
+
+        var contextFailure = ValidateActivationContext(persisted, load.Accounts);
+        if (contextFailure is null)
+        {
+            return null;
+        }
+
+        runtime.PublishContextFailure();
+        return contextFailure;
     }
 
     private async Task<AccountOperationResult> EnableAccountAsync(
@@ -271,7 +325,7 @@ public sealed class AccountSettingsService
         {
             return await RollBackEnableAsync(
                 configuration,
-                AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported)))
+                AccountOperationResult.UnsupportedProvider())
                 .ConfigureAwait(false);
         }
 
@@ -353,7 +407,7 @@ public sealed class AccountSettingsService
         var runtime = await FindRuntimeAsync(accountId, cancellationToken).ConfigureAwait(false);
         if (runtime is null)
         {
-            return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+            return AccountOperationResult.UnsupportedProvider();
         }
 
         var gate = _runtimes.GetLifecycleGate(accountId);
@@ -368,7 +422,7 @@ public sealed class AccountSettingsService
 
             if (runtime.Configuration is not { } configuration || runtime.Account is not { } account)
             {
-                return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+                return AccountOperationResult.UnsupportedProvider();
             }
 
             return await UpdateAliasCoreAsync(runtime, configuration, account, alias, cancellationToken)
@@ -394,7 +448,7 @@ public sealed class AccountSettingsService
         }
         catch (ArgumentException)
         {
-            return AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+            return AccountOperationResult.UnsupportedProvider();
         }
 
         var updated = configuration with { Alias = updatedAccount.Alias };
@@ -574,4 +628,9 @@ public sealed class AccountSettingsService
         configuration.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey
             ? "The protected provider key is missing or invalid. Replace the key or remove the account."
             : "The protected account binding key is missing or invalid. Rebind or remove the account.";
+
+    private AccountOperationResult? ValidateActivationContext(
+        AccountConfiguration configuration,
+        IReadOnlyList<AccountConfiguration> accounts) =>
+        _validateActivationContext?.Invoke(configuration, accounts);
 }

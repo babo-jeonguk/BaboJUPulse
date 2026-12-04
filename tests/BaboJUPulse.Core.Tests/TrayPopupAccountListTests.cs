@@ -104,6 +104,21 @@ public sealed class TrayPopupAccountListTests
     }
 
     [Fact]
+    public void ContextUnavailableIsShownEvenWhenTheAccountIsNotEnabled()
+    {
+        var viewModel = CreateViewModel();
+        var accountId = QuotaAccountId.New();
+        viewModel.UpdateQuota(
+            accountId,
+            State(accountId, "claude", "claude-code", QuotaRefreshStatus.ContextUnavailable),
+            isEnabled: false);
+
+        var item = viewModel.AccountList.Items[0];
+        Assert.Equal("Context unavailable", item.StatusText);
+        Assert.Contains("Context unavailable", item.AccessibleName, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RefreshKeepsEachAccountsIndependentPublishedStatus()
     {
         var viewModel = CreateViewModel();

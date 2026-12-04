@@ -1,4 +1,6 @@
+using System.IO;
 using System.Windows;
+using Microsoft.Win32;
 
 namespace BaboJUPulse.Tray;
 
@@ -10,6 +12,22 @@ public partial class ClaudeCodeAccountDialog : Window
     }
 
     public string Alias => AliasTextBox.Text.Trim();
+
+    public string ConfigDirectory => ConfigDirectoryTextBox.Text.Trim();
+
+    private void OnBrowseDirectoryClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Select the Claude Code configuration directory for this account",
+            Multiselect = false,
+        };
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            ConfigDirectoryTextBox.Text = dialog.FolderName;
+        }
+    }
 
     private void OnConfirmClick(object sender, RoutedEventArgs e)
     {
@@ -32,6 +50,14 @@ public partial class ClaudeCodeAccountDialog : Window
         if (Alias.Length > 80)
         {
             ShowError("The account alias is too long.");
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(ConfigDirectory) ||
+            !Path.IsPathFullyQualified(ConfigDirectory) ||
+            !Directory.Exists(ConfigDirectory))
+        {
+            ShowError("Select an existing absolute Claude Code configuration directory for this account.");
             return false;
         }
 

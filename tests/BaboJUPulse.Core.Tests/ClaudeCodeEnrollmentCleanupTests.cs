@@ -11,7 +11,7 @@ public sealed class ClaudeCodeEnrollmentCleanupTests
         using var fixture = new ClaudeCodeEnrollmentCleanupFixture();
         var services = fixture.Services;
         var enrollment = await services.Composition.EnrollAsync(
-            ClaudeCodeEnrollmentCleanupFixture.EnrollmentRequest(),
+            ClaudeCodeEnrollmentCleanupFixture.EnrollmentRequest(fixture.Services.Store.Directory),
             CancellationToken.None);
 
         Assert.True(enrollment.IsSuccess);

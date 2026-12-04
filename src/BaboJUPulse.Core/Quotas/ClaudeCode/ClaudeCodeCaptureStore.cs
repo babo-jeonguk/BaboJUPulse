@@ -154,30 +154,20 @@ internal sealed class ClaudeCodeCaptureStore
         return WriteSnapshotCore(paths, generation, contextMarker, payload, receivedAt);
     }
 
-    /// <summary>
-    /// Reports whether any app-owned generation directory may remain without naming one.
-    /// A query failure is treated as possibly-owned so removal never claims success while
-    /// capture state may still exist.
-    /// </summary>
-    internal bool HasGenerationState()
-    {
-        try
-        {
-            return Directory.Exists(_rootDirectory) &&
-                Directory.EnumerateDirectories(_rootDirectory)
-                    .Any(path => Guid.TryParseExact(Path.GetFileName(path), "D", out _));
-        }
-        catch (IOException)
-        {
-            return true;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return true;
-        }
-    }
+    internal bool Remove(Guid generation, CancellationToken cancellationToken) =>
+        Remove(generation, contextMarker: null, cancellationToken);
 
-    internal bool Remove(Guid generation, CancellationToken cancellationToken)
+    /// <summary>
+    /// Deletes only the named generation directory. An absent named target is an
+    /// idempotent success. A present directory is deleted only when its marker is missing
+    /// (a partial creation) or belongs to the named generation and context. An unreadable
+    /// or mismatched marker fails closed so the recoverable record and its references are
+    /// retained for retry.
+    /// </summary>
+    internal bool Remove(
+        Guid generation,
+        Guid? contextMarker,
+        CancellationToken cancellationToken)
     {
         var paths = ClaudeCodeCapturePaths.Create(_rootDirectory, generation);
         if (!Directory.Exists(paths.GenerationDirectory))
@@ -187,6 +177,11 @@ internal sealed class ClaudeCodeCaptureStore
 
         using var coordination = ClaudeCodeCaptureLock.TryAcquire(paths, CoordinationTimeout);
         if (coordination is null)
+        {
+            return false;
+        }
+
+        if (!MarkerBelongsToNamedTarget(paths, generation, contextMarker))
         {
             return false;
         }
@@ -201,6 +196,22 @@ internal sealed class ClaudeCodeCaptureStore
 
         cancellationToken.ThrowIfCancellationRequested();
         return success;
+    }
+
+    private static bool MarkerBelongsToNamedTarget(
+        PassiveCapturePaths paths,
+        Guid generation,
+        Guid? contextMarker)
+    {
+        var markerRead = ReadMarker(paths);
+        return markerRead.Outcome switch
+        {
+            ClaudeCodeMarkerParseOutcome.Missing => true,
+            ClaudeCodeMarkerParseOutcome.Success when markerRead.Marker is { } marker =>
+                marker.Generation == generation &&
+                (contextMarker is not { } expected || marker.ContextMarker == expected),
+            _ => false,
+        };
     }
 
     private static bool WriteSnapshotCore(

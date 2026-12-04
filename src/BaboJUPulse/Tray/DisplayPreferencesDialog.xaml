@@ -1,0 +1,118 @@
+<Window x:Class="BaboJUPulse.Tray.DisplayPreferencesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Display preferences"
+        Width="520"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+        AutomationProperties.Name="Display and account order settings">
+  <Border Padding="18">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <TextBlock Text="Display preferences"
+                   FontSize="16"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+        <TextBlock Text="Choose which metrics appear in the Tray Popup and their order. Hiding a metric does not stop sampling. Account order uses only the local account identifier."
+                   Margin="0,4,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                   TextWrapping="Wrap" />
+        <TextBlock x:Name="NoticeTextBlock"
+                   Margin="0,8,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                   TextWrapping="Wrap"
+                   Visibility="Collapsed" />
+
+        <TextBlock Text="Visible metrics"
+                   Margin="0,16,0,0"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+        <ListBox x:Name="MetricsList"
+                 Margin="0,6,0,0"
+                 MaxHeight="180"
+                 MinHeight="36"
+                 BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}"
+                 Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                 AutomationProperties.Name="Metric visibility and order">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <CheckBox IsChecked="{Binding Visible, Mode=TwoWay}"
+                        Content="{Binding Label}"
+                        AutomationProperties.Name="{Binding AccessibleName}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+          <Button Content="Move up"
+                  Padding="10,3"
+                  Margin="0,0,6,0"
+                  Click="OnMoveMetricUpClick"
+                  AutomationProperties.Name="Move selected metric up" />
+          <Button Content="Move down"
+                  Padding="10,3"
+                  Click="OnMoveMetricDownClick"
+                  AutomationProperties.Name="Move selected metric down" />
+        </StackPanel>
+
+        <TextBlock Text="Account order"
+                   Margin="0,16,0,0"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+        <TextBlock Text="All configured accounts are listed, including disabled and recoverable records that can be identified safely."
+                   Margin="0,4,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                   TextWrapping="Wrap" />
+        <ListBox x:Name="AccountOrderList"
+                 Margin="0,6,0,0"
+                 MaxHeight="180"
+                 MinHeight="36"
+                 BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}"
+                 Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+                 AutomationProperties.Name="Account order">
+          <ListBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding DisplayName}"
+                         AutomationProperties.Name="{Binding AccessibleName}" />
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+          <Button Content="Move up"
+                  Padding="10,3"
+                  Margin="0,0,6,0"
+                  Click="OnMoveAccountUpClick"
+                  AutomationProperties.Name="Move selected account up" />
+          <Button Content="Move down"
+                  Padding="10,3"
+                  Click="OnMoveAccountDownClick"
+                  AutomationProperties.Name="Move selected account down" />
+        </StackPanel>
+
+        <DockPanel Margin="0,18,0,0" LastChildFill="False">
+          <Button DockPanel.Dock="Left"
+                  Content="Reset to defaults"
+                  Padding="10,3"
+                  Click="OnResetClick"
+                  AutomationProperties.Name="Reset display preferences to defaults" />
+          <Button DockPanel.Dock="Right"
+                  Content="Apply"
+                  Padding="12,4"
+                  Margin="6,0,0,0"
+                  Click="OnApplyClick"
+                  IsDefault="True"
+                  AutomationProperties.Name="Apply display preferences" />
+          <Button DockPanel.Dock="Right"
+                  Content="Cancel"
+                  Padding="12,4"
+                  Click="OnCancelClick"
+                  IsCancel="True"
+                  AutomationProperties.Name="Cancel display preferences" />
+        </DockPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Border>
+</Window>

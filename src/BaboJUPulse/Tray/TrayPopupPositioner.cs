@@ -9,50 +9,65 @@ internal static class TrayPopupPositioner
     private const double Margin = 12.0;
     private const double DefaultDpi = 96.0;
 
-    public static PopupPosition Calculate(double popupWidth, double popupHeight)
+    public static PopupBounds Calculate(double desiredWidth, double desiredHeight)
     {
         if (!NativeMethods.GetCursorPos(out var cursor))
         {
-            return CalculateForPrimaryWorkArea(popupWidth, popupHeight);
+            return CalculateForPrimaryWorkArea(desiredWidth, desiredHeight);
         }
 
         var monitor = NativeMethods.MonitorFromPoint(cursor, NativeMethods.MonitorDefaultToNearest);
-        if (monitor == IntPtr.Zero)
-        {
-            return CalculateForPrimaryWorkArea(popupWidth, popupHeight);
-        }
+        return monitor == IntPtr.Zero
+            ? CalculateForPrimaryWorkArea(desiredWidth, desiredHeight)
+            : CalculateForMonitor(monitor, desiredWidth, desiredHeight);
+    }
 
+    public static PopupBounds CalculateForWindow(nint windowHandle, double desiredWidth, double desiredHeight)
+    {
+        var monitor = windowHandle == 0
+            ? IntPtr.Zero
+            : NativeMethods.MonitorFromWindow(windowHandle, NativeMethods.MonitorDefaultToNearest);
+        return monitor == IntPtr.Zero
+            ? CalculateForPrimaryWorkArea(desiredWidth, desiredHeight)
+            : CalculateForMonitor(monitor, desiredWidth, desiredHeight);
+    }
+
+    private static PopupBounds CalculateForPrimaryWorkArea(double desiredWidth, double desiredHeight)
+    {
+        var workArea = System.Windows.SystemParameters.WorkArea;
+        return PopupPlacement.CalculateWithinWorkArea(
+            workArea.Left,
+            workArea.Top,
+            workArea.Width,
+            workArea.Height,
+            desiredWidth,
+            desiredHeight,
+            Margin);
+    }
+
+    private static PopupBounds CalculateForMonitor(
+        IntPtr monitor,
+        double desiredWidth,
+        double desiredHeight)
+    {
         var monitorInfo = new NativeMethods.MonitorInfo
         {
             Size = (uint)Marshal.SizeOf<NativeMethods.MonitorInfo>(),
         };
         if (!NativeMethods.GetMonitorInfo(monitor, ref monitorInfo))
         {
-            return CalculateForPrimaryWorkArea(popupWidth, popupHeight);
+            return CalculateForPrimaryWorkArea(desiredWidth, desiredHeight);
         }
 
         var scale = GetDpiScale(monitor);
         var work = monitorInfo.Work;
-        return PopupPlacement.CalculateBottomRight(
+        return PopupPlacement.CalculateWithinWorkArea(
             work.Left / scale,
             work.Top / scale,
             (work.Right - work.Left) / scale,
             (work.Bottom - work.Top) / scale,
-            popupWidth,
-            popupHeight,
-            Margin);
-    }
-
-    private static PopupPosition CalculateForPrimaryWorkArea(double popupWidth, double popupHeight)
-    {
-        var workArea = System.Windows.SystemParameters.WorkArea;
-        return PopupPlacement.CalculateBottomRight(
-            workArea.Left,
-            workArea.Top,
-            workArea.Width,
-            workArea.Height,
-            popupWidth,
-            popupHeight,
+            desiredWidth,
+            desiredHeight,
             Margin);
     }
 

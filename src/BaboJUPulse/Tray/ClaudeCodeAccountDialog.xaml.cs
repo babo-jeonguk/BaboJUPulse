@@ -9,6 +9,7 @@ public partial class ClaudeCodeAccountDialog : Window
     public ClaudeCodeAccountDialog()
     {
         InitializeComponent();
+        DialogWorkArea.Attach(this);
     }
 
     public string Alias => AliasTextBox.Text.Trim();

@@ -10,6 +10,9 @@ namespace BaboJUPulse.Tray;
 
 public partial class TrayPopup : Window
 {
+    private const double DesiredWidth = 380;
+    private const double DesiredHeight = 680;
+
     private bool _isExitRequested;
     private bool _wasActivated;
     private bool _canDismissOnDeactivate;
@@ -26,6 +29,8 @@ public partial class TrayPopup : Window
     }
 
     public event EventHandler? AddAccountRequested;
+
+    public event EventHandler? SettingsRequested;
 
     public event EventHandler? RefreshQuotaRequested;
 
@@ -142,6 +147,9 @@ public partial class TrayPopup : Window
     private void OnAddAccountClick(object sender, RoutedEventArgs e) =>
         AddAccountRequested?.Invoke(this, EventArgs.Empty);
 
+    private void OnSettingsClick(object sender, RoutedEventArgs e) =>
+        SettingsRequested?.Invoke(this, EventArgs.Empty);
+
     private void OnRefreshQuotaClick(object sender, RoutedEventArgs e) =>
         RefreshQuotaRequested?.Invoke(this, EventArgs.Empty);
 
@@ -198,8 +206,10 @@ public partial class TrayPopup : Window
 
     private void PositionNearCursor()
     {
-        var position = TrayPopupPositioner.Calculate(Width, Height);
-        Left = position.Left;
-        Top = position.Top;
+        var bounds = TrayPopupPositioner.Calculate(DesiredWidth, DesiredHeight);
+        Width = bounds.Width;
+        Height = bounds.Height;
+        Left = bounds.Left;
+        Top = bounds.Top;
     }
 }

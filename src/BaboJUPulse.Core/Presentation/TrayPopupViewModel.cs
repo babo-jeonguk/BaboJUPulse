@@ -1,4 +1,3 @@
-using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using BaboJUPulse.Core.Metrics;
@@ -29,6 +28,8 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     private string _gpuRetained = string.Empty;
     private string _gpuAccessibleName = "GPU metrics not yet available";
     private string _trayText = "BaboJUPulse";
+    private string _preferencesNotice = string.Empty;
+    private bool _hasPreferencesNotice;
     private CpuUtilizationReading? _cpuReading;
     private RamUsageReading? _ramReading;
     private GpuMetricsReading? _gpuReading;
@@ -68,6 +69,8 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     public QuotaPopupViewModel Quota { get; }
 
     public AccountListViewModel AccountList { get; } = new();
+
+    public MetricPresentationViewModel Metrics { get; } = new();
 
     public string CpuValue
     {
@@ -165,6 +168,24 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         private set => SetField(ref _trayText, value);
     }
 
+    public string PreferencesNotice
+    {
+        get => _preferencesNotice;
+        private set => SetField(ref _preferencesNotice, value);
+    }
+
+    public bool HasPreferencesNotice
+    {
+        get => _hasPreferencesNotice;
+        private set => SetField(ref _hasPreferencesNotice, value);
+    }
+
+    public void ShowPreferencesNotice(string? message)
+    {
+        PreferencesNotice = string.IsNullOrWhiteSpace(message) ? string.Empty : message;
+        HasPreferencesNotice = !string.IsNullOrEmpty(PreferencesNotice);
+    }
+
     public void UpdateCpu(CpuUtilizationReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
@@ -189,6 +210,18 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
         _gpuReading = reading;
         ApplyGpu();
+        UpdateTrayText();
+    }
+
+    /// <summary>
+    /// Applies committed visibility and order. Hidden metrics keep their existing readings
+    /// and continue to age; this method never starts, stops, or alters sampling.
+    /// </summary>
+    public void ApplyDisplayPreferences(
+        BaboJUPulse.Core.Preferences.DisplayPreferences preferences,
+        bool useLegacyTooltipOrder)
+    {
+        Metrics.ApplyDisplayPreferences(preferences, useLegacyTooltipOrder);
         UpdateTrayText();
     }
 
@@ -303,6 +336,14 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
                 CpuAccessibleName = "CPU utilization unavailable";
                 break;
         }
+
+        Metrics.UpdateCpu(new MetricRowState(
+            "CPU",
+            CpuValue,
+            string.Empty,
+            CpuStatus,
+            CpuRetained,
+            CpuAccessibleName));
     }
 
     private void ApplyRam()
@@ -351,6 +392,14 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
             RamStatus = "RAM read failed.";
             RamAccessibleName = "RAM usage unavailable, read failed";
         }
+
+        Metrics.UpdateRam(new MetricRowState(
+            "RAM",
+            RamValue,
+            RamDetail,
+            RamStatus,
+            RamRetained,
+            RamAccessibleName));
     }
 
     private void ApplyGpu()
@@ -361,128 +410,22 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
             return;
         }
 
-        var utilization = DescribeUtilization(reading.Utilization);
-        var dedicated = DescribeDedicated(reading.Dedicated);
-        var shared = DescribeShared(reading.Shared);
-
-        GpuLabel = FormatGpuLabel(reading);
-        GpuValue = utilization.Value;
-        GpuDetail = CombineDetail(dedicated.Detail, shared.Detail);
-        GpuStatus = CombineStatus(utilization.Status, dedicated.Status, shared.Status);
-        GpuRetained = BuildGpuRetained(reading);
-        _gpuUtilizationHasCurrent = utilization.HasCurrent;
-        _gpuIsStale = utilization.IsStale || dedicated.IsStale || shared.IsStale;
-        GpuAccessibleName = BuildGpuAccessibleName(reading, utilization, dedicated, shared);
-    }
-
-    private GpuMetricDescription DescribeUtilization(GpuUtilizationReading reading)
-    {
-        if (reading.Availability == GpuMetricAvailability.Available && reading.Current is not null)
-        {
-            var sample = reading.Current;
-            if (IsFresh(sample.ObservedAt, _gpuFreshnessExpiry))
-            {
-                var freshValue = FormatGpuUtilization(sample);
-                var freshStatus = sample.IsSaturated
-                    ? $"Utilization saturated; observed {FormatClock(sample.ObservedAt)}"
-                    : $"Utilization observed {FormatClock(sample.ObservedAt)}";
-                return new GpuMetricDescription(freshValue, string.Empty, freshStatus, HasCurrent: true, IsStale: false);
-            }
-
-            return new GpuMetricDescription(
-                FormatStaleGpuUtilization(sample),
-                string.Empty,
-                $"Utilization stale; last {FormatClock(sample.ObservedAt)}",
-                HasCurrent: false,
-                IsStale: true);
-        }
-
-        if (reading.Availability == GpuMetricAvailability.WarmingUp)
-        {
-            return new GpuMetricDescription(
-                "Warming up",
-                string.Empty,
-                "Waiting for the first GPU baseline.",
-                HasCurrent: false,
-                IsStale: reading.Retained is not null);
-        }
-
-        var reason = DescribeGpuReason(reading.Reason);
-        var unsupported = reading.Availability == GpuMetricAvailability.Unsupported;
-        var value = unsupported ? "Unsupported" : "Unavailable";
-        var retained = reading.Retained is null
-            ? reason
-            : $"{reason} Last sample {FormatClock(reading.Retained.ObservedAt)}.";
-        return new GpuMetricDescription(value, string.Empty, retained, HasCurrent: false, IsStale: reading.Retained is not null);
-    }
-
-    private GpuMetricDescription DescribeDedicated(GpuDedicatedMemoryReading reading)
-    {
-        if (reading.Availability == GpuMetricAvailability.Available && reading.Current is not null)
-        {
-            var sample = reading.Current;
-            var fresh = IsFresh(sample.ObservedAt, _gpuFreshnessExpiry);
-            var detail = FormatDedicated(sample) + (fresh ? string.Empty : " (stale)");
-            var status = fresh
-                ? $"Dedicated observed {FormatClock(sample.ObservedAt)}"
-                : $"Dedicated stale; last {FormatClock(sample.ObservedAt)}";
-            return new GpuMetricDescription(string.Empty, detail, status, fresh, !fresh);
-        }
-
-        return DescribeUnavailableMemory(
-            "Dedicated",
-            reading.Availability,
-            reading.Reason,
-            reading.Retained is null ? null : FormatDedicated(reading.Retained),
-            reading.Retained?.ObservedAt);
-    }
-
-    private GpuMetricDescription DescribeShared(GpuSharedMemoryReading reading)
-    {
-        if (reading.Availability == GpuMetricAvailability.Available && reading.Current is not null)
-        {
-            var sample = reading.Current;
-            var fresh = IsFresh(sample.ObservedAt, _gpuFreshnessExpiry);
-            var detail = FormatShared(sample) + (fresh ? string.Empty : " (stale)");
-            var status = fresh
-                ? $"Shared observed {FormatClock(sample.ObservedAt)}"
-                : $"Shared stale; last {FormatClock(sample.ObservedAt)}";
-            return new GpuMetricDescription(string.Empty, detail, status, fresh, !fresh);
-        }
-
-        return DescribeUnavailableMemory(
-            "Shared",
-            reading.Availability,
-            reading.Reason,
-            reading.Retained is null ? null : FormatShared(reading.Retained),
-            reading.Retained?.ObservedAt);
-    }
-
-    private static GpuMetricDescription DescribeUnavailableMemory(
-        string name,
-        GpuMetricAvailability availability,
-        GpuUnavailableReason? reason,
-        string? retainedDetail,
-        DateTimeOffset? retainedAt)
-    {
-        var reasonText = DescribeGpuReason(reason);
-        if (retainedDetail is not null && retainedAt is not null)
-        {
-            return new GpuMetricDescription(
-                string.Empty,
-                retainedDetail + " (stale)",
-                $"{name} unavailable: {reasonText} Last sample {FormatClock(retainedAt.Value)}.",
-                HasCurrent: false,
-                IsStale: true);
-        }
-
-        var value = availability == GpuMetricAvailability.Unsupported ? "Unsupported" : "Unavailable";
-        return new GpuMetricDescription(
-            string.Empty,
-            $"{name} {value.ToLowerInvariant()}",
-            $"{name} unavailable: {reasonText}",
-            HasCurrent: false,
-            IsStale: false);
+        var presentation = GpuMetricsPresenter.Describe(
+            reading,
+            _timeProvider.GetUtcNow(),
+            _gpuFreshnessExpiry);
+        GpuLabel = presentation.Label;
+        GpuValue = presentation.Value;
+        GpuDetail = presentation.Detail;
+        GpuStatus = presentation.Status;
+        GpuRetained = presentation.Retained;
+        _gpuUtilizationHasCurrent = presentation.UtilizationHasCurrent;
+        _gpuIsStale = presentation.IsStale;
+        GpuAccessibleName = presentation.AccessibleName;
+        Metrics.UpdateGpu(
+            presentation.UtilizationRow,
+            presentation.DedicatedRow,
+            presentation.SharedRow);
     }
 
     private bool IsFresh(DateTimeOffset observedAt, TimeSpan expiry)
@@ -491,171 +434,16 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         return age < expiry;
     }
 
-    private void UpdateTrayText()
-    {
-        var cpu = _cpuHasCurrent ? $"CPU {CpuValue}" : _cpuIsStale ? "CPU Stale" : "CPU n/a";
-        var ram = _ramHasCurrent ? $"RAM {RamValue}" : _ramIsStale ? "RAM Stale" : "RAM n/a";
-        var gpu = _gpuUtilizationHasCurrent ? $"GPU {GpuValue}" : _gpuIsStale ? "GPU Stale" : "GPU n/a";
-        TrayText = string.Create(CultureInfo.CurrentCulture, $"BaboJUPulse  {cpu}  {ram}  {gpu}");
-    }
-
-    private static string FormatGpuLabel(GpuMetricsReading reading)
-    {
-        if (!string.IsNullOrWhiteSpace(reading.AdapterLabel))
-        {
-            return reading.AdapterLabel;
-        }
-
-        var reason = reading.Utilization.Reason ?? reading.Dedicated.Reason ?? reading.Shared.Reason;
-        return reason switch
-        {
-            GpuUnavailableReason.NoHardwareAdapter => "No GPU",
-            GpuUnavailableReason.MultipleHardwareAdapters => "Multiple GPUs",
-            GpuUnavailableReason.SnapshotInvalidated or GpuUnavailableReason.MappingUnavailable => "GPU changed",
-            GpuUnavailableReason.UnsupportedEnvironment => "GPU unsupported",
-            _ => "GPU",
-        };
-    }
-
-    private static string CombineDetail(string dedicated, string shared)
-    {
-        if (string.IsNullOrEmpty(dedicated))
-        {
-            return shared;
-        }
-
-        return string.IsNullOrEmpty(shared) ? dedicated : $"{dedicated}\n{shared}";
-    }
-
-    private static string CombineStatus(string utilization, string dedicated, string shared)
-    {
-        var parts = new List<string>(3);
-        AddStatus(parts, utilization);
-        AddStatus(parts, dedicated);
-        AddStatus(parts, shared);
-        return string.Join(" · ", parts);
-    }
-
-    private static void AddStatus(List<string> parts, string status)
-    {
-        if (!string.IsNullOrEmpty(status))
-        {
-            parts.Add(status);
-        }
-    }
-
-    private static string BuildGpuRetained(GpuMetricsReading reading)
-    {
-        if (reading.Utilization.Current is null && reading.Utilization.Retained is { } utilization)
-        {
-            return $"Last utilization {FormatGpuUtilization(utilization)} at {FormatClock(utilization.ObservedAt)}";
-        }
-
-        return string.Empty;
-    }
-
-    private static string BuildGpuAccessibleName(
-        GpuMetricsReading reading,
-        GpuMetricDescription utilization,
-        GpuMetricDescription dedicated,
-        GpuMetricDescription shared)
-    {
-        var parts = new List<string>(5)
-        {
-            FormatGpuLabel(reading),
-            $"GPU utilization {utilization.Value}",
-        };
-        AddAccessible(parts, dedicated.Detail);
-        AddAccessible(parts, shared.Detail);
-        AddAccessible(parts, utilization.Status);
-        AddAccessible(parts, dedicated.Status);
-        AddAccessible(parts, shared.Status);
-        return string.Join(". ", parts).Replace('\n', ',');
-    }
-
-    private static void AddAccessible(List<string> parts, string text)
-    {
-        if (!string.IsNullOrEmpty(text))
-        {
-            parts.Add(text);
-        }
-    }
-
-    private static string FormatDedicated(GpuDedicatedMemorySample sample)
-    {
-        var used = FormatBytes(sample.UsedBytes);
-        if (sample.CapacityBytes == 0)
-        {
-            return $"Dedicated {used} (capacity unknown)";
-        }
-
-        var capacity = FormatBytes(sample.CapacityBytes);
-        return sample.UsedPercent is double percent
-            ? string.Create(CultureInfo.CurrentCulture, $"Dedicated {used} / {capacity} ({percent:0.0}%)")
-            : $"Dedicated {used} / {capacity} (percentage unavailable)";
-    }
-
-    private static string FormatShared(GpuSharedMemorySample sample) =>
-        string.Create(CultureInfo.CurrentCulture, $"Shared {FormatBytes(sample.UsedBytes)}");
-
-    private static string FormatGpuUtilization(GpuUtilizationSample sample) =>
-        sample.IsSaturated
-            ? string.Create(CultureInfo.CurrentCulture, $"{sample.Percent:0.0}% (sat.)")
-            : FormatPercent(sample.Percent);
-
-    private static string FormatStaleGpuUtilization(GpuUtilizationSample sample) =>
-        sample.IsSaturated
-            ? string.Create(CultureInfo.CurrentCulture, $"{sample.Percent:0.0}% (sat., stale)")
-            : string.Create(CultureInfo.CurrentCulture, $"{sample.Percent:0.0}% (stale)");
-
-    private static string FormatBytes(ulong bytes)
-    {
-        if (bytes < 1024)
-        {
-            return string.Create(CultureInfo.CurrentCulture, $"{bytes} B");
-        }
-
-        var value = (double)bytes;
-        var unitIndex = -1;
-        do
-        {
-            value /= 1024;
-            unitIndex++;
-        }
-        while (value >= 1024 && unitIndex < 3);
-
-        var units = unitIndex switch
-        {
-            0 => "KiB",
-            1 => "MiB",
-            2 => "GiB",
-            _ => "TiB",
-        };
-        return string.Create(CultureInfo.CurrentCulture, $"{value:0.0} {units}");
-    }
-
-    private static string DescribeGpuReason(GpuUnavailableReason? reason) => reason switch
-    {
-        GpuUnavailableReason.NoHardwareAdapter => "No hardware GPU adapter detected.",
-        GpuUnavailableReason.MultipleHardwareAdapters => "Multiple hardware GPUs are not supported in this view.",
-        GpuUnavailableReason.SnapshotInvalidated => "GPU adapter mapping changed; values are withheld.",
-        GpuUnavailableReason.MappingUnavailable => "GPU physical node mapping is ambiguous.",
-        GpuUnavailableReason.AdapterEnumerationFailed => "GPU adapter enumeration failed.",
-        GpuUnavailableReason.QueryFailed => "GPU acquisition failed.",
-        GpuUnavailableReason.CounterUnavailable => "GPU counter is unavailable.",
-        GpuUnavailableReason.NoEngineInstances => "No GPU engine instances are available.",
-        GpuUnavailableReason.NoMemoryInstance => "No GPU memory instances are available.",
-        GpuUnavailableReason.MalformedInstance => "GPU counter data was malformed.",
-        GpuUnavailableReason.DuplicateInstance => "GPU counter instances were ambiguous.",
-        GpuUnavailableReason.UnknownAdapter => "GPU counter identity did not match the adapter.",
-        GpuUnavailableReason.InvalidStatus => "GPU counter status was invalid.",
-        GpuUnavailableReason.ConflictingEngineType => "GPU engine identity was inconsistent.",
-        GpuUnavailableReason.InvalidValue => "GPU counter value was invalid.",
-        GpuUnavailableReason.EngineOutOfRange => "GPU utilization was outside the accepted range.",
-        GpuUnavailableReason.UnsupportedEnvironment => "GPU metrics are not supported on this system.",
-        GpuUnavailableReason.UnexpectedFailure => "GPU sampling failed unexpectedly.",
-        _ => "GPU metric is unavailable.",
-    };
+    private void UpdateTrayText() => TrayText = Metrics.BuildTrayText(
+        CpuValue,
+        _cpuHasCurrent,
+        _cpuIsStale,
+        RamValue,
+        _ramHasCurrent,
+        _ramIsStale,
+        GpuValue,
+        _gpuUtilizationHasCurrent,
+        _gpuIsStale);
 
     private static string FormatPercent(double percent) =>
         string.Create(CultureInfo.CurrentCulture, $"{percent:0.0}%");
@@ -691,10 +479,14 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
-    private readonly record struct GpuMetricDescription(
-        string Value,
-        string Detail,
-        string Status,
-        bool HasCurrent,
-        bool IsStale);
+    private void SetField(ref bool field, bool value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+    {
+        if (field == value)
+        {
+            return;
+        }
+
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
 }

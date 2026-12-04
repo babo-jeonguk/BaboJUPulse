@@ -130,6 +130,10 @@ _Avoid_: alert, notification
 
 ## Surfaces
 
+**Display Preferences**:
+The local, non-secret choice of which supported **Metrics** are visible, their order, and the order of configured **Accounts** by local **QuotaAccountId**. It is separate from the **Account Collection** and does not change sampling, provider behavior, account records, or credentials. Hiding a **Metric** changes presentation only.
+_Avoid_: settings profile, dashboard layout, account configuration
+
 **Taskbar Readout**:
 The persistent information display that BaboJUPulse attaches to the Windows taskbar and keeps visible while the application runs.
 _Avoid_: taskbar widget, deskband, toolbar
@@ -162,6 +166,7 @@ _Avoid_: tray window, flyout, dashboard
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.
 - A **Quota Reset** and a **Banked Reset** may affect quota reported through a **Quota Window**, but the exact relationship is provider-specific.
+- **Display Preferences** order **Metrics** and **Accounts** for presentation only. They never change **Metric Sample** collection, **Account** identity, or provider authorization.
 - A **Taskbar Readout** presents selected **Metrics**. Whether it also presents subscription quota is not established.
 - A **Tray Popup** is opened from the **Tray Icon** and is intended to present detail such as **Metric Samples** and **Quota Snapshots**.
 

@@ -8,6 +8,7 @@ public partial class AntigravityAccountDialog : Window
     public AntigravityAccountDialog()
     {
         InitializeComponent();
+        DialogWorkArea.Attach(this);
     }
 
     public string Alias => AliasTextBox.Text.Trim();

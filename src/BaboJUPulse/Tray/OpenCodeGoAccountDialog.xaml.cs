@@ -9,6 +9,7 @@ public partial class OpenCodeGoAccountDialog : Window
     public OpenCodeGoAccountDialog()
     {
         InitializeComponent();
+        DialogWorkArea.Attach(this);
     }
 
     public string Alias => AliasTextBox.Text.Trim();

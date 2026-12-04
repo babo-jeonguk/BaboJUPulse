@@ -8,7 +8,9 @@
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
-  <Border Padding="18">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+    <Border Padding="18">
     <StackPanel>
       <TextBlock x:Name="HeadingText"
                  Text="Monitor one Codex subscription"
@@ -107,5 +109,6 @@
                 Click="OnConfirmClick" />
       </StackPanel>
     </StackPanel>
-  </Border>
+    </Border>
+  </ScrollViewer>
 </Window>

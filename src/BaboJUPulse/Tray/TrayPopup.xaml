@@ -20,53 +20,97 @@
           Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
           Padding="18">
     <ScrollViewer VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled">
+                  HorizontalScrollBarVisibility="Auto">
       <Grid>
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <StackPanel Grid.Row="0">
-          <TextBlock Text="BaboJUPulse"
-                     FontSize="17"
-                     FontWeight="SemiBold"
-                     Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-          <TextBlock Text="System metrics and quota"
-                     Margin="0,2,0,0"
-                     Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
-        </StackPanel>
-
-        <Grid Grid.Row="1" Margin="0,16,0,0">
+        <Grid Grid.Row="0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
           <StackPanel Grid.Column="0">
-            <TextBlock Text="CPU"
+            <TextBlock Text="BaboJUPulse"
+                       FontSize="17"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-            <TextBlock Text="{Binding CpuStatus}"
+            <TextBlock Text="System metrics and quota"
                        Margin="0,2,0,0"
-                       Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                       TextWrapping="Wrap" />
-            <TextBlock Text="{Binding CpuRetained}"
-                       Margin="0,2,0,0"
-                       Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                       TextWrapping="Wrap" />
+                       Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+            <TextBlock Text="{Binding PreferencesNotice}"
+                       Margin="0,4,0,0"
+                       Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                       TextWrapping="Wrap"
+                       Visibility="{Binding HasPreferencesNotice, Converter={StaticResource BooleanToVisibilityConverter}}" />
           </StackPanel>
-          <TextBlock Grid.Column="1"
-                     Text="{Binding CpuValue}"
-                     Margin="12,0,0,0"
-                     FontSize="22"
-                     FontWeight="SemiBold"
-                     VerticalAlignment="Top"
-                     Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
-                     AutomationProperties.Name="{Binding CpuAccessibleName}" />
+          <Button Grid.Column="1"
+                  Content="Settings"
+                  Margin="12,0,0,0"
+                  Padding="10,3"
+                  VerticalAlignment="Top"
+                  Click="OnSettingsClick"
+                  AutomationProperties.Name="Open display and account settings" />
+        </Grid>
+
+        <Grid Grid.Row="1" Margin="0,16,0,0">
+          <ItemsControl ItemsSource="{Binding Metrics.VisibleMetrics}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel>
+                  <Border Margin="0,12,0,0"
+                          BorderThickness="0,1,0,0"
+                          BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}"
+                          Visibility="{Binding ShowTopSeparator, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                  <Grid Margin="0,12,0,0"
+                        AutomationProperties.Name="{Binding AccessibleName}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                      <TextBlock Text="{Binding Label}"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+                      <TextBlock Text="{Binding Detail}"
+                                 Margin="0,2,0,0"
+                                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                                 TextWrapping="Wrap"
+                                 Visibility="{Binding HasDetail, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                      <TextBlock Text="{Binding Status}"
+                                 Margin="0,2,0,0"
+                                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                                 TextWrapping="Wrap"
+                                 Visibility="{Binding HasStatus, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                      <TextBlock Text="{Binding Retained}"
+                                 Margin="0,2,0,0"
+                                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                                 TextWrapping="Wrap"
+                                 Visibility="{Binding HasRetained, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding Value}"
+                               Margin="12,0,0,0"
+                               FontSize="22"
+                               FontWeight="SemiBold"
+                               VerticalAlignment="Top"
+                               Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                               AutomationProperties.Name="{Binding AccessibleName}" />
+                  </Grid>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Text="{Binding Metrics.EmptyMetricsMessage}"
+                     Margin="0,16,0,0"
+                     Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                     TextWrapping="Wrap"
+                     Visibility="{Binding Metrics.HasVisibleMetrics, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
         </Grid>
 
         <Border Grid.Row="2"
@@ -79,101 +123,9 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
 
-          <Grid Grid.Row="0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-              <TextBlock Text="GPU"
-                         FontWeight="SemiBold"
-                         Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-              <TextBlock Text="{Binding GpuLabel}"
-                         Margin="0,2,0,0"
-                         Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                         TextWrapping="Wrap" />
-            </StackPanel>
-            <TextBlock Grid.Column="1"
-                       Text="{Binding GpuValue}"
-                       Margin="12,0,0,0"
-                       FontSize="22"
-                       FontWeight="SemiBold"
-                       VerticalAlignment="Top"
-                       Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
-                       AutomationProperties.Name="{Binding GpuAccessibleName}" />
-          </Grid>
-
-          <TextBlock Grid.Row="1"
-                     Text="{Binding GpuDetail}"
-                     Margin="0,4,0,0"
-                     Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                     TextWrapping="Wrap" />
-          <TextBlock Grid.Row="2"
-                     Text="{Binding GpuStatus}"
-                     Margin="0,2,0,0"
-                     Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                     TextWrapping="Wrap" />
-          <TextBlock Grid.Row="3"
-                     Text="{Binding GpuRetained}"
-                     Margin="0,2,0,0"
-                     Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                     TextWrapping="Wrap" />
-        </Grid>
-
-        <Border Grid.Row="4"
-                Margin="0,14,0,0"
-                BorderThickness="0,1,0,0"
-                BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}" />
-
-        <Grid Grid.Row="5" Margin="0,14,0,0">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-          </Grid.RowDefinitions>
-          <Grid Grid.Row="0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Grid.Column="0">
-              <TextBlock Text="RAM"
-                         FontWeight="SemiBold"
-                         Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-              <TextBlock Text="{Binding RamDetail}"
-                         Margin="0,2,0,0"
-                         Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                         TextWrapping="Wrap" />
-              <TextBlock Text="{Binding RamStatus}"
-                         Margin="0,2,0,0"
-                         Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                         TextWrapping="Wrap" />
-              <TextBlock Text="{Binding RamRetained}"
-                         Margin="0,2,0,0"
-                         Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                         TextWrapping="Wrap" />
-            </StackPanel>
-            <TextBlock Grid.Column="1"
-                       Text="{Binding RamValue}"
-                       Margin="12,0,0,0"
-                       FontSize="22"
-                       FontWeight="SemiBold"
-                       VerticalAlignment="Top"
-                       Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
-                       AutomationProperties.Name="{Binding RamAccessibleName}" />
-          </Grid>
-
-          <Border Grid.Row="1"
-                  Margin="0,14,0,0"
-                  BorderThickness="0,1,0,0"
-                  BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}" />
-
-          <StackPanel Grid.Row="2"
-                      Margin="0,14,0,0">
+          <StackPanel Grid.Row="0">
             <TextBlock Text="Accounts"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
@@ -361,7 +313,7 @@
             </StackPanel>
           </StackPanel>
 
-          <DockPanel Grid.Row="3" Margin="0,18,0,0" LastChildFill="False">
+          <DockPanel Grid.Row="2" Margin="0,18,0,0" LastChildFill="False">
             <TextBlock DockPanel.Dock="Left"
                        Text="CPU/RAM about 1 s; GPU about 2 s; quota about 10 min."
                        VerticalAlignment="Center"

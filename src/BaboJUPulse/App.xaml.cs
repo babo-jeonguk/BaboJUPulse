@@ -98,7 +98,6 @@ public partial class App : System.Windows.Application, IDisposable
                     ? "Quota monitoring is unavailable on this system."
                     : accountFailureMessage);
         }
-
         StartSampling();
         SessionEnding += OnSessionEnding;
         LoadAccounts();

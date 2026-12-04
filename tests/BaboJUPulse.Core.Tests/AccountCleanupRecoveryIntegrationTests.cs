@@ -73,9 +73,9 @@ public sealed class AccountCleanupRecoveryIntegrationTests
         using var context = new RecoveryContext(new RecoveryDelegatedComposition());
         var observation = await FailRebindAsync(context);
 
-        Assert.NotEqual(observation.PreviousBindingKeyId, observation.Updated.BindingKeyId);
-        Assert.Contains(observation.OldBindingTarget, observation.Updated.PendingCleanupTargets ?? []);
-        Assert.True(observation.OldTargetPresent);
+        Assert.Equal(observation.PreviousBindingKeyId, observation.Updated.BindingKeyId);
+        Assert.NotNull(observation.PendingTarget);
+        Assert.True(observation.PendingTargetPresent);
         Assert.Equal(observation.Updated.BindingKeyId, observation.RuntimeBindingKeyId);
         Assert.Equal(2, observation.KeyCount);
 
@@ -102,15 +102,12 @@ public sealed class AccountCleanupRecoveryIntegrationTests
 
         var updated = await context.LoadAsync();
         Assert.NotNull(updated);
-        var oldBindingTarget = AccountKeyTarget.Create(
-            previous.ProviderId,
-            previous.AccountId,
-            previous.BindingKeyId);
+        var pendingTarget = updated.PendingCleanupTargets?.SingleOrDefault();
         return new FailedRebindObservation(
             previous.BindingKeyId,
             updated,
-            oldBindingTarget,
-            context.Keys.Contains(oldBindingTarget),
+            pendingTarget,
+            pendingTarget is not null && context.Keys.Contains(pendingTarget),
             context.Runtime.Configuration?.BindingKeyId,
             context.Keys.Count);
     }
@@ -191,9 +188,12 @@ public sealed class AccountCleanupRecoveryIntegrationTests
 
         var recovered = await context.LoadAsync();
         Assert.NotNull(recovered);
-        Assert.Contains(
+        Assert.Equal(previous.BindingKeyId, recovered.BindingKeyId);
+        Assert.NotNull(recovered.PendingCleanupTargets);
+        Assert.Single(recovered.PendingCleanupTargets);
+        Assert.DoesNotContain(
             AccountKeyTarget.Create(previous.ProviderId, previous.AccountId, previous.BindingKeyId),
-            recovered.PendingCleanupTargets ?? []);
+            recovered.PendingCleanupTargets);
         var removal = await context.Settings.RemoveAsync(CancellationToken.None);
 
         Assert.True(removal.IsSuccess);
@@ -302,8 +302,8 @@ public sealed class AccountCleanupRecoveryIntegrationTests
     private sealed record FailedRebindObservation(
         Guid PreviousBindingKeyId,
         AccountConfiguration Updated,
-        string OldBindingTarget,
-        bool OldTargetPresent,
+        string? PendingTarget,
+        bool PendingTargetPresent,
         Guid? RuntimeBindingKeyId,
         int KeyCount);
 

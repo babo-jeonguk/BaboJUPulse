@@ -9,17 +9,6 @@ namespace BaboJUPulse.Core.Accounts;
 /// </summary>
 internal static class EnrollmentAdmission
 {
-    internal static bool CanReserveSlot(LocalAccountLoadResult load, ProviderId providerId)
-    {
-        ArgumentNullException.ThrowIfNull(load);
-        return load.Accounts.Count < LocalAccountStore.MaximumEnrollmentSlots &&
-            (ProviderEnrollmentPolicy.AllowsMultipleAccounts(providerId.Value) ||
-                !load.Accounts.Any(account => string.Equals(
-                    account.ProviderId,
-                    providerId.Value,
-                    StringComparison.Ordinal)));
-    }
-
     internal static AccountOperationResult EnrollmentLimitFailure() =>
         AccountOperationResult.ProviderFailure(
             new QuotaReadFailure(QuotaFailureKind.EnrollmentLimitReached));
@@ -72,5 +61,27 @@ internal static class EnrollmentAdmission
                 _ => AccountStoreOutcome.ContextUnavailable,
             };
         };
+    }
+
+    /// <summary>
+    /// Builds the durable validator for restoring an existing record's own context during
+    /// rebind rollback. It prevents a rollback from reclaiming a context that a sibling
+    /// Account acquired after the rebind commit.
+    /// </summary>
+    internal static AccountStoreDurableValidator? CreateDurableValidatorForConfiguration(
+        IQuotaProviderComposition composition,
+        AccountConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(composition);
+        ArgumentNullException.ThrowIfNull(configuration);
+
+        var request = new AccountEnrollmentRequest(
+            configuration.Alias,
+            consentGranted: true,
+            configuration.ProviderSettings);
+        return CreateDurableValidator(
+            composition,
+            request,
+            new QuotaAccountId(configuration.AccountId));
     }
 }

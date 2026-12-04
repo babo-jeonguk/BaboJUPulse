@@ -91,14 +91,20 @@ public sealed class CodexProviderComposition :
         ArgumentNullException.ThrowIfNull(existingAccounts);
 
         if (!TryCreateOptions(request.ProviderSettings, out var options) ||
-            options is null ||
-            !CodexHomeIdentity.TryGetEffectiveHome(
-                options.CodexHome,
-                userProfile,
-                out var requestedHome,
-                out _))
+            options is null)
         {
-            return UnsupportedContext();
+            return HasUnavailableExplicitHome(request.ProviderSettings)
+                ? UnavailableContext()
+                : UnsupportedContext();
+        }
+
+        if (!CodexHomeIdentity.TryGetEffectiveHome(
+            options.CodexHome,
+            userProfile,
+            out var requestedHome,
+            out _))
+        {
+            return UnavailableContext();
         }
 
         var requiresExplicitHome = options.CodexHome is null && rebindAccountId is null;
@@ -120,14 +126,20 @@ public sealed class CodexProviderComposition :
             }
 
             if (!TryCreateOptions(existing.ProviderSettings, out var existingOptions) ||
-                existingOptions is null ||
-                !CodexHomeIdentity.TryGetEffectiveHome(
-                    existingOptions.CodexHome,
-                    userProfile,
-                    out var existingHome,
-                    out _))
+                existingOptions is null)
             {
-                return UnsupportedContext();
+                return HasUnavailableExplicitHome(existing.ProviderSettings)
+                    ? UnavailableContext()
+                    : UnsupportedContext();
+            }
+
+            if (!CodexHomeIdentity.TryGetEffectiveHome(
+                existingOptions.CodexHome,
+                userProfile,
+                out var existingHome,
+                out _))
+            {
+                return UnavailableContext();
             }
 
             if (CodexHomeIdentity.AreSame(requestedHome, existingHome))
@@ -139,8 +151,34 @@ public sealed class CodexProviderComposition :
         return null;
     }
 
+    private static bool HasUnavailableExplicitHome(IReadOnlyDictionary<string, string> settings)
+    {
+        if (!settings.TryGetValue(CodexHomeKey, out var home) ||
+            string.IsNullOrWhiteSpace(home))
+        {
+            return false;
+        }
+
+        try
+        {
+            return !Path.IsPathFullyQualified(home) ||
+                !Directory.Exists(Path.GetFullPath(home));
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+        catch (NotSupportedException)
+        {
+            return true;
+        }
+    }
+
     private static QuotaReadFailure UnsupportedContext() =>
         new(QuotaFailureKind.Unsupported);
+
+    private static QuotaReadFailure UnavailableContext() =>
+        new(QuotaFailureKind.ContextUnavailable);
 
     public IQuotaProvider CreateProvider(
         AccountConfiguration configuration,

@@ -32,6 +32,7 @@ internal sealed class AccountRebindTransaction
         AccountEnrollmentRequest request,
         QuotaEnrollment enrollment,
         AccountStoreDurableValidator? durableValidator,
+        AccountStoreDurableValidator? rollbackValidator,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -60,11 +61,13 @@ internal sealed class AccountRebindTransaction
             }
 
             storedRebind = stored.Configuration;
+            secrets.Write(_binding);
 
             var failure = await TryActivateRebindAsync(
                 configuration,
                 storedRebind,
                 secrets,
+                rollbackValidator,
                 cancellationToken).ConfigureAwait(false);
             if (failure is not null)
             {
@@ -86,6 +89,7 @@ internal sealed class AccountRebindTransaction
                 secrets,
                 storedRebind,
                 configuration,
+                rollbackValidator,
                 CancellationToken.None).ConfigureAwait(false))
             {
                 throw CleanupFailure("The rebind cleanup did not complete.", exception);
@@ -103,6 +107,7 @@ internal sealed class AccountRebindTransaction
                 secrets,
                 storedRebind,
                 configuration,
+                rollbackValidator,
                 CancellationToken.None).ConfigureAwait(false)
                 ? AccountOperationResult.StorageFailure
                 : AccountOperationResult.CleanupIncomplete;
@@ -180,7 +185,6 @@ internal sealed class AccountRebindTransaction
             return new StoredRebindAccount(saved, null);
         }
 
-        secrets.Write(_binding);
         return new StoredRebindAccount(saved, updated);
     }
 
@@ -189,6 +193,7 @@ internal sealed class AccountRebindTransaction
         AccountConfiguration previous,
         AccountConfiguration updated,
         AccountSecretSet secrets,
+        AccountStoreDurableValidator? rollbackValidator,
         CancellationToken cancellationToken)
     {
         try
@@ -205,6 +210,7 @@ internal sealed class AccountRebindTransaction
                 secrets,
                 updated,
                 previous,
+                rollbackValidator,
                 CancellationToken.None).ConfigureAwait(false)
                 ? AccountOperationResult.DeferredActivation
                 : AccountOperationResult.CleanupIncomplete;
@@ -215,6 +221,7 @@ internal sealed class AccountRebindTransaction
                 secrets,
                 updated,
                 previous,
+                rollbackValidator,
                 CancellationToken.None).ConfigureAwait(false)
                 ? AccountOperationResult.StorageFailure
                 : AccountOperationResult.CleanupIncomplete;
@@ -225,20 +232,64 @@ internal sealed class AccountRebindTransaction
         AccountSecretSet secrets,
         AccountConfiguration? storedRebind,
         AccountConfiguration previous,
+        AccountStoreDurableValidator? rollbackValidator,
         CancellationToken cancellationToken)
     {
+        if (storedRebind is null)
+        {
+            return secrets.TryDeleteTargets(_binding, out _);
+        }
+
+        var rollbackRecord = previous with
+        {
+            PendingCleanupTargets = AccountCleanupTargets.Add(
+                previous.PendingCleanupTargets,
+                secrets.Binding.Target),
+        };
+        var saved = await AccountBindingService
+            .TryUpdateAsync(
+                _store,
+                storedRebind,
+                rollbackRecord,
+                rollbackValidator,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (!saved.IsSuccess)
+        {
+            if (saved.Outcome is
+                AccountStoreOutcome.ContextConflict or
+                AccountStoreOutcome.ContextRequired or
+                AccountStoreOutcome.ContextUnavailable)
+            {
+                _ = await TryDisableRebindRecordAsync(storedRebind).ConfigureAwait(false);
+            }
+
+            return false;
+        }
+
         if (!secrets.TryDeleteTargets(_binding, out _))
         {
             return false;
         }
 
-        if (storedRebind is null)
+        // The deleted target is now absent. Drop its retry reference; a failure here is
+        // harmless because removal retries an already-absent target.
+        _ = await AccountBindingService
+            .TryUpdateAsync(_store, rollbackRecord, previous, CancellationToken.None)
+            .ConfigureAwait(false);
+        return true;
+    }
+
+    private async Task<bool> TryDisableRebindRecordAsync(AccountConfiguration storedRebind)
+    {
+        if (!storedRebind.Enabled)
         {
             return true;
         }
 
+        var disabled = storedRebind with { Enabled = false };
         var saved = await AccountBindingService
-            .TryUpdateAsync(_store, storedRebind, previous, cancellationToken)
+            .TryUpdateAsync(_store, storedRebind, disabled, CancellationToken.None)
             .ConfigureAwait(false);
         return saved.IsSuccess;
     }

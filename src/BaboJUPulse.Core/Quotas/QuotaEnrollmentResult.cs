@@ -29,4 +29,7 @@ public sealed class QuotaEnrollmentResult
         ArgumentNullException.ThrowIfNull(failure);
         return new QuotaEnrollmentResult(null, failure);
     }
+
+    public static QuotaEnrollmentResult MissingProviderSecret { get; } =
+        new(null, new QuotaReadFailure(QuotaFailureKind.BindingUnavailable));
 }

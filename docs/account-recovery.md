@@ -29,6 +29,12 @@ Only one BaboJUPulse process can own the current user's account collection at a 
 
 If a record was intentionally discarded, protected entries that it named may remain in Windows Credential Manager. Remove only entries you can attribute to that discarded account; BaboJUPulse does not scan or delete unrelated entries.
 
+## Downgrading after multiple Accounts
+
+A build before [ADR-0012](adr/0012-staged-same-provider-accounts.md) reads a collection with repeated Codex or OpenCode Go records, or more than four configured Accounts, as **Read-Only Recovery**. Reverting the application is therefore not a transparent downgrade, even though the version-3 envelope is unchanged.
+
+Before downgrading, use the current build to remove Accounts you do not need and keep a copy of the collection. If a downgraded build already reports Read-Only Recovery, follow the recovery steps above on a copy; do not assume that reinstalling the newer build restores deleted protected entries.
+
 ## What not to do
 
 - Do not delete an unnamed capture generation or credential target to make the warning disappear.

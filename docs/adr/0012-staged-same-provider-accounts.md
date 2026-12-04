@@ -35,7 +35,7 @@ Provider enrollment reserves the new local **QuotaAccountId** before the provide
 
 The first Codex Account may use the documented default home when none is selected. Each additional Codex Account requires an explicitly selected existing home; a blank home is rejected once a Codex Account exists. The executable is independent and is not an identity or a way to bypass duplicate-home detection. The effective home is the explicit setting or, for the first Account only, the documented default resolved from the same user-profile inputs present in the sanitized child environment, never the ambient `CODEX_HOME` of the tray process.
 
-Comparison uses the full path with trailing separators removed and follows supported symlinks and junctions to their final target. Windows comparison is case-insensitive. A path that cannot be resolved fails closed rather than being claimed as distinct from another Account. Existence is required for explicit homes; the default path is normalized even when it does not exist yet so an existing default-home record still participates in collision detection. Windows short-name and subst aliases that the managed path API cannot resolve remain a documented limitation; synthetic tests do not prove live access-control behavior.
+Comparison resolves an existing directory through a Windows file handle and its final volume-GUID path with long component names. Symlinks, junctions, drive substitutions, and short-name aliases therefore resolve to the same physical directory or fail closed; spelling alone never proves a distinct context. Windows comparison is case-insensitive. A path whose identity cannot be read fails closed rather than being claimed as distinct from another Account. Existence is required for explicit homes; the default path is normalized even when it does not exist yet so an existing default-home record still participates in collision detection. Synthetic tests exercise the handle path on Windows but do not prove live access-control behavior.
 
 Distinct homes are not proof of distinct subscriptions. The per-account binding remains authoritative, and raw provider identity is never correlated across Accounts. A same-UUID rebind may keep its own context but must not collide with a sibling.
 
@@ -77,9 +77,10 @@ Rejected. It would infer subscriptions and workspace ownership that the provider
 
 ### Risks and limits
 
-- Windows path identity relies on managed normalization and link resolution. Short-name or subst aliases that it cannot resolve are not proven distinct.
+- Windows path identity depends on opening the selected directory and reading its final path. A path the OS cannot open or resolve is rejected rather than treated as distinct.
 - Live two-home Codex and two-key OpenCode Go reads require separate authorization and are not implied by synthetic tests.
 - Multiple Keys may observe the same workspace; BaboJUPulse does not aggregate quotas or claim verified distinct subscriptions.
+- A downgrade to a build before this ADR is not transparent: that build rejects repeated Codex or OpenCode Go records and collections above its four-Account limit as Read-Only Recovery. Remove extra Accounts with the current build before downgrading, or follow the recovery guide instead of expecting an automatic rollback.
 
 ## References
 

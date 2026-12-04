@@ -97,16 +97,19 @@ public sealed class AccountBindingWorkflow
         QuotaEnrollment enrollment,
         QuotaAccountId accountId,
         AccountStoreDurableValidator durableValidator,
+        Action onDurableCommit,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(accountId.Value, Guid.Empty, nameof(accountId));
         ArgumentNullException.ThrowIfNull(durableValidator);
+        ArgumentNullException.ThrowIfNull(onDurableCommit);
         return BindNewCoreAsync(
             request,
             enrollment,
             providerSecretValue: null,
             accountId,
             durableValidator,
+            onDurableCommit,
             cancellationToken);
     }
 
@@ -116,16 +119,58 @@ public sealed class AccountBindingWorkflow
         QuotaAccountId accountId,
         ReadOnlyMemory<byte> providerSecret,
         AccountStoreDurableValidator durableValidator,
+        Action onDurableCommit,
         CancellationToken cancellationToken)
     {
         ArgumentOutOfRangeException.ThrowIfEqual(accountId.Value, Guid.Empty, nameof(accountId));
         ArgumentNullException.ThrowIfNull(durableValidator);
+        ArgumentNullException.ThrowIfNull(onDurableCommit);
         return BindNewCoreAsync(
             request,
             enrollment,
             providerSecret,
             accountId,
             durableValidator,
+            onDurableCommit,
+            cancellationToken);
+    }
+
+    internal Task<AccountOperationResult> BindNewAsync(
+        AccountEnrollmentRequest request,
+        QuotaEnrollment enrollment,
+        QuotaAccountId accountId,
+        Action onDurableCommit,
+        CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(accountId.Value, Guid.Empty, nameof(accountId));
+        ArgumentNullException.ThrowIfNull(onDurableCommit);
+        return BindNewCoreAsync(
+            request,
+            enrollment,
+            providerSecretValue: null,
+            accountId,
+            durableValidator: null,
+            onDurableCommit,
+            cancellationToken);
+    }
+
+    internal Task<AccountOperationResult> BindNewAsync(
+        AccountEnrollmentRequest request,
+        QuotaEnrollment enrollment,
+        QuotaAccountId accountId,
+        ReadOnlyMemory<byte> providerSecret,
+        Action onDurableCommit,
+        CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfEqual(accountId.Value, Guid.Empty, nameof(accountId));
+        ArgumentNullException.ThrowIfNull(onDurableCommit);
+        return BindNewCoreAsync(
+            request,
+            enrollment,
+            providerSecret,
+            accountId,
+            durableValidator: null,
+            onDurableCommit,
             cancellationToken);
     }
 
@@ -141,6 +186,7 @@ public sealed class AccountBindingWorkflow
             providerSecretValue,
             accountId,
             durableValidator: null,
+            onDurableCommit: null,
             cancellationToken).ConfigureAwait(false);
 
     private async Task<AccountOperationResult> BindNewCoreAsync(
@@ -149,6 +195,7 @@ public sealed class AccountBindingWorkflow
         ReadOnlyMemory<byte>? providerSecretValue,
         QuotaAccountId? accountId,
         AccountStoreDurableValidator? durableValidator,
+        Action? onDurableCommit,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -171,6 +218,7 @@ public sealed class AccountBindingWorkflow
             reservedAccountId,
             secrets,
             durableValidator,
+            onDurableCommit,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -180,6 +228,7 @@ public sealed class AccountBindingWorkflow
         QuotaAccountId accountId,
         AccountSecretSet secrets,
         AccountStoreDurableValidator? durableValidator,
+        Action? onDurableCommit,
         CancellationToken cancellationToken)
     {
         var localStateAttempted = false;
@@ -201,6 +250,7 @@ public sealed class AccountBindingWorkflow
             storedConfiguration = stored.Configuration ??
                 throw new InvalidOperationException(
                     "A successful account store result must carry its configuration.");
+            onDurableCommit?.Invoke();
             localStateAttempted = true;
             if (!await TryCreateLocalStateAsync(enrollment, cancellationToken).ConfigureAwait(false))
             {
@@ -430,6 +480,7 @@ public sealed class AccountBindingWorkflow
             request,
             enrollment,
             durableValidator: null,
+            rollbackValidator: null,
             cancellationToken);
 
     internal Task<AccountOperationResult> RebindAsync(
@@ -437,6 +488,7 @@ public sealed class AccountBindingWorkflow
         AccountEnrollmentRequest request,
         QuotaEnrollment enrollment,
         AccountStoreDurableValidator durableValidator,
+        AccountStoreDurableValidator? rollbackValidator,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(durableValidator);
@@ -445,6 +497,7 @@ public sealed class AccountBindingWorkflow
             request,
             enrollment,
             durableValidator,
+            rollbackValidator,
             cancellationToken);
     }
 
@@ -453,8 +506,15 @@ public sealed class AccountBindingWorkflow
         AccountEnrollmentRequest request,
         QuotaEnrollment enrollment,
         AccountStoreDurableValidator? durableValidator,
+        AccountStoreDurableValidator? rollbackValidator,
         CancellationToken cancellationToken) =>
-        _rebind.RebindAsync(configuration, request, enrollment, durableValidator, cancellationToken);
+        _rebind.RebindAsync(
+            configuration,
+            request,
+            enrollment,
+            durableValidator,
+            rollbackValidator,
+            cancellationToken);
 
     public async Task<AccountOperationResult> RemoveAsync(
         AccountConfiguration configuration,

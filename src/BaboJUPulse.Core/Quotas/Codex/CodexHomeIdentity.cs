@@ -5,10 +5,10 @@ namespace BaboJUPulse.Core.Quotas.Codex;
 /// <summary>
 /// Resolves the effective Codex home used by the sanitized child process and produces a
 /// comparable local directory identity. It never reads Codex configuration or
-/// credential files. Symlinks and junctions are followed to their final target; an
-/// unresolvable path fails closed so an uncertain collision is not reported as a
-/// distinct context. Windows short-name and subst aliases that the managed API cannot
-/// resolve remain a documented limitation of the synthetic comparison.
+/// credential files. On Windows the identity comes from a directory handle and its final
+/// volume-GUID path, so links, junctions, drive substitutions, and short names resolve to
+/// the same physical directory. A path whose identity cannot be read fails closed rather
+/// than being reported as a distinct context.
 /// </summary>
 public static class CodexHomeIdentity
 {
@@ -78,7 +78,9 @@ public static class CodexHomeIdentity
                 return false;
             }
 
-            var resolved = ResolveExistingPath(fullPath);
+            var resolved = Directory.Exists(fullPath)
+                ? ResolveExistingPath(fullPath)
+                : fullPath;
             identity = Normalize(resolved);
             return true;
         }
@@ -107,7 +109,12 @@ public static class CodexHomeIdentity
     public static bool AreSame(string first, string second) =>
         string.Equals(Normalize(first), Normalize(second), StringComparison.Ordinal);
 
-    private static string ResolveExistingPath(string fullPath)
+    private static string ResolveExistingPath(string fullPath) =>
+        OperatingSystem.IsWindows()
+            ? WindowsPathIdentity.ResolveExistingDirectory(fullPath)
+            : ResolveManagedLinkPath(fullPath);
+
+    private static string ResolveManagedLinkPath(string fullPath)
     {
         var root = Path.GetPathRoot(fullPath);
         if (string.IsNullOrEmpty(root))

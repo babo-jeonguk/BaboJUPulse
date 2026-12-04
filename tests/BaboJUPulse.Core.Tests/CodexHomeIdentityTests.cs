@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
@@ -48,6 +49,123 @@ public sealed class CodexHomeIdentityTests
         Assert.True(CodexHomeIdentity.TryGetIdentity(target, out var targetIdentity, out _));
         Assert.True(CodexHomeIdentity.TryGetIdentity(link, out var linkIdentity, out _));
         Assert.True(CodexHomeIdentity.AreSame(targetIdentity, linkIdentity));
+    }
+
+    [Fact]
+    public void RepeatedResolutionIsStableForExplicitAndDefaultHomes()
+    {
+        using var temp = new TempDirectory();
+        var explicitHome = Path.Combine(temp.Root, "explicit-home");
+        var defaultHome = Path.Combine(temp.Root, ".codex");
+        Directory.CreateDirectory(explicitHome);
+        Directory.CreateDirectory(defaultHome);
+
+        Assert.True(CodexHomeIdentity.TryGetEffectiveHome(
+            explicitHome,
+            out var firstExplicit,
+            out _));
+        Assert.True(CodexHomeIdentity.TryGetEffectiveHome(
+            explicitHome,
+            out var secondExplicit,
+            out _));
+        Assert.Equal(firstExplicit, secondExplicit);
+        Assert.True(CodexHomeIdentity.AreSame(firstExplicit, secondExplicit));
+
+        Assert.True(CodexHomeIdentity.TryGetEffectiveHome(
+            configuredHome: null,
+            userProfile: temp.Root,
+            out var firstDefault,
+            out _));
+        Assert.True(CodexHomeIdentity.TryGetEffectiveHome(
+            configuredHome: null,
+            userProfile: temp.Root,
+            out var secondDefault,
+            out _));
+        Assert.Equal(firstDefault, secondDefault);
+        Assert.False(CodexHomeIdentity.AreSame(firstExplicit, firstDefault));
+    }
+
+    [Fact]
+    public async Task WindowsAliasesResolveToTheSamePhysicalIdentityOrFailClosed()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        var home = Path.Combine(temp.Root, "home");
+        Directory.CreateDirectory(home);
+
+        var junction = Path.Combine(temp.Root, "junction-home");
+        if (await TryRunAsync("cmd.exe", $"/c mklink /J \"{junction}\" \"{home}\""))
+        {
+            AssertAliasIdentityOrFailClosed(home, junction);
+        }
+
+        var drive = FindAvailableDrive();
+        if (drive is null)
+        {
+            return;
+        }
+
+        var substitution = drive.Value + ":";
+        if (!await TryRunAsync("subst.exe", $"{substitution} \"{temp.Root}\""))
+        {
+            return;
+        }
+
+        try
+        {
+            AssertAliasIdentityOrFailClosed(
+                home,
+                Path.Combine(substitution + Path.DirectorySeparatorChar, "home"));
+        }
+        finally
+        {
+            _ = await TryRunAsync("subst.exe", $"{substitution} /D");
+        }
+    }
+
+    private static void AssertAliasIdentityOrFailClosed(string original, string alias)
+    {
+        if (!CodexHomeIdentity.TryGetIdentity(alias, out var aliasIdentity, out _))
+        {
+            return;
+        }
+
+        Assert.True(CodexHomeIdentity.TryGetIdentity(original, out var originalIdentity, out _));
+        Assert.True(CodexHomeIdentity.AreSame(originalIdentity, aliasIdentity));
+    }
+
+    private static char? FindAvailableDrive()
+    {
+        foreach (var candidate in "QRSTUVWXYZ")
+        {
+            if (!Directory.Exists(candidate + ":\\"))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task<bool> TryRunAsync(string fileName, string arguments)
+    {
+        var startInfo = new ProcessStartInfo(fileName, arguments)
+        {
+            CreateNoWindow = true,
+            UseShellExecute = false,
+        };
+        using var process = Process.Start(startInfo);
+        if (process is null)
+        {
+            return false;
+        }
+
+        await process.WaitForExitAsync(CancellationToken.None);
+        return process.ExitCode == 0;
     }
 
     [Fact]
@@ -243,7 +361,7 @@ public sealed class CodexHomeIdentityTests
             rebindAccountId: null);
 
         Assert.NotNull(failure);
-        Assert.Equal(QuotaFailureKind.Unsupported, failure.Kind);
+        Assert.Equal(QuotaFailureKind.ContextUnavailable, failure.Kind);
     }
 
     private static AccountEnrollmentRequest CreateRequest(string executable, string home) =>

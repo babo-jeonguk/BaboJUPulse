@@ -61,4 +61,13 @@ public sealed record AccountOperationResult
 
     public static AccountOperationResult CleanupIncomplete { get; } =
         new(false, null, false, false, false, true, null);
+
+    internal static AccountOperationResult FailedEnrollment(QuotaEnrollmentResult result) =>
+        ProviderFailure(result.Failure ?? new QuotaReadFailure(QuotaFailureKind.Malformed));
+
+    internal static AccountOperationResult UnsupportedProvider() =>
+        ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+
+    internal static AccountOperationResult MissingProviderSecret() =>
+        ProviderFailure(new QuotaReadFailure(QuotaFailureKind.BindingUnavailable));
 }

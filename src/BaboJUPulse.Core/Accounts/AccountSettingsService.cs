@@ -69,16 +69,24 @@ public sealed class AccountSettingsService
         }
 
         var failures = 0;
+        var contextFailures = 0;
         foreach (var configuration in load.Accounts)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!await TryLoadAccountAsync(configuration, load.Accounts, cancellationToken).ConfigureAwait(false))
+            var outcome = await TryLoadAccountAsync(configuration, load.Accounts, cancellationToken)
+                .ConfigureAwait(false);
+            if (!outcome.Succeeded)
             {
                 failures++;
             }
+
+            if (outcome.IsContextFailure)
+            {
+                contextFailures++;
+            }
         }
 
-        if (failures > 0)
+        if (failures > 0 && contextFailures == 0)
         {
             _showMessage("One or more saved accounts could not be started. Rebind or remove the affected account.");
         }
@@ -86,7 +94,7 @@ public sealed class AccountSettingsService
         return load;
     }
 
-    private async Task<bool> TryLoadAccountAsync(
+    private async Task<(bool Succeeded, bool IsContextFailure)> TryLoadAccountAsync(
         AccountConfiguration configuration,
         IReadOnlyList<AccountConfiguration> accounts,
         CancellationToken cancellationToken)
@@ -101,14 +109,14 @@ public sealed class AccountSettingsService
         if (!configuration.Enabled)
         {
             runtime.PublishDisabled();
-            return true;
+            return (true, false);
         }
 
         if (ValidateActivationContext(configuration, accounts) is { } contextFailure)
         {
             runtime.PublishContextFailure();
             _showMessage(AccountActivationContextGuard.FormatMessage(contextFailure.Failure));
-            return false;
+            return (false, true);
         }
 
         var key = _binding.ReadKey(configuration);
@@ -121,7 +129,7 @@ public sealed class AccountSettingsService
 
             runtime.PublishBindingFailure();
             _showMessage(FormatBindingFailureMessage(configuration));
-            return false;
+            return (false, false);
         }
 
         try
@@ -132,15 +140,15 @@ public sealed class AccountSettingsService
             if (activation != QuotaActivationOutcome.Activated)
             {
                 _showMessage("A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.");
-                return false;
+                return (false, false);
             }
 
-            return true;
+            return (true, false);
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
             runtime.PublishBindingFailure();
-            return false;
+            return (false, false);
         }
         finally
         {

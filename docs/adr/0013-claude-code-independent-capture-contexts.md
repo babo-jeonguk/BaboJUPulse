@@ -92,7 +92,7 @@ Rejected. With sibling Accounts, the presence or absence of any generation direc
 - A same-user process can replace or repoint a directory after the identity check. The app does not pin the handle across the CLI launch or defend against a malicious same-user process.
 - A copied forwarding command, broadcast wrapper, shared credential, or project/managed status line can defeat the intended routing.
 - Distinct directories are not proof of distinct subscriptions.
-- A downgrade to a build before this ADR reads repeated Claude Code records or more than four Accounts as **Read-Only Recovery**. Remove extra Accounts with the current build before downgrading, or follow the recovery guide instead of expecting a transparent rollback.
+- A downgrade to a build before this ADR treats a second Claude Code record as a single-account problem and can make the collection **Read-Only Recovery**. A build before [ADR-0012](0012-staged-same-provider-accounts.md) also rejects more than four Accounts. Remove extra Accounts with the current build before downgrading, or follow the recovery guide instead of expecting a transparent rollback.
 - Windows-native path aliases, DPI, keyboard, and work-area behavior still require the separate runtime acceptance gate; synthetic tests do not prove live access-control or provider behavior.
 
 ## References

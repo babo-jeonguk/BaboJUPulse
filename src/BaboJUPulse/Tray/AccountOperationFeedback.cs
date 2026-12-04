@@ -77,7 +77,7 @@ internal sealed class AccountOperationFeedback
         QuotaFailureKind.PermissionDenied => "The provider denied quota access. Check the account permissions or subscription, then replace or remove the account.",
         QuotaFailureKind.Unsupported => "This account does not expose a supported subscription quota.",
         QuotaFailureKind.DuplicateContext => "Another account already uses this local context directory. Select a distinct existing directory for the new account.",
-        QuotaFailureKind.ContextRequired => "Select an existing local context directory for this account. A saved legacy account without one must be removed and re-enrolled before adding a sibling.",
+        QuotaFailureKind.ContextRequired => "Select an existing local context directory for this account.",
         QuotaFailureKind.ContextUnavailable => "The local context directory could not be resolved safely. Select an existing directory and try again.",
         QuotaFailureKind.EnrollmentLimitReached => "The account was not added because the local limit, the provider's one-account limit, or another in-flight add prevented it. Remove an account or wait for the other operation, then try again.",
         QuotaFailureKind.Transient => "The provider did not respond. Try again later.",

@@ -123,6 +123,46 @@ public sealed class ClaudeCodeCaptureIsolationTests
     }
 
     [Fact]
+    public async Task EnableRevalidatesTheDeclaredContextAndKeepsTheRecord()
+    {
+        using var fixture = new IsolationFixture();
+        var account = await fixture.EnrollAsync(fixture.CreateDirectory("first"));
+        Assert.True((await fixture.DisableAsync(account)).IsSuccess);
+        Directory.Delete(IsolationFixture.ConfigDirectory(account), recursive: true);
+
+        var enabled = await fixture.EnableAsync(account);
+
+        Assert.False(enabled.IsSuccess);
+        Assert.Equal(QuotaFailureKind.ContextUnavailable, enabled.Failure?.Kind);
+        Assert.False(fixture.IsEnabled(account.AccountId));
+        Assert.NotNull(await fixture.LoadAsync(account.AccountId));
+    }
+
+    [Fact]
+    public async Task RestartKeepsAHealthyContextActiveWhenItsSiblingDirectoryIsMissing()
+    {
+        using var fixture = new IsolationFixture();
+        var first = await fixture.EnrollAsync(fixture.CreateDirectory("first"));
+        var second = await fixture.EnrollAsync(fixture.CreateDirectory("second"));
+        Assert.True(fixture.Write(first, 25, "session-a"));
+        Directory.Delete(IsolationFixture.ConfigDirectory(second), recursive: true);
+
+        await fixture.RestartAsync();
+
+        Assert.True(fixture.IsEnabled(first.AccountId));
+        Assert.NotEqual(
+            QuotaRefreshStatus.ContextUnavailable,
+            fixture.GetState(first.AccountId)?.Status);
+        Assert.False(fixture.IsEnabled(second.AccountId));
+        Assert.Equal(
+            QuotaRefreshStatus.ContextUnavailable,
+            fixture.GetState(second.AccountId)?.Status);
+        Assert.NotNull(await fixture.LoadAsync(second.AccountId));
+        Assert.True((await fixture.RemoveAsync(second)).IsSuccess);
+        Assert.True(fixture.IsEnabled(first.AccountId));
+    }
+
+    [Fact]
     public async Task RestartPreservesBothHealthyContextsAndTheirOriginalContent()
     {
         using var fixture = new IsolationFixture();
@@ -213,8 +253,29 @@ internal sealed class IsolationFixture : IDisposable
     internal string ReadSnapshotText(AccountConfiguration configuration) =>
         File.ReadAllText(Paths(configuration).SnapshotPath);
 
+    internal static string ConfigDirectory(AccountConfiguration configuration) =>
+        configuration.ProviderSettings[ClaudeCodeProviderComposition.ConfigDirectoryKey];
+
+    internal QuotaAccountState? GetState(Guid accountId) =>
+        _runtimes.TryGet(new QuotaAccountId(accountId), out var runtime)
+            ? runtime.GetCurrentState()
+            : null;
+
+    internal bool IsEnabled(Guid accountId) =>
+        _runtimes.TryGet(new QuotaAccountId(accountId), out var runtime) && runtime.IsEnabled;
+
     internal async Task<AccountOperationResult> RemoveAsync(AccountConfiguration configuration) =>
         await _settings.RemoveAsync(
+            new QuotaAccountId(configuration.AccountId),
+            CancellationToken.None);
+
+    internal async Task<AccountOperationResult> DisableAsync(AccountConfiguration configuration) =>
+        await _settings.DisableAsync(
+            new QuotaAccountId(configuration.AccountId),
+            CancellationToken.None);
+
+    internal async Task<AccountOperationResult> EnableAsync(AccountConfiguration configuration) =>
+        await _settings.EnableAsync(
             new QuotaAccountId(configuration.AccountId),
             CancellationToken.None);
 

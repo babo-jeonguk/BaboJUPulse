@@ -107,6 +107,10 @@ public sealed class ClaudeCodeContextTests
         var sameDirectory = Configuration(first.ProviderSettings[ClaudeCodeProviderComposition.ConfigDirectoryKey]);
 
         Assert.Null(composition.ValidateActivationContext(first, [first]));
+        Assert.Null(composition.ValidateActivationContext(first, [first, missing]));
+        Assert.Equal(
+            QuotaFailureKind.ContextUnavailable,
+            composition.ValidateActivationContext(missing, [first, missing])?.Kind);
         Assert.Equal(
             QuotaFailureKind.ContextUnavailable,
             composition.ValidateActivationContext(missing, [missing])?.Kind);
@@ -152,6 +156,7 @@ public sealed class ClaudeCodeContextTests
         Assert.Equal(2, await fixture.AccountCountAsync());
         var generations = await fixture.ReadGenerationsAsync();
         Assert.Equal(2, generations.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(2, (await fixture.ReadConfigDirectoriesAsync()).Distinct(StringComparer.Ordinal).Count());
     }
 
     private static AccountEnrollmentRequest Request(string? configDirectory = null)
@@ -255,6 +260,12 @@ public sealed class ClaudeCodeContextTests
             (await _store.Store.LoadAsync(CancellationToken.None)).Accounts
                 .Select(account =>
                     account.ProviderSettings[ClaudeCodeProviderComposition.CaptureGenerationKey])
+                .ToArray();
+
+        internal async Task<string[]> ReadConfigDirectoriesAsync() =>
+            (await _store.Store.LoadAsync(CancellationToken.None)).Accounts
+                .Select(account =>
+                    account.ProviderSettings[ClaudeCodeProviderComposition.ConfigDirectoryKey])
                 .ToArray();
 
         internal async Task<int> AccountCountAsync() =>

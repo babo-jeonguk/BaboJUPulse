@@ -3,13 +3,16 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Add Claude Code account"
         Width="540"
+        MaxHeight="760"
         SizeToContent="Height"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
   <Border Padding="18">
-    <StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
       <TextBlock Text="Monitor one Claude Code status line context"
                  FontSize="16"
                  FontWeight="SemiBold"
@@ -94,6 +97,7 @@
                 IsDefault="True"
                 Click="OnConfirmClick" />
       </StackPanel>
-    </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
   </Border>
 </Window>

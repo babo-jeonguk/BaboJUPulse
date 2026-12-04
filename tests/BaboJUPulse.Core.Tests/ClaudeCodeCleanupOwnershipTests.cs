@@ -81,6 +81,27 @@ public sealed class ClaudeCodeCleanupOwnershipTests
         Assert.False(System.IO.Directory.Exists(paths.GenerationDirectory));
     }
 
+    [Fact]
+    public async Task RemovalIsIdempotentForAnAlreadyRemovedNamedTarget()
+    {
+        using var temporary = new TempCaptureRoot();
+        var composition = new ClaudeCodeProviderComposition(
+            TimeProvider.System,
+            temporary.Directory);
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        Assert.True(await CreateEnrollmentAsync(composition, generation, context));
+
+        Assert.True(await composition.RemoveLocalStateAsync(
+            Settings(generation, context),
+            CancellationToken.None));
+        Assert.True(await composition.RemoveLocalStateAsync(
+            Settings(generation, context),
+            CancellationToken.None));
+        Assert.False(System.IO.Directory.Exists(
+            ClaudeCodeCapturePaths.Create(temporary.Directory, generation).GenerationDirectory));
+    }
+
     private static Task<bool> CreateEnrollmentAsync(
         ClaudeCodeProviderComposition composition,
         Guid generation,

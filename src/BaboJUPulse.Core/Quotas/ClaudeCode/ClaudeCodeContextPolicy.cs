@@ -116,9 +116,23 @@ internal static class ClaudeCodeContextPolicy
                 continue;
             }
 
-            if (!TryResolveExistingIdentity(existing, out var existingIdentity, out var existingFailure))
+            if (!ClaudeCodeConfigDirectory.TryReadStoredDirectory(
+                existing.ProviderSettings,
+                out var existingDirectory))
             {
-                return existingFailure;
+                // A legacy sibling has no declared context, so the intended routing cannot
+                // be established for either record until it is removed and re-enrolled.
+                return new QuotaReadFailure(QuotaFailureKind.ContextRequired);
+            }
+
+            if (!ClaudeCodeConfigDirectory.TryGetIdentity(
+                existingDirectory,
+                out var existingIdentity,
+                out _))
+            {
+                // A missing sibling directory is that Account's own failure. It must not
+                // block this healthy Account from activating.
+                continue;
             }
 
             if (string.Equals(identity, existingIdentity, StringComparison.Ordinal))

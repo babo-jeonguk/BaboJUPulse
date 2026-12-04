@@ -198,7 +198,7 @@ public sealed class LocalAccountStoreTests
     }
 
     [Fact]
-    public async Task DuplicatePassiveProviderCollectionIsReadOnly()
+    public async Task TwoClaudeLocalCaptureRecordsWithDistinctGenerationsLoadForPerAccountValidation()
     {
         using var temp = new AccountStoreTestSupport.TempStore();
         var first = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration(
@@ -212,11 +212,10 @@ public sealed class LocalAccountStoreTests
         var load = await temp.Store.LoadAsync(CancellationToken.None);
         var result = await temp.Store.RemoveAsync(first.AccountId, CancellationToken.None);
 
-        Assert.True(load.IsReadOnly);
-        Assert.Empty(load.Accounts);
-        Assert.Contains(load.Problems, problem =>
-            problem.Kind == AccountCollectionProblemKind.DuplicateProvider);
-        Assert.Equal(AccountStoreOutcome.ReadOnly, result.Outcome);
+        Assert.False(load.IsReadOnly);
+        Assert.Equal(2, load.Accounts.Count);
+        Assert.Empty(load.Problems);
+        Assert.Equal(AccountStoreOutcome.Success, result.Outcome);
     }
 
     [Fact]
@@ -262,7 +261,7 @@ public sealed class LocalAccountStoreTests
     }
 
     [Fact]
-    public async Task DuplicatePassiveProviderIsRejectedWithoutChangingTheExistingRecord()
+    public async Task AdditionalClaudeRecordsAreStoredIndependently()
     {
         using var temp = new AccountStoreTestSupport.TempStore();
         var first = AccountStoreTestSupport.TempStore.CreateLocalCaptureConfiguration(
@@ -275,10 +274,11 @@ public sealed class LocalAccountStoreTests
 
         var result = await temp.Store.AddAsync(second, CancellationToken.None);
 
-        Assert.Equal(AccountStoreOutcome.DuplicateProvider, result.Outcome);
+        Assert.Equal(AccountStoreOutcome.Success, result.Outcome);
         var load = await temp.Store.LoadAsync(CancellationToken.None);
-        Assert.Single(load.Accounts);
-        Assert.Equal(first.AccountId, load.Accounts[0].AccountId);
+        Assert.Equal(2, load.Accounts.Count);
+        Assert.Contains(load.Accounts, account => account.AccountId == first.AccountId);
+        Assert.Contains(load.Accounts, account => account.AccountId == second.AccountId);
     }
 
     [Fact]

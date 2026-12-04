@@ -127,15 +127,9 @@ public sealed class AntigravityProviderComposition :
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(providerSettings);
-        if (TryReadGeneration(providerSettings, out var generation))
-        {
-            return Task.FromResult(_store.Remove(generation, cancellationToken));
-        }
-
-        // Without a usable generation no owned target can be named. Claim success only
-        // when no app-owned generation directory exists at all; another account's state
-        // makes the result explicitly incomplete rather than being scanned or deleted.
-        return Task.FromResult(!_store.HasGenerationState());
+        return Task.FromResult(
+            TryReadGenerationAndContext(providerSettings, out var generation, out var contextMarker) &&
+            _store.Remove(generation, contextMarker, cancellationToken));
     }
 
     private QuotaEnrollmentResult CreateResult(
@@ -175,13 +169,17 @@ public sealed class AntigravityProviderComposition :
             [IdentityMarkerKey] = identityMarker,
         });
 
-    private static bool TryReadGeneration(
+    private static bool TryReadGenerationAndContext(
         IReadOnlyDictionary<string, string> settings,
-        out Guid generation)
+        out Guid generation,
+        out Guid contextMarker)
     {
         generation = Guid.Empty;
+        contextMarker = Guid.Empty;
         return settings.TryGetValue(CaptureGenerationKey, out var generationText) &&
-            Guid.TryParseExact(generationText, "D", out generation);
+            Guid.TryParseExact(generationText, "D", out generation) &&
+            settings.TryGetValue(CaptureContextKey, out var contextText) &&
+            Guid.TryParseExact(contextText, "D", out contextMarker);
     }
 
     private static bool TryReadIntendedEmail(

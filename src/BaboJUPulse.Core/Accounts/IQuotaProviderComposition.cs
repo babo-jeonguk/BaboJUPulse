@@ -89,6 +89,20 @@ public interface IProviderEnrollmentContextValidator
 }
 
 /// <summary>
+/// Optional provider-local guard evaluated before a persisted Account is activated on
+/// restart or re-enable. It rechecks the saved local context against the complete
+/// collection, so a directory that became unavailable or collides with a sibling is
+/// reported as an account-local failure instead of starting a refresh. It must not
+/// perform a provider request, read directory contents, or inspect credentials.
+/// </summary>
+public interface IProviderActivationContextValidator
+{
+    QuotaReadFailure? ValidateActivationContext(
+        AccountConfiguration configuration,
+        IReadOnlyList<AccountConfiguration> accounts);
+}
+
+/// <summary>
 /// Optional capability for a provider whose account is authorized by a key that
 /// BaboJUPulse owns. The key is transient input and never part of the shared request.
 /// </summary>

@@ -291,6 +291,15 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             suspended: true);
     }
 
+    public void PublishContextFailure()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        _enabled = false;
+        PublishLocalState(
+            QuotaRefreshStatus.ContextUnavailable,
+            suspended: true);
+    }
+
     public async Task<bool> StopAsync()
     {
         QuotaRefreshCoordinator? coordinator;

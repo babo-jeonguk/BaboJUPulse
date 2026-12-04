@@ -278,7 +278,10 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         var localCapture = state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
         if (!isEnabled &&
             state.Failure is null &&
-            state.Status is not (QuotaRefreshStatus.BindingUnavailable or QuotaRefreshStatus.ActivationDeferred))
+            state.Status is not (
+                QuotaRefreshStatus.BindingUnavailable or
+                QuotaRefreshStatus.ActivationDeferred or
+                QuotaRefreshStatus.ContextUnavailable))
         {
             return state.Observation is null
                 ? "Quota monitoring is paused."
@@ -329,6 +332,9 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                     : "The local account binding is unavailable. Rebind or remove the account.",
             QuotaRefreshStatus.ActivationDeferred => "A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.",
             QuotaRefreshStatus.Deferred => "The provider asked to wait longer than the supported retry window. Quota monitoring is paused; re-enable it later to retry.",
+            QuotaRefreshStatus.ContextUnavailable => localCapture
+                ? "The declared Claude Code configuration directory is unavailable or conflicts with another account. Restore it, or remove this account and enroll again with an existing context."
+                : "The declared local context directory is unavailable or conflicts with another account. Restore it, or remove this account and enroll again with an existing context.",
             _ => "Quota status is unavailable.",
         };
 

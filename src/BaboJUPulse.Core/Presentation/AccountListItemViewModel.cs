@@ -111,6 +111,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
             QuotaRefreshStatus.BindingUnavailable => "Binding unavailable",
             QuotaRefreshStatus.ActivationDeferred => "Deferred",
             QuotaRefreshStatus.Deferred => "Paused",
+            QuotaRefreshStatus.ContextUnavailable => "Context unavailable",
             _ => "Unavailable",
         };
     }

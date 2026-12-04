@@ -13,24 +13,6 @@ internal sealed record AntigravityMarkerReadResult(
 /// </summary>
 internal static class AntigravityMarkerFile
 {
-    internal static bool HasGenerationState(string rootDirectory)
-    {
-        try
-        {
-            return Directory.Exists(rootDirectory) &&
-                Directory.EnumerateDirectories(rootDirectory)
-                    .Any(path => Guid.TryParseExact(Path.GetFileName(path), "D", out _));
-        }
-        catch (IOException)
-        {
-            return true;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return true;
-        }
-    }
-
     internal static AntigravityMarkerReadResult Read(PassiveCapturePaths paths)
     {
         var file = PassiveCaptureFileOperations.ReadBounded(paths.MarkerPath);

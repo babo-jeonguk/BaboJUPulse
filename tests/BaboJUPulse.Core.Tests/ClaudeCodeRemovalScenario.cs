@@ -220,14 +220,24 @@ internal static class RemovalScenarioActions
 {
     internal static async Task<AccountConfiguration> EnrollAsync(ClaudeCodeRemovalServices services)
     {
-        var request = new AccountEnrollmentRequest(
-            "Claude Code",
-            consentGranted: true,
-            new Dictionary<string, string>(StringComparer.Ordinal));
+        var request = CreateEnrollmentRequest(services.Store.Directory);
         var result = await services.Enrollment.EnrollAsync(request, CancellationToken.None);
         Assert.True(result.IsSuccess);
         return (await services.Store.Store.LoadAsync(CancellationToken.None)).Configuration ??
             throw new InvalidOperationException("The test account was not persisted.");
+    }
+
+    internal static AccountEnrollmentRequest CreateEnrollmentRequest(string storeDirectory)
+    {
+        var configDirectory = Path.Combine(storeDirectory, "claude-config");
+        Directory.CreateDirectory(configDirectory);
+        return new AccountEnrollmentRequest(
+            "Claude Code",
+            consentGranted: true,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [ClaudeCodeProviderComposition.ConfigDirectoryKey] = configDirectory,
+            });
     }
 
     internal static PassiveCapturePaths Paths(

@@ -52,10 +52,10 @@ public sealed class AccountEnrollmentReservationTests
     {
         var reservations = new AccountEnrollmentReservations();
 
-        Assert.True(reservations.TryReserve("claude-code", existingAccountCount: 0));
-        Assert.False(reservations.TryReserve("claude-code", existingAccountCount: 0));
-        reservations.Release("claude-code");
-        Assert.True(reservations.TryReserve("claude-code", existingAccountCount: 0));
+        Assert.True(reservations.TryReserve("antigravity", existingAccountCount: 0));
+        Assert.False(reservations.TryReserve("antigravity", existingAccountCount: 0));
+        reservations.Release("antigravity");
+        Assert.True(reservations.TryReserve("antigravity", existingAccountCount: 0));
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public sealed class AccountEnrollmentReservationTests
     [Fact]
     public async Task PassiveProviderStillRejectsASecondEnrollment()
     {
-        using var environment = MultiAccountEnrollmentEnvironment.Create("claude-code");
+        using var environment = MultiAccountEnrollmentEnvironment.Create("antigravity");
         var first = await environment.EnrollAsync("Work");
         var readsAfterFirst = environment.Composition.EnrollCalls;
         var second = await environment.EnrollAsync("Personal");

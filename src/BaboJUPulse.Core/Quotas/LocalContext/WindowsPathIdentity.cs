@@ -3,7 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace BaboJUPulse.Core.Quotas.Codex;
+namespace BaboJUPulse.Core.Quotas.LocalContext;
 
 /// <summary>
 /// Resolves an existing Windows directory through an OS handle. The final normalized path
@@ -32,7 +32,7 @@ internal static class WindowsPathIdentity
         if (handle.IsInvalid)
         {
             throw new IOException(
-                "The Codex home directory could not be opened for identity resolution.",
+                "The local context directory could not be opened for identity resolution.",
                 CreateWin32Exception());
         }
 
@@ -50,18 +50,18 @@ internal static class WindowsPathIdentity
         if (written == 0)
         {
             throw new IOException(
-                "The Codex home directory identity could not be read.",
+                "The local context directory identity could not be read.",
                 CreateWin32Exception());
         }
 
         if (written > buffer.Length)
         {
-            throw new IOException("The Codex home directory path is too long.");
+            throw new IOException("The local context directory path is too long.");
         }
 
         if (written == buffer.Length)
         {
-            throw new IOException("The Codex home directory path could not be terminated.");
+            throw new IOException("The local context directory path could not be terminated.");
         }
 
         return new string(buffer, 0, (int)written);

@@ -31,7 +31,7 @@ internal static class AccountManagerComposition
             inputs.Store,
             runtimes,
             CreateEnrollment(inputs, runtimes, bindingWorkflow),
-            CreateSettings(inputs, binding, runtimes, bindingWorkflow));
+            CreateSettings(inputs, binding, runtimes, bindingWorkflow, resolver));
     }
 
     private static AccountRuntimeSet CreateRuntimes(
@@ -62,13 +62,15 @@ internal static class AccountManagerComposition
         AccountManagerInputs inputs,
         AccountBindingService binding,
         AccountRuntimeSet runtimes,
-        AccountBindingWorkflow bindingWorkflow) =>
+        AccountBindingWorkflow bindingWorkflow,
+        QuotaProviderCompositionResolver resolver) =>
         new(
             inputs.Store,
             runtimes,
             binding,
             bindingWorkflow,
-            inputs.ShowMessage);
+            inputs.ShowMessage,
+            resolver);
 
     private static AccountEnrollmentCoordinator CreateEnrollment(
         AccountManagerInputs inputs,

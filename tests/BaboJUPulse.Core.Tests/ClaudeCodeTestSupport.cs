@@ -122,7 +122,9 @@ internal static class ClaudeCodeProviderTestFactory
         var root = CreateRoot();
         var time = new ManualTimeProvider(start);
         var composition = new ClaudeCodeProviderComposition(time, root);
-        var enrollment = await EnrollAsync(composition);
+        var configDirectory = Path.Combine(root, "claude-config");
+        Directory.CreateDirectory(configDirectory);
+        var enrollment = await EnrollAsync(composition, configDirectory);
         Assert.True(await composition.CreateLocalStateAsync(
             enrollment.ProviderSettings,
             CancellationToken.None));
@@ -150,12 +152,17 @@ internal static class ClaudeCodeProviderTestFactory
         return root;
     }
 
-    private static async Task<QuotaEnrollment> EnrollAsync(ClaudeCodeProviderComposition composition)
+    private static async Task<QuotaEnrollment> EnrollAsync(
+        ClaudeCodeProviderComposition composition,
+        string configDirectory)
     {
         var request = new AccountEnrollmentRequest(
             "Claude Code",
             consentGranted: true,
-            new Dictionary<string, string>(StringComparer.Ordinal));
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [ClaudeCodeProviderComposition.ConfigDirectoryKey] = configDirectory,
+            });
         var result = await composition.EnrollAsync(request, CancellationToken.None);
         return result.Enrollment ??
             throw new InvalidOperationException("The Claude Code test enrollment failed.");

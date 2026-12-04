@@ -12,6 +12,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 {
     private readonly Dictionary<Guid, QuotaAccountState> _states = [];
     private readonly Dictionary<Guid, bool> _enabled = [];
+    private readonly List<Guid> _accountOrder = [];
     private AccountListItemViewModel? _selectedAccount;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -49,6 +50,38 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 
     public bool HasSelection => SelectedAccount is not null;
 
+    public IReadOnlyList<Guid> AccountOrder => _accountOrder;
+
+    /// <summary>
+    /// Applies a committed local-ID order. Existing item instances move without changing
+    /// the selected <see cref="QuotaAccountId"/>; identifiers absent from the order
+    /// append deterministically.
+    /// </summary>
+    public void ApplyAccountOrder(IReadOnlyList<Guid> accountOrder)
+    {
+        ArgumentNullException.ThrowIfNull(accountOrder);
+
+        _accountOrder.Clear();
+        _accountOrder.AddRange(accountOrder.Distinct());
+        if (_accountOrder.Count == 0)
+        {
+            return;
+        }
+
+        var ordered = Items
+            .OrderBy(item => OrderRank(item.AccountId.Value))
+            .ThenBy(item => item.AccountId.Value.ToString("N", System.Globalization.CultureInfo.InvariantCulture), StringComparer.Ordinal)
+            .ToArray();
+        for (var target = 0; target < ordered.Length; target++)
+        {
+            var current = Items.IndexOf(ordered[target]);
+            if (current != target)
+            {
+                Items.Move(current, target);
+            }
+        }
+    }
+
     public void Update(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
         var key = accountId.Value;
@@ -76,7 +109,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         if (item is null)
         {
             item = new AccountListItemViewModel(accountId);
-            Items.Add(item);
+            Items.Insert(FindInsertIndex(key), item);
         }
 
         item.Update(state, isEnabled);
@@ -98,6 +131,62 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         }
 
         RefreshDisambiguators();
+    }
+
+    private int FindInsertIndex(Guid accountId)
+    {
+        if (_accountOrder.Count == 0)
+        {
+            return Items.Count;
+        }
+
+        var rank = OrderRank(accountId);
+        if (rank >= 0)
+        {
+            for (var index = 0; index < Items.Count; index++)
+            {
+                var otherRank = OrderRank(Items[index].AccountId.Value);
+                if (otherRank < 0 || otherRank > rank)
+                {
+                    return index;
+                }
+            }
+
+            return Items.Count;
+        }
+
+        var firstUnlisted = 0;
+        while (firstUnlisted < Items.Count && OrderRank(Items[firstUnlisted].AccountId.Value) >= 0)
+        {
+            firstUnlisted++;
+        }
+
+        var key = accountId.ToString("N", System.Globalization.CultureInfo.InvariantCulture);
+        for (var index = firstUnlisted; index < Items.Count; index++)
+        {
+            if (OrderRank(Items[index].AccountId.Value) < 0 &&
+                string.CompareOrdinal(
+                    Items[index].AccountId.Value.ToString("N", System.Globalization.CultureInfo.InvariantCulture),
+                    key) > 0)
+            {
+                return index;
+            }
+        }
+
+        return Items.Count;
+    }
+
+    private int OrderRank(Guid accountId)
+    {
+        for (var index = 0; index < _accountOrder.Count; index++)
+        {
+            if (_accountOrder[index] == accountId)
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     private void RefreshDisambiguators()

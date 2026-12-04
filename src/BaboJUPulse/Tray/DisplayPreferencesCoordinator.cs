@@ -62,7 +62,7 @@ internal sealed class DisplayPreferencesCoordinator
                 DisplayPreferencesLoadStatus.Invalid);
         }
 
-        Apply(load.Preferences, useLegacyTooltipOrder: !load.IsCustomized);
+        Apply(load.Preferences, useLegacyTooltipOrder: load.Preferences.HasDefaultMetricPresentation);
         _viewModel.ShowPreferencesNotice(load.RecoveryMessage);
     }
 
@@ -168,7 +168,7 @@ internal sealed class DisplayPreferencesCoordinator
         else
         {
             _applied = built;
-            Apply(built, useLegacyTooltipOrder: false);
+            Apply(built, useLegacyTooltipOrder: built.HasDefaultMetricPresentation);
         }
 
         _viewModel.ShowPreferencesNotice(null);

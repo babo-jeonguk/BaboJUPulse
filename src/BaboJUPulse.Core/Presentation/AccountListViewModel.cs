@@ -69,7 +69,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         }
 
         var ordered = Items
-            .OrderBy(item => OrderRank(item.AccountId.Value))
+            .OrderBy(item => OrderSortKey(item.AccountId.Value))
             .ThenBy(item => item.AccountId.Value.ToString("N", System.Globalization.CultureInfo.InvariantCulture), StringComparer.Ordinal)
             .ToArray();
         for (var target = 0; target < ordered.Length; target++)
@@ -187,6 +187,12 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         }
 
         return -1;
+    }
+
+    private int OrderSortKey(Guid accountId)
+    {
+        var rank = OrderRank(accountId);
+        return rank < 0 ? int.MaxValue : rank;
     }
 
     private void RefreshDisambiguators()

@@ -137,6 +137,38 @@ public sealed class DisplayPreferencesPresentationTests
     }
 
     [Fact]
+    public void ApplyingASubsetOrderToAPopulatedListAppendsUnlistedAccounts()
+    {
+        var viewModel = CreateViewModel();
+        var first = QuotaAccountId.New();
+        var second = QuotaAccountId.New();
+        viewModel.UpdateQuota(first, State(first, "first", "codex"), isEnabled: true);
+        viewModel.UpdateQuota(second, State(second, "second", "codex"), isEnabled: true);
+
+        viewModel.AccountList.ApplyAccountOrder([first.Value]);
+
+        Assert.Equal(
+            [first.Value, second.Value],
+            viewModel.AccountList.Items.Select(item => item.AccountId.Value));
+    }
+
+    [Fact]
+    public void AccountOrderOnlyPreferencesKeepTheLegacyTooltipOrder()
+    {
+        var viewModel = CreateViewModel();
+        viewModel.UpdateCpu(Cpu(7.5));
+        viewModel.UpdateRam(Ram(4, 16));
+        viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(38.2));
+        var preferences = DisplayPreferences.Default with { AccountOrder = [Guid.NewGuid()] };
+
+        viewModel.ApplyDisplayPreferences(
+            preferences,
+            useLegacyTooltipOrder: preferences.HasDefaultMetricPresentation);
+
+        Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU 38.2%", viewModel.TrayText);
+    }
+
+    [Fact]
     public void UnlistedAccountAppendsDeterministicallyAndAliasChangeDoesNotMoveIt()
     {
         var viewModel = CreateViewModel();

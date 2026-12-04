@@ -15,7 +15,10 @@ public sealed record AccountOrderEntry(Guid AccountId, string ProviderName, stri
             CultureInfo.CurrentCulture,
             $"{ProviderName} · {Alias}{(Enabled ? string.Empty : " (disabled)")} ({AccountId.ToString("N", CultureInfo.InvariantCulture)[..6]})");
 
-    public string AccessibleName => $"{ProviderName}, {Alias}, {(Enabled ? "enabled" : "disabled")}";
+    public string AccessibleName =>
+        string.Create(
+            CultureInfo.CurrentCulture,
+            $"{ProviderName}, {Alias}, {(Enabled ? "enabled" : "disabled")}, account {AccountId.ToString("N", CultureInfo.InvariantCulture)[..6]}");
 }
 
 /// <summary>
@@ -80,7 +83,7 @@ public sealed class DisplayPreferencesDraft
 
         foreach (var metric in preferences.Metrics)
         {
-            Metrics.Add(new DisplayMetricPreferenceDraft(metric.Id, metric.Visible));
+            AddMetric(metric.Id, metric.Visible);
         }
 
         var currentIds = accounts.Select(account => account.AccountId).ToArray();
@@ -105,22 +108,27 @@ public sealed class DisplayPreferencesDraft
 
     public bool ResetRequested { get; private set; }
 
-    public bool MoveMetricUp(int index) => Move(Metrics, index, -1);
+    public bool MoveMetricUp(int index) => MoveAndClearReset(Metrics, index, -1);
 
-    public bool MoveMetricDown(int index) => Move(Metrics, index, 1);
+    public bool MoveMetricDown(int index) => MoveAndClearReset(Metrics, index, 1);
 
-    public bool MoveAccountUp(int index) => Move(AccountOrder, index, -1);
+    public bool MoveAccountUp(int index) => MoveAndClearReset(AccountOrder, index, -1);
 
-    public bool MoveAccountDown(int index) => Move(AccountOrder, index, 1);
+    public bool MoveAccountDown(int index) => MoveAndClearReset(AccountOrder, index, 1);
 
     public void ResetToDefaults(IReadOnlyList<AccountOrderEntry> accounts)
     {
         ArgumentNullException.ThrowIfNull(accounts);
 
+        foreach (var metric in Metrics)
+        {
+            metric.PropertyChanged -= OnMetricPropertyChanged;
+        }
+
         Metrics.Clear();
         foreach (var metric in DisplayMetricIds.DefaultOrder)
         {
-            Metrics.Add(new DisplayMetricPreferenceDraft(metric, visible: true));
+            AddMetric(metric, visible: true);
         }
 
         AccountOrder.Clear();
@@ -155,7 +163,7 @@ public sealed class DisplayPreferencesDraft
         };
     }
 
-    private static bool Move<T>(ObservableCollection<T> items, int index, int offset)
+    private bool MoveAndClearReset<T>(ObservableCollection<T> items, int index, int offset)
     {
         var target = index + offset;
         if (index < 0 || index >= items.Count || target < 0 || target >= items.Count)
@@ -164,6 +172,25 @@ public sealed class DisplayPreferencesDraft
         }
 
         items.Move(index, target);
+        ResetRequested = false;
         return true;
+    }
+
+    private void AddMetric(DisplayMetricId id, bool visible)
+    {
+        var metric = new DisplayMetricPreferenceDraft(id, visible);
+        metric.PropertyChanged += OnMetricPropertyChanged;
+        Metrics.Add(metric);
+    }
+
+    private void OnMetricPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.Equals(
+                e.PropertyName,
+                nameof(DisplayMetricPreferenceDraft.Visible),
+                StringComparison.Ordinal))
+        {
+            ResetRequested = false;
+        }
     }
 }

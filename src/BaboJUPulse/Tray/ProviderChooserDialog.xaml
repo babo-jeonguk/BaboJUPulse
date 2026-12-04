@@ -8,7 +8,9 @@
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
-  <Border Padding="18">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+    <Border Padding="18">
     <StackPanel>
       <TextBlock Text="Choose a provider"
                  FontSize="16"
@@ -41,5 +43,6 @@
                 Click="OnContinueClick" />
       </StackPanel>
     </StackPanel>
-  </Border>
+    </Border>
+  </ScrollViewer>
 </Window>

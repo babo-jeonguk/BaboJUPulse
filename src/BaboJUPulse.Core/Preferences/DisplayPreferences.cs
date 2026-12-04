@@ -30,6 +30,16 @@ public sealed record DisplayPreferences
     public bool IsVisible(DisplayMetricId metric) =>
         Metrics.FirstOrDefault(preference => preference.Id == metric)?.Visible ?? false;
 
+    /// <summary>
+    /// True when the metric layout is exactly the built-in default. Saving only an
+    /// account order therefore keeps the original tooltip headline order.
+    /// </summary>
+    public bool HasDefaultMetricPresentation =>
+        Metrics.Count == DisplayMetricIds.DefaultOrder.Count &&
+        Metrics
+            .Select((metric, index) => metric.Id == DisplayMetricIds.DefaultOrder[index] && metric.Visible)
+            .All(isDefault => isDefault);
+
     public IReadOnlyList<DisplayMetricId> VisibleMetricOrder =>
         Metrics.Where(preference => preference.Visible).Select(preference => preference.Id).ToArray();
 }

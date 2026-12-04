@@ -50,7 +50,7 @@ public sealed class DisplayPreferencesTests
             configuredAccountsAuthoritative: false);
 
         Assert.Equal([current], pruned);
-        Assert.Equal([current, removed], preserved);
+        Assert.Equal([removed, current], preserved);
     }
 
     [Fact]
@@ -94,6 +94,77 @@ public sealed class DisplayPreferencesTests
         Assert.Equal([second, first], built.AccountOrder);
         Assert.Equal(DisplayMetricId.CpuUtilization, applied.Metrics[0].Id);
         Assert.Equal([first, second], applied.AccountOrder);
+    }
+
+    [Fact]
+    public void DefaultMetricPresentationIsRecognizedEvenWhenAccountOrderIsSaved()
+    {
+        var preferences = DisplayPreferences.Default with { AccountOrder = [Guid.NewGuid()] };
+        var custom = DisplayPreferences.Default with
+        {
+            Metrics =
+            [
+                new DisplayMetricPreference(DisplayMetricId.CpuUtilization, Visible: true),
+                new DisplayMetricPreference(DisplayMetricId.RamUsage, Visible: true),
+                .. DisplayMetricIds.DefaultOrder
+                    .Where(metric => metric is not (DisplayMetricId.CpuUtilization or DisplayMetricId.RamUsage))
+                    .Select(metric => new DisplayMetricPreference(metric, Visible: true)),
+            ],
+        };
+
+        Assert.True(preferences.HasDefaultMetricPresentation);
+        Assert.False(custom.HasDefaultMetricPresentation);
+    }
+
+    [Fact]
+    public void DraftResetPreservesTemporarilyAbsentAccountPositionsOnNonAuthoritativeCommit()
+    {
+        var absent = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var current = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var draft = new DisplayPreferencesDraft(
+            DisplayPreferences.Default with { AccountOrder = [absent, current] },
+            Accounts(current));
+
+        var preserved = draft.Build([absent, current], Accounts(current), currentAccountsAuthoritative: false);
+        var pruned = draft.Build([absent, current], Accounts(current), currentAccountsAuthoritative: true);
+
+        Assert.Equal([absent, current], preserved.AccountOrder);
+        Assert.Equal([current], pruned.AccountOrder);
+    }
+
+    [Fact]
+    public void DraftResetThenEditCommitsTheEditedDraftInsteadOfDeletingIt()
+    {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var draft = new DisplayPreferencesDraft(DisplayPreferences.Default, Accounts(first));
+
+        draft.ResetToDefaults(Accounts(first));
+        Assert.True(draft.ResetRequested);
+
+        draft.Metrics[0].Visible = false;
+        Assert.False(draft.ResetRequested);
+        var built = draft.Build([], Accounts(first), true);
+        Assert.False(built.IsVisible(DisplayMetricId.CpuUtilization));
+
+        draft.ResetToDefaults(Accounts(first));
+        Assert.True(draft.ResetRequested);
+        Assert.True(draft.MoveMetricDown(0));
+        Assert.False(draft.ResetRequested);
+    }
+
+    [Fact]
+    public void AccountOrderAccessibleNamesDistinguishDuplicateAliases()
+    {
+        var first = Guid.Parse("11111111-0000-0000-0000-000000000001");
+        var second = Guid.Parse("22222222-0000-0000-0000-000000000002");
+        var entries = new[]
+        {
+            new AccountOrderEntry(first, "codex", "same", Enabled: true),
+            new AccountOrderEntry(second, "codex", "same", Enabled: true),
+        };
+
+        Assert.NotEqual(entries[0].AccessibleName, entries[1].AccessibleName);
+        Assert.Contains("111111", entries[0].AccessibleName, StringComparison.Ordinal);
     }
 
     [Fact]

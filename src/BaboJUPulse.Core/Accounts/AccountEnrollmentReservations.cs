@@ -13,7 +13,8 @@ public sealed class AccountEnrollmentReservations
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, int> _reserved = new(StringComparer.Ordinal);
-    private Task _admissionTail = Task.CompletedTask;
+    private readonly Queue<AdmissionWaiter> _admissionQueue = new();
+    private bool _admissionHeld;
     private int _totalReserved;
 
     /// <summary>
@@ -47,60 +48,102 @@ public sealed class AccountEnrollmentReservations
         ArgumentException.ThrowIfNullOrWhiteSpace(providerId);
         ArgumentNullException.ThrowIfNull(loadAsync);
 
-        var release = await EnterAdmissionAsync().ConfigureAwait(false);
-        try
+        using var admission = await EnterAdmissionAsync(cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        var load = await loadAsync(cancellationToken).ConfigureAwait(false);
+        if (load.IsReadOnly)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var load = await loadAsync(cancellationToken).ConfigureAwait(false);
-            if (load.IsReadOnly)
+            return EnrollmentAdmissionResult.ReadOnly(load);
+        }
+
+        lock (_gate)
+        {
+            // A commit waiting behind this admission snapshot is still counted as
+            // pending. That can reject conservatively, but it cannot exceed the bound.
+            if (load.Accounts.Count + _totalReserved >= ProviderEnrollmentPolicy.MaximumAccounts)
             {
-                return EnrollmentAdmissionResult.ReadOnly(load);
+                return EnrollmentAdmissionResult.LimitReached(load);
             }
 
-            lock (_gate)
+            if (!ProviderEnrollmentPolicy.AllowsMultipleAccounts(providerId))
             {
-                // A commit waiting behind this admission snapshot is still counted as
-                // pending. That can reject conservatively, but it cannot exceed the bound.
-                if (load.Accounts.Count + _totalReserved >= ProviderEnrollmentPolicy.MaximumAccounts)
+                var providerAlreadyConfigured = load.Accounts.Any(account =>
+                    string.Equals(account.ProviderId, providerId, StringComparison.Ordinal));
+                if (providerAlreadyConfigured || _reserved.ContainsKey(providerId))
                 {
                     return EnrollmentAdmissionResult.LimitReached(load);
                 }
-
-                if (!ProviderEnrollmentPolicy.AllowsMultipleAccounts(providerId))
-                {
-                    var providerAlreadyConfigured = load.Accounts.Any(account =>
-                        string.Equals(account.ProviderId, providerId, StringComparison.Ordinal));
-                    if (providerAlreadyConfigured || _reserved.ContainsKey(providerId))
-                    {
-                        return EnrollmentAdmissionResult.LimitReached(load);
-                    }
-                }
-
-                _reserved[providerId] = _reserved.TryGetValue(providerId, out var count)
-                    ? count + 1
-                    : 1;
-                _totalReserved++;
-                return EnrollmentAdmissionResult.Admitted(load, new EnrollmentReservation(this, providerId));
             }
-        }
-        finally
-        {
-            release.TrySetResult();
+
+            _reserved[providerId] = _reserved.TryGetValue(providerId, out var count)
+                ? count + 1
+                : 1;
+            _totalReserved++;
+            return EnrollmentAdmissionResult.Admitted(load, new EnrollmentReservation(this, providerId));
         }
     }
 
-    private async Task<TaskCompletionSource> EnterAdmissionAsync()
+    private async Task<AdmissionLease> EnterAdmissionAsync(CancellationToken cancellationToken)
     {
-        Task previous;
-        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var waiter = new AdmissionWaiter();
         lock (_gate)
         {
-            previous = _admissionTail;
-            _admissionTail = release.Task;
+            if (!_admissionHeld)
+            {
+                _admissionHeld = true;
+                return new AdmissionLease(this);
+            }
+
+            _admissionQueue.Enqueue(waiter);
         }
 
-        await previous.ConfigureAwait(false);
-        return release;
+        try
+        {
+            await waiter.Ready.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+            return new AdmissionLease(this);
+        }
+        catch
+        {
+            var release = false;
+            lock (_gate)
+            {
+                if (waiter.Ready.Task.IsCompleted)
+                {
+                    release = true;
+                }
+                else
+                {
+                    waiter.Cancelled = true;
+                }
+            }
+
+            if (release)
+            {
+                ReleaseAdmission();
+            }
+
+            throw;
+        }
+    }
+
+    private void ReleaseAdmission()
+    {
+        lock (_gate)
+        {
+            while (_admissionQueue.Count > 0)
+            {
+                var waiter = _admissionQueue.Dequeue();
+                if (waiter.Cancelled)
+                {
+                    continue;
+                }
+
+                waiter.Ready.TrySetResult();
+                return;
+            }
+
+            _admissionHeld = false;
+        }
     }
 
     internal bool TryReserve(string providerId, int existingAccountCount)
@@ -158,6 +201,29 @@ public sealed class AccountEnrollmentReservations
         }
     }
 
+    private sealed class AdmissionWaiter
+    {
+        internal TaskCompletionSource Ready { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal bool Cancelled { get; set; }
+    }
+
+    private sealed class AdmissionLease : IDisposable
+    {
+        private AccountEnrollmentReservations? _owner;
+
+        internal AdmissionLease(AccountEnrollmentReservations owner)
+        {
+            _owner = owner;
+        }
+
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref _owner, null)?.ReleaseAdmission();
+        }
+    }
+
     internal sealed class EnrollmentReservation : IDisposable
     {
         private readonly AccountEnrollmentReservations _owner;
@@ -179,26 +245,21 @@ public sealed class AccountEnrollmentReservations
         /// </summary>
         internal async Task MarkCommittedAsync()
         {
-            var release = await _owner.EnterAdmissionAsync().ConfigureAwait(false);
-            try
+            using var admission = await _owner
+                .EnterAdmissionAsync(CancellationToken.None)
+                .ConfigureAwait(false);
+            lock (_owner._gate)
             {
-                lock (_owner._gate)
+                if (!_pendingSlot)
                 {
-                    if (!_pendingSlot)
-                    {
-                        return;
-                    }
-
-                    _pendingSlot = false;
-                    if (_owner._totalReserved > 0)
-                    {
-                        _owner._totalReserved--;
-                    }
+                    return;
                 }
-            }
-            finally
-            {
-                release.TrySetResult();
+
+                _pendingSlot = false;
+                if (_owner._totalReserved > 0)
+                {
+                    _owner._totalReserved--;
+                }
             }
         }
 

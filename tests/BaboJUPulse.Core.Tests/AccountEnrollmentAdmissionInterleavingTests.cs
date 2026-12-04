@@ -37,8 +37,19 @@ public sealed class AccountEnrollmentAdmissionInterleavingTests
         Assert.Equal(QuotaFailureKind.EnrollmentLimitReached, result.SecondResult.Failure?.Kind);
         Assert.False(result.SecondWorkEntered);
         Assert.True(result.FirstSucceeded);
-        Assert.True(result.FirstCommitBlockedBeforeSecondSnapshot);
+        Assert.True(result.FirstCommitBlockedDuringSecondSnapshot);
         Assert.True(result.FirstCommitted);
+    }
+
+    [Fact]
+    public async Task CanceledAdmissionWaitDoesNotBlockLaterAdmissions()
+    {
+        var result = await AdmissionCancellationScenario.RunAsync();
+
+        Assert.True(result.Canceled);
+        Assert.False(result.CanceledWorkEntered);
+        Assert.True(result.FirstSucceeded);
+        Assert.True(result.ThirdSucceeded);
     }
 
     [Fact]
@@ -71,11 +82,75 @@ public sealed class AccountEnrollmentAdmissionInterleavingTests
     }
 }
 
+internal sealed record AdmissionCancellationResult(
+    bool Canceled,
+    bool CanceledWorkEntered,
+    bool FirstSucceeded,
+    bool ThirdSucceeded);
+
+internal static class AdmissionCancellationScenario
+{
+    internal static async Task<AdmissionCancellationResult> RunAsync()
+    {
+        var reservations = new AccountEnrollmentReservations();
+        var firstLoadRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var canceledWorkEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = reservations.RunAdmittedAsync(
+            "codex",
+            async _ =>
+            {
+                firstLoadRead.TrySetResult();
+                await releaseFirstLoad.Task;
+                return LocalAccountLoadResult.Missing;
+            },
+            (_, _, _) => Task.FromResult(AccountOperationResult.Success),
+            CancellationToken.None);
+        await firstLoadRead.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        using var canceled = new CancellationTokenSource();
+        await canceled.CancelAsync();
+        var canceledAdmission = reservations.RunAdmittedAsync(
+            "codex",
+            _ => Task.FromResult(LocalAccountLoadResult.Missing),
+            (_, _, _) =>
+            {
+                canceledWorkEntered.TrySetResult();
+                return Task.FromResult(AccountOperationResult.Success);
+            },
+            canceled.Token);
+        var wasCanceled = false;
+        try
+        {
+            _ = await canceledAdmission.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (OperationCanceledException)
+        {
+            wasCanceled = true;
+        }
+
+        releaseFirstLoad.TrySetResult();
+        var firstResult = await first.WaitAsync(TimeSpan.FromSeconds(10));
+        var thirdResult = await reservations.RunAdmittedAsync(
+            "codex",
+            _ => Task.FromResult(LocalAccountLoadResult.Missing),
+            (_, _, _) => Task.FromResult(AccountOperationResult.Success),
+            CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+
+        return new AdmissionCancellationResult(
+            wasCanceled,
+            canceledWorkEntered.Task.IsCompleted,
+            firstResult.IsSuccess,
+            thirdResult.IsSuccess);
+    }
+}
+
 internal sealed record AdmissionSnapshotInterleavingResult(
     AccountOperationResult SecondResult,
     bool SecondWorkEntered,
     bool FirstSucceeded,
-    bool FirstCommitBlockedBeforeSecondSnapshot,
+    bool FirstCommitBlockedDuringSecondSnapshot,
     bool FirstCommitted);
 
 internal sealed record AdmissionSnapshotInterleavingState(

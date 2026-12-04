@@ -93,7 +93,7 @@ public sealed class CodexProviderComposition :
         if (!TryCreateOptions(request.ProviderSettings, out var options) ||
             options is null)
         {
-            return HasUsableExecutablePath(request.ProviderSettings) &&
+            return HasValidExecutable(request.ProviderSettings) &&
                 HasUnavailableExplicitHome(request.ProviderSettings)
                 ? UnavailableContext()
                 : UnsupportedContext();
@@ -129,7 +129,7 @@ public sealed class CodexProviderComposition :
             if (!TryCreateOptions(existing.ProviderSettings, out var existingOptions) ||
                 existingOptions is null)
             {
-                return HasUsableExecutablePath(existing.ProviderSettings) &&
+                return HasValidExecutable(existing.ProviderSettings) &&
                     HasUnavailableExplicitHome(existing.ProviderSettings)
                     ? UnavailableContext()
                     : UnsupportedContext();
@@ -153,18 +153,17 @@ public sealed class CodexProviderComposition :
         return null;
     }
 
-    private static bool HasUsableExecutablePath(IReadOnlyDictionary<string, string> settings)
+    private static bool HasValidExecutable(IReadOnlyDictionary<string, string> settings)
     {
-        if (!settings.TryGetValue(ExecutablePathKey, out var executable) ||
-            string.IsNullOrWhiteSpace(executable))
+        if (!settings.TryGetValue(ExecutablePathKey, out var executable))
         {
             return false;
         }
 
         try
         {
-            return Path.IsPathFullyQualified(executable) &&
-                File.Exists(Path.GetFullPath(executable));
+            _ = new CodexProviderOptions(executable ?? string.Empty);
+            return true;
         }
         catch (ArgumentException)
         {

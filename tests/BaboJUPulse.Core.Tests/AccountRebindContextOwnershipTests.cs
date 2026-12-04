@@ -77,6 +77,11 @@ public sealed class AccountRebindContextOwnershipTests
         Assert.Contains(environment.Primary.OriginalBindingTarget, snapshot.Primary.PendingCleanupTargets ?? []);
         Assert.True(environment.Keys.Contains(environment.Primary.OriginalBindingTarget));
         Assert.True(environment.Keys.Contains(RebindContextAssertions.BindingTarget(snapshot.Sibling)));
+
+        await environment.RestartAsync();
+
+        Assert.False(RebindContextOperations.RuntimeIsEnabled(environment, snapshot.Primary.AccountId));
+        Assert.True(RebindContextOperations.RuntimeIsEnabled(environment, snapshot.Sibling.AccountId));
     }
 
     [Fact]

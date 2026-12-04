@@ -86,7 +86,7 @@ public sealed class CodexHomeIdentityTests
     }
 
     [Fact]
-    public async Task WindowsAliasesResolveToTheSamePhysicalIdentityOrFailClosed()
+    public async Task WindowsAliasesResolveToTheSamePhysicalIdentity()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -99,26 +99,24 @@ public sealed class CodexHomeIdentityTests
         Assert.True(CodexHomeIdentity.TryGetIdentity(home, out _, out _));
 
         var junction = Path.Combine(temp.Root, "junction-home");
-        if (await TryRunAsync("cmd.exe", $"/c mklink /J \"{junction}\" \"{home}\""))
-        {
-            AssertAliasIdentityOrFailClosed(home, junction);
-        }
+        Assert.True(
+            await TryRunAsync("cmd.exe", $"/c mklink /J \"{junction}\" \"{home}\""),
+            "The Windows junction could not be created.");
+        AssertAliasIdentity(home, junction);
 
         var drive = FindAvailableDrive();
-        if (drive is null)
+        if (drive is not { } availableDrive)
         {
-            return;
+            throw new InvalidOperationException("No free drive letter is available for the substitution test.");
         }
 
-        var substitution = drive.Value + ":";
-        if (!await TryRunAsync("subst.exe", $"{substitution} \"{temp.Root}\""))
-        {
-            return;
-        }
-
+        var substitution = availableDrive + ":";
+        Assert.True(
+            await TryRunAsync("subst.exe", $"{substitution} \"{temp.Root}\""),
+            "The Windows drive substitution could not be created.");
         try
         {
-            AssertAliasIdentityOrFailClosed(
+            AssertAliasIdentity(
                 home,
                 Path.Combine(substitution + Path.DirectorySeparatorChar, "home"));
         }
@@ -128,13 +126,9 @@ public sealed class CodexHomeIdentityTests
         }
     }
 
-    private static void AssertAliasIdentityOrFailClosed(string original, string alias)
+    private static void AssertAliasIdentity(string original, string alias)
     {
-        if (!CodexHomeIdentity.TryGetIdentity(alias, out var aliasIdentity, out _))
-        {
-            return;
-        }
-
+        Assert.True(CodexHomeIdentity.TryGetIdentity(alias, out var aliasIdentity, out _));
         Assert.True(CodexHomeIdentity.TryGetIdentity(original, out var originalIdentity, out _));
         Assert.True(CodexHomeIdentity.AreSame(originalIdentity, aliasIdentity));
     }
@@ -242,6 +236,23 @@ public sealed class CodexHomeIdentityTests
 
         Assert.False(CodexHomeIdentity.TryGetEffectiveHome(missing, out _, out var reason));
         Assert.NotNull(reason);
+    }
+
+    [Fact]
+    public void InvalidExecutableWithAnUnavailableHomeStaysUnsupported()
+    {
+        using var temp = new TempDirectory();
+        var invalidExecutable = CreateFile(temp.Root, "cmd.exe");
+        var missingHome = Path.Combine(temp.Root, "missing-home");
+
+        var failure = CodexProviderComposition.ValidateEnrollmentContext(
+            CreateRequest(invalidExecutable, missingHome),
+            [],
+            rebindAccountId: null,
+            userProfile: null);
+
+        Assert.NotNull(failure);
+        Assert.Equal(QuotaFailureKind.Unsupported, failure.Kind);
     }
 
     [Fact]

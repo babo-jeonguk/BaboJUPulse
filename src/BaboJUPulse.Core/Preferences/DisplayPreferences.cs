@@ -63,8 +63,6 @@ public sealed record DisplayPreferencesLoadResult(
     public bool RequiresRecovery =>
         Status is DisplayPreferencesLoadStatus.Invalid or DisplayPreferencesLoadStatus.UnsupportedVersion;
 
-    public bool IsCustomized => Status == DisplayPreferencesLoadStatus.Valid;
-
     public string? RecoveryMessage => Status switch
     {
         DisplayPreferencesLoadStatus.Invalid =>

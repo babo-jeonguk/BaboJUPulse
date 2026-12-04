@@ -17,6 +17,7 @@ internal static class DialogWorkArea
         ArgumentNullException.ThrowIfNull(window);
         window.SourceInitialized += (_, _) => Clamp(window);
         window.Loaded += (_, _) => Clamp(window);
+        window.DpiChanged += (_, _) => Clamp(window);
     }
 
     private static void Clamp(Window window)

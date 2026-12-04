@@ -7,6 +7,7 @@ public partial class AccountAliasDialog : Window
     public AccountAliasDialog(string alias)
     {
         InitializeComponent();
+        DialogWorkArea.Attach(this);
         AliasTextBox.Text = alias;
     }
 

@@ -9,6 +9,7 @@ public partial class CodexAccountDialog : Window
     public CodexAccountDialog(bool isRebind)
     {
         InitializeComponent();
+        DialogWorkArea.Attach(this);
         HeadingText.Text = isRebind
             ? "Re-confirm this Codex subscription"
             : "Monitor one Codex subscription";

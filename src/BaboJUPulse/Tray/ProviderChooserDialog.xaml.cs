@@ -9,6 +9,7 @@ public partial class ProviderChooserDialog : Window
     {
         ArgumentNullException.ThrowIfNull(providers);
         InitializeComponent();
+        DialogWorkArea.Attach(this);
         ProviderComboBox.ItemsSource = providers;
         if (providers.Count > 0)
         {

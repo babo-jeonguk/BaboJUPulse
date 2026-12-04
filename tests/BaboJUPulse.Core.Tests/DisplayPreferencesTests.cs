@@ -74,6 +74,79 @@ public sealed class DisplayPreferencesTests
         Assert.Equal(DisplayPreferencesValidator.MaximumAccountOrderEntries, order.Count);
         Assert.All(configured, accountId => Assert.Contains(accountId, order));
     }
+
+    [Fact]
+    public void DraftReordersVisibleMetricsAndAccountsWithoutChangingTheAppliedPreferences()
+    {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var applied = DisplayPreferences.Default with { AccountOrder = [first, second] };
+        var draft = new DisplayPreferencesDraft(applied, Accounts(first, second));
+
+        Assert.True(draft.MoveMetricDown(0));
+        Assert.True(draft.MoveAccountUp(1));
+        Assert.False(draft.MoveAccountUp(0));
+
+        var built = draft.Build(applied.AccountOrder, Accounts(first, second), true);
+
+        Assert.Equal(DisplayMetricId.GpuUtilization, built.Metrics[0].Id);
+        Assert.Equal(DisplayMetricId.CpuUtilization, built.Metrics[1].Id);
+        Assert.Equal([second, first], built.AccountOrder);
+        Assert.Equal(DisplayMetricId.CpuUtilization, applied.Metrics[0].Id);
+        Assert.Equal([first, second], applied.AccountOrder);
+    }
+
+    [Fact]
+    public void DraftResetRestoresDefaultsAndMarksTheExplicitReset()
+    {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var applied = DisplayPreferences.Default with
+        {
+            Metrics =
+            [
+                new DisplayMetricPreference(DisplayMetricId.RamUsage, Visible: false),
+                .. DisplayMetricIds.DefaultOrder
+                    .Where(metric => metric != DisplayMetricId.RamUsage)
+                    .Select(metric => new DisplayMetricPreference(metric, Visible: true)),
+            ],
+            AccountOrder = [first],
+        };
+        var draft = new DisplayPreferencesDraft(applied, Accounts(first));
+        draft.Metrics[0].Visible = false;
+
+        draft.ResetToDefaults(Accounts(first));
+
+        Assert.True(draft.ResetRequested);
+        Assert.Equal(DisplayMetricIds.DefaultOrder, draft.Metrics.Select(metric => metric.Id));
+        Assert.All(draft.Metrics, metric => Assert.True(metric.Visible));
+        var built = draft.Build(applied.AccountOrder, Accounts(first), true);
+        Assert.Equal(DisplayMetricIds.DefaultOrder, built.Metrics.Select(metric => metric.Id));
+    }
+
+    [Fact]
+    public void DraftBuildPreservesTemporarilyAbsentAccountsUntilOwnershipIsResolved()
+    {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var absent = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var draft = new DisplayPreferencesDraft(
+            DisplayPreferences.Default with { AccountOrder = [first, absent] },
+            Accounts(first));
+
+        var preserved = draft.Build([first, absent], Accounts(first), currentAccountsAuthoritative: false);
+        var pruned = draft.Build([first, absent], Accounts(first), currentAccountsAuthoritative: true);
+
+        Assert.Equal([first, absent], preserved.AccountOrder);
+        Assert.Equal([first], pruned.AccountOrder);
+    }
+
+    private static AccountOrderEntry[] Accounts(params Guid[] accountIds) =>
+        accountIds
+            .Select((accountId, index) => new AccountOrderEntry(
+                accountId,
+                "codex",
+                $"account-{index}",
+                Enabled: true))
+            .ToArray();
 }
 
 public sealed class DisplayPreferencesStoreTests : IDisposable

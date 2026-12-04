@@ -28,6 +28,8 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     private string _gpuRetained = string.Empty;
     private string _gpuAccessibleName = "GPU metrics not yet available";
     private string _trayText = "BaboJUPulse";
+    private string _preferencesNotice = string.Empty;
+    private bool _hasPreferencesNotice;
     private CpuUtilizationReading? _cpuReading;
     private RamUsageReading? _ramReading;
     private GpuMetricsReading? _gpuReading;
@@ -164,6 +166,24 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     {
         get => _trayText;
         private set => SetField(ref _trayText, value);
+    }
+
+    public string PreferencesNotice
+    {
+        get => _preferencesNotice;
+        private set => SetField(ref _preferencesNotice, value);
+    }
+
+    public bool HasPreferencesNotice
+    {
+        get => _hasPreferencesNotice;
+        private set => SetField(ref _hasPreferencesNotice, value);
+    }
+
+    public void ShowPreferencesNotice(string? message)
+    {
+        PreferencesNotice = string.IsNullOrWhiteSpace(message) ? string.Empty : message;
+        HasPreferencesNotice = !string.IsNullOrEmpty(PreferencesNotice);
     }
 
     public void UpdateCpu(CpuUtilizationReading reading)
@@ -451,6 +471,17 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     private void SetField(ref string field, string value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {
         if (string.Equals(field, value, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
+
+    private void SetField(ref bool field, bool value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+    {
+        if (field == value)
         {
             return;
         }

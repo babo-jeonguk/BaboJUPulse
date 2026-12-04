@@ -40,6 +40,7 @@ public sealed class MetricPresentationViewModel : INotifyPropertyChanged
 
             _hasVisibleMetrics = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasVisibleMetrics)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EmptyMetricsMessage)));
         }
     }
 

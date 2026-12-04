@@ -1,4 +1,5 @@
 using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Accounts;
@@ -111,6 +112,17 @@ internal sealed class AccountManager : IDisposable
 
     internal Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken) =>
         _settings.LoadAsync(cancellationToken);
+
+    /// <summary>
+    /// Reads configured accounts for the display-order settings surface. This is a
+    /// non-provider local read and never activates, binds, or edits an Account.
+    /// </summary>
+    internal async Task<AccountOrderSnapshot> LoadAccountOrderSnapshotAsync(
+        CancellationToken cancellationToken)
+    {
+        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        return AccountOrderSnapshotFactory.Create(load);
+    }
 
     internal Task<AccountOperationResult> EnrollAsync(
         ProviderId providerId,

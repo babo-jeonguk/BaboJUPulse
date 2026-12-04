@@ -16,6 +16,7 @@ internal sealed class AccountUiController : IDisposable
     private readonly AccountManager _accountManager;
     private readonly ProviderEnrollmentFlow _enrollmentFlow;
     private readonly AccountOperationFeedback _feedback;
+    private readonly TrayDisplayPreferencesHost _preferences;
     private readonly TrayPopup _popup;
     private readonly TrayPopupViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
@@ -41,13 +42,9 @@ internal sealed class AccountUiController : IDisposable
         _viewModel = viewModel;
         _dispatcher = dispatcher;
         _accountManager = AccountManagerFactory.CreateDefault(timeProvider, publish, ShowMessage);
-        _feedback = new AccountOperationFeedback(popup);
-        _enrollmentFlow = new ProviderEnrollmentFlow(
-            _accountManager,
-            popup,
-            _feedback.RunAsync,
-            ShowMessage);
-
+        _feedback = CreateFeedback(popup);
+        _enrollmentFlow = CreateEnrollmentFlow(popup);
+        _preferences = CreatePreferencesHost(popup, viewModel);
         _popup.AddAccountRequested += OnAddAccountRequested;
         _popup.RefreshQuotaRequested += OnRefreshQuotaRequested;
         _popup.DisableAccountRequested += OnDisableAccountRequested;
@@ -61,6 +58,7 @@ internal sealed class AccountUiController : IDisposable
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+        await _preferences.LoadAsync(linked.Token).ConfigureAwait(true);
         var load = await _accountManager.LoadAsync(linked.Token).ConfigureAwait(true);
         if (load.IsReadOnly)
         {
@@ -87,6 +85,8 @@ internal sealed class AccountUiController : IDisposable
     internal bool IsEnabled(QuotaAccountId accountId) =>
         _accountManager.IsEnabled(accountId);
 
+    internal AccountManager AccountManager => _accountManager;
+
     internal void RequestPopupOpenRefresh()
     {
         if (_viewModel.AccountList.SelectedAccountId is { } selected)
@@ -108,12 +108,23 @@ internal sealed class AccountUiController : IDisposable
             }
         }
 
+        _preferences.Dispose();
         _accountManager.Dispose();
         if (_stopped)
         {
             DisposeLifetime();
         }
     }
+
+    private static AccountOperationFeedback CreateFeedback(TrayPopup owner) => new(owner);
+
+    private TrayDisplayPreferencesHost CreatePreferencesHost(
+        TrayPopup popup,
+        TrayPopupViewModel viewModel) =>
+        new(popup, viewModel, _accountManager, ShowMessage);
+
+    private ProviderEnrollmentFlow CreateEnrollmentFlow(TrayPopup popup) =>
+        new(_accountManager, popup, _feedback.RunAsync, ShowMessage);
 
     private void DisposeLifetime()
     {
@@ -129,47 +140,13 @@ internal sealed class AccountUiController : IDisposable
         }
     }
 
-    private async void OnAddAccountRequested(object? sender, EventArgs e)
-    {
-        IReadOnlyList<AccountProviderChoice> providers;
-        try
-        {
-            providers = await _accountManager
-                .GetAvailableProvidersAsync(_lifetime.Token)
-                .ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        if (providers.Count == 0)
-        {
-            LocalAccountLoadResult load;
-            try
-            {
-                load = await _accountManager.LoadAsync(_lifetime.Token).ConfigureAwait(true);
-            }
-            catch (OperationCanceledException)
-            {
-                return;
-            }
-
-            ShowMessage(AccountManager.DescribeUnavailableProviders(load));
-            return;
-        }
-
-        var dialog = new ProviderChooserDialog(providers)
-        {
-            Owner = _popup,
-        };
-        if (dialog.ShowDialog() != true || dialog.SelectedProvider is not { } provider)
-        {
-            return;
-        }
-
-        await _enrollmentFlow.EnrollAsync(provider.ProviderId, _lifetime.Token);
-    }
+    private async void OnAddAccountRequested(object? sender, EventArgs e) =>
+        await AccountAddFlow.AddAccountAsync(
+            _accountManager,
+            _popup,
+            ShowMessage,
+            _enrollmentFlow,
+            _lifetime.Token).ConfigureAwait(true);
 
     private async void OnRebindAccountRequested(object? sender, EventArgs e)
     {

@@ -23,7 +23,37 @@
                  TextWrapping="Wrap"
                  FontWeight="SemiBold"
                  Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
-                 Text="Before switching accounts, organizations, or configuration contexts, stop old Claude Code sessions, remove this account, and enroll again. Only forward from the subscription you intend to monitor. A same-context switch is not detectable." />
+                 Text="A Claude Code configuration directory is a local context, not a verified subscription. Distinct directories are not proof of distinct subscriptions. A project or managed statusLine setting, a copied command, a broadcast wrapper, shared credentials, or a same-directory login change can defeat the intended routing. BaboJUPulse cannot verify which directory produced a snapshot." />
+
+      <TextBlock Margin="0,10,0,0"
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                 Text="An older Claude Code account enrolled before configuration directories were supported has no declared context. It remains usable alone. Remove and re-enroll it before adding a second Claude Code account; no default directory is inferred." />
+
+      <TextBlock Margin="0,14,0,4"
+                 Text="Claude Code configuration directory"
+                 FontWeight="SemiBold"
+                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBox x:Name="ConfigDirectoryTextBox"
+                 Grid.Column="0"
+                 Padding="4"
+                 VerticalContentAlignment="Center" />
+        <Button x:Name="BrowseDirectoryButton"
+                Grid.Column="1"
+                Content="Browse..."
+                Margin="8,0,0,0"
+                Padding="10,3"
+                Click="OnBrowseDirectoryClick" />
+      </Grid>
+      <TextBlock Margin="0,4,0,0"
+                 Text="Select an existing directory that you launch Claude Code with through CLAUDE_CONFIG_DIR. Use a distinct existing directory for each account. BaboJUPulse does not read its settings, credentials, or contents."
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
 
       <TextBlock Margin="0,14,0,4"
                  Text="Account alias"

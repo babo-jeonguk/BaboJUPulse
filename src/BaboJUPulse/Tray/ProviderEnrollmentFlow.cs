@@ -212,6 +212,7 @@ internal sealed class ProviderEnrollmentFlow
             result = await EnrollClaudeCodeCoreAsync(
                 providerId,
                 dialog.Alias,
+                dialog.ConfigDirectory,
                 cancellationToken).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
@@ -234,13 +235,17 @@ internal sealed class ProviderEnrollmentFlow
     private async Task<AccountOperationResult> EnrollClaudeCodeCoreAsync(
         ProviderId providerId,
         string alias,
+        string configDirectory,
         CancellationToken cancellationToken)
     {
         try
         {
             return await _accountManager.EnrollAsync(
                 providerId,
-                ClaudeCodeAccountEnrollmentRequests.Create(alias, consentGranted: true),
+                ClaudeCodeAccountEnrollmentRequests.Create(
+                    alias,
+                    configDirectory,
+                    consentGranted: true),
                 cancellationToken).ConfigureAwait(true);
         }
         catch (AccountCleanupException)

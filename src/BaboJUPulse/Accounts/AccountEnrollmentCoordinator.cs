@@ -98,8 +98,8 @@ internal sealed class AccountEnrollmentCoordinator
 
     private static string FormatDetail(ProviderId providerId) => providerId.Value switch
     {
-        "antigravity" => "One account in this release. Uses an unverified local capture context.",
-        "claude-code" => "One account in this release. Uses an unverified local capture context.",
+        "antigravity" => "One account in this release. Antigravity documents one shared local sign-in and settings file, so independent concurrent account contexts are not available.",
+        "claude-code" => "Multiple accounts are allowed. Each requires a distinct existing Claude Code configuration directory.",
         "codex" => "Multiple accounts are allowed. Each requires a distinct existing Codex home.",
         "opencode-go" => "Multiple accounts are allowed. Each requires its own key.",
         _ => "One account in this release.",

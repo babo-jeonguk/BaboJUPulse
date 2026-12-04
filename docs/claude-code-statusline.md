@@ -4,14 +4,19 @@ BaboJUPulse can show the two subscription quota windows that Claude Code reports
 
 This is an **unverified local capture context**, not a verified subscription identity. The status-line payload has no stable account identifier and no backend source timestamp. A value received again is not necessarily a new backend sample.
 
+Each BaboJUPulse Claude Code Account declares one existing configuration directory that you use as `CLAUDE_CONFIG_DIR`. The directory is a routing and collision guard only: BaboJUPulse does not read its settings, credentials, or contents. Distinct directories are local contexts, not proof of distinct subscriptions. A copied command, a wrapper that broadcasts one payload to several helpers, a shared environment credential or keyless Console login, a project or managed status line, or a same-directory login change can defeat the intended routing.
+
 ## Before you start
 
 - Use a Windows-native Claude Code installation.
-- Enroll the Claude Code account in the BaboJUPulse **Tray Popup** and consent to the local capture setup.
+- For each Account, create or choose a separate existing configuration directory and launch Claude Code with `CLAUDE_CONFIG_DIR` set to that directory. Sign in to the intended local context there. Do not create, copy, or edit credentials automatically.
+- Enroll the Claude Code account in the BaboJUPulse **Tray Popup**, select that existing configuration directory, and consent to the local capture setup. Additional Accounts must select a different existing directory. Reusing the same effective directory is rejected even through case, trailing separators, junctions, symbolic links, drive substitution, or supported short-name aliases.
 - Copy the capture generation and context marker shown after enrollment. The forwarding command must name that generation.
-- Keep one local context and one active forwarding producer. The first Claude Code session observed after enrollment is selected for local ordering. A new session, a second concurrent session, or `/clear` is a different producer. If it reports different values, BaboJUPulse shows the account as conflicted instead of choosing one session's cached value. Use one ordinary session at a time, or remove and re-enroll before switching sessions.
-- Stop old Claude Code sessions, remove and re-enroll the account, and update the forwarding command before switching accounts, organizations, or configuration directories. A same-context change is not detectable.
-- Only forward from the subscription you intend to monitor. Never forward a colleague's or another account's session into this enrollment.
+- Install only that Account's command in its own configuration directory's user `statusLine` settings. Do not place it in a project or managed status line that overrides another context.
+- Keep one active forwarding producer per local context. The first Claude Code session observed after enrollment is selected for local ordering. A new session, a second concurrent session, or `/clear` is a different producer. If it reports different values, BaboJUPulse shows the account as conflicted instead of choosing one session's cached value. Use one ordinary session at a time, or remove and re-enroll before switching sessions.
+- Stop old Claude Code sessions, remove and re-enroll the account, and install the new forwarding command before switching accounts, organizations, or configuration directories. A same-directory change is not detectable.
+- Only forward from the context you intend to monitor. Never forward a colleague's or another account's session into this enrollment.
+- An older Claude Code Account enrolled before configuration directories were supported has no declared context. It remains usable alone. Remove and re-enroll it before adding a second Claude Code Account; BaboJUPulse does not infer a default directory.
 
 ## Install the helper
 
@@ -24,7 +29,7 @@ Build or obtain `BaboJUPulse.ClaudeCode.StatusLine.exe` from the repository's se
 
 ### No existing status line
 
-Add one `statusLine` command in your own Claude settings. Replace the placeholders with the helper path and the values shown after enrollment. Use forward slashes in the command string.
+Add one `statusLine` command in the user settings for the configuration directory you selected for this Account. Replace the placeholders with the helper path and the values shown after enrollment. Use forward slashes in the command string. Do not install this command in another context's settings.
 
 ```json
 {
@@ -53,6 +58,12 @@ Claude Code documents that status-line commands run through Git Bash when it is 
 
 Git Bash routing and backslash quoting were not verified on the maintainer host used for the passive-source research. Treat the direct-command form as untested until you confirm it in your own installation. A project or managed status line can override or suppress the command; BaboJUPulse then shows waiting or stale data rather than claiming a capture.
 
+### Multiple contexts
+
+Use one BaboJUPulse Account per configuration directory and one forwarding command per directory. Each command names a different capture generation. The app rejects a second enrollment that resolves to the same physical directory, including a junction, symbolic link, drive substitution, or supported short-name alias.
+
+A command that names generation A cannot write generation B's state; the marker mismatch is a silent no-op for the helper. Removing Account A deletes only A's named generation state and does not block on or modify B. A copied command placed in two directories, or a wrapper that sends the same stdin to several helpers, is not independent routing and can be mistaken for separate subscriptions. BaboJUPulse cannot detect that placement.
+
 ## What the display means
 
 - **Waiting for status line data** means the account is enrolled but no valid snapshot has arrived. Run Claude Code normally with the forwarding command.
@@ -62,16 +73,19 @@ Git Bash routing and backslash quoting were not verified on the maintainer host 
 - **No subscription quota windows were reported** is a valid receipt, not an authentication failure and not zero.
 - **Conflicting passive values** means a different Claude Code session reported a different cached value than the selected session. BaboJUPulse keeps the selected value unavailable and does not advance its value-content time. It recovers only when the retained value is reported again, or after you remove and re-enroll. A quiet period does not clear the conflict, and a delayed writer cannot overwrite a later receipt.
 - **Does not match this unverified capture context** means the snapshot or marker is not from the enrolled generation. Remove and re-enroll; do not copy snapshots between accounts.
+- **Context unavailable** means the declared configuration directory is missing, cannot be resolved, or conflicts with another Account. The record and its capture generation are retained. Restore the directory, or remove the Account and enroll again with an existing context. This is Account-local and does not pause the rest of the collection.
 
 ## Disable, remove, and switch
 
 - Disabling the account stops refresh and keeps the last observation paused. The helper is independent of BaboJUPulse, so it keeps writing while the app is closed or the account is disabled. Re-enabling or restarting reads the latest snapshot and preserves its original value-content and last-receipt times; time spent disabled is not treated as fresh evidence.
-- Removing the account stops refresh, invalidates the capture generation, deletes the owned marker and snapshot, and then removes the local account. A running old helper cannot recreate a removed snapshot because its marker is gone.
-- If enrollment or removal reports incomplete cleanup, retry removal before enrolling again. The configuration keeps the capture reference until owned cleanup succeeds, and a later enrollment cannot overwrite that reference.
+- Removing the account stops refresh, invalidates the named capture generation, deletes the owned marker and snapshot, and then removes the local account. A running old helper cannot recreate a removed snapshot because its marker is gone. Another Account's generation and snapshot are not scanned or changed.
+- If enrollment or removal reports incomplete cleanup, retry removal before enrolling again. The configuration keeps the capture reference until owned cleanup succeeds, and a later enrollment cannot overwrite that reference. If the saved generation or marker is unreadable or does not match the named Account, removal reports incomplete cleanup instead of scanning the capture root or deleting unrelated state.
 - A configuration-save failure during enrollment does not create a capture marker, so it cannot leave an unreferenced capture directory behind.
-- Removing the account does **not** edit Claude settings. Remove the forwarding command from your own `statusLine` configuration and delete the helper file if you no longer need them.
+- Removing the account does **not** edit Claude settings. Remove the forwarding command from that context's own `statusLine` configuration and delete the helper file if you no longer need them.
 - To switch accounts or contexts, stop old sessions, remove the BaboJUPulse account, configure the new context, enroll again, and install the new forwarding command. Never reuse an old generation.
 
 ## Limits
 
 The marker, producer marker, and snapshot rely on the current Windows user's local-profile access controls. They are not secrets or authentication proofs and do not protect against same-user malware, debuggers, process injection, administrators, or copied profiles. Local generation isolation prevents accidental old-command and removal races, and the opaque producer marker distinguishes local session writers for ordering. Neither proves which subscription produced a value, and a same-context account switch remains undetectable.
+
+A same-user process can replace or repoint a declared configuration directory after the collision check and before Claude Code starts. BaboJUPulse does not pin the directory handle across the launch and does not defend against a malicious same-user process. Distinct directories are a routing and collision boundary, not a security boundary between users or processes. Shared environment credentials, keyless Console sign-ins stored outside the directory, and copied files can also unify contexts that the directory check treats as distinct.

@@ -94,7 +94,7 @@ internal sealed class AccountManager : IDisposable
             return "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
         }
 
-        return "Claude Code and Antigravity already have their one supported account. Codex and OpenCode Go still allow another account with a distinct context.";
+        return "Antigravity already has its one supported account in this release. Remove the existing Antigravity account before adding another; Claude Code, Codex, and OpenCode Go still allow another account with a distinct context.";
     }
 
     internal AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>

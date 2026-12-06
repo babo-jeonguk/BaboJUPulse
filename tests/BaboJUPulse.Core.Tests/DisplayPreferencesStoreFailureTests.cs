@@ -47,7 +47,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
     }
 
     [Fact]
-    public async Task ResetDeleteFailureIsATypedStorageFailureAndPreservesThePreviousFile()
+    public async Task ResetAccessFailureIsATypedStorageFailureAndPreservesThePreviousFile()
     {
         var original = DisplayPreferences.Default with { AccountOrder = [Guid.NewGuid()] };
         var store = new DisplayPreferencesStore(_filePath);
@@ -55,7 +55,24 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         var bytes = await File.ReadAllBytesAsync(_filePath);
         var failing = new DisplayPreferencesStore(
             _filePath,
-            new DeleteFailingFileSystem(PhysicalDisplayPreferencesFileSystem.Instance));
+            new DeleteAccessFailingFileSystem(PhysicalDisplayPreferencesFileSystem.Instance));
+
+        var result = await failing.ResetAsync(CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesStoreOutcome.StorageFailure, result.Outcome);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(_filePath));
+    }
+
+    [Fact]
+    public async Task ResetIoFailureIsATypedStorageFailureAndPreservesThePreviousFile()
+    {
+        var original = DisplayPreferences.Default with { AccountOrder = [Guid.NewGuid()] };
+        var store = new DisplayPreferencesStore(_filePath);
+        Assert.True((await store.SaveAsync(original, CancellationToken.None)).IsSuccess);
+        var bytes = await File.ReadAllBytesAsync(_filePath);
+        var failing = new DisplayPreferencesStore(
+            _filePath,
+            new DeleteIoFailingFileSystem(PhysicalDisplayPreferencesFileSystem.Instance));
 
         var result = await failing.ResetAsync(CancellationToken.None);
 
@@ -191,15 +208,26 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
             throw new IOException("Injected display preference directory preparation failure.");
     }
 
-    private sealed class DeleteFailingFileSystem : DelegatingFileSystem
+    private sealed class DeleteAccessFailingFileSystem : DelegatingFileSystem
     {
-        public DeleteFailingFileSystem(IDisplayPreferencesFileSystem inner)
+        public DeleteAccessFailingFileSystem(IDisplayPreferencesFileSystem inner)
             : base(inner)
         {
         }
 
         public override void Delete(string path) =>
-            throw new UnauthorizedAccessException("Injected display preference reset deletion failure.");
+            throw new UnauthorizedAccessException("Injected display preference reset access failure.");
+    }
+
+    private sealed class DeleteIoFailingFileSystem : DelegatingFileSystem
+    {
+        public DeleteIoFailingFileSystem(IDisplayPreferencesFileSystem inner)
+            : base(inner)
+        {
+        }
+
+        public override void Delete(string path) =>
+            throw new IOException("Injected display preference reset I/O failure.");
     }
 
     private sealed class DeleteCompletingFileSystem : DelegatingFileSystem

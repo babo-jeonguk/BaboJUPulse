@@ -54,7 +54,7 @@ public sealed class DisplayPreferencesTests
     }
 
     [Fact]
-    public void ReconcilerBoundsStoredIdentifiers()
+    public void NonAuthoritativeReconcilerKeepsPreservedIdentifiersAtTheStoredBound()
     {
         var configured = Enumerable
             .Range(0, DisplayPreferencesValidator.MaximumAccountOrderEntries)
@@ -72,7 +72,12 @@ public sealed class DisplayPreferencesTests
             configuredAccountsAuthoritative: false);
 
         Assert.Equal(DisplayPreferencesValidator.MaximumAccountOrderEntries, order.Count);
-        Assert.All(configured, accountId => Assert.Contains(accountId, order));
+        Assert.Equal(stale, order.Take(stale.Length));
+        Assert.Equal(order.Count, order.Distinct().Count());
+        Assert.All(stale, accountId => Assert.Contains(accountId, order));
+        // Surplus newly observed accounts are not silently reordered; presentation appends
+        // every unlisted account deterministically.
+        Assert.DoesNotContain(configured[^1], order);
     }
 
     [Fact]

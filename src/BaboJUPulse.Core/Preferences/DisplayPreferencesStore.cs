@@ -131,9 +131,10 @@ public sealed class DisplayPreferencesStore
     {
         ArgumentNullException.ThrowIfNull(preferences);
 
-        var temporaryPath = CreateTemporaryPath();
+        string? temporaryPath = null;
         try
         {
+            temporaryPath = CreateTemporaryPath();
             var json = DisplayPreferencesValidator.Serialize(preferences);
             if (DisplayPreferencesValidator.Parse(json).Status != DisplayPreferencesParseStatus.Valid)
             {
@@ -154,7 +155,12 @@ public sealed class DisplayPreferencesStore
                 return DisplayPreferencesStoreResult.StorageFailure;
             }
 
+            // The last precommit cancellation boundary. Once the same-directory replace
+            // starts, the outcome is either a verified commit or a storage failure; a
+            // cancellation observed after the replace must not hide durable success.
+            cancellationToken.ThrowIfCancellationRequested();
             _fileSystem.MoveReplace(temporaryPath, _filePath);
+            temporaryPath = null;
             return DisplayPreferencesStoreResult.Success;
         }
         catch (OperationCanceledException)
@@ -167,7 +173,10 @@ public sealed class DisplayPreferencesStore
         }
         finally
         {
-            TryDelete(temporaryPath);
+            if (temporaryPath is not null)
+            {
+                TryDelete(temporaryPath);
+            }
         }
     }
 
@@ -324,9 +333,18 @@ internal sealed class PhysicalDisplayPreferencesFileSystem : IDisplayPreferences
 
     public void Delete(string path)
     {
-        if (File.Exists(path))
+        // File.Exists reports false for access and other filesystem failures as well as
+        // absence. Delete directly and treat only a confirmed absent target as success so
+        // an access or I/O failure cannot be mistaken for a durable reset.
+        try
         {
             File.Delete(path);
+        }
+        catch (FileNotFoundException)
+        {
+        }
+        catch (DirectoryNotFoundException)
+        {
         }
     }
 

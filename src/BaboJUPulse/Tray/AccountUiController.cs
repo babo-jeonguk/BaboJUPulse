@@ -73,10 +73,13 @@ internal sealed class AccountUiController : IDisposable
 
     internal async Task<bool> StopAsync()
     {
-        var timedOut = await _accountManager.StopAsync().ConfigureAwait(false);
+        var preferences = _preferences.StopAsync();
+        var accounts = _accountManager.StopAsync();
+        var preferencesTimedOut = await preferences.ConfigureAwait(false);
+        var accountsTimedOut = await accounts.ConfigureAwait(false);
         _stopped = true;
         DisposeLifetime();
-        return timedOut;
+        return preferencesTimedOut || accountsTimedOut;
     }
 
     internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
@@ -108,8 +111,17 @@ internal sealed class AccountUiController : IDisposable
             }
         }
 
+        var preferencesCompletion = _preferences.Completion;
         _preferences.Dispose();
-        _accountManager.Dispose();
+        if (preferencesCompletion.IsCompleted)
+        {
+            _accountManager.Dispose();
+        }
+        else
+        {
+            _ = ReleaseAccountManagerAfterAsync(preferencesCompletion);
+        }
+
         if (_stopped)
         {
             DisposeLifetime();
@@ -125,6 +137,12 @@ internal sealed class AccountUiController : IDisposable
 
     private ProviderEnrollmentFlow CreateEnrollmentFlow(TrayPopup popup) =>
         new(_accountManager, popup, _feedback.RunAsync, ShowMessage);
+
+    private async Task ReleaseAccountManagerAfterAsync(Task completion)
+    {
+        await completion.ConfigureAwait(false);
+        _accountManager.Dispose();
+    }
 
     private void DisposeLifetime()
     {

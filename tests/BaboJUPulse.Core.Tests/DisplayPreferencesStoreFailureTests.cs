@@ -36,6 +36,18 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
     }
 
     [Fact]
+    public async Task ResetWhenThePreferencePathIsNotADeletableFileIsATypedFailure()
+    {
+        Directory.CreateDirectory(_filePath);
+        var store = new DisplayPreferencesStore(_filePath);
+
+        var result = await store.ResetAsync(CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesStoreOutcome.StorageFailure, result.Outcome);
+        Assert.True(Directory.Exists(_filePath));
+    }
+
+    [Fact]
     public async Task ResetWithoutAPreferenceFileIsASuccessfulNoOp()
     {
         var store = new DisplayPreferencesStore(_filePath);

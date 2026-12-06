@@ -73,7 +73,16 @@ public sealed class DisplayPreferencesOperationHost : IDisposable
             return false;
         }
 
-        await _lifetime.CancelAsync().ConfigureAwait(false);
+        try
+        {
+            await _lifetime.CancelAsync().ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException)
+        {
+            // A concurrent Dispose won the drain race and released the lifetime source.
+            return false;
+        }
+
         if (drained.IsCompleted || grace <= TimeSpan.Zero)
         {
             return !drained.IsCompleted;

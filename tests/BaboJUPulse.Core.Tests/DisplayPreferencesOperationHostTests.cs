@@ -20,7 +20,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
     [Fact]
     public async Task ConcurrentSavesAreSerializedWithoutOverlappingFilesystemWork()
     {
-        using var fileSystem = new GatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
         {
             BlockWrites = true,
         };
@@ -46,7 +46,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
     [Fact]
     public async Task InitialLoadAndSettingsCommitAreSerialized()
     {
-        using var fileSystem = new GatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
         {
             BlockReads = true,
         };
@@ -68,7 +68,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
     [Fact]
     public async Task StopIsBoundedRejectsNewAdmissionAndCompletesWhenAdmittedWorkEnds()
     {
-        using var fileSystem = new GatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
         {
             BlockDeletes = true,
         };
@@ -101,7 +101,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
     [Fact]
     public async Task DisposingWhileASaveIsPendingDoesNotFaultOrReuseDisposedResources()
     {
-        using var fileSystem = new GatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
         {
             BlockWrites = true,
         };
@@ -125,7 +125,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
         var previous = Preferences(Guid.NewGuid());
         Assert.True((await new DisplayPreferencesStore(_filePath).SaveAsync(previous, CancellationToken.None)).IsSuccess);
         var bytes = await File.ReadAllBytesAsync(_filePath);
-        using var fileSystem = new GatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
         {
             BlockWrites = true,
             ObserveCancellation = true,
@@ -156,7 +156,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
         }
     }
 
-    private DisplayPreferencesOperationHost CreateHost(GatedFileSystem fileSystem) =>
+    private DisplayPreferencesOperationHost CreateHost(DisplayPreferencesGatedFileSystem fileSystem) =>
         new(new DisplayPreferencesStore(_filePath, fileSystem));
 
     private static DisplayPreferences Preferences(Guid accountId) =>
@@ -175,170 +175,4 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
         public void Dispose() => IsDisposed = true;
     }
 
-    private sealed class GatedFileSystem : IDisplayPreferencesFileSystem, IDisposable
-    {
-        private readonly IDisplayPreferencesFileSystem _inner;
-        private readonly object _gate = new();
-        private readonly List<string> _operations = [];
-        private readonly TaskCompletionSource _enteredRead =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _enteredWrite =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _enteredDelete =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _releaseRead =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly TaskCompletionSource _releaseWrite =
-            new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly ManualResetEventSlim _releaseDelete = new(initialState: false);
-        private int _activeCalls;
-        private int _maximumActiveCalls;
-        private int _writeCount;
-        private int _deleteCount;
-
-        public GatedFileSystem(IDisplayPreferencesFileSystem inner) => _inner = inner;
-
-        public bool BlockReads { get; init; }
-
-        public bool BlockWrites { get; init; }
-
-        public bool BlockDeletes { get; init; }
-
-        public bool ObserveCancellation { get; init; }
-
-        public Task EnteredRead => _enteredRead.Task;
-
-        public Task EnteredWrite => _enteredWrite.Task;
-
-        public Task EnteredDelete => _enteredDelete.Task;
-
-        public int MaximumActiveCalls => Volatile.Read(ref _maximumActiveCalls);
-
-        public int WriteCount => Volatile.Read(ref _writeCount);
-
-        public int DeleteCount => Volatile.Read(ref _deleteCount);
-
-        public IReadOnlyList<string> Operations
-        {
-            get
-            {
-                lock (_gate)
-                {
-                    return [.. _operations];
-                }
-            }
-        }
-
-        public async Task<DisplayPreferencesFileReadResult> ReadAllTextAsync(
-            string path,
-            int maximumBytes,
-            CancellationToken cancellationToken)
-        {
-            using var call = BeginCall("read");
-            if (BlockReads && !path.EndsWith(".tmp", StringComparison.Ordinal))
-            {
-                _enteredRead.TrySetResult();
-                if (ObserveCancellation)
-                {
-                    await _releaseRead.Task.WaitAsync(cancellationToken);
-                }
-                else
-                {
-                    await _releaseRead.Task;
-                }
-            }
-
-            return await _inner
-                .ReadAllTextAsync(path, maximumBytes, cancellationToken)
-                ;
-        }
-
-        public async Task WriteAllTextAsync(
-            string path,
-            string text,
-            CancellationToken cancellationToken)
-        {
-            using var call = BeginCall("write");
-            _enteredWrite.TrySetResult();
-            if (BlockWrites)
-            {
-                if (ObserveCancellation)
-                {
-                    await _releaseWrite.Task.WaitAsync(cancellationToken);
-                }
-                else
-                {
-                    await _releaseWrite.Task;
-                }
-            }
-
-            await _inner.WriteAllTextAsync(path, text, cancellationToken);
-            _ = Interlocked.Increment(ref _writeCount);
-        }
-
-        public void MoveReplace(string sourcePath, string destinationPath)
-        {
-            using var call = BeginCall("replace");
-            _inner.MoveReplace(sourcePath, destinationPath);
-        }
-
-        public void Delete(string path)
-        {
-            using var call = BeginCall("delete");
-            _enteredDelete.TrySetResult();
-            if (BlockDeletes)
-            {
-                _releaseDelete.Wait();
-            }
-
-            _inner.Delete(path);
-            _ = Interlocked.Increment(ref _deleteCount);
-        }
-
-        public void CreateDirectory(string path) => _inner.CreateDirectory(path);
-
-        public void ReleaseRead() => _releaseRead.TrySetResult();
-
-        public void ReleaseWrite() => _releaseWrite.TrySetResult();
-
-        public void ReleaseDelete() => _releaseDelete.Set();
-
-        public void Dispose() => _releaseDelete.Dispose();
-
-        private CallScope BeginCall(string name)
-        {
-            lock (_gate)
-            {
-                _operations.Add(name);
-                _activeCalls++;
-                if (_activeCalls > _maximumActiveCalls)
-                {
-                    _maximumActiveCalls = _activeCalls;
-                }
-            }
-
-            return new CallScope(this);
-        }
-
-        private void EndCall()
-        {
-            lock (_gate)
-            {
-                _activeCalls--;
-            }
-        }
-
-        private sealed class CallScope : IDisposable
-        {
-            private GatedFileSystem? _owner;
-
-            internal CallScope(GatedFileSystem owner) => _owner = owner;
-
-            public void Dispose()
-            {
-                var owner = Interlocked.Exchange(ref _owner, null);
-                owner?.EndCall();
-            }
-        }
-    }
 }

@@ -70,6 +70,71 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task ReopeningSettingsAfterCommitKeepsCommittedAppliedPreferences()
+    {
+        using var host = CreateHost();
+        var session = new DisplayPreferencesSessionController(host);
+        await CommitHiddenCpuAsync(session);
+
+        Assert.False(session.Applied.IsVisible(DisplayMetricId.CpuUtilization));
+        var draft = await ReopenSettingsAsync(session);
+
+        Assert.False(draft.Metrics[0].Visible);
+    }
+
+    [Fact]
+    public async Task ReopeningSettingsAfterResetKeepsDefaults()
+    {
+        using var host = CreateHost();
+        var session = new DisplayPreferencesSessionController(host);
+        await CommitHiddenCpuAsync(session);
+
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        var draft = new DisplayPreferencesDraft(session.Applied, []);
+        draft.ResetToDefaults([]);
+        var commit = await session.CommitAsync(
+            draft,
+            new AccountOrderSnapshot([], IsAuthoritative: true),
+            CancellationToken.None);
+        session.EndSettings();
+        Assert.Equal(DisplayPreferencesCommitOutcome.Applied, commit.Outcome);
+
+        var reopened = await ReopenSettingsAsync(session);
+
+        Assert.True(session.Applied.HasDefaultMetricPresentation);
+        Assert.All(reopened.Metrics, metric => Assert.True(metric.Visible));
+    }
+
+    [Fact]
+    public async Task SecondAdmissionDuringActiveSessionLeavesAppliedUnchanged()
+    {
+        using var host = CreateHost();
+        var session = new DisplayPreferencesSessionController(host);
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        var before = session.Applied;
+
+        Assert.False(await session.TryBeginSettingsAsync(CancellationToken.None));
+
+        Assert.Equal(before.Metrics, session.Applied.Metrics);
+        Assert.Equal(before.AccountOrder, session.Applied.AccountOrder);
+        session.EndSettings();
+    }
+
+    [Fact]
+    public async Task ExpectedReadFailureFallsBackWithoutFaultingTheSettingsSession()
+    {
+        using var fileSystem = CreateFailingReadFileSystem();
+        using var host = CreateHost(fileSystem);
+        var session = new DisplayPreferencesSessionController(host);
+
+        var load = await session.LoadAsync(CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        session.EndSettings();
+    }
+
+    [Fact]
     public async Task DurableCommitAfterStopIsCanceledAndDoesNotPublishNewAppliedState()
     {
         var original = Preferences(Guid.NewGuid());
@@ -131,6 +196,29 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
         session.EndSettings();
     }
 
+    private static async Task CommitHiddenCpuAsync(DisplayPreferencesSessionController session)
+    {
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        var draft = new DisplayPreferencesDraft(session.Applied, []);
+        draft.Metrics[0].Visible = false;
+        var result = await session.CommitAsync(
+            draft,
+            new AccountOrderSnapshot([], IsAuthoritative: true),
+            CancellationToken.None);
+        session.EndSettings();
+
+        Assert.Equal(DisplayPreferencesCommitOutcome.Applied, result.Outcome);
+    }
+
+    private static async Task<DisplayPreferencesDraft> ReopenSettingsAsync(
+        DisplayPreferencesSessionController session)
+    {
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        var draft = new DisplayPreferencesDraft(session.Applied, []);
+        session.EndSettings();
+        return draft;
+    }
+
     private static async Task AssertRetryKeepsAppliedStateAndDraftAsync(
         DisplayPreferencesSessionController session)
     {
@@ -188,6 +276,12 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
         new(PhysicalDisplayPreferencesFileSystem.Instance)
         {
             BlockDeletes = true,
+        };
+
+    private static DisplayPreferencesGatedFileSystem CreateFailingReadFileSystem() =>
+        new(PhysicalDisplayPreferencesFileSystem.Instance)
+        {
+            FailReads = true,
         };
 
     private static DisplayPreferencesGatedFileSystem CreateFailingWriteFileSystem() =>

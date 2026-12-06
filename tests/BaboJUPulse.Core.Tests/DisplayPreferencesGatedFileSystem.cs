@@ -34,6 +34,8 @@ internal sealed class DisplayPreferencesGatedFileSystem : IDisplayPreferencesFil
 
     public bool ObserveCancellation { get; init; }
 
+    public bool FailReads { get; init; }
+
     public bool FailWrites { get; init; }
 
     public Task EnteredRead => _enteredRead.Task;
@@ -82,6 +84,11 @@ internal sealed class DisplayPreferencesGatedFileSystem : IDisplayPreferencesFil
                     await _releaseRead.Task.ConfigureAwait(false);
                 }
             }
+        }
+
+        if (FailReads)
+        {
+            throw new IOException("Injected display preference read failure.");
         }
 
         return await _inner

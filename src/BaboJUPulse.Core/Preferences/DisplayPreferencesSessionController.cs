@@ -30,6 +30,7 @@ public sealed class DisplayPreferencesSessionController
     private readonly object _gate = new();
     private Task<DisplayPreferencesLoadResult>? _loadTask;
     private DisplayPreferences _applied = DisplayPreferences.Default;
+    private bool _loadRecorded;
     private bool _accepting = true;
 
     public DisplayPreferencesSessionController(DisplayPreferencesOperationHost operations)
@@ -61,35 +62,25 @@ public sealed class DisplayPreferencesSessionController
     }
 
     public Task<DisplayPreferencesLoadResult> LoadAsync(CancellationToken cancellationToken) =>
-        LoadAndRecordAsync(cancellationToken);
+        AwaitLoadAsync(cancellationToken);
 
     /// <summary>
     /// Waits for the shared initial load, then admits one settings session. A concurrent
-    /// request returns false without creating a second draft.
+    /// request returns false without creating a second draft or re-applying the startup
+    /// load over a later committed preference.
     /// </summary>
     public async Task<bool> TryBeginSettingsAsync(CancellationToken cancellationToken)
     {
-        Task<DisplayPreferencesLoadResult> load;
         try
         {
-            load = GetOrStartLoad(cancellationToken);
+            _ = await AwaitLoadAsync(cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             return false;
         }
 
-        DisplayPreferencesLoadResult result;
-        try
-        {
-            result = await load.ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
-
-        if (!SetAppliedIfAccepting(result.Preferences))
+        if (!IsAccepting)
         {
             return false;
         }
@@ -171,11 +162,26 @@ public sealed class DisplayPreferencesSessionController
         }
     }
 
-    private async Task<DisplayPreferencesLoadResult> LoadAndRecordAsync(CancellationToken cancellationToken)
+    private async Task<DisplayPreferencesLoadResult> AwaitLoadAsync(CancellationToken cancellationToken)
     {
         var load = GetOrStartLoad(cancellationToken);
-        var result = await load.ConfigureAwait(false);
-        _ = SetAppliedIfAccepting(result.Preferences);
+        DisplayPreferencesLoadResult result;
+        try
+        {
+            result = await load.ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedStorageFailure(exception))
+        {
+            result = new DisplayPreferencesLoadResult(
+                DisplayPreferences.Default,
+                DisplayPreferencesLoadStatus.Invalid);
+        }
+
+        RecordLoadOnce(result.Preferences);
         return result;
     }
 
@@ -192,19 +198,26 @@ public sealed class DisplayPreferencesSessionController
         }
     }
 
-    private bool SetAppliedIfAccepting(DisplayPreferences preferences)
+    private void RecordLoadOnce(DisplayPreferences preferences)
     {
         lock (_gate)
         {
-            if (!_accepting)
+            if (!_accepting || _loadRecorded)
             {
-                return false;
+                return;
             }
 
             _applied = preferences;
-            return true;
+            _loadRecorded = true;
         }
     }
+
+    private static bool IsExpectedStorageFailure(Exception exception) =>
+        exception is IOException or
+            UnauthorizedAccessException or
+            InvalidOperationException or
+            NotSupportedException or
+            System.Security.SecurityException;
 
     private DisplayPreferencesCommitResult SetApplied(
         DisplayPreferences preferences,

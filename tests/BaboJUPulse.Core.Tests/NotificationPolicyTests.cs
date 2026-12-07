@@ -1,0 +1,574 @@
+using BaboJUPulse.Core.Notifications;
+using BaboJUPulse.Core.Quotas;
+
+namespace BaboJUPulse.Core.Tests;
+
+public sealed class NotificationPolicyTests
+{
+    private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+    private static readonly QuotaAccount Account = new(
+        new QuotaAccountId(Guid.Parse("11111111-1111-1111-1111-111111111111")),
+        new ProviderId("codex"),
+        "Work",
+        QuotaAuthorizationKind.DelegatedProviderLogin);
+
+    [Fact]
+    public void ResourceAlertsOnceOnlyAfterSustainedDistinctFreshSamples()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var second = 0; second <= 30; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            result = Evaluate(policy, Snapshot(now, cpu: (91, now)), now);
+            if (second < 30)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        var candidate = Assert.Single(result);
+        Assert.Equal(NotificationCandidateKind.ResourceHigh, candidate.Kind);
+        Assert.Equal(NotificationConditionKey.ForResource(NotificationMetric.CpuUtilization), candidate.Key);
+        policy.Accept(candidate, Start.AddSeconds(30));
+
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(Start.AddSeconds(40), cpu: (94, Start.AddSeconds(40))),
+            Start.AddSeconds(40)));
+    }
+
+    [Fact]
+    public void ResourceThresholdAndClearBoundariesAreInclusive()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var candidates = BurnInCpu(policy, value: 90);
+        var alert = Assert.Single(candidates);
+        policy.Accept(alert, Start.AddSeconds(30));
+
+        // Exactly the clear threshold rearms; one point above does not.
+        Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(50), cpu: (86, Start.AddSeconds(50))), Start.AddSeconds(50)));
+        policy.ApplyPreferences(Policy(resourceAlerts: true).Preferences);
+        var beforeClear = BurnInCpu(policy, value: 90);
+        policy.Accept(Assert.Single(beforeClear), Start.AddSeconds(30));
+        Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31), cpu: (86, Start.AddSeconds(31))), Start.AddSeconds(31)));
+        Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(32), cpu: (85, Start.AddSeconds(32))), Start.AddSeconds(32)));
+
+        // A new breach before the per-condition cooldown is suppressed; after it, it alerts.
+        Assert.Empty(BurnInCpuAt(policy, Start.AddSeconds(60), value: 91));
+        var afterCooldown = BurnInCpuAt(policy, Start.AddMinutes(10), value: 91);
+        Assert.Single(afterCooldown);
+    }
+
+    [Fact]
+    public void InvalidSampleBreaksStreakAndDoesNotRearmFiredCondition()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var alert = Assert.Single(BurnInCpu(policy, value: 95));
+        policy.Accept(alert, Start.AddSeconds(30));
+
+        Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31)), Start.AddSeconds(31)));
+        Assert.Empty(BurnInCpuAt(policy, Start.AddSeconds(40), value: 96));
+
+        Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(80), cpu: (85, Start.AddSeconds(80))), Start.AddSeconds(80)));
+        Assert.Single(BurnInCpuAt(policy, Start.AddMinutes(20), value: 96));
+    }
+
+    [Fact]
+    public void LargeSampleGapBreaksTheSustainedStreak()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        Assert.Empty(Evaluate(policy, Snapshot(Start, cpu: (95, Start)), Start));
+        // A twenty-second gap is not a bounded successive sample sequence.
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(Start.AddSeconds(20), cpu: (95, Start.AddSeconds(20))),
+            Start.AddSeconds(20)));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var second = 25; second <= 50; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            result = Evaluate(policy, Snapshot(now, cpu: (95, now)), now);
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void RepeatedObservationTimeIsNotANewSample()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        Assert.Empty(Evaluate(policy, Snapshot(Start, cpu: (95, Start)), Start));
+        Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31), cpu: (95, Start)), Start.AddSeconds(31)));
+        Assert.Equal(1, policy.ConditionCount);
+    }
+
+    [Fact]
+    public void StaleAndFutureSamplesDoNotStartAStreak()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var stale = Start.AddSeconds(-4);
+
+        Assert.Empty(Evaluate(policy, Snapshot(Start, cpu: (99, stale)), Start));
+        Assert.Empty(Evaluate(policy, Snapshot(Start, cpu: (99, Start.AddSeconds(1))), Start));
+    }
+
+    [Fact]
+    public void GpuAdapterChangeDiscardsOldConditionState()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var alert = Assert.Single(BurnInGpu(policy, "Adapter A"));
+        policy.Accept(alert, Start.AddSeconds(30));
+
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(Start.AddSeconds(31), gpu: (99, Start.AddSeconds(31)), adapter: "Adapter B"),
+            Start.AddSeconds(31)));
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(Start.AddSeconds(40), gpu: (99, Start.AddSeconds(40)), adapter: "Adapter B"),
+            Start.AddSeconds(40)));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var second = 45; second <= 70; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            result = Evaluate(policy, Snapshot(now, gpu: (99, now), adapter: "Adapter B"), now);
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void DedicatedGpuMemoryWithoutAPercentageDoesNotTrigger()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(Start, dedicatedGpu: (null, Start)),
+            Start));
+        Assert.Equal(0, policy.ConditionCount);
+    }
+
+    [Fact]
+    public void DisabledCategoriesAndGlobalOffProduceNoCandidates()
+    {
+        var allOff = new NotificationPreferences(false, true, true, 90, 85, 10, 15);
+        var policy = new NotificationPolicy(allOff);
+        Assert.Empty(BurnInCpu(policy, value: 99));
+
+        var resourcesOff = new NotificationPreferences(true, false, true, 90, 85, 10, 15);
+        policy = new NotificationPolicy(resourcesOff);
+        Assert.Empty(BurnInCpu(policy, value: 99));
+    }
+
+    [Fact]
+    public void QuotaNormalizesConsumedAndRemainingPercentageWindows()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var consumedLow = Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, identity: "runtime",
+                new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+                    QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5))),
+            Start);
+        Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(consumedLow).Kind);
+
+        policy = Policy(quotaAlerts: true);
+        var remainingLow = Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, identity: "runtime",
+                new QuotaWindow("weekly", "Weekly", QuotaWindowDirection.Remaining,
+                    QuotaWindowValueKind.Percent, 10m, null, null, TimeSpan.FromDays(7))),
+            Start);
+        Assert.Single(remainingLow);
+    }
+
+    [Fact]
+    public void QuotaZeroIsExhaustedAndHundredIsNotLow()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var exhausted = Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, identity: "runtime",
+                new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+                    QuotaWindowValueKind.Percent, 100m, null, Start.AddHours(1), TimeSpan.FromHours(5))),
+            Start);
+        Assert.Equal(NotificationCandidateKind.QuotaExhausted, Assert.Single(exhausted).Kind);
+
+        policy = Policy(quotaAlerts: true);
+        Assert.Empty(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, identity: "runtime",
+                new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+                    QuotaWindowValueKind.Percent, 0m, null, Start.AddHours(1), TimeSpan.FromHours(5))),
+            Start));
+    }
+
+    [Fact]
+    public void AmountWindowsAndExpiredResetsDoNotTrigger()
+    {
+        var policy = Policy(quotaAlerts: true);
+        Assert.Empty(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, identity: "runtime",
+                new QuotaWindow("amount", "Amount", QuotaWindowDirection.Remaining,
+                    QuotaWindowValueKind.Amount, 1m, "requests", null, null)),
+            Start));
+
+        Assert.Empty(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, identity: "runtime",
+                new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+                    QuotaWindowValueKind.Percent, 95m, null, Start.AddSeconds(-1), TimeSpan.FromHours(5))),
+            Start));
+    }
+
+    [Fact]
+    public void InvalidQuotaStatesDoNotTriggerOrRearm()
+    {
+        foreach (var state in InvalidQuotaStates())
+        {
+            var policy = Policy(quotaAlerts: true);
+            Assert.Empty(Evaluate(policy, SnapshotWithState(Start, state), Start));
+        }
+
+        var disabled = Policy(quotaAlerts: true);
+        Assert.Empty(Evaluate(
+            disabled,
+            SnapshotWithState(Start, State(Start, [LowWindow()]), enabled: false),
+            Start));
+    }
+
+    [Fact]
+    public void AliasChangeKeepsConditionButRuntimeIdentityChangeResetsIt()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var window = new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5));
+        var alert = Assert.Single(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, identity: "first", window),
+            Start));
+        policy.Accept(alert, Start);
+
+        var renamed = new QuotaAccount(Account.AccountId, Account.ProviderId, "Renamed", Account.AuthorizationKind);
+        Assert.Empty(Evaluate(policy, QuotaSnapshot(Start.AddMinutes(1), renamed, identity: "first", window), Start.AddMinutes(1)));
+
+        var rebound = Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(2), renamed, identity: "second", window),
+            Start.AddMinutes(2));
+        Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(rebound).Kind);
+    }
+
+    [Fact]
+    public void AccountRemovalDropsStateWithoutRecoveryAndReobservedLowAlertsOnce()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var window = new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5));
+        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, "runtime", window), Start));
+        policy.Accept(alert, Start);
+
+        Assert.Empty(Evaluate(
+            policy,
+            new NotificationSnapshot(Start.AddMinutes(1), null, null, null, null, null, []),
+            Start.AddMinutes(1)));
+        var reobserved = Evaluate(policy, QuotaSnapshot(Start.AddMinutes(2), Account, "runtime", window), Start.AddMinutes(2));
+        Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(reobserved).Kind);
+    }
+
+    [Fact]
+    public void MissingWindowDoesNotRearmAndRecoveryNeedsAFreshObservation()
+    {
+        var policy = Policy(quotaAlerts: true);
+
+        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, "runtime", LowWindow()), Start));
+        policy.Accept(alert, Start);
+
+        // The window disappearing is not positive recovery.
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(Start.AddMinutes(1), State(Start.AddMinutes(1), [], identity: "runtime")),
+            Start.AddMinutes(1)));
+
+        // Reappearing low is still the same breach.
+        Assert.Empty(Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(2), Account, "runtime", LowWindow()),
+            Start.AddMinutes(2)));
+
+        var recovery = Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(3), Account, "runtime", HighWindow()),
+            Start.AddMinutes(3));
+        var recovered = Assert.Single(recovery);
+        Assert.Equal(NotificationCandidateKind.QuotaRecovery, recovered.Kind);
+        Assert.Contains("not a guaranteed provider reset", recovered.Body, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("observed recovery", recovered.Body, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void RepeatedPassiveContentDoesNotRepeatOrImplyRecovery()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var low = PassiveState(Start.AddHours(-1), Start, 95m);
+        var alert = Assert.Single(Evaluate(
+            policy,
+            SnapshotWithState(Start, low),
+            Start));
+        policy.Accept(alert, Start);
+
+        var repeated = PassiveState(Start.AddHours(-1), Start.AddSeconds(30), 95m);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(Start.AddSeconds(30), repeated),
+            Start.AddSeconds(30)));
+    }
+
+    [Fact]
+    public void DistinctAccountsAndWindowsNeverShareConditionState()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var first = new QuotaAccount(
+            new QuotaAccountId(Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")),
+            new ProviderId("codex"),
+            "A",
+            QuotaAuthorizationKind.DelegatedProviderLogin);
+        var second = new QuotaAccount(
+            new QuotaAccountId(Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")),
+            new ProviderId("codex"),
+            "A",
+            QuotaAuthorizationKind.DelegatedProviderLogin);
+        var window = new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5));
+
+        var candidates = Evaluate(
+            policy,
+            new NotificationSnapshot(
+                Start, null, null, null, null, null,
+                [
+                    QuotaSource(first, "runtime-a", window),
+                    QuotaSource(second, "runtime-b", window),
+                ]),
+            Start);
+
+        Assert.Equal(2, candidates.Count);
+        Assert.Equal(2, policy.ConditionCount);
+    }
+
+    [Fact]
+    public void BoundedQuotaStateOverflowDoesNotFabricateCandidates()
+    {
+        var options = new NotificationPolicyOptions(maximumQuotaConditions: 1);
+        var policy = new NotificationPolicy(
+            new NotificationPreferences(true, false, true, 90, 85, 10, 15),
+            options);
+        var first = new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5));
+        var second = new QuotaWindow("secondary", "Secondary", QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent, 96m, null, Start.AddHours(1), TimeSpan.FromHours(5));
+
+        var candidates = Evaluate(policy, QuotaSnapshot(Start, Account, "runtime", first, second), Start);
+        Assert.Single(candidates);
+        Assert.Equal(1, policy.ConditionCount);
+
+        var more = new QuotaWindow("third", "Third", QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent, 97m, null, Start.AddHours(1), TimeSpan.FromHours(5));
+        Assert.Empty(Evaluate(policy, QuotaSnapshot(Start.AddMinutes(1), Account, "runtime", more), Start.AddMinutes(1)));
+    }
+
+    [Fact]
+    public void ApplyingPreferencesClearsConditionStateWithoutReplayingHistory()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var alert = Assert.Single(BurnInCpu(policy, value: 95));
+        policy.Accept(alert, Start.AddSeconds(30));
+        Assert.True(policy.ConditionCount > 0);
+
+        policy.ApplyPreferences(policy.Preferences);
+        Assert.Equal(0, policy.ConditionCount);
+        Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31), cpu: (95, Start.AddSeconds(31))), Start.AddSeconds(31)));
+    }
+
+    private static NotificationPolicy Policy(bool resourceAlerts = false, bool quotaAlerts = false) =>
+        new(new NotificationPreferences(
+            isEnabled: true,
+            resourceAlertsEnabled: resourceAlerts,
+            quotaAlertsEnabled: quotaAlerts,
+            resourceHighPercent: 90,
+            resourceClearPercent: 85,
+            quotaLowRemainingPercent: 10,
+            quotaClearRemainingPercent: 15));
+
+    private static IReadOnlyList<NotificationCandidate> Evaluate(
+        NotificationPolicy policy,
+        NotificationSnapshot snapshot,
+        DateTimeOffset now)
+    {
+        if (now != snapshot.Now)
+        {
+            throw new InvalidOperationException("The snapshot time must match the evaluation time.");
+        }
+
+        return policy.Evaluate(snapshot, allowSubmission: true);
+    }
+
+    private static NotificationSnapshot Snapshot(
+        DateTimeOffset now,
+        (double? Percent, DateTimeOffset ObservedAt)? cpu = null,
+        (double? Percent, DateTimeOffset ObservedAt)? ram = null,
+        (double? Percent, DateTimeOffset ObservedAt)? gpu = null,
+        (double? Percent, DateTimeOffset ObservedAt)? dedicatedGpu = null,
+        string? adapter = "Adapter")
+    {
+        return new NotificationSnapshot(
+            now,
+            Resource(cpu),
+            Resource(ram),
+            Resource(gpu),
+            Resource(dedicatedGpu),
+            adapter,
+            []);
+    }
+
+    private static NotificationResourceObservation? Resource(
+        (double? Percent, DateTimeOffset ObservedAt)? value) =>
+        value is { } reading ? new NotificationResourceObservation(reading.Percent, reading.ObservedAt) : null;
+
+    private static IReadOnlyList<NotificationCandidate> BurnInCpu(NotificationPolicy policy, double value) =>
+        BurnInCpuAt(policy, Start, value);
+
+    private static IReadOnlyList<NotificationCandidate> BurnInCpuAt(
+        NotificationPolicy policy,
+        DateTimeOffset start,
+        double value)
+    {
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var second = 0; second <= 30; second += 5)
+        {
+            var now = start.AddSeconds(second);
+            result = policy.Evaluate(Snapshot(now, cpu: (value, now)), allowSubmission: true);
+        }
+
+        return result;
+    }
+
+    private static IReadOnlyList<NotificationCandidate> BurnInGpu(
+        NotificationPolicy policy,
+        string adapter)
+    {
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var second = 0; second <= 30; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            result = policy.Evaluate(
+                Snapshot(now, gpu: (95, now), adapter: adapter),
+                allowSubmission: true);
+        }
+
+        return result;
+    }
+
+    private static NotificationSnapshot QuotaSnapshot(
+        DateTimeOffset now,
+        QuotaAccount account,
+        object? identity,
+        params QuotaWindow[] windows)
+    {
+        var state = State(now, windows, identity: identity);
+        return SnapshotWithState(now, state, account: account);
+    }
+
+    private static NotificationSnapshot SnapshotWithState(
+        DateTimeOffset now,
+        QuotaAccountState state,
+        bool enabled = true,
+        QuotaAccount? account = null) =>
+        new(
+            now, null, null, null, null, null,
+            [new NotificationQuotaSource(account ?? Account, enabled, state)]);
+
+    private static QuotaWindow LowWindow() => new(
+        "primary", "Primary", QuotaWindowDirection.Consumed,
+        QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5));
+
+    private static QuotaWindow HighWindow() => new(
+        "primary", "Primary", QuotaWindowDirection.Consumed,
+        QuotaWindowValueKind.Percent, 80m, null, Start.AddHours(1), TimeSpan.FromHours(5));
+
+    private static IReadOnlyList<QuotaAccountState> InvalidQuotaStates()
+    {
+        var windows = new[] { LowWindow() };
+        return
+        [
+            State(Start, windows, status: QuotaRefreshStatus.Stale, isStale: true),
+            State(Start, windows, status: QuotaRefreshStatus.Ready, suspended: true),
+            State(Start, windows, status: QuotaRefreshStatus.Ready,
+                failure: new QuotaReadFailure(QuotaFailureKind.Transient)),
+            State(Start, windows, status: QuotaRefreshStatus.TransientFailure,
+                failure: new QuotaReadFailure(QuotaFailureKind.Transient)),
+            State(Start, windows, status: QuotaRefreshStatus.Conflict),
+            State(Start, windows, status: QuotaRefreshStatus.AccountMismatch, suspended: true),
+        ];
+    }
+
+    private static NotificationQuotaSource QuotaSource(
+        QuotaAccount account,
+        object? identity,
+        params QuotaWindow[] windows) =>
+        new(account, true, State(Start, windows, identity: identity));
+
+    private static QuotaAccountState State(
+        DateTimeOffset observedAt,
+        IReadOnlyList<QuotaWindow> windows,
+        QuotaRefreshStatus status = QuotaRefreshStatus.Ready,
+        bool isStale = false,
+        bool suspended = false,
+        QuotaReadFailure? failure = null,
+        object? identity = null) =>
+        new()
+        {
+            Account = Account,
+            Observation = QuotaObservation.WithProviderSource(
+                Account,
+                new QuotaSource("Fake", "1", QuotaDeliveryMode.OnDemand),
+                observedAt,
+                observedAt,
+                windows,
+                bankedResets: null,
+                planLabel: null),
+            Status = status,
+            IsStale = isStale,
+            IsSuspended = suspended,
+            Failure = failure,
+            RuntimeIdentity = identity,
+        };
+
+    private static QuotaAccountState PassiveState(
+        DateTimeOffset contentReceivedAt,
+        DateTimeOffset lastReceivedAt,
+        decimal consumedPercent) =>
+        new()
+        {
+            Account = Account,
+            Observation = QuotaObservation.WithLocalContentReceipt(
+                Account,
+                new QuotaSource("Passive", "1", QuotaDeliveryMode.Passive),
+                contentReceivedAt,
+                lastReceivedAt,
+                [
+                    new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+                        QuotaWindowValueKind.Percent, consumedPercent, null,
+                        Start.AddHours(1), TimeSpan.FromHours(5)),
+                ]),
+            Status = QuotaRefreshStatus.Ready,
+            RuntimeIdentity = "runtime",
+        };
+}

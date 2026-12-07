@@ -1,0 +1,133 @@
+namespace BaboJUPulse.Core.Notifications;
+
+/// <summary>
+/// A deterministic, in-memory notification policy. It turns fresh typed current readings
+/// and valid quota observations into candidates, keeps only bounded per-condition state,
+/// and never starts a collector, calls a provider, or persists an event history.
+///
+/// Resource rules: a resource must be at or above the high threshold on successive fresh
+/// samples with distinct observation times and bounded gaps for the sustained dwell before
+/// one alert. It is rearmed only after a fresh sample at or below the clear threshold; a
+/// missing, stale, failed, unsupported, or out-of-order sample breaks the streak but does
+/// not rearm a fired condition. One breach alerts at most once until positive recovery.
+/// GPU adapter label changes discard old GPU condition state instead of attaching it to a
+/// replacement adapter.
+///
+/// Quota rules: only a valid percentage window from an enabled, unsuspended, current Ready
+/// observation with no failure or mismatch is considered. Consumed values are complemented
+/// to remaining. A window at or below the low threshold alerts once; it is rearmed only by
+/// a fresh comparable observation at or above the clear threshold, which produces an
+/// observed recovery event. Missing, expired, amount-only, stale, disabled, unchanged
+/// passive content, and elapsed reset time do not trigger, rearm, or imply a reset.
+///
+/// This type coordinates the two condition policies. Delivery rate limiting and candidate
+/// selection belong to <see cref="NotificationOrchestrator"/>.
+/// </summary>
+public sealed class NotificationPolicy
+{
+    private readonly ResourceNotificationPolicy _resources;
+    private readonly QuotaNotificationPolicy _quotas;
+    private NotificationPreferences _preferences;
+
+    public NotificationPolicy(
+        NotificationPreferences preferences,
+        NotificationPolicyOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        _preferences = preferences;
+        var effectiveOptions = options ?? NotificationPolicyOptions.Default;
+        _resources = new ResourceNotificationPolicy(preferences, effectiveOptions);
+        _quotas = new QuotaNotificationPolicy(preferences, effectiveOptions);
+    }
+
+    public NotificationPreferences Preferences => _preferences;
+
+    public int ConditionCount => _resources.ConditionCount + _quotas.ConditionCount;
+
+    /// <summary>
+    /// Applies a committed settings change and clears all condition state. Clearing is a
+    /// baseline: a currently breached condition must build a new sustained streak, and no
+    /// historical or queued alert is replayed.
+    /// </summary>
+    public void ApplyPreferences(NotificationPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        _preferences = preferences;
+        _resources.ApplyPreferences(preferences);
+        _quotas.ApplyPreferences(preferences);
+    }
+
+    /// <summary>
+    /// Evaluates the latest snapshot. The streak and observation state always advances, but
+    /// candidates are returned only when <paramref name="allowSubmission"/> is true, so the
+    /// caller can apply a global submission interval without losing sustained-sample
+    /// accounting.
+    /// </summary>
+    public IReadOnlyList<NotificationCandidate> Evaluate(
+        NotificationSnapshot snapshot,
+        bool allowSubmission)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        if (!_preferences.IsEnabled)
+        {
+            return [];
+        }
+
+        var candidates = new List<NotificationCandidate>();
+        if (_preferences.ResourceAlertsEnabled)
+        {
+            _resources.Evaluate(snapshot, allowSubmission, candidates);
+        }
+        else
+        {
+            _resources.Clear();
+        }
+
+        if (_preferences.QuotaAlertsEnabled)
+        {
+            _quotas.Evaluate(snapshot, allowSubmission, candidates);
+        }
+        else
+        {
+            _quotas.Clear();
+        }
+
+        return candidates;
+    }
+
+    /// <summary>
+    /// Revalidates a candidate against the state that produced it. The orchestrator calls
+    /// this immediately before submission so a candidate is not delivered after its
+    /// condition changed or was already accepted.
+    /// </summary>
+    public bool Validate(NotificationCandidate candidate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+
+        return candidate.Key.Kind switch
+        {
+            NotificationConditionKind.Resource => _resources.Validate(candidate),
+            NotificationConditionKind.Quota => _quotas.Validate(candidate),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Marks one submitted candidate. The caller invokes this whether or not the operating
+    /// system reports delivery, because the attempt is rate-limited, not only success.
+    /// </summary>
+    public void Accept(NotificationCandidate candidate, DateTimeOffset acceptedAt)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+
+        if (candidate.Key.Kind == NotificationConditionKind.Resource)
+        {
+            _resources.Accept(candidate, acceptedAt);
+        }
+        else if (candidate.Key.Kind == NotificationConditionKind.Quota)
+        {
+            _quotas.Accept(candidate, acceptedAt);
+        }
+    }
+}

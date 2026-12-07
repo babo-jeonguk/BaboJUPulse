@@ -132,11 +132,9 @@ public sealed class NotificationPolicy
     }
 
     /// <summary>
-    /// Marks one submitted candidate. The caller invokes this whether or not the operating
-    /// system reports delivery, because the attempt is rate-limited, not only success.
-    /// </summary>
-    /// <summary>
-    /// Marks one submitted candidate with the monotonic timestamp used for cooldown.
+    /// Marks one submitted candidate with the monotonic timestamp used for cooldown. The
+    /// caller invokes this whether or not the operating system reports delivery, because
+    /// the attempt is rate-limited, not only success.
     /// </summary>
     public void Accept(
         NotificationCandidate candidate,

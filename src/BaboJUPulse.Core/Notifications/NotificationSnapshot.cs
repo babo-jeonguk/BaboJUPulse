@@ -38,7 +38,7 @@ public sealed record NotificationSnapshot
         NotificationResourceObservation? dedicatedGpuMemory,
         string? gpuAdapterLabel,
         IReadOnlyList<NotificationQuotaSource> quotas,
-        long monotonicTicks = 0)
+        long? monotonicTicks = null)
     {
         ArgumentNullException.ThrowIfNull(quotas);
 
@@ -50,7 +50,7 @@ public sealed record NotificationSnapshot
         }
 
         Now = now;
-        MonotonicTicks = monotonicTicks != 0 ? monotonicTicks : now.UtcTicks;
+        MonotonicTicks = monotonicTicks ?? now.UtcTicks;
         Cpu = cpu;
         Ram = ram;
         GpuUtilization = gpuUtilization;

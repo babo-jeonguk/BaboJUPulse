@@ -20,6 +20,7 @@ public partial class App : System.Windows.Application, IDisposable
     private TrayPopupViewModel? _viewModel;
     private TrayIconHost? _trayIcon;
     private TrayUiUpdater? _uiUpdater;
+    private TrayNotificationFeed? _notificationFeed;
     private SystemMetricsHost? _metricsHost;
     private AccountUiController? _accountUiController;
     private Task<bool>? _shutdownTask;
@@ -56,6 +57,8 @@ public partial class App : System.Windows.Application, IDisposable
             _isShuttingDown = true;
             _uiUpdater?.Stop();
             _uiUpdater = null;
+            _notificationFeed?.Dispose();
+            _notificationFeed = null;
             _ = BeginShutdownAsync();
             _metricsHost?.Dispose();
             _accountUiController?.Dispose();
@@ -97,13 +100,15 @@ public partial class App : System.Windows.Application, IDisposable
         }
 
         _trayIcon = new TrayIconHost(OpenPopup, ExitApplication);
+        _notificationFeed = TrayNotificationFeed.Create(_trayIcon, _timeProvider);
         _uiUpdater = new TrayUiUpdater(
             _viewModel,
             _trayIcon,
             Dispatcher,
             FreshnessTickInterval,
             accountId => _accountUiController?.GetCurrentState(accountId),
-            accountId => _accountUiController?.IsEnabled(accountId) ?? false);
+            accountId => _accountUiController?.IsEnabled(accountId) ?? false,
+            _notificationFeed);
         if (_accountUiController is null)
         {
             _viewModel.ShowQuotaUnavailable(
@@ -220,11 +225,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void FailStartup()
     {
-        System.Windows.MessageBox.Show(
-            "BaboJUPulse could not start its tray icon. The application will close.",
-            "BaboJUPulse",
-            MessageBoxButton.OK,
-            MessageBoxImage.Error);
+        AppStartup.ShowStartupFailure();
         Shutdown(1);
     }
 }

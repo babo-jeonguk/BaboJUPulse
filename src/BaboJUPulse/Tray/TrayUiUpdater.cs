@@ -9,7 +9,9 @@ namespace BaboJUPulse.Tray;
 /// Owns UI-thread delivery for the tray surface. Sampling publishes the latest result
 /// into a bounded buffer and asks for one drain; the drain and the freshness tick run
 /// on the dispatcher. Stopping the updater suppresses a queued drain and further
-/// publications before the tray resources are released.
+/// publications before the tray resources are released. Notification evaluation is
+/// forwarded to an optional feed that keeps its own bounded latest-state view; this
+/// delivery path never starts a collector or provider request.
 /// </summary>
 internal sealed class TrayUiUpdater
 {
@@ -19,6 +21,7 @@ internal sealed class TrayUiUpdater
     private readonly LatestMetricPublicationBuffer _publications = new();
     private readonly Func<QuotaAccountId, QuotaAccountState?>? _quotaStateProvider;
     private readonly Func<QuotaAccountId, bool>? _quotaEnabledProvider;
+    private readonly TrayNotificationFeed? _notifications;
     private readonly DispatcherTimer _freshnessTimer;
     private volatile bool _stopped;
 
@@ -28,7 +31,8 @@ internal sealed class TrayUiUpdater
         Dispatcher dispatcher,
         TimeSpan freshnessTickInterval,
         Func<QuotaAccountId, QuotaAccountState?>? quotaStateProvider = null,
-        Func<QuotaAccountId, bool>? quotaEnabledProvider = null)
+        Func<QuotaAccountId, bool>? quotaEnabledProvider = null,
+        TrayNotificationFeed? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(trayIcon);
@@ -39,6 +43,7 @@ internal sealed class TrayUiUpdater
         _dispatcher = dispatcher;
         _quotaStateProvider = quotaStateProvider;
         _quotaEnabledProvider = quotaEnabledProvider;
+        _notifications = notifications;
         _freshnessTimer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher)
         {
             Interval = freshnessTickInterval,
@@ -56,6 +61,7 @@ internal sealed class TrayUiUpdater
             return;
         }
 
+        _notifications?.PublishCpu(reading);
         if (_publications.PublishCpu(reading))
         {
             ScheduleDrain();
@@ -71,6 +77,7 @@ internal sealed class TrayUiUpdater
             return;
         }
 
+        _notifications?.PublishRam(reading);
         if (_publications.PublishRam(reading))
         {
             ScheduleDrain();
@@ -86,6 +93,7 @@ internal sealed class TrayUiUpdater
             return;
         }
 
+        _notifications?.PublishGpu(reading);
         if (_publications.PublishGpu(reading))
         {
             ScheduleDrain();
@@ -99,6 +107,7 @@ internal sealed class TrayUiUpdater
             return;
         }
 
+        _notifications?.PublishQuota(accountId, state, isEnabled);
         if (_publications.PublishQuota(accountId, state, isEnabled))
         {
             ScheduleDrain();
@@ -123,15 +132,15 @@ internal sealed class TrayUiUpdater
             {
                 if (_quotaStateProvider(item.AccountId) is { } state)
                 {
-                    _viewModel.UpdateQuota(
-                        item.AccountId,
-                        state,
-                        _quotaEnabledProvider?.Invoke(item.AccountId) ?? false);
+                    var enabled = _quotaEnabledProvider?.Invoke(item.AccountId) ?? false;
+                    _notifications?.SyncQuota(item.AccountId, state, enabled);
+                    _viewModel.UpdateQuota(item.AccountId, state, enabled);
                 }
             }
         }
 
         UpdateTooltip();
+        _notifications?.Evaluate();
     }
 
     public void Stop()
@@ -196,6 +205,7 @@ internal sealed class TrayUiUpdater
         }
 
         UpdateTooltip();
+        _notifications?.Evaluate();
     }
 
     private void UpdateTooltip() => _trayIcon.UpdateTooltip(_viewModel.TrayText);

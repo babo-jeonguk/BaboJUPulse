@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Tray;
@@ -69,6 +70,35 @@ internal sealed class TrayIconHost : IDisposable
         _tip = tip;
         var data = CreateData(NativeMethods.NotifyIconTip | NativeMethods.NotifyIconShowTip);
         _ = NativeMethods.ShellNotifyIcon(NativeMethods.NotifyIconModify, ref data);
+    }
+
+    /// <summary>
+    /// Submits one bounded local notification through the documented notification-area
+    /// info balloon. It respects Windows quiet time and never uses NIF_REALTIME, so it does
+    /// not bypass focus or notification settings. A true result only means the shell
+    /// accepted the request; it is not a claim that the user saw it.
+    /// </summary>
+    public bool TryShowNotification(NotificationMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        if (_disposed || !_iconAdded)
+        {
+            return false;
+        }
+
+        var data = CreateData(NativeMethods.NotifyIconInfo);
+        unsafe
+        {
+            WriteText(data.InfoTitle, 64, message.Title);
+            WriteText(data.Info, 256, message.Body);
+        }
+
+        data.InfoFlags = (message.Severity == NotificationSeverity.Warning
+            ? NativeMethods.NotifyIconInfoWarning
+            : NativeMethods.NotifyIconInfoInfo) | NativeMethods.NotifyIconInfoRespectQuietTime;
+
+        return NativeMethods.ShellNotifyIcon(NativeMethods.NotifyIconModify, ref data);
     }
 
     public void Dispose()

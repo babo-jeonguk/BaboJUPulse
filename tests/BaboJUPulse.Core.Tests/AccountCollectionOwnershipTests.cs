@@ -10,7 +10,7 @@ public sealed class AccountCollectionOwnershipTests
         using var directory = new OwnerTestDirectory();
         using var owner = AccountCollectionOwner.Acquire(directory.CollectionPath);
 
-        Assert.Throws<AccountCollectionOwnershipException>(
+        Assert.Throws<AccountCollectionContentionException>(
             () => AccountCollectionOwner.Acquire(directory.CollectionPath));
     }
 
@@ -35,6 +35,30 @@ public sealed class AccountCollectionOwnershipTests
         using var owner = AccountCollectionOwner.Acquire(directory.CollectionPath);
 
         Assert.True(File.Exists(directory.OwnerPath));
+    }
+
+    [Theory]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(11)]
+    [InlineData(unchecked((int)0x80070020))]
+    [InlineData(unchecked((int)0x80070021))]
+    public void SharingAndLockFailuresAreConfirmedContention(int hresult)
+    {
+        var exception = new IOException("synthetic sharing failure", hresult);
+
+        Assert.True(AccountCollectionOwner.IsContention(exception));
+    }
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(unchecked((int)0x80070005))]
+    [InlineData(unchecked((int)0x80070070))]
+    public void OtherIoFailuresAreNotMisreportedAsAnotherInstance(int hresult)
+    {
+        var exception = new IOException("synthetic storage failure", hresult);
+
+        Assert.False(AccountCollectionOwner.IsContention(exception));
     }
 
     private sealed class OwnerTestDirectory : IDisposable

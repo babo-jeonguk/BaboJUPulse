@@ -87,6 +87,7 @@ public sealed class StartupRegistrationSessionTests
         await store.EnteredWrite;
         session.Stop();
         _ = await host.StopAsync(TimeSpan.Zero);
+        await store.WriteCancellationObserved;
         store.ReleaseWrite();
         var result = await enable;
 

@@ -89,6 +89,7 @@ Rejected. The Windows registry API does not provide that guarantee. The implemen
 ### Risks and limits
 
 - There is no atomic compare-and-swap. A concurrent external registry change between the observation and mutation can be overwritten or preserved differently; observed final state is reported.
+- The fixed product value name plus a valid-shaped `BaboJUPulse.exe` path is the ownership proof for stale repair or removal. A foreign application that deliberately writes the same value name and a valid-shaped `BaboJUPulse.exe` path is indistinguishable from an older copy of BaboJUPulse; this is an accepted residual assumption.
 - Windows may delay or suppress launch even when the value matches.
 - The unpackaged registration is not a packaged StartupTask and does not migrate to one automatically.
 - Registry access and policy failures are reported as typed, sanitized failures; the product does not attempt an undocumented bypass.

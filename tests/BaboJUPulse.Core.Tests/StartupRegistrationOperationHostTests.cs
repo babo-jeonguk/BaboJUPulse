@@ -290,6 +290,24 @@ public sealed class StartupRegistrationOperationHostTests
     }
 
     [Fact]
+    public async Task CancellationObservedAfterADurableDeleteReportsTheObservedAbsentState()
+    {
+        var store = new FakeStartupRegistrationStore
+        {
+            Value = CurrentCommand,
+            CancelAfterDelete = true,
+        };
+        using var host = CreateHost(store);
+
+        var result = await host.DisableAsync(CancellationToken.None);
+
+        Assert.Equal(StartupRegistrationOperationOutcome.Succeeded, result.Outcome);
+        Assert.Equal(StartupRegistrationStatus.Absent, result.ObservedState.Status);
+        Assert.Null(store.Value);
+        Assert.Equal(1, store.DeleteCount);
+    }
+
+    [Fact]
     public async Task ConcurrentMutationsAreSerializedAndTheSecondObservesTheNewState()
     {
         var store = new FakeStartupRegistrationStore

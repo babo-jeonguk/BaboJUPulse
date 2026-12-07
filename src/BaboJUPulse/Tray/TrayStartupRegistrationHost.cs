@@ -30,7 +30,9 @@ internal sealed class TrayStartupRegistrationHost : IDisposable
             ? StartupRegistrationMessages.DescribeCommandFailure(currentCommand.Failure)
             : null;
         _operations = new StartupRegistrationOperationHost(
-            new WindowsStartupRegistrationStore(),
+            new StartupRegistrationStore(
+                new WindowsStartupRegistrationRegistry(),
+                WindowsStartupRegistrationRegistry.ValueName),
             currentCommand);
         _session = new StartupRegistrationSession(_operations);
         _popup.StartupRequested += OnStartupRequested;

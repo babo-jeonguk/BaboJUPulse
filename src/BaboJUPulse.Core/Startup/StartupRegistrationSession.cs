@@ -34,16 +34,23 @@ public sealed class StartupRegistrationSession
     {
         lock (_gate)
         {
-            if (!_accepting)
+            if (!_accepting || _settingsActive != 0)
             {
                 return false;
             }
-        }
 
-        return Interlocked.CompareExchange(ref _settingsActive, 1, 0) == 0;
+            _settingsActive = 1;
+            return true;
+        }
     }
 
-    public void EndSettings() => Volatile.Write(ref _settingsActive, 0);
+    public void EndSettings()
+    {
+        lock (_gate)
+        {
+            _settingsActive = 0;
+        }
+    }
 
     public async Task<StartupRegistrationSnapshot> ReadAsync(CancellationToken cancellationToken)
     {

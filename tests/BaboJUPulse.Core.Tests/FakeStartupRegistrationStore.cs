@@ -21,6 +21,10 @@ internal sealed class FakeStartupRegistrationStore : IStartupRegistrationStore
         new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _releaseVerificationRead =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _writeCancellationObserved =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _deleteCancellationObserved =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
     private string? _value;
     private int _activeCalls;
     private int _maximumActiveCalls;
@@ -59,6 +63,10 @@ internal sealed class FakeStartupRegistrationStore : IStartupRegistrationStore
     public Task EnteredDelete => _enteredDelete.Task;
 
     public Task EnteredVerificationRead => _enteredVerificationRead.Task;
+
+    public Task WriteCancellationObserved => _writeCancellationObserved.Task;
+
+    public Task DeleteCancellationObserved => _deleteCancellationObserved.Task;
 
     public int MaximumActiveCalls => Volatile.Read(ref _maximumActiveCalls);
 
@@ -157,7 +165,8 @@ internal sealed class FakeStartupRegistrationStore : IStartupRegistrationStore
         {
             if (ObserveCancellation)
             {
-                await _releaseWrite.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await WaitForReleaseAsync(_releaseWrite.Task, _writeCancellationObserved, cancellationToken)
+                    .ConfigureAwait(false);
             }
             else
             {
@@ -190,7 +199,8 @@ internal sealed class FakeStartupRegistrationStore : IStartupRegistrationStore
         {
             if (ObserveCancellation)
             {
-                await _releaseDelete.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                await WaitForReleaseAsync(_releaseDelete.Task, _deleteCancellationObserved, cancellationToken)
+                    .ConfigureAwait(false);
             }
             else
             {
@@ -221,6 +231,22 @@ internal sealed class FakeStartupRegistrationStore : IStartupRegistrationStore
     public void ReleaseDelete() => _releaseDelete.TrySetResult();
 
     public void ReleaseVerificationRead() => _releaseVerificationRead.TrySetResult();
+
+    private static async Task WaitForReleaseAsync(
+        Task release,
+        TaskCompletionSource cancellationObserved,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await release.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            cancellationObserved.TrySetResult();
+            throw;
+        }
+    }
 
     private CallScope BeginCall()
     {

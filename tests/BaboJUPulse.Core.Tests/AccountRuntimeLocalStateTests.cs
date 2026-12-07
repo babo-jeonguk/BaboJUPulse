@@ -43,12 +43,33 @@ public sealed class AccountRuntimeLocalStateTests
         runtime.SetLocalAccount(Configuration("Work account"));
         runtime.PublishBindingFailure();
 
-        var snapshot = runtime.GetCurrentSnapshot();
+        var state = runtime.GetCurrentState();
 
-        Assert.NotNull(snapshot.State);
-        Assert.False(snapshot.IsEnabled);
-        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, snapshot.State.Status);
-        Assert.True(snapshot.State.IsSuspended);
+        Assert.NotNull(state);
+        Assert.False(state.IsEnabled);
+        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, state.Status);
+        Assert.True(state.IsSuspended);
+        Assert.True(state.LifecycleVersion > 0);
+    }
+
+    [Fact]
+    public void LocalInvalidationAdvancesTheLifecycleVersion()
+    {
+        using var runtime = AccountRuntimeFactory.Create(
+            new ManualTimeProvider(Start),
+            QuotaRefreshPolicy.Default,
+            new FakeQuotaProviderComposition(),
+            (_, _) => { });
+        runtime.SetLocalAccount(Configuration("Work account"));
+
+        var before = runtime.GetCurrentState();
+        runtime.PublishBindingFailure();
+        var after = runtime.GetCurrentState();
+
+        Assert.NotNull(before);
+        Assert.NotNull(after);
+        Assert.True(after.LifecycleVersion > before.LifecycleVersion);
+        Assert.False(after.IsEnabled);
     }
 
     [Fact]

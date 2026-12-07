@@ -14,12 +14,14 @@ namespace BaboJUPulse.Core.Notifications;
 ///
 /// A numeric runtime generation is also retained after a local invalidation or removal,
 /// so a late read from a retired generation cannot resurrect an earlier lifecycle. A
-/// genuinely new activation advances the session-local generation and is accepted even
-/// when its content time is older. Removal retains only the generation fence, not the
-/// stale source; retained fences are bounded and trimmed independently of active sources.
-/// Equal content at the same receipt time remains the same evidence, while a newer local
-/// receipt can make a genuinely current passive observation eligible without turning a
-/// changed timestamp or alias into a new generation.
+/// coherent lifecycle version rejects an in-flight read captured before a later local
+/// disable or failure even when the runtime generation is unchanged. A genuinely new
+/// activation advances the session-local generation and is accepted even when its content
+/// time is older. Removal retains only the generation fence, not the stale source;
+/// retained fences are bounded and trimmed independently of active sources. Equal content
+/// at the same receipt time remains the same evidence, while a newer local receipt can
+/// make a genuinely current passive observation eligible without turning a changed
+/// timestamp or alias into a new generation.
 /// </summary>
 public sealed class QuotaNotificationSourceSet
 {
@@ -94,6 +96,7 @@ public sealed class QuotaNotificationSourceSet
         }
 
         var nextGeneration = state.RuntimeGeneration;
+        var nextVersion = state.LifecycleVersion;
         if (!_entries.TryGetValue(accountId, out var entry))
         {
             entry = new SourceEntry();
@@ -101,6 +104,15 @@ public sealed class QuotaNotificationSourceSet
         }
         else
         {
+            if (nextVersion > 0 &&
+                entry.HighestLifecycleVersion > 0 &&
+                nextVersion < entry.HighestLifecycleVersion)
+            {
+                // An in-flight read captured before a later local invalidation cannot
+                // resurrect the older enabled state, even when its generation is unchanged.
+                return;
+            }
+
             if (nextGeneration is { } next &&
                 entry.HighestGeneration is { } highest &&
                 next < highest)
@@ -155,6 +167,11 @@ public sealed class QuotaNotificationSourceSet
             entry.HighestGeneration = generation;
         }
 
+        if (nextVersion > entry.HighestLifecycleVersion)
+        {
+            entry.HighestLifecycleVersion = nextVersion;
+        }
+
         _retiredOrder.Remove(accountId);
         TrimRetainedGenerations();
     }
@@ -187,6 +204,10 @@ public sealed class QuotaNotificationSourceSet
 
     private void TrimRetainedGenerations()
     {
+        // The feed bound is defensive state, not the authority for a late read. The
+        // Account runtime publication gate suppresses a read from an invalidated lifecycle
+        // before it reaches this set; trimming only prevents retired fences from growing
+        // without limit across process lifetime.
         while (_retiredOrder.Count > MaximumRetainedGenerations)
         {
             QuotaAccountId? oldest = null;
@@ -242,8 +263,7 @@ public sealed class QuotaNotificationSourceSet
 
         if (existing.IsEnabled != incoming.IsEnabled)
         {
-            // Enablement is authoritative lifecycle state, not stale content.
-            return true;
+            return SupersedesEnablementChange(existing, incoming);
         }
 
         if (invalidates)
@@ -253,6 +273,38 @@ public sealed class QuotaNotificationSourceSet
             return true;
         }
 
+        return SupersedesObservation(existing, incoming);
+    }
+
+    private static bool SupersedesEnablementChange(
+        NotificationQuotaSource existing,
+        NotificationQuotaSource incoming)
+    {
+        if (existing.IsEnabled || !incoming.IsEnabled)
+        {
+            // Disablement is authoritative lifecycle state, not stale content.
+            return true;
+        }
+
+        // A real re-enable starts a new runtime generation. A same-generation enabled
+        // publication is an in-flight read from before the disable and cannot turn the
+        // Account back on. A newer version without a generation is accepted only when it
+        // is genuinely newer.
+        if (existing.State?.RuntimeGeneration is { } currentRetired &&
+            incoming.State?.RuntimeGeneration is { } nextActivation)
+        {
+            return nextActivation > currentRetired;
+        }
+
+        var currentVersion = existing.State?.LifecycleVersion ?? 0;
+        var nextVersion = incoming.State?.LifecycleVersion ?? 0;
+        return nextVersion > currentVersion;
+    }
+
+    private static bool SupersedesObservation(
+        NotificationQuotaSource existing,
+        NotificationQuotaSource incoming)
+    {
         if (incoming.State?.Observation is not { } nextObservation)
         {
             // Defensive: an eligible state always carries an observation. Never replace
@@ -300,5 +352,7 @@ public sealed class QuotaNotificationSourceSet
         internal NotificationQuotaSource? Source { get; set; }
 
         internal long? HighestGeneration { get; set; }
+
+        internal long HighestLifecycleVersion { get; set; }
     }
 }

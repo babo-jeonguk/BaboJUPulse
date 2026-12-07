@@ -28,8 +28,6 @@ public sealed class NotificationFeed
         _preferences = preferences;
     }
 
-    public int QuotaSourceCount => _quotas.Count;
-
     public void ApplyPreferences(NotificationPreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);

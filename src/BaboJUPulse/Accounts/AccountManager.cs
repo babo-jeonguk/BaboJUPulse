@@ -101,7 +101,8 @@ internal sealed class AccountManager : IDisposable
     internal AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>
         _runtimes.TryGet(accountId, out var runtime) ? runtime.Configuration : null;
 
-    internal AccountRuntimeSet Runtimes => _runtimes;
+    internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
+        _runtimes.TryGet(accountId, out var runtime) ? runtime.GetCurrentState() : null;
 
     internal bool TryRequestRefresh(QuotaAccountId accountId, QuotaRefreshTrigger trigger) =>
         _runtimes.TryGet(accountId, out var runtime) && runtime.TryRequestRefresh(trigger);

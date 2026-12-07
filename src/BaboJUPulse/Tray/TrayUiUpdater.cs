@@ -19,7 +19,7 @@ internal sealed class TrayUiUpdater
     private readonly TrayIconHost _trayIcon;
     private readonly Dispatcher _dispatcher;
     private readonly LatestMetricPublicationBuffer _publications = new();
-    private readonly Func<QuotaAccountId, QuotaAccountLifecycleSnapshot?>? _quotaSnapshotProvider;
+    private readonly Func<QuotaAccountId, QuotaAccountState?>? _quotaStateProvider;
     private readonly TrayNotificationFeed? _notifications;
     private readonly DispatcherTimer _freshnessTimer;
     private volatile bool _stopped;
@@ -29,7 +29,7 @@ internal sealed class TrayUiUpdater
         TrayIconHost trayIcon,
         Dispatcher dispatcher,
         TimeSpan freshnessTickInterval,
-        Func<QuotaAccountId, QuotaAccountLifecycleSnapshot?>? quotaSnapshotProvider = null,
+        Func<QuotaAccountId, QuotaAccountState?>? quotaStateProvider = null,
         TrayNotificationFeed? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -39,7 +39,7 @@ internal sealed class TrayUiUpdater
         _viewModel = viewModel;
         _trayIcon = trayIcon;
         _dispatcher = dispatcher;
-        _quotaSnapshotProvider = quotaSnapshotProvider;
+        _quotaStateProvider = quotaStateProvider;
         _notifications = notifications;
         _freshnessTimer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher)
         {
@@ -123,16 +123,16 @@ internal sealed class TrayUiUpdater
         }
 
         _viewModel.RefreshFreshness();
-        if (_quotaSnapshotProvider is not null)
+        if (_quotaStateProvider is not null)
         {
             foreach (var item in _viewModel.AccountList.Items.ToArray())
             {
-                if (_quotaSnapshotProvider(item.AccountId) is { State: { } state } snapshot)
+                if (_quotaStateProvider(item.AccountId) is { } state)
                 {
-                    // One coherent read keeps the published state and enablement from the
-                    // same lifecycle moment while provider publication can run concurrently.
-                    _notifications?.PublishQuota(item.AccountId, state, snapshot.IsEnabled);
-                    _viewModel.UpdateQuota(item.AccountId, state, snapshot.IsEnabled);
+                    // The state carries the enablement and lifecycle version captured in
+                    // one coherent read, so provider publication cannot split the pair.
+                    _notifications?.PublishQuota(item.AccountId, state, state.IsEnabled);
+                    _viewModel.UpdateQuota(item.AccountId, state, state.IsEnabled);
                 }
             }
         }

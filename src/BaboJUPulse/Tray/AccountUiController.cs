@@ -83,10 +83,8 @@ internal sealed class AccountUiController : IDisposable
         return secondarySettingsTimedOut || accountsTimedOut;
     }
 
-    internal QuotaAccountLifecycleSnapshot? GetCurrentSnapshot(QuotaAccountId accountId) =>
-        _accountManager.Runtimes.TryGet(accountId, out var runtime)
-            ? runtime.GetCurrentSnapshot()
-            : null;
+    internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
+        _accountManager.GetCurrentState(accountId);
 
     internal AccountManager AccountManager => _accountManager;
 

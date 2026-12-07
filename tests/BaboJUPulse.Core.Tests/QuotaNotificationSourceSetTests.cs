@@ -53,15 +53,28 @@ public sealed class QuotaNotificationSourceSetTests
     }
 
     [Fact]
-    public void ReEnabledPublicationAcceptsRetainedContent()
+    public void ReEnabledPublicationRequiresANewerGenerationAndAcceptsRetainedContent()
     {
         var sources = new QuotaNotificationSourceSet();
-        sources.Publish(Account.AccountId, State(Start.AddMinutes(2), generation: 1), isEnabled: false);
+        sources.Publish(
+            Account.AccountId,
+            State(Start.AddMinutes(2), generation: 1, lifecycleVersion: 1),
+            isEnabled: false);
 
-        sources.Publish(Account.AccountId, State(Start, generation: 1), isEnabled: true);
+        sources.Publish(
+            Account.AccountId,
+            State(Start, generation: 1, lifecycleVersion: 1),
+            isEnabled: true);
+        Assert.False(Assert.Single(sources.ActiveSources).IsEnabled);
+
+        sources.Publish(
+            Account.AccountId,
+            State(Start, generation: 2, lifecycleVersion: 2),
+            isEnabled: true);
 
         var source = Assert.Single(sources.ActiveSources);
         Assert.True(source.IsEnabled);
+        Assert.Equal(2, source.State?.RuntimeGeneration);
         Assert.Equal(Start, source.State?.Observation?.ObservedAt);
     }
 
@@ -247,6 +260,67 @@ public sealed class QuotaNotificationSourceSetTests
     }
 
     [Fact]
+    public void StaleEnabledSnapshotCannotResurrectAfterALocalDisable()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(
+            Account.AccountId,
+            State(Start.AddMinutes(1), generation: 5, lifecycleVersion: 5),
+            isEnabled: true);
+        sources.Publish(
+            Account.AccountId,
+            State(
+                Start,
+                generation: null,
+                lifecycleVersion: 6,
+                isSuspended: true,
+                status: QuotaRefreshStatus.Waiting),
+            isEnabled: false);
+
+        // An in-flight freshness read captured before the disable carries version 5 even
+        // though its content time is later. It must not turn the Account back on.
+        sources.Publish(
+            Account.AccountId,
+            State(Start.AddMinutes(2), generation: 5, lifecycleVersion: 5),
+            isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.False(source.IsEnabled);
+        Assert.Equal(6, source.State?.LifecycleVersion);
+    }
+
+    [Fact]
+    public void StaleEnabledSnapshotCannotResurrectAfterALocalFailure()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(
+            Account.AccountId,
+            State(Start.AddMinutes(2), generation: 5, lifecycleVersion: 5),
+            isEnabled: true);
+        sources.Publish(
+            Account.AccountId,
+            State(
+                Start,
+                generation: null,
+                lifecycleVersion: 6,
+                isSuspended: true,
+                status: QuotaRefreshStatus.BindingUnavailable),
+            isEnabled: true);
+
+        // The delayed read still looks newer by content time, but its lifecycle version was
+        // captured before the local failure. Version ordering rejects it.
+        sources.Publish(
+            Account.AccountId,
+            State(Start.AddMinutes(2), generation: 5, lifecycleVersion: 5),
+            isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.True(source.State?.IsSuspended);
+        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, source.State?.Status);
+        Assert.Equal(6, source.State?.LifecycleVersion);
+    }
+
+    [Fact]
     public void RemovalRetainsGenerationFenceAndAcceptsOnlyANewerGeneration()
     {
         var sources = new QuotaNotificationSourceSet();
@@ -353,7 +427,8 @@ public sealed class QuotaNotificationSourceSetTests
         bool isSuspended = false,
         QuotaReadFailure? failure = null,
         QuotaRefreshStatus status = QuotaRefreshStatus.Ready,
-        DateTimeOffset? acquiredAt = null) =>
+        DateTimeOffset? acquiredAt = null,
+        long lifecycleVersion = 0) =>
         StateFor(
             Account,
             observedAt,
@@ -363,7 +438,8 @@ public sealed class QuotaNotificationSourceSetTests
             isSuspended,
             failure,
             status,
-            acquiredAt);
+            acquiredAt,
+            lifecycleVersion);
 
     private static QuotaAccountState StateFor(
         QuotaAccount account,
@@ -374,7 +450,8 @@ public sealed class QuotaNotificationSourceSetTests
         bool isSuspended = false,
         QuotaReadFailure? failure = null,
         QuotaRefreshStatus status = QuotaRefreshStatus.Ready,
-        DateTimeOffset? acquiredAt = null)
+        DateTimeOffset? acquiredAt = null,
+        long lifecycleVersion = 0)
     {
         var windows = new[]
         {
@@ -405,6 +482,7 @@ public sealed class QuotaNotificationSourceSetTests
             IsStale = isStale,
             IsSuspended = isSuspended,
             RuntimeGeneration = generation,
+            LifecycleVersion = lifecycleVersion,
         };
     }
 }

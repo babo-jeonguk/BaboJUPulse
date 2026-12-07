@@ -73,7 +73,17 @@ public sealed class NotificationOrchestrator
             // known after the evaluation snapshot rejects the candidate instead of
             // displaying stale values. This does not claim atomicity with the OS after a
             // submission is admitted.
+            if (_stopped)
+            {
+                return [];
+            }
+
             var admissionSnapshot = _currentSnapshotProvider?.Invoke() ?? snapshot;
+            if (_stopped)
+            {
+                return [];
+            }
+
             if (!_policy.Validate(candidate, admissionSnapshot))
             {
                 continue;

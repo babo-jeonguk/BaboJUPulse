@@ -156,6 +156,76 @@ public sealed class NotificationFeedTests
     }
 
     [Fact]
+    public void AdmissionRevalidationRejectsANewerObservationKnownBeforeSubmission()
+    {
+        var harness = new FeedHarness();
+        harness.PublishLowQuota(generation: 1);
+        harness.QueueNewerObservationOnFirstAdmission();
+
+        Assert.Empty(harness.Evaluate());
+        Assert.Empty(harness.Messages);
+        Assert.Equal(1, harness.AdmissionReads);
+    }
+
+    [Fact]
+    public void AdmissionRevalidationRejectsARemovalKnownBeforeSubmission()
+    {
+        var harness = new FeedHarness();
+        harness.PublishLowQuota(generation: 1);
+        harness.QueueRemovalOnFirstAdmission();
+
+        Assert.Empty(harness.Evaluate());
+        Assert.Empty(harness.Messages);
+        Assert.Equal(1, harness.AdmissionReads);
+    }
+
+    [Fact]
+    public void AdmissionRevalidationRejectsAResourceContinuityBreakKnownBeforeSubmission()
+    {
+        var harness = new FeedHarness();
+        harness.PublishCpu(95);
+        Assert.Empty(harness.Evaluate());
+        for (var second = 5; second <= 30; second += 5)
+        {
+            harness.AdvanceSeconds(5);
+            harness.PublishCpu(95);
+            if (second < 30)
+            {
+                Assert.Empty(harness.Evaluate());
+            }
+        }
+
+        harness.QueueCpuBreakOnFirstAdmission();
+
+        Assert.Empty(harness.Evaluate());
+        Assert.Empty(harness.Messages);
+        Assert.Equal(1, harness.AdmissionReads);
+    }
+
+    [Fact]
+    public void StopDuringAdmissionPreventsSubmission()
+    {
+        var harness = new FeedHarness();
+        harness.PublishCpu(95);
+        Assert.Empty(harness.Evaluate());
+        for (var second = 5; second <= 30; second += 5)
+        {
+            harness.AdvanceSeconds(5);
+            harness.PublishCpu(95);
+            if (second < 30)
+            {
+                Assert.Empty(harness.Evaluate());
+            }
+        }
+
+        harness.QueueStopOnFirstAdmission();
+
+        Assert.Empty(harness.Evaluate());
+        Assert.Empty(harness.Messages);
+        Assert.Equal(1, harness.AdmissionReads);
+    }
+
+    [Fact]
     public void IdenticalPassiveReceiptBecomesEligibleWithoutADuplicateAlert()
     {
         var harness = new FeedHarness();
@@ -170,6 +240,11 @@ public sealed class NotificationFeedTests
         harness.PublishPassiveLow(contentReceivedAt);
         harness.AdvanceSeconds(30);
         Assert.Empty(harness.Evaluate());
+
+        var source = Assert.Single(harness.CurrentQuotaSources);
+        Assert.True(source.IsEnabled);
+        Assert.Equal(QuotaRefreshStatus.Ready, source.State?.Status);
+        Assert.Null(source.State?.Failure);
         Assert.Single(harness.Messages);
     }
 
@@ -256,6 +331,7 @@ public sealed class NotificationFeedTests
         private readonly NotificationOrchestrator _orchestrator;
         private Action<NotificationFeed>? _firstAdmission;
         private int _admissionReads;
+        private bool _stopOnFirstAdmission;
 
         internal FeedHarness()
         {
@@ -270,6 +346,9 @@ public sealed class NotificationFeedTests
         internal int AdmissionReads => _admissionReads;
 
         internal IReadOnlyList<NotificationMessage> Messages => _sink.Messages;
+
+        internal IReadOnlyList<NotificationQuotaSource> CurrentQuotaSources =>
+            _feed.CreateCurrentSnapshot(_clock.Now, _clock.MonotonicTicks).Quotas;
 
         internal void AdvanceSeconds(int seconds) =>
             _clock.Advance(TimeSpan.FromSeconds(seconds));
@@ -318,6 +397,31 @@ public sealed class NotificationFeedTests
                 LowState(_clock.Now.AddMinutes(-5), _clock.Now, generation: 2),
                 isEnabled: true);
 
+        internal void QueueNewerObservationOnFirstAdmission() =>
+            _firstAdmission = feed =>
+            {
+                _clock.Advance(TimeSpan.FromSeconds(1));
+                feed.PublishQuota(
+                    Account.AccountId,
+                    LowState(_clock.Now, _clock.Now, generation: 1),
+                    isEnabled: true);
+            };
+
+        internal void QueueRemovalOnFirstAdmission() =>
+            _firstAdmission = feed => feed.PublishQuota(
+                Account.AccountId,
+                state: null,
+                isEnabled: false);
+
+        internal void QueueCpuBreakOnFirstAdmission() =>
+            _firstAdmission = feed =>
+            {
+                feed.PublishCpu(new NotificationResourceObservation(40, _clock.Now));
+                feed.PublishCpu(new NotificationResourceObservation(95, _clock.Now));
+            };
+
+        internal void QueueStopOnFirstAdmission() => _stopOnFirstAdmission = true;
+
         internal IReadOnlyList<NotificationCandidate> Evaluate() =>
             _orchestrator.Evaluate(_feed.CreateEvaluationSnapshot(_clock.Now, _clock.MonotonicTicks));
 
@@ -327,6 +431,10 @@ public sealed class NotificationFeedTests
             if (_admissionReads == 1)
             {
                 _firstAdmission?.Invoke(_feed);
+                if (_stopOnFirstAdmission)
+                {
+                    _orchestrator.Stop();
+                }
             }
 
             return _feed.CreateCurrentSnapshot(_clock.Now, _clock.MonotonicTicks);

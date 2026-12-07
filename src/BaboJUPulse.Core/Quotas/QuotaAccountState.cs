@@ -26,12 +26,27 @@ public sealed record QuotaAccountState
     public bool CanRequestManualRefresh { get; init; }
 
     /// <summary>
+    /// The enablement captured with this immutable state. It lets a freshness read publish
+    /// one coherent state/enablement pair rather than combining two separate reads.
+    /// </summary>
+    public bool IsEnabled { get; init; }
+
+    /// <summary>
     /// The account runtime generation that produced this state. It is session-local and not
     /// persisted. A consumer that keeps per-account condition state, such as notification
     /// policy, uses it to discard state when a rebind or replacement starts a different
     /// runtime.
     /// </summary>
     public long? RuntimeGeneration { get; init; }
+
+    /// <summary>
+    /// A session-local, monotonically increasing lifecycle version assigned when the runtime
+    /// captures a coherent state/enablement snapshot. It is not persisted and does not
+    /// replace <see cref="RuntimeGeneration"/>; a consumer uses it to reject an in-flight read
+    /// that is older than a later local invalidation. Zero means the publication is not
+    /// versioned.
+    /// </summary>
+    public long LifecycleVersion { get; init; }
 
     public DateTimeOffset? LastSuccessfulSyncAt => Observation?.AcquiredAt;
 }

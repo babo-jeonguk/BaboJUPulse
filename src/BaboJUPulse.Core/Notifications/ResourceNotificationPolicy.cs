@@ -126,6 +126,7 @@ internal sealed class ResourceNotificationPolicy
             !TryGetObservation(snapshot, metric, out var observation) ||
             observation is not { Percent: { } value } ||
             value < _preferences.ResourceHighPercent ||
+            observation.ObservedAt != candidate.EvaluatedAt ||
             observation.ContinuityInterrupted)
         {
             return false;

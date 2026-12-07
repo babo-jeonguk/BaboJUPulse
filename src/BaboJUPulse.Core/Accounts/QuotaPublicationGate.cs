@@ -52,6 +52,10 @@ public sealed class QuotaPublicationGate
         }
     }
 
+    /// <summary>
+    /// Publishes a state annotated with the runtime generation guarded by this instance. A
+    /// late result from a replaced generation is suppressed.
+    /// </summary>
     public bool TryPublishState(
         object generation,
         QuotaAccountState state,

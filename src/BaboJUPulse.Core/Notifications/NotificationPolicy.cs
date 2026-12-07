@@ -135,9 +135,6 @@ public sealed class NotificationPolicy
     /// Marks one submitted candidate. The caller invokes this whether or not the operating
     /// system reports delivery, because the attempt is rate-limited, not only success.
     /// </summary>
-    public void Accept(NotificationCandidate candidate, DateTimeOffset acceptedAt) =>
-        Accept(candidate, acceptedAt, acceptedAt.UtcTicks);
-
     /// <summary>
     /// Marks one submitted candidate with the monotonic timestamp used for cooldown.
     /// </summary>

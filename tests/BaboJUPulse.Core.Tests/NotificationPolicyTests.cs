@@ -31,7 +31,7 @@ public sealed class NotificationPolicyTests
         var candidate = Assert.Single(result);
         Assert.Equal(NotificationCandidateKind.ResourceHigh, candidate.Kind);
         Assert.Equal(NotificationConditionKey.ForResource(NotificationMetric.CpuUtilization), candidate.Key);
-        policy.Accept(candidate, Start.AddSeconds(30));
+        Accept(policy, candidate, Start.AddSeconds(30));
 
         Assert.Empty(Evaluate(
             policy,
@@ -45,13 +45,13 @@ public sealed class NotificationPolicyTests
         var policy = Policy(resourceAlerts: true);
         var candidates = BurnInCpu(policy, value: 90);
         var alert = Assert.Single(candidates);
-        policy.Accept(alert, Start.AddSeconds(30));
+        Accept(policy, alert, Start.AddSeconds(30));
 
         // Exactly the clear threshold rearms; one point above does not.
         Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(50), cpu: (86, Start.AddSeconds(50))), Start.AddSeconds(50)));
         policy.ApplyPreferences(Policy(resourceAlerts: true).Preferences);
         var beforeClear = BurnInCpu(policy, value: 90);
-        policy.Accept(Assert.Single(beforeClear), Start.AddSeconds(30));
+        Accept(policy, Assert.Single(beforeClear), Start.AddSeconds(30));
         Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31), cpu: (86, Start.AddSeconds(31))), Start.AddSeconds(31)));
         Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(32), cpu: (85, Start.AddSeconds(32))), Start.AddSeconds(32)));
 
@@ -66,7 +66,7 @@ public sealed class NotificationPolicyTests
     {
         var policy = Policy(resourceAlerts: true);
         var alert = Assert.Single(BurnInCpu(policy, value: 95));
-        policy.Accept(alert, Start.AddSeconds(30));
+        Accept(policy, alert, Start.AddSeconds(30));
 
         Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31)), Start.AddSeconds(31)));
         Assert.Empty(BurnInCpuAt(policy, Start.AddSeconds(40), value: 96));
@@ -122,7 +122,7 @@ public sealed class NotificationPolicyTests
     {
         var policy = Policy(resourceAlerts: true);
         var alert = Assert.Single(BurnInGpu(policy, "Adapter A"));
-        policy.Accept(alert, Start.AddSeconds(30));
+        Accept(policy, alert, Start.AddSeconds(30));
 
         Assert.Empty(Evaluate(
             policy,
@@ -255,7 +255,7 @@ public sealed class NotificationPolicyTests
             policy,
             QuotaSnapshot(Start, Account, identity: Generation(1), window),
             Start));
-        policy.Accept(alert, Start);
+        Accept(policy, alert, Start);
 
         var renamed = new QuotaAccount(Account.AccountId, Account.ProviderId, "Renamed", Account.AuthorizationKind);
         Assert.Empty(Evaluate(policy, QuotaSnapshot(Start.AddMinutes(1), renamed, identity: Generation(1), window), Start.AddMinutes(1)));
@@ -274,7 +274,7 @@ public sealed class NotificationPolicyTests
         var window = new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
             QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5));
         var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), window), Start));
-        policy.Accept(alert, Start);
+        Accept(policy, alert, Start);
 
         Assert.Empty(Evaluate(
             policy,
@@ -290,7 +290,7 @@ public sealed class NotificationPolicyTests
         var policy = Policy(quotaAlerts: true);
 
         var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
-        policy.Accept(alert, Start);
+        Accept(policy, alert, Start);
 
         // The window disappearing expires its condition state.
         Assert.Empty(Evaluate(
@@ -318,7 +318,7 @@ public sealed class NotificationPolicyTests
     {
         var policy = Policy(quotaAlerts: true);
         var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
-        policy.Accept(alert, Start);
+        Accept(policy, alert, Start);
 
         // A sleep/resume or stalled dispatcher gap longer than the bounded clock jump
         // discards old condition state. The high reading is a fresh baseline, not recovery.
@@ -337,7 +337,7 @@ public sealed class NotificationPolicyTests
         var candidate = Assert.Single(Evaluate(policy, snapshot, Start));
 
         Assert.True(policy.Validate(candidate, snapshot));
-        policy.Accept(candidate, Start);
+        Accept(policy, candidate, Start);
         Assert.False(policy.Validate(candidate, snapshot));
     }
 
@@ -346,7 +346,7 @@ public sealed class NotificationPolicyTests
     {
         var policy = Policy(quotaAlerts: true);
         var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
-        policy.Accept(alert, Start);
+        Accept(policy, alert, Start);
 
         // The same low content is not a recovery.
         Assert.Empty(Evaluate(
@@ -373,7 +373,7 @@ public sealed class NotificationPolicyTests
             policy,
             SnapshotWithState(Start, low),
             Start));
-        policy.Accept(alert, Start);
+        Accept(policy, alert, Start);
 
         var repeated = PassiveState(Start.AddHours(-1), Start.AddSeconds(30), 95m);
         Assert.Empty(Evaluate(
@@ -426,7 +426,7 @@ public sealed class NotificationPolicyTests
             QuotaWindowValueKind.Percent, 96m, null, Start.AddHours(1), TimeSpan.FromHours(5));
 
         var candidates = Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), first, second), Start);
-        policy.Accept(Assert.Single(candidates), Start);
+        Accept(policy, Assert.Single(candidates), Start);
         Assert.Equal(1, policy.ConditionCount);
 
         var more = new QuotaWindow("third", "Third", QuotaWindowDirection.Consumed,
@@ -445,12 +445,12 @@ public sealed class NotificationPolicyTests
     {
         var first = Policy(quotaAlerts: true);
         var alert = Assert.Single(Evaluate(first, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
-        first.Accept(alert, Start);
+        Accept(first, alert, Start);
 
         var restarted = Policy(quotaAlerts: true);
         var restartAt = Start.AddMinutes(1);
         var baseline = Evaluate(restarted, QuotaSnapshot(restartAt, Account, Generation(2), LowWindow()), restartAt);
-        restarted.Accept(Assert.Single(baseline), restartAt);
+        Accept(restarted, Assert.Single(baseline), restartAt);
         Assert.Empty(Evaluate(restarted, QuotaSnapshot(restartAt, Account, Generation(2), LowWindow()), restartAt));
     }
 
@@ -462,7 +462,7 @@ public sealed class NotificationPolicyTests
             policy,
             QuotaSnapshot(Start.AddMinutes(2), Account, Generation(1), LowWindow()),
             Start.AddMinutes(2)));
-        policy.Accept(alert, Start.AddMinutes(2));
+        Accept(policy, alert, Start.AddMinutes(2));
 
         Assert.Empty(Evaluate(
             policy,
@@ -488,7 +488,7 @@ public sealed class NotificationPolicyTests
     {
         var policy = Policy(resourceAlerts: true);
         var alert = Assert.Single(BurnInCpu(policy, value: 95));
-        policy.Accept(alert, Start.AddSeconds(30));
+        Accept(policy, alert, Start.AddSeconds(30));
         Assert.True(policy.ConditionCount > 0);
 
         policy.ApplyPreferences(policy.Preferences);
@@ -505,6 +505,12 @@ public sealed class NotificationPolicyTests
             resourceClearPercent: 85,
             quotaLowRemainingPercent: 10,
             quotaClearRemainingPercent: 15));
+
+    private static void Accept(
+        NotificationPolicy policy,
+        NotificationCandidate candidate,
+        DateTimeOffset acceptedAt) =>
+        policy.Accept(candidate, acceptedAt, acceptedAt.UtcTicks);
 
     private static IReadOnlyList<NotificationCandidate> Evaluate(
         NotificationPolicy policy,

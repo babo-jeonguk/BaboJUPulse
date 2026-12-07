@@ -13,6 +13,7 @@ namespace BaboJUPulse.Tray;
 internal sealed class TrayNotificationFeed : IDisposable
 {
     private readonly TimeProvider _timeProvider;
+    private readonly long _monotonicOrigin;
     private readonly TrayNotificationRuntime _runtime;
     private readonly Dictionary<QuotaAccountId, NotificationQuotaSource> _quotaSources = [];
     private readonly object _gate = new();
@@ -31,6 +32,7 @@ internal sealed class TrayNotificationFeed : IDisposable
         ArgumentNullException.ThrowIfNull(initialPreferences);
 
         _timeProvider = timeProvider;
+        _monotonicOrigin = timeProvider.GetTimestamp();
         _runtime = new TrayNotificationRuntime(trayIcon, initialPreferences);
     }
 
@@ -132,7 +134,7 @@ internal sealed class TrayNotificationFeed : IDisposable
                 ObserveDedicatedGpuMemory(_gpuReading),
                 _gpuReading?.AdapterLabel,
                 [.. _quotaSources.Values],
-                Environment.TickCount64 * TimeSpan.TicksPerMillisecond);
+                _timeProvider.GetElapsedTime(_monotonicOrigin).Ticks);
         }
 
         _runtime.Observe(snapshot);

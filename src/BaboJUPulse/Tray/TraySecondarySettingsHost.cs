@@ -50,8 +50,6 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         }
     }
 
-    internal NotificationPreferences NotificationPreferences => _notifications.Applied;
-
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
         await _displayPreferences.LoadAsync(cancellationToken).ConfigureAwait(true);

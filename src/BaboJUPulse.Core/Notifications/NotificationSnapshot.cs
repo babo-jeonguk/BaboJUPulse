@@ -21,14 +21,6 @@ public sealed record NotificationQuotaSource(
     bool IsEnabled,
     QuotaAccountState? State)
 {
-    public static NotificationQuotaSource For(
-        QuotaAccount account,
-        bool isEnabled,
-        QuotaAccountState? state)
-    {
-        ArgumentNullException.ThrowIfNull(account);
-        return new NotificationQuotaSource(account, isEnabled, state);
-    }
 }
 
 /// <summary>
@@ -78,14 +70,4 @@ public sealed record NotificationSnapshot
     public string? GpuAdapterLabel { get; }
 
     public IReadOnlyList<NotificationQuotaSource> Quotas { get; }
-}
-
-/// <summary>
-/// The consumer seam between the tray UI delivery path and the notification runtime. The
-/// app supplies one implementation; the UI updater only forwards the latest bounded
-/// snapshot. No collector or provider request is started by this boundary.
-/// </summary>
-public interface INotificationObserver
-{
-    void Observe(NotificationSnapshot snapshot);
 }

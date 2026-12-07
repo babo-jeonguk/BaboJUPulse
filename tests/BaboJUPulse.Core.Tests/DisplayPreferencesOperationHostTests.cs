@@ -20,7 +20,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
     [Fact]
     public async Task ConcurrentSavesAreSerializedWithoutOverlappingFilesystemWork()
     {
-        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalPreferenceFileSystem.Instance)
         {
             BlockWrites = true,
         };
@@ -46,7 +46,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
     [Fact]
     public async Task InitialLoadAndSettingsCommitAreSerialized()
     {
-        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalPreferenceFileSystem.Instance)
         {
             BlockReads = true,
         };
@@ -68,7 +68,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
     [Fact]
     public async Task StopIsBoundedRejectsNewAdmissionAndCompletesWhenAdmittedWorkEnds()
     {
-        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalPreferenceFileSystem.Instance)
         {
             BlockDeletes = true,
         };
@@ -101,7 +101,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
     [Fact]
     public async Task DisposingWhileASaveIsPendingDoesNotFaultOrReuseDisposedResources()
     {
-        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalPreferenceFileSystem.Instance)
         {
             BlockWrites = true,
         };
@@ -125,7 +125,7 @@ public sealed class DisplayPreferencesOperationHostTests : IDisposable
         var previous = Preferences(Guid.NewGuid());
         Assert.True((await new DisplayPreferencesStore(_filePath).SaveAsync(previous, CancellationToken.None)).IsSuccess);
         var bytes = await File.ReadAllBytesAsync(_filePath);
-        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalDisplayPreferencesFileSystem.Instance)
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalPreferenceFileSystem.Instance)
         {
             BlockWrites = true,
             ObserveCancellation = true,

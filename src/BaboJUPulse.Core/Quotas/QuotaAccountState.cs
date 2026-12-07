@@ -26,12 +26,12 @@ public sealed record QuotaAccountState
     public bool CanRequestManualRefresh { get; init; }
 
     /// <summary>
-    /// An opaque object identity for the account runtime generation that produced this
-    /// state. It is session-local and not persisted. A consumer that keeps per-account
-    /// condition state, such as notification policy, uses reference identity to discard
-    /// state when a rebind or replacement starts a different runtime.
+    /// The account runtime generation that produced this state. It is session-local and not
+    /// persisted. A consumer that keeps per-account condition state, such as notification
+    /// policy, uses it to discard state when a rebind or replacement starts a different
+    /// runtime.
     /// </summary>
-    public object? RuntimeIdentity { get; init; }
+    public long? RuntimeGeneration { get; init; }
 
     public DateTimeOffset? LastSuccessfulSyncAt => Observation?.AcquiredAt;
 }

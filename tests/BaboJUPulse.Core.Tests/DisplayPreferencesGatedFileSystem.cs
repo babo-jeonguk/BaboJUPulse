@@ -2,9 +2,9 @@ using BaboJUPulse.Core.Preferences;
 
 namespace BaboJUPulse.Core.Tests;
 
-internal sealed class DisplayPreferencesGatedFileSystem : IDisplayPreferencesFileSystem, IDisposable
+internal sealed class DisplayPreferencesGatedFileSystem : IPreferenceFileSystem, IDisposable
 {
-    private readonly IDisplayPreferencesFileSystem _inner;
+    private readonly IPreferenceFileSystem _inner;
     private readonly object _gate = new();
     private readonly List<string> _operations = [];
     private readonly TaskCompletionSource _enteredRead =
@@ -24,7 +24,7 @@ internal sealed class DisplayPreferencesGatedFileSystem : IDisplayPreferencesFil
     private int _writeCount;
     private int _deleteCount;
 
-    public DisplayPreferencesGatedFileSystem(IDisplayPreferencesFileSystem inner) => _inner = inner;
+    public DisplayPreferencesGatedFileSystem(IPreferenceFileSystem inner) => _inner = inner;
 
     public bool BlockReads { get; init; }
 
@@ -63,7 +63,7 @@ internal sealed class DisplayPreferencesGatedFileSystem : IDisplayPreferencesFil
         }
     }
 
-    public async Task<DisplayPreferencesFileReadResult> ReadAllTextAsync(
+    public async Task<PreferenceFileReadResult> ReadAllTextAsync(
         string path,
         int maximumBytes,
         CancellationToken cancellationToken)

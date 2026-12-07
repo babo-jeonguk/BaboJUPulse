@@ -173,7 +173,7 @@ public sealed class NotificationPolicyTests
         var policy = Policy(quotaAlerts: true);
         var consumedLow = Evaluate(
             policy,
-            QuotaSnapshot(Start, Account, identity: "runtime",
+            QuotaSnapshot(Start, Account, identity: Generation(1),
                 new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
                     QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5))),
             Start);
@@ -182,7 +182,7 @@ public sealed class NotificationPolicyTests
         policy = Policy(quotaAlerts: true);
         var remainingLow = Evaluate(
             policy,
-            QuotaSnapshot(Start, Account, identity: "runtime",
+            QuotaSnapshot(Start, Account, identity: Generation(1),
                 new QuotaWindow("weekly", "Weekly", QuotaWindowDirection.Remaining,
                     QuotaWindowValueKind.Percent, 10m, null, null, TimeSpan.FromDays(7))),
             Start);
@@ -195,7 +195,7 @@ public sealed class NotificationPolicyTests
         var policy = Policy(quotaAlerts: true);
         var exhausted = Evaluate(
             policy,
-            QuotaSnapshot(Start, Account, identity: "runtime",
+            QuotaSnapshot(Start, Account, identity: Generation(1),
                 new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
                     QuotaWindowValueKind.Percent, 100m, null, Start.AddHours(1), TimeSpan.FromHours(5))),
             Start);
@@ -204,7 +204,7 @@ public sealed class NotificationPolicyTests
         policy = Policy(quotaAlerts: true);
         Assert.Empty(Evaluate(
             policy,
-            QuotaSnapshot(Start, Account, identity: "runtime",
+            QuotaSnapshot(Start, Account, identity: Generation(1),
                 new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
                     QuotaWindowValueKind.Percent, 0m, null, Start.AddHours(1), TimeSpan.FromHours(5))),
             Start));
@@ -216,14 +216,14 @@ public sealed class NotificationPolicyTests
         var policy = Policy(quotaAlerts: true);
         Assert.Empty(Evaluate(
             policy,
-            QuotaSnapshot(Start, Account, identity: "runtime",
+            QuotaSnapshot(Start, Account, identity: Generation(1),
                 new QuotaWindow("amount", "Amount", QuotaWindowDirection.Remaining,
                     QuotaWindowValueKind.Amount, 1m, "requests", null, null)),
             Start));
 
         Assert.Empty(Evaluate(
             policy,
-            QuotaSnapshot(Start, Account, identity: "runtime",
+            QuotaSnapshot(Start, Account, identity: Generation(1),
                 new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
                     QuotaWindowValueKind.Percent, 95m, null, Start.AddSeconds(-1), TimeSpan.FromHours(5))),
             Start));
@@ -253,16 +253,16 @@ public sealed class NotificationPolicyTests
             QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5));
         var alert = Assert.Single(Evaluate(
             policy,
-            QuotaSnapshot(Start, Account, identity: "first", window),
+            QuotaSnapshot(Start, Account, identity: Generation(1), window),
             Start));
         policy.Accept(alert, Start);
 
         var renamed = new QuotaAccount(Account.AccountId, Account.ProviderId, "Renamed", Account.AuthorizationKind);
-        Assert.Empty(Evaluate(policy, QuotaSnapshot(Start.AddMinutes(1), renamed, identity: "first", window), Start.AddMinutes(1)));
+        Assert.Empty(Evaluate(policy, QuotaSnapshot(Start.AddMinutes(1), renamed, identity: Generation(1), window), Start.AddMinutes(1)));
 
         var rebound = Evaluate(
             policy,
-            QuotaSnapshot(Start.AddMinutes(2), renamed, identity: "second", window),
+            QuotaSnapshot(Start.AddMinutes(2), renamed, identity: Generation(2), window),
             Start.AddMinutes(2));
         Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(rebound).Kind);
     }
@@ -273,41 +273,91 @@ public sealed class NotificationPolicyTests
         var policy = Policy(quotaAlerts: true);
         var window = new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
             QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5));
-        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, "runtime", window), Start));
+        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), window), Start));
         policy.Accept(alert, Start);
 
         Assert.Empty(Evaluate(
             policy,
             new NotificationSnapshot(Start.AddMinutes(1), null, null, null, null, null, []),
             Start.AddMinutes(1)));
-        var reobserved = Evaluate(policy, QuotaSnapshot(Start.AddMinutes(2), Account, "runtime", window), Start.AddMinutes(2));
+        var reobserved = Evaluate(policy, QuotaSnapshot(Start.AddMinutes(2), Account, Generation(1), window), Start.AddMinutes(2));
         Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(reobserved).Kind);
     }
 
     [Fact]
-    public void MissingWindowDoesNotRearmAndRecoveryNeedsAFreshObservation()
+    public void MissingWindowExpiresStateAndReappearanceIsAFreshBaseline()
     {
         var policy = Policy(quotaAlerts: true);
 
-        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, "runtime", LowWindow()), Start));
+        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
         policy.Accept(alert, Start);
 
-        // The window disappearing is not positive recovery.
+        // The window disappearing expires its condition state.
         Assert.Empty(Evaluate(
             policy,
-            SnapshotWithState(Start.AddMinutes(1), State(Start.AddMinutes(1), [], identity: "runtime")),
+            SnapshotWithState(Start.AddMinutes(1), State(Start.AddMinutes(1), [], identity: Generation(1))),
             Start.AddMinutes(1)));
+        Assert.Equal(0, policy.ConditionCount);
 
-        // Reappearing low is still the same breach.
+        // A reappearing high window is a fresh baseline, not an observed recovery.
         Assert.Empty(Evaluate(
             policy,
-            QuotaSnapshot(Start.AddMinutes(2), Account, "runtime", LowWindow()),
+            QuotaSnapshot(Start.AddMinutes(2), Account, Generation(1), HighWindow()),
             Start.AddMinutes(2)));
+
+        // A later low observation may alert once as a new baseline.
+        var reobserved = Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(3), Account, Generation(1), LowWindow()),
+            Start.AddMinutes(3));
+        Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(reobserved).Kind);
+    }
+
+    [Fact]
+    public void ForwardClockJumpStartsAFreshBaselineInsteadOfReportingRecovery()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
+        policy.Accept(alert, Start);
+
+        // A sleep/resume or stalled dispatcher gap longer than the bounded clock jump
+        // discards old condition state. The high reading is a fresh baseline, not recovery.
+        Assert.Empty(Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(5), Account, Generation(1), HighWindow()),
+            Start.AddMinutes(5)));
+        Assert.Equal(1, policy.ConditionCount);
+    }
+
+    [Fact]
+    public void CandidateValidationReflectsTheStateAtDelivery()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var snapshot = QuotaSnapshot(Start, Account, Generation(1), LowWindow());
+        var candidate = Assert.Single(Evaluate(policy, snapshot, Start));
+
+        Assert.True(policy.Validate(candidate, snapshot));
+        policy.Accept(candidate, Start);
+        Assert.False(policy.Validate(candidate, snapshot));
+    }
+
+    [Fact]
+    public void ObservedRecoveryRequiresAFreshComparableObservation()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
+        policy.Accept(alert, Start);
+
+        // The same low content is not a recovery.
+        Assert.Empty(Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(1), Account, Generation(1), LowWindow()),
+            Start.AddMinutes(1)));
 
         var recovery = Evaluate(
             policy,
-            QuotaSnapshot(Start.AddMinutes(3), Account, "runtime", HighWindow()),
-            Start.AddMinutes(3));
+            QuotaSnapshot(Start.AddMinutes(2), Account, Generation(1), HighWindow()),
+            Start.AddMinutes(2));
         var recovered = Assert.Single(recovery);
         Assert.Equal(NotificationCandidateKind.QuotaRecovery, recovered.Kind);
         Assert.Contains("not a guaranteed provider reset", recovered.Body, StringComparison.OrdinalIgnoreCase);
@@ -354,8 +404,8 @@ public sealed class NotificationPolicyTests
             new NotificationSnapshot(
                 Start, null, null, null, null, null,
                 [
-                    QuotaSource(first, "runtime-a", window),
-                    QuotaSource(second, "runtime-b", window),
+                    QuotaSource(first, Generation(1), window),
+                    QuotaSource(second, Generation(2), window),
                 ]),
             Start);
 
@@ -375,13 +425,19 @@ public sealed class NotificationPolicyTests
         var second = new QuotaWindow("secondary", "Secondary", QuotaWindowDirection.Consumed,
             QuotaWindowValueKind.Percent, 96m, null, Start.AddHours(1), TimeSpan.FromHours(5));
 
-        var candidates = Evaluate(policy, QuotaSnapshot(Start, Account, "runtime", first, second), Start);
-        Assert.Single(candidates);
+        var candidates = Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), first, second), Start);
+        policy.Accept(Assert.Single(candidates), Start);
         Assert.Equal(1, policy.ConditionCount);
 
         var more = new QuotaWindow("third", "Third", QuotaWindowDirection.Consumed,
             QuotaWindowValueKind.Percent, 97m, null, Start.AddHours(1), TimeSpan.FromHours(5));
-        Assert.Empty(Evaluate(policy, QuotaSnapshot(Start.AddMinutes(1), Account, "runtime", more), Start.AddMinutes(1)));
+        Assert.Empty(Evaluate(policy, QuotaSnapshot(Start.AddMinutes(1), Account, Generation(1), first), Start.AddMinutes(1)));
+        var afterExpiry = Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(2), Account, Generation(1), more),
+            Start.AddMinutes(2));
+        Assert.Single(afterExpiry);
+        Assert.Equal(1, policy.ConditionCount);
     }
 
     [Fact]
@@ -476,10 +532,12 @@ public sealed class NotificationPolicyTests
         return result;
     }
 
+    private static long Generation(long value) => value;
+
     private static NotificationSnapshot QuotaSnapshot(
         DateTimeOffset now,
         QuotaAccount account,
-        object? identity,
+        long? identity,
         params QuotaWindow[] windows)
     {
         var state = State(now, windows, identity: identity);
@@ -521,7 +579,7 @@ public sealed class NotificationPolicyTests
 
     private static NotificationQuotaSource QuotaSource(
         QuotaAccount account,
-        object? identity,
+        long? identity,
         params QuotaWindow[] windows) =>
         new(account, true, State(Start, windows, identity: identity));
 
@@ -532,7 +590,7 @@ public sealed class NotificationPolicyTests
         bool isStale = false,
         bool suspended = false,
         QuotaReadFailure? failure = null,
-        object? identity = null) =>
+        long? identity = null) =>
         new()
         {
             Account = Account,
@@ -548,7 +606,7 @@ public sealed class NotificationPolicyTests
             IsStale = isStale,
             IsSuspended = suspended,
             Failure = failure,
-            RuntimeIdentity = identity,
+            RuntimeGeneration = identity,
         };
 
     private static QuotaAccountState PassiveState(
@@ -569,6 +627,6 @@ public sealed class NotificationPolicyTests
                         Start.AddHours(1), TimeSpan.FromHours(5)),
                 ]),
             Status = QuotaRefreshStatus.Ready,
-            RuntimeIdentity = "runtime",
+            RuntimeGeneration = Generation(1),
         };
 }

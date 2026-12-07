@@ -1,3 +1,5 @@
+using BaboJUPulse.Core.Preferences;
+
 namespace BaboJUPulse.Core.Notifications;
 
 public enum NotificationPreferencesCommitOutcome
@@ -26,11 +28,11 @@ public sealed class NotificationPreferencesSession
 {
     private readonly NotificationPreferencesOperationHost _operations;
     private readonly object _gate = new();
+    private readonly PreferenceSettingsAdmission _settingsAdmission = new();
     private Task<NotificationPreferencesLoadResult>? _loadTask;
     private NotificationPreferences _applied = NotificationPreferences.Default;
     private bool _loadRecorded;
     private bool _accepting = true;
-    private bool _settingsActive;
 
     public NotificationPreferencesSession(NotificationPreferencesOperationHost operations)
     {
@@ -81,23 +83,16 @@ public sealed class NotificationPreferencesSession
 
         lock (_gate)
         {
-            if (!_accepting || _settingsActive)
+            if (!_accepting)
             {
                 return false;
             }
-
-            _settingsActive = true;
-            return true;
         }
+
+        return _settingsAdmission.TryBegin();
     }
 
-    public void EndSettings()
-    {
-        lock (_gate)
-        {
-            _settingsActive = false;
-        }
-    }
+    public void EndSettings() => _settingsAdmission.End();
 
     /// <summary>
     /// Commits one explicit settings result. A reset removes the durable document and

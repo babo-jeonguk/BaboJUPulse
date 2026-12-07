@@ -25,9 +25,12 @@ namespace BaboJUPulse.Core.Notifications;
 /// </summary>
 public sealed class NotificationPolicy
 {
+    private static readonly TimeSpan MaximumClockJump = TimeSpan.FromMinutes(1);
+
     private readonly ResourceNotificationPolicy _resources;
     private readonly QuotaNotificationPolicy _quotas;
     private NotificationPreferences _preferences;
+    private DateTimeOffset? _lastEvaluationAt;
 
     public NotificationPolicy(
         NotificationPreferences preferences,
@@ -55,6 +58,7 @@ public sealed class NotificationPolicy
         _preferences = preferences;
         _resources.ApplyPreferences(preferences);
         _quotas.ApplyPreferences(preferences);
+        _lastEvaluationAt = null;
     }
 
     /// <summary>
@@ -74,6 +78,17 @@ public sealed class NotificationPolicy
             return [];
         }
 
+        if (_lastEvaluationAt is { } last &&
+            (snapshot.Now < last || snapshot.Now - last > MaximumClockJump))
+        {
+            // A backward change or a long jump (sleep/resume, a stalled dispatcher) starts a
+            // fresh baseline. The policy never turns an untracked gap into a sustained breach
+            // or replays state from before the gap.
+            _resources.Clear();
+            _quotas.Clear();
+        }
+
+        _lastEvaluationAt = snapshot.Now;
         var candidates = new List<NotificationCandidate>();
         if (_preferences.ResourceAlertsEnabled)
         {
@@ -101,14 +116,15 @@ public sealed class NotificationPolicy
     /// this immediately before submission so a candidate is not delivered after its
     /// condition changed or was already accepted.
     /// </summary>
-    public bool Validate(NotificationCandidate candidate)
+    public bool Validate(NotificationCandidate candidate, NotificationSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(candidate);
+        ArgumentNullException.ThrowIfNull(snapshot);
 
         return candidate.Key.Kind switch
         {
             NotificationConditionKind.Resource => _resources.Validate(candidate),
-            NotificationConditionKind.Quota => _quotas.Validate(candidate),
+            NotificationConditionKind.Quota => _quotas.Validate(candidate, snapshot),
             _ => false,
         };
     }

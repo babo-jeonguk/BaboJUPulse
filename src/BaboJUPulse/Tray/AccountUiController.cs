@@ -1,7 +1,6 @@
 using System.Windows.Threading;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
@@ -89,9 +88,6 @@ internal sealed class AccountUiController : IDisposable
 
     internal bool IsEnabled(QuotaAccountId accountId) =>
         _accountManager.IsEnabled(accountId);
-
-    internal NotificationPreferences NotificationPreferences =>
-        _secondarySettings.NotificationPreferences;
 
     internal AccountManager AccountManager => _accountManager;
 

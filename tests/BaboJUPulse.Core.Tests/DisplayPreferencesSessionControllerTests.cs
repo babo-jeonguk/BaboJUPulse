@@ -267,25 +267,25 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     }
 
     private static DisplayPreferencesGatedFileSystem CreateBlockedReadFileSystem() =>
-        new(PhysicalDisplayPreferencesFileSystem.Instance)
+        new(PhysicalPreferenceFileSystem.Instance)
         {
             BlockReads = true,
         };
 
     private static DisplayPreferencesGatedFileSystem CreateBlockedDeleteFileSystem() =>
-        new(PhysicalDisplayPreferencesFileSystem.Instance)
+        new(PhysicalPreferenceFileSystem.Instance)
         {
             BlockDeletes = true,
         };
 
     private static DisplayPreferencesGatedFileSystem CreateFailingReadFileSystem() =>
-        new(PhysicalDisplayPreferencesFileSystem.Instance)
+        new(PhysicalPreferenceFileSystem.Instance)
         {
             FailReads = true,
         };
 
     private static DisplayPreferencesGatedFileSystem CreateFailingWriteFileSystem() =>
-        new(PhysicalDisplayPreferencesFileSystem.Instance)
+        new(PhysicalPreferenceFileSystem.Instance)
         {
             FailWrites = true,
         };

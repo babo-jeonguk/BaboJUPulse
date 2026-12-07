@@ -87,16 +87,16 @@ internal sealed class TrayIconHost : IDisposable
             return false;
         }
 
-        var data = CreateData(NativeMethods.NotifyIconInfo);
+        var data = CreateData(NativeMethods.NotifyIconFlagInfo);
         unsafe
         {
-            WriteText(data.InfoTitle, 64, message.Title);
-            WriteText(data.Info, 256, message.Body);
+            WriteText(data.InfoTitle, NotificationMessage.MaximumTitleLength + 1, message.Title);
+            WriteText(data.Info, NotificationMessage.MaximumBodyLength + 1, message.Body);
         }
 
         data.InfoFlags = (message.Severity == NotificationSeverity.Warning
-            ? NativeMethods.NotifyIconInfoWarning
-            : NativeMethods.NotifyIconInfoInfo) | NativeMethods.NotifyIconInfoRespectQuietTime;
+            ? NativeMethods.NotifyIconInfoFlagWarning
+            : NativeMethods.NotifyIconInfoFlagInfo) | NativeMethods.NotifyIconInfoFlagRespectQuietTime;
 
         return NativeMethods.ShellNotifyIcon(NativeMethods.NotifyIconModify, ref data);
     }

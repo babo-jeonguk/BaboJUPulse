@@ -24,7 +24,6 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     private QuotaRefreshCoordinator? _coordinator;
     private Task<QuotaRefreshShutdownResult>? _stopTask;
     private QuotaAccountState? _localState;
-    private object? _runtimeIdentity;
     private bool _enabled;
     private bool _disposed;
 
@@ -73,15 +72,10 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     }
 
     public QuotaAccountState? GetCurrentState() =>
-        Annotate(
+        _publicationGate.Annotate(
             !_enabled && _localState is not null
                 ? _localState
                 : _coordinator?.GetState() ?? _localState);
-
-    private QuotaAccountState? Annotate(QuotaAccountState? state) =>
-        state is null || _runtimeIdentity is null
-            ? state
-            : state with { RuntimeIdentity = _runtimeIdentity };
 
     public bool TryRequestRefresh(QuotaRefreshTrigger trigger) =>
         _enabled && _coordinator?.RequestRefresh(trigger) == true;
@@ -146,7 +140,6 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 _stopTask = null;
                 _localState = null;
                 _publicationGate.Activate(generation);
-                _runtimeIdentity = generation;
                 _enabled = true;
                 coordinator.Start();
             }
@@ -479,9 +472,10 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     }
 
     private Action<QuotaAccountState> CreatePublisher(object generation) =>
-        state => _publicationGate.TryPublish(
+        state => _publicationGate.TryPublishState(
             generation,
-            () => _publish(state with { RuntimeIdentity = generation }, _enabled));
+            state,
+            published => _publish(published, _enabled));
 
     private Func<CancellationToken, Task<IDisposable>>? AcquireOperationLease =>
         _providerFactory.OperationLimiter is { } limiter

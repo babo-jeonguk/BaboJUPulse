@@ -10,7 +10,7 @@ namespace BaboJUPulse.Tray;
 /// notification snapshot, so the UI updater stays a delivery path and the sink stays a
 /// host seam. It never starts a collector or provider request.
 /// </summary>
-internal sealed class TrayNotificationFeed : INotificationObserver, IDisposable
+internal sealed class TrayNotificationFeed : IDisposable
 {
     private readonly TimeProvider _timeProvider;
     private readonly TrayNotificationRuntime _runtime;
@@ -96,19 +96,8 @@ internal sealed class TrayNotificationFeed : INotificationObserver, IDisposable
         }
     }
 
-    /// <summary>
-    /// Pulls a current state after a popup-open refresh. It does not itself trigger a
-    /// provider read.
-    /// </summary>
-    internal void SyncQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
-    {
-        PublishQuota(accountId, state, isEnabled);
-    }
-
     internal void ApplyPreferences(NotificationPreferences preferences) =>
         _runtime.ApplyPreferences(preferences);
-
-    public void Observe(NotificationSnapshot snapshot) => _runtime.Observe(snapshot);
 
     /// <summary>
     /// Builds one snapshot from the latest publications and submits it. This runs on the

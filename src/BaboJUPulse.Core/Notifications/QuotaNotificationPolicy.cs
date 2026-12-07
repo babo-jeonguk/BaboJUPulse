@@ -1,5 +1,3 @@
-using System.Globalization;
-using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Notifications;
@@ -13,7 +11,7 @@ internal sealed class QuotaNotificationPolicy
 {
     private readonly NotificationPolicyOptions _options;
     private readonly Dictionary<NotificationConditionKey, QuotaConditionState> _conditions = [];
-    private readonly Dictionary<Guid, object?> _accountIdentities = [];
+    private readonly Dictionary<Guid, long?> _accountIdentities = [];
     private NotificationPreferences _preferences;
 
     internal QuotaNotificationPolicy(
@@ -57,15 +55,15 @@ internal sealed class QuotaNotificationPolicy
 
             if (_accountIdentities.TryGetValue(accountId, out var knownIdentity))
             {
-                if (!ReferenceEquals(knownIdentity, state.RuntimeIdentity))
+                if (knownIdentity != state.RuntimeGeneration)
                 {
                     RemoveAccount(accountId);
-                    _accountIdentities[accountId] = state.RuntimeIdentity;
+                    _accountIdentities[accountId] = state.RuntimeGeneration;
                 }
             }
             else
             {
-                _accountIdentities[accountId] = state.RuntimeIdentity;
+                _accountIdentities[accountId] = state.RuntimeGeneration;
             }
 
             if (!IsEligibleQuotaState(state) || state.Observation is not { } observation)
@@ -85,16 +83,27 @@ internal sealed class QuotaNotificationPolicy
         }
     }
 
-    internal bool Validate(NotificationCandidate candidate)
+    internal bool Validate(NotificationCandidate candidate, NotificationSnapshot snapshot)
     {
-        if (!_conditions.TryGetValue(candidate.Key, out var state))
+        if (!_conditions.TryGetValue(candidate.Key, out var state) ||
+            candidate.Key.AccountId is not { } accountId ||
+            !_accountIdentities.TryGetValue(accountId, out var identity) ||
+            !QuotaNotificationLookup.TryFindCurrentWindow(
+                snapshot,
+                candidate.Key,
+                identity,
+                out _,
+                out var remaining))
         {
             return false;
         }
 
-        return candidate.Kind == NotificationCandidateKind.QuotaRecovery
-            ? state.IsFired
-            : !state.IsFired;
+        if (candidate.Kind == NotificationCandidateKind.QuotaRecovery)
+        {
+            return state.IsFired && remaining >= _preferences.QuotaClearRemainingPercent;
+        }
+
+        return !state.IsFired && remaining <= _preferences.QuotaLowRemainingPercent;
     }
 
     internal void Accept(NotificationCandidate candidate, DateTimeOffset acceptedAt)
@@ -121,104 +130,108 @@ internal sealed class QuotaNotificationPolicy
             return;
         }
 
+        var presentWindowKeys = new HashSet<string>(StringComparer.Ordinal);
         foreach (var window in observation.Windows)
         {
-            if (window.ValueKind != QuotaWindowValueKind.Percent ||
-                (window.ResetsAt is { } resetsAt && resetsAt <= now))
+            if (window.ValueKind == QuotaWindowValueKind.Percent)
+            {
+                presentWindowKeys.Add(window.Key);
+            }
+        }
+
+        ExpireMissingWindows(account.AccountId.Value, presentWindowKeys);
+        foreach (var window in observation.Windows)
+        {
+            if (window.ValueKind != QuotaWindowValueKind.Percent)
             {
                 continue;
             }
 
-            var remaining = window.Direction == QuotaWindowDirection.Remaining
-                ? window.Value
-                : QuotaWindow.MaximumPercent - window.Value;
-            if (remaining < 0m || remaining > QuotaWindow.MaximumPercent)
+            EvaluateWindow(account, window, observation.ObservedAt, now, allowSubmission, candidates);
+        }
+    }
+
+    private void EvaluateWindow(
+        QuotaAccount account,
+        QuotaWindow window,
+        DateTimeOffset observedAt,
+        DateTimeOffset now,
+        bool allowSubmission,
+        List<NotificationCandidate> candidates)
+    {
+        var key = NotificationConditionKey.ForQuota(
+            account.AccountId.Value,
+            account.ProviderId.Value,
+            window.Key);
+
+        if (window.ResetsAt is { } resetsAt && resetsAt <= now)
+        {
+            if (_conditions.TryGetValue(key, out var expired))
             {
-                continue;
+                expired.LastObservedAt = observedAt;
             }
 
-            var key = NotificationConditionKey.ForQuota(
-                account.AccountId.Value,
-                account.ProviderId.Value,
-                window.Key);
+            return;
+        }
 
-            if (remaining <= _preferences.QuotaLowRemainingPercent)
+        var remaining = QuotaNotificationMessageFactory.RemainingPercent(window);
+        if (remaining < 0m || remaining > QuotaWindow.MaximumPercent)
+        {
+            return;
+        }
+
+        var quota = GetOrCreateQuota(key);
+        if (quota is null || !IsNewer(quota, observedAt))
+        {
+            return;
+        }
+
+        quota.LastObservedAt = observedAt;
+        if (remaining <= _preferences.QuotaLowRemainingPercent)
+        {
+            if (quota.IsFired ||
+                (quota.NextAllowedAlertAt is { } allowed && now < allowed))
             {
-                var quota = GetOrCreateQuota(key);
-                if (quota is null ||
-                    quota.IsFired ||
-                    (quota.NextAllowedAlertAt is { } allowed && now < allowed))
-                {
-                    continue;
-                }
-
-                if (allowSubmission)
-                {
-                    candidates.Add(CreateLowCandidate(
-                        key,
-                        account,
-                        window,
-                        remaining,
-                        observation.ObservedAt));
-                }
-
-                continue;
+                return;
             }
 
-            if (remaining >= _preferences.QuotaClearRemainingPercent &&
-                _conditions.TryGetValue(key, out var fired) &&
-                fired.IsFired &&
-                allowSubmission)
+            if (allowSubmission)
             {
-                candidates.Add(CreateRecoveryCandidate(
+                candidates.Add(QuotaNotificationMessageFactory.CreateLow(
                     key,
                     account,
                     window,
                     remaining,
-                    observation.ObservedAt));
+                    observedAt));
             }
+
+            return;
+        }
+
+        if (remaining >= _preferences.QuotaClearRemainingPercent &&
+            quota.IsFired &&
+            allowSubmission)
+        {
+            candidates.Add(QuotaNotificationMessageFactory.CreateRecovery(
+                key,
+                account,
+                window,
+                remaining,
+                observedAt));
         }
     }
 
-    private static NotificationCandidate CreateLowCandidate(
-        NotificationConditionKey key,
-        QuotaAccount account,
-        QuotaWindow window,
-        decimal remaining,
-        DateTimeOffset observedAt)
+    private void ExpireMissingWindows(Guid accountId, HashSet<string> presentWindowKeys)
     {
-        var provider = ProviderDisplayName.Format(account.ProviderId);
-        var windowLabel = WindowLabel(window);
-        var exhausted = remaining <= 0m;
-        return new NotificationCandidate(
-            key,
-            exhausted ? NotificationCandidateKind.QuotaExhausted : NotificationCandidateKind.QuotaLow,
-            exhausted ? "Quota exhausted" : "Quota low",
-            string.Create(
-                CultureInfo.CurrentCulture,
-                $"{provider}, {windowLabel}: {remaining:0.#}% remaining. This is an observation, not a guaranteed provider reset or banked reset."),
-            exhausted ? NotificationSeverity.Warning : NotificationSeverity.Info,
-            observedAt);
-    }
-
-    private static NotificationCandidate CreateRecoveryCandidate(
-        NotificationConditionKey key,
-        QuotaAccount account,
-        QuotaWindow window,
-        decimal remaining,
-        DateTimeOffset observedAt)
-    {
-        var provider = ProviderDisplayName.Format(account.ProviderId);
-        var windowLabel = WindowLabel(window);
-        return new NotificationCandidate(
-            key,
-            NotificationCandidateKind.QuotaRecovery,
-            "Observed quota recovery",
-            string.Create(
-                CultureInfo.CurrentCulture,
-                $"{provider}, {windowLabel}: {remaining:0.#}% remaining in a fresh observation. This is an observed recovery, not a guaranteed provider reset or new banked reset."),
-            NotificationSeverity.Info,
-            observedAt);
+        foreach (var key in _conditions.Keys.ToArray())
+        {
+            if (key.AccountId == accountId &&
+                key.WindowKey is { } windowKey &&
+                !presentWindowKeys.Contains(windowKey))
+            {
+                _conditions.Remove(key);
+            }
+        }
     }
 
     private QuotaConditionState? GetOrCreateQuota(NotificationConditionKey key)
@@ -258,13 +271,15 @@ internal sealed class QuotaNotificationPolicy
         state.Status == QuotaRefreshStatus.Ready &&
         state.Observation is not null;
 
-    private static string WindowLabel(QuotaWindow window) =>
-        string.IsNullOrWhiteSpace(window.Label) ? "a quota window" : window.Label;
+    private static bool IsNewer(QuotaConditionState state, DateTimeOffset observedAt) =>
+        state.LastObservedAt is not { } last || observedAt > last;
 
     private sealed class QuotaConditionState
     {
         internal bool IsFired { get; set; }
 
         internal DateTimeOffset? NextAllowedAlertAt { get; set; }
+
+        internal DateTimeOffset? LastObservedAt { get; set; }
     }
 }

@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.IO;
-using System.Text;
+using BaboJUPulse.Core.Preferences;
 
 namespace BaboJUPulse.Core.Notifications;
 
@@ -49,43 +49,6 @@ public sealed record NotificationPreferencesStoreResult(NotificationPreferencesS
         NotificationPreferencesStoreOutcome.StorageFailure);
 }
 
-internal enum NotificationPreferencesFileReadStatus
-{
-    Missing,
-    Success,
-    TooLarge,
-    Failed,
-}
-
-internal sealed record NotificationPreferencesFileReadResult(
-    NotificationPreferencesFileReadStatus Status,
-    string Text)
-{
-    internal static NotificationPreferencesFileReadResult Missing { get; } = new(
-        NotificationPreferencesFileReadStatus.Missing,
-        string.Empty);
-
-    internal static NotificationPreferencesFileReadResult Failed { get; } = new(
-        NotificationPreferencesFileReadStatus.Failed,
-        string.Empty);
-}
-
-internal interface INotificationPreferencesFileSystem
-{
-    Task<NotificationPreferencesFileReadResult> ReadAllTextAsync(
-        string path,
-        int maximumBytes,
-        CancellationToken cancellationToken);
-
-    Task WriteAllTextAsync(string path, string text, CancellationToken cancellationToken);
-
-    void MoveReplace(string sourcePath, string destinationPath);
-
-    void Delete(string path);
-
-    void CreateDirectory(string path);
-}
-
 /// <summary>
 /// Stores the small non-secret notification preference document beside the **Account
 /// Collection** and display preferences, never inside either of them. A missing file
@@ -98,7 +61,7 @@ public sealed class NotificationPreferencesStore
     public const int MaximumFileBytes = 64 * 1024;
 
     private readonly string _filePath;
-    private readonly INotificationPreferencesFileSystem _fileSystem;
+    private readonly IPreferenceFileSystem _fileSystem;
 
     public NotificationPreferencesStore()
         : this(DefaultFilePath)
@@ -106,13 +69,13 @@ public sealed class NotificationPreferencesStore
     }
 
     public NotificationPreferencesStore(string filePath)
-        : this(filePath, PhysicalNotificationPreferencesFileSystem.Instance)
+        : this(filePath, PhysicalPreferenceFileSystem.Instance)
     {
     }
 
     internal NotificationPreferencesStore(
         string filePath,
-        INotificationPreferencesFileSystem fileSystem)
+        IPreferenceFileSystem fileSystem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -129,14 +92,14 @@ public sealed class NotificationPreferencesStore
         var read = await _fileSystem
             .ReadAllTextAsync(_filePath, MaximumFileBytes, cancellationToken)
             .ConfigureAwait(false);
-        if (read.Status == NotificationPreferencesFileReadStatus.Missing)
+        if (read.Status == PreferenceFileReadStatus.Missing)
         {
             return new NotificationPreferencesLoadResult(
                 NotificationPreferences.Default,
                 NotificationPreferencesLoadStatus.Missing);
         }
 
-        if (read.Status != NotificationPreferencesFileReadStatus.Success)
+        if (read.Status != PreferenceFileReadStatus.Success)
         {
             return new NotificationPreferencesLoadResult(
                 NotificationPreferences.Default,
@@ -182,7 +145,7 @@ public sealed class NotificationPreferencesStore
             var readBack = await _fileSystem
                 .ReadAllTextAsync(temporaryPath, MaximumFileBytes, cancellationToken)
                 .ConfigureAwait(false);
-            if (readBack.Status != NotificationPreferencesFileReadStatus.Success ||
+            if (readBack.Status != PreferenceFileReadStatus.Success ||
                 NotificationPreferencesValidator.Parse(readBack.Text).Status !=
                     NotificationPreferencesParseStatus.Valid)
             {
@@ -272,109 +235,4 @@ public sealed class NotificationPreferencesStore
 
         return Path.Combine(localApplicationData, "BaboJUPulse", "notification-preferences.json");
     }
-}
-
-internal sealed class PhysicalNotificationPreferencesFileSystem : INotificationPreferencesFileSystem
-{
-    private static readonly UTF8Encoding StrictUtf8Instance = new(
-        encoderShouldEmitUTF8Identifier: false,
-        throwOnInvalidBytes: true);
-
-    internal static PhysicalNotificationPreferencesFileSystem Instance { get; } = new();
-
-    public async Task<NotificationPreferencesFileReadResult> ReadAllTextAsync(
-        string path,
-        int maximumBytes,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete,
-                bufferSize: 4096,
-                FileOptions.Asynchronous | FileOptions.SequentialScan);
-            using var buffer = new MemoryStream();
-            var chunk = new byte[4096];
-            while (true)
-            {
-                var read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false);
-                if (read == 0)
-                {
-                    break;
-                }
-
-                if (buffer.Length + read > maximumBytes)
-                {
-                    return new NotificationPreferencesFileReadResult(
-                        NotificationPreferencesFileReadStatus.TooLarge,
-                        string.Empty);
-                }
-
-                await buffer
-                    .WriteAsync(chunk.AsMemory(0, read), cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            return new NotificationPreferencesFileReadResult(
-                NotificationPreferencesFileReadStatus.Success,
-                StrictUtf8Instance.GetString(buffer.ToArray()));
-        }
-        catch (FileNotFoundException)
-        {
-            return NotificationPreferencesFileReadResult.Missing;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return NotificationPreferencesFileReadResult.Missing;
-        }
-        catch (IOException)
-        {
-            return NotificationPreferencesFileReadResult.Failed;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return NotificationPreferencesFileReadResult.Failed;
-        }
-        catch (DecoderFallbackException)
-        {
-            return NotificationPreferencesFileReadResult.Failed;
-        }
-    }
-
-    public async Task WriteAllTextAsync(string path, string text, CancellationToken cancellationToken)
-    {
-        await using var stream = new FileStream(
-            path,
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            FileOptions.Asynchronous | FileOptions.WriteThrough);
-        await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-        await writer.WriteAsync(text.AsMemory(), cancellationToken).ConfigureAwait(false);
-        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public void MoveReplace(string sourcePath, string destinationPath) =>
-        File.Move(sourcePath, destinationPath, overwrite: true);
-
-    public void Delete(string path)
-    {
-        try
-        {
-            File.Delete(path);
-        }
-        catch (FileNotFoundException)
-        {
-        }
-        catch (DirectoryNotFoundException)
-        {
-        }
-    }
-
-    public void CreateDirectory(string path) => Directory.CreateDirectory(path);
 }

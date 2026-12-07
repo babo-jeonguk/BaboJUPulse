@@ -1,5 +1,6 @@
 using System.Text;
 using BaboJUPulse.Core.Notifications;
+using BaboJUPulse.Core.Preferences;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -145,6 +146,20 @@ public sealed class NotificationPreferencesTests
     }
 
     [Fact]
+    public async Task FailedResetKeepsThePreviousDocument()
+    {
+        var fileSystem = new MemoryNotificationFileSystem();
+        var store = new NotificationPreferencesStore("preferences.json", fileSystem);
+        var original = new NotificationPreferences(true, true, true, 80, 75, 12, 18);
+        Assert.True((await store.SaveAsync(original, CancellationToken.None)).IsSuccess);
+
+        fileSystem.FailDeletes = true;
+        var failed = await store.ResetAsync(CancellationToken.None);
+        Assert.False(failed.IsSuccess);
+        Assert.Equal(original, (await store.LoadAsync(CancellationToken.None)).Preferences);
+    }
+
+    [Fact]
     public async Task SessionKeepsAppliedStateWhenCommitFailsAndSuppressesLatePublication()
     {
         var fileSystem = new MemoryNotificationFileSystem();
@@ -180,7 +195,7 @@ public sealed class NotificationPreferencesTests
         operations.Dispose();
     }
 
-    private sealed class MemoryNotificationFileSystem : INotificationPreferencesFileSystem
+    private sealed class MemoryNotificationFileSystem : IPreferenceFileSystem
     {
         internal Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
 
@@ -190,30 +205,32 @@ public sealed class NotificationPreferencesTests
 
         internal bool FailReads { get; set; }
 
-        public Task<NotificationPreferencesFileReadResult> ReadAllTextAsync(
+        internal bool FailDeletes { get; set; }
+
+        public Task<PreferenceFileReadResult> ReadAllTextAsync(
             string path,
             int maximumBytes,
             CancellationToken cancellationToken)
         {
             if (FailReads)
             {
-                return Task.FromResult(NotificationPreferencesFileReadResult.Failed);
+                return Task.FromResult(PreferenceFileReadResult.Failed);
             }
 
             if (!Files.TryGetValue(path, out var text))
             {
-                return Task.FromResult(NotificationPreferencesFileReadResult.Missing);
+                return Task.FromResult(PreferenceFileReadResult.Missing);
             }
 
             if (Encoding.UTF8.GetByteCount(text) > maximumBytes)
             {
-                return Task.FromResult(new NotificationPreferencesFileReadResult(
-                    NotificationPreferencesFileReadStatus.TooLarge,
+                return Task.FromResult(new PreferenceFileReadResult(
+                    PreferenceFileReadStatus.TooLarge,
                     string.Empty));
             }
 
-            return Task.FromResult(new NotificationPreferencesFileReadResult(
-                NotificationPreferencesFileReadStatus.Success,
+            return Task.FromResult(new PreferenceFileReadResult(
+                PreferenceFileReadStatus.Success,
                 text));
         }
 
@@ -250,6 +267,11 @@ public sealed class NotificationPreferencesTests
 
         public void Delete(string path)
         {
+            if (FailDeletes)
+            {
+                throw new IOException("Injected notification preference delete failure.");
+            }
+
             Files.Remove(path);
             TemporaryFiles.Remove(path);
         }

@@ -4,7 +4,7 @@ namespace BaboJUPulse.Core.Preferences;
 /// Admits one settings session at a time so concurrent Settings requests cannot create
 /// overlapping drafts or race a stale commit over the current applied preferences.
 /// </summary>
-public sealed class DisplayPreferencesSettingsAdmission
+public sealed class PreferenceSettingsAdmission
 {
     private int _active;
 

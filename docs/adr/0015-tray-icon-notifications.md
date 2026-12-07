@@ -41,7 +41,7 @@ The application already holds one exclusive application-lifetime owner and seria
 - A GPU adapter label change discards old GPU condition state. Adapter identity remains session-local and is not persisted.
 - Quota conditions accept only valid percentage windows from an enabled, unsuspended, current Ready observation with no failure, conflict, or mismatch. Consumed values are complemented to remaining; amount-only, missing, expired-reset, stale, and invalid states are ignored.
 - A quota condition alerts once at or below the inclusive low threshold. It is rearmed only by a fresh comparable observation at or above the inclusive clear threshold, which reports an observed recovery. Passing a reset instant alone is not proof of a reset, and the wording never guarantees a provider reset or a banked reset.
-- Account identity changes, removal, disablement, and a changed runtime generation discard condition state without producing a false recovery or transferring state to another Account or window. Alias changes are labels and do not reset condition identity.
+- Account identity changes, removal, disablement, a changed runtime generation, and a window absent from a current eligible observation discard or expire condition state without producing a false recovery or transferring state to another Account or window. A reappearing window is a fresh baseline. Alias changes are labels and do not reset condition identity.
 - Condition state is bounded by the supported metric set and the existing 32-Account limit plus a bounded window count. Overflow skips new candidates instead of fabricating an observation or evicting an existing sibling condition.
 - Simultaneous candidates are selected deterministically with fair rotation. There is no queue of stale alerts; a candidate not selected is re-evaluated from current state.
 
@@ -94,7 +94,7 @@ Rejected. A standalone surface or dashboard is outside the product shape, and th
 ### Risks and limits
 
 - `Shell_NotifyIcon` success is not proof of display.
-- A wall-clock change can delay or suppress an alert; resource streaks require bounded sample gaps and do not treat elapsed wall time alone as continuous high use.
+- A wall-clock change, a stalled dispatcher, or a sleep/resume gap longer than one minute starts a fresh baseline instead of replaying old condition state; a smaller backward change does not allow a burst. Resource streaks require bounded sample gaps and do not treat elapsed wall time alone as continuous high use.
 - The policy keeps condition state only for the current process session. Restart establishes a new baseline and never replays old alerts.
 - This document records a narrow delivery choice; it does not establish a universal Windows notification API or a packaged toast contract.
 

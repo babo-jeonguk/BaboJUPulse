@@ -133,7 +133,7 @@ internal sealed class TrayUiUpdater
                 if (_quotaStateProvider(item.AccountId) is { } state)
                 {
                     var enabled = _quotaEnabledProvider?.Invoke(item.AccountId) ?? false;
-                    _notifications?.SyncQuota(item.AccountId, state, enabled);
+                    _notifications?.PublishQuota(item.AccountId, state, enabled);
                     _viewModel.UpdateQuota(item.AccountId, state, enabled);
                 }
             }

@@ -30,14 +30,38 @@ public sealed class NotificationOrchestratorTests
         var sink = new RecordingSink();
         var orchestrator = new NotificationOrchestrator(policy, sink, FastOptions());
 
-        Assert.Single(orchestrator.Evaluate(TwoLowWindows(Start)));
-        var first = sink.Messages[0].Body;
-        Assert.Single(orchestrator.Evaluate(TwoLowWindows(Start.AddSeconds(40))));
-        var second = sink.Messages[1].Body;
+        Assert.Single(orchestrator.Evaluate(ThreeLowWindows(Start)));
+        Assert.Single(orchestrator.Evaluate(ThreeLowWindows(Start.AddSeconds(40))));
+        Assert.Single(orchestrator.Evaluate(ThreeLowWindows(Start.AddSeconds(80))));
 
-        Assert.NotEqual(first, second);
-        Assert.Contains("Primary", first, StringComparison.Ordinal);
-        Assert.Contains("Secondary", second, StringComparison.Ordinal);
+        Assert.Contains("Primary", sink.Messages[0].Body, StringComparison.Ordinal);
+        Assert.Contains("Tertiary", sink.Messages[1].Body, StringComparison.Ordinal);
+        Assert.Contains("Secondary", sink.Messages[2].Body, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnavailableSinkStillCountsTheAttempt()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var sink = new RecordingSink { Result = NotificationDeliveryResult.Unavailable };
+        var orchestrator = new NotificationOrchestrator(policy, sink, FastOptions());
+
+        Assert.Single(orchestrator.Evaluate(TwoLowWindows(Start)));
+        Assert.Empty(orchestrator.Evaluate(TwoLowWindows(Start.AddSeconds(1))));
+        Assert.Single(orchestrator.Evaluate(TwoLowWindows(Start.AddSeconds(40))));
+        Assert.Equal(2, sink.Messages.Count);
+    }
+
+    [Fact]
+    public void ThrowingSinkCannotEscapeTheDeliveryBoundary()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var sink = new ThrowingSink();
+        var orchestrator = new NotificationOrchestrator(policy, sink, FastOptions());
+
+        var delivered = orchestrator.Evaluate(TwoLowWindows(Start));
+
+        Assert.Single(delivered);
     }
 
     [Fact]
@@ -112,7 +136,37 @@ public sealed class NotificationOrchestratorTests
                 bankedResets: null,
                 planLabel: null),
             Status = QuotaRefreshStatus.Ready,
-            RuntimeIdentity = "runtime",
+            RuntimeGeneration = 1,
+        };
+
+        return new NotificationSnapshot(
+            now, null, null, null, null, null,
+            [new NotificationQuotaSource(account, true, state)]);
+    }
+
+    private static NotificationSnapshot ThreeLowWindows(DateTimeOffset now)
+    {
+        var account = Account();
+        var state = new QuotaAccountState
+        {
+            Account = account,
+            Observation = QuotaObservation.WithProviderSource(
+                account,
+                new QuotaSource("Fake", "1", QuotaDeliveryMode.OnDemand),
+                now,
+                now,
+                [
+                    new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+                        QuotaWindowValueKind.Percent, 95m, null, now.AddHours(1), TimeSpan.FromHours(5)),
+                    new QuotaWindow("secondary", "Secondary", QuotaWindowDirection.Consumed,
+                        QuotaWindowValueKind.Percent, 94m, null, now.AddHours(1), TimeSpan.FromHours(5)),
+                    new QuotaWindow("tertiary", "Tertiary", QuotaWindowDirection.Consumed,
+                        QuotaWindowValueKind.Percent, 93m, null, now.AddHours(1), TimeSpan.FromHours(5)),
+                ],
+                bankedResets: null,
+                planLabel: null),
+            Status = QuotaRefreshStatus.Ready,
+            RuntimeGeneration = 1,
         };
 
         return new NotificationSnapshot(
@@ -137,5 +191,11 @@ public sealed class NotificationOrchestratorTests
             Messages.Add(message);
             return Result;
         }
+    }
+
+    private sealed class ThrowingSink : INotificationSink
+    {
+        public NotificationDeliveryResult Publish(NotificationMessage message) =>
+            throw new InvalidOperationException("Injected notification sink failure.");
     }
 }

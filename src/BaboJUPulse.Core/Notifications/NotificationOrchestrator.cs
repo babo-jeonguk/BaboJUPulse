@@ -29,10 +29,6 @@ public sealed class NotificationOrchestrator
         _minimumGlobalInterval = (options ?? NotificationPolicyOptions.Default).GlobalMinimumInterval;
     }
 
-    public NotificationPolicy Policy => _policy;
-
-    public bool IsStopped => _stopped;
-
     /// <summary>
     /// Evaluates a snapshot and submits at most one notification. Returns the candidate
     /// whose submission attempt was made, or an empty list when nothing was eligible.
@@ -62,17 +58,25 @@ public sealed class NotificationOrchestrator
         for (var offset = 0; offset < ordered.Length; offset++)
         {
             var candidate = ordered[(start + offset) % ordered.Length];
-            if (!_policy.Validate(candidate))
+            if (!_policy.Validate(candidate, snapshot))
             {
                 continue;
             }
 
             _lastSubmissionTimestamp = snapshot.Now.UtcTicks;
             _policy.Accept(candidate, snapshot.Now);
-            _ = _sink.Publish(new NotificationMessage(
-                candidate.Title,
-                candidate.Body,
-                candidate.Severity));
+            try
+            {
+                _ = _sink.Publish(new NotificationMessage(
+                    candidate.Title,
+                    candidate.Body,
+                    candidate.Severity));
+            }
+            catch (Exception exception) when (IsExpectedSinkFailure(exception))
+            {
+                // A delivery failure is an attempt, not a monitoring or provider failure.
+            }
+
             return [candidate];
         }
 
@@ -80,6 +84,14 @@ public sealed class NotificationOrchestrator
     }
 
     public void Stop() => _stopped = true;
+
+    private static bool IsExpectedSinkFailure(Exception exception) =>
+        exception is System.Runtime.InteropServices.ExternalException or
+            DllNotFoundException or
+            EntryPointNotFoundException or
+            InvalidOperationException or
+            ObjectDisposedException or
+            System.Security.SecurityException;
 
     private bool IsGlobalIntervalElapsed(DateTimeOffset now)
     {

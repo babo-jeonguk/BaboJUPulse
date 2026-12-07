@@ -33,7 +33,7 @@ internal sealed class TrayIconNotificationSink : INotificationSink
 /// enabled category starts from a baseline instead of replaying a history. Stopping the
 /// runtime suppresses any later observation from the UI dispatcher.
 /// </summary>
-internal sealed class TrayNotificationRuntime : INotificationObserver
+internal sealed class TrayNotificationRuntime
 {
     private readonly NotificationPolicy _policy;
     private readonly NotificationOrchestrator _orchestrator;

@@ -96,7 +96,9 @@ internal sealed class ResourceNotificationPolicy
     }
 
     internal bool Validate(NotificationCandidate candidate) =>
-        _conditions.TryGetValue(candidate.Key, out var state) && !state.IsFired;
+        _conditions.TryGetValue(candidate.Key, out var state) &&
+        !state.IsFired &&
+        state.LastObservedAt == candidate.EvaluatedAt;
 
     internal void Accept(NotificationCandidate candidate, DateTimeOffset acceptedAt)
     {

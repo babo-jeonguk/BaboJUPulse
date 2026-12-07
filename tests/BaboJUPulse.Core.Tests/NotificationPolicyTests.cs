@@ -314,18 +314,73 @@ public sealed class NotificationPolicyTests
     }
 
     [Fact]
-    public void ForwardClockJumpStartsAFreshBaselineInsteadOfReportingRecovery()
+    public void ForwardClockJumpPreservesFiredStateWithoutReportingRecovery()
     {
         var policy = Policy(quotaAlerts: true);
         var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
         Accept(policy, alert, Start);
 
-        // A sleep/resume or stalled dispatcher gap longer than the bounded clock jump
-        // discards old condition state. The high reading is a fresh baseline, not recovery.
+        // A sleep/resume or stalled dispatcher gap longer than the bounded clock jump keeps
+        // the fired condition. The high reading silently rearms it instead of reporting a
+        // recovery for a transition that was not observed.
+        var afterGap = Start.AddMinutes(5);
         Assert.Empty(Evaluate(
             policy,
-            QuotaSnapshot(Start.AddMinutes(5), Account, Generation(1), HighWindow()),
-            Start.AddMinutes(5)));
+            SnapshotWithState(
+                afterGap,
+                State(afterGap, [HighWindow()], identity: Generation(1)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            afterGap));
+        Assert.Equal(1, policy.ConditionCount);
+
+        // The fresh high evidence established a new cooldown. A low observation inside that
+        // cooldown does not alert, while one after it does.
+        var insideCooldown = afterGap.AddSeconds(30);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                insideCooldown,
+                State(insideCooldown, [LowWindow()], identity: Generation(1)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(300).Ticks),
+            insideCooldown));
+
+        var afterCooldown = afterGap.AddMinutes(1);
+        var repeated = Evaluate(
+            policy,
+            SnapshotWithState(
+                afterCooldown,
+                State(afterCooldown, [LowWindow()], identity: Generation(1)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(360).Ticks),
+            afterCooldown);
+        Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(repeated).Kind);
+    }
+
+    [Fact]
+    public void UnchangedContentAfterAGapDoesNotClearRecoverySuspension()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var content = PassiveState(Start.AddHours(-1), Start, 95m);
+        var alert = Assert.Single(Evaluate(policy, SnapshotWithState(Start, content), Start));
+        Accept(policy, alert, Start);
+
+        var afterGap = Start.AddMinutes(5);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                afterGap,
+                content,
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            afterGap));
+
+        // Re-evaluating the same passive content is not new evidence. The later high
+        // observation must silently rearm the condition rather than report a recovery.
+        var later = afterGap.AddMinutes(1);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                later,
+                State(later, [HighWindow()], identity: Generation(1))),
+            later));
         Assert.Equal(1, policy.ConditionCount);
     }
 
@@ -496,6 +551,441 @@ public sealed class NotificationPolicyTests
         Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31), cpu: (95, Start.AddSeconds(31))), Start.AddSeconds(31)));
     }
 
+    [Fact]
+    public void FiredQuotaConditionDoesNotRepeatAfterALongEvaluationGapOnUnchangedContent()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var content = PassiveState(Start.AddHours(-1), Start, 95m);
+        var alert = Assert.Single(Evaluate(policy, SnapshotWithState(Start, content), Start));
+        Accept(policy, alert, Start);
+
+        var afterGap = Start.AddMinutes(5);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                afterGap,
+                content,
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            afterGap));
+    }
+
+    [Fact]
+    public void FiredQuotaConditionDoesNotRepeatAfterABackwardWallClockChange()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var content = PassiveState(Start.AddHours(-1), Start, 95m);
+        var alert = Assert.Single(Evaluate(policy, SnapshotWithState(Start, content), Start));
+        Accept(policy, alert, Start);
+
+        var backward = Start.AddMinutes(-5);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                backward,
+                content,
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            backward));
+    }
+
+    [Fact]
+    public void QuotaRecoveryAfterATimeDiscontinuityIsRearmedWithoutARecoveryAlert()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
+        Accept(policy, alert, Start);
+
+        var afterGap = Start.AddMinutes(5);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                afterGap,
+                State(afterGap, [HighWindow()], identity: Generation(1)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            afterGap));
+
+        // The high observation silently rearmed the condition. A later low observation
+        // alerts once because positive evidence, not missing data, established the rearm.
+        var later = afterGap.AddMinutes(1);
+        var repeated = Evaluate(
+            policy,
+            SnapshotWithState(later, State(later, [LowWindow()], identity: Generation(1))),
+            later);
+        Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(repeated).Kind);
+    }
+
+    [Fact]
+    public void FiredResourceConditionDoesNotRepeatAfterALongEvaluationGap()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var alert = Assert.Single(BurnInCpu(policy, value: 95));
+        Accept(policy, alert, Start.AddSeconds(30));
+
+        var resume = Start.AddMinutes(5);
+        for (var second = 0; second <= 40; second += 5)
+        {
+            var now = resume.AddSeconds(second);
+            Assert.Empty(Evaluate(policy, Snapshot(now, cpu: (95, now)), now));
+        }
+    }
+
+    [Fact]
+    public void FiredResourceConditionDoesNotRepeatAfterABackwardWallClockChange()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var alert = Assert.Single(BurnInCpu(policy, value: 95));
+        Accept(policy, alert, Start.AddSeconds(30));
+
+        var backward = Start.AddMinutes(-5);
+        for (var second = 0; second <= 40; second += 5)
+        {
+            var now = backward.AddSeconds(second);
+            Assert.Empty(Evaluate(policy, Snapshot(now, cpu: (95, now)), now));
+        }
+    }
+
+    [Fact]
+    public void ResourceDwellUsesMonotonicElapsedTimeNotWallClockProgression()
+    {
+        var policy = Policy(resourceAlerts: true);
+        IReadOnlyList<NotificationCandidate> result = [];
+
+        for (var index = 0; index <= 6; index++)
+        {
+            var now = Start.AddSeconds(index * 5);
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(index).Ticks),
+                now);
+        }
+
+        Assert.Empty(result);
+
+        for (var index = 1; index <= 5; index++)
+        {
+            var now = Start.AddSeconds(30 + (index * 5));
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(6 + (index * 5)).Ticks),
+                now);
+            if (index < 5)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void SmallForwardWallClockJumpKeepsMonotonicContinuity()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        for (var second = 0; second <= 10; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now));
+        }
+
+        // A forty-second wall/content jump stays under the one-minute discontinuity
+        // threshold while only five seconds of monotonic time actually elapsed.
+        var jumped = Start.AddSeconds(50);
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(
+                jumped,
+                cpu: (95, jumped),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(15).Ticks),
+            jumped));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var elapsed = 20; elapsed <= 30; elapsed += 5)
+        {
+            var now = Start.AddSeconds(elapsed + 35);
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(elapsed).Ticks),
+                now);
+            if (elapsed < 30)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void RepeatedIdenticalResourceObservationDoesNotAdvanceDwell()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var observedAt = Start;
+        var now = Start.AddSeconds(1);
+
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(now, cpu: (95, observedAt), monotonicTicks: Start.UtcTicks),
+            now));
+
+        for (var elapsed = 1; elapsed <= 40; elapsed++)
+        {
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, observedAt),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(elapsed).Ticks),
+                now));
+        }
+    }
+
+    [Fact]
+    public void OutOfOrderResourceSampleBreaksIncompleteContinuity()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        for (var second = 0; second <= 10; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now));
+        }
+
+        var disorder = Start.AddSeconds(11);
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(
+                disorder,
+                cpu: (95, Start.AddSeconds(9)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(11).Ticks),
+            disorder));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var second = 12; second <= 45; second += 3)
+        {
+            var now = Start.AddSeconds(second);
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now);
+            if (second < 42)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void UnobservedEvaluationGapBreaksSustainedContinuity()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        for (var second = 0; second <= 15; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now));
+        }
+
+        // The dispatcher stalled: the next evaluated observation is only five seconds
+        // newer in content time but twenty-five seconds later on the monotonic clock.
+        var stalled = Start.AddSeconds(20);
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(
+                stalled,
+                cpu: (95, stalled),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            stalled));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var index = 1; index <= 6; index++)
+        {
+            var now = Start.AddSeconds(20 + (index * 5));
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40 + (index * 5)).Ticks),
+                now);
+            if (index < 6)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void KnownLowResourceSampleBreaksSustainedContinuity()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        for (var second = 0; second <= 15; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now));
+        }
+
+        var low = Start.AddSeconds(20);
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(
+                low,
+                cpu: (40, low),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(20).Ticks),
+            low));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var index = 1; index <= 7; index++)
+        {
+            var now = Start.AddSeconds(20 + (index * 5));
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(20 + (index * 5)).Ticks),
+                now);
+            if (index < 7)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void DisabledLocalLifecycleStateDiscardsPolicyConditionState()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(
+            Account.AccountId,
+            State(Start, [LowWindow()], identity: Generation(5)),
+            isEnabled: true);
+        var policy = Policy(quotaAlerts: true);
+
+        var enabled = new NotificationSnapshot(
+            Start, null, null, null, null, null, sources.ActiveSources);
+        var candidate = Assert.Single(policy.Evaluate(enabled, allowSubmission: true));
+        policy.Accept(candidate, Start, Start.UtcTicks);
+        Assert.Equal(1, policy.ConditionCount);
+
+        sources.Publish(
+            Account.AccountId,
+            State(Start, [LowWindow()], identity: null) with
+            {
+                IsSuspended = true,
+                Status = QuotaRefreshStatus.Waiting,
+            },
+            isEnabled: false);
+
+        var disabled = new NotificationSnapshot(
+            Start.AddSeconds(30), null, null, null, null, null, sources.ActiveSources);
+        Assert.Empty(policy.Evaluate(disabled, allowSubmission: true));
+        Assert.Equal(0, policy.ConditionCount);
+    }
+
+    [Fact]
+    public void QuotaCandidateFailsDeliveryValidationAfterItsResetExpires()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var candidate = Assert.Single(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, Generation(1), LowWindow()),
+            Start));
+
+        var expiredAt = Start.AddHours(2);
+        Assert.False(policy.Validate(
+            candidate,
+            SnapshotWithState(
+                expiredAt,
+                State(Start, [LowWindow()], identity: Generation(1)))));
+    }
+
+    [Fact]
+    public void QuotaCandidateFailsDeliveryValidationForAChangedObservation()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var candidate = Assert.Single(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, Generation(1), LowWindow()),
+            Start));
+
+        var changedAt = Start.AddMinutes(1);
+        Assert.False(policy.Validate(
+            candidate,
+            SnapshotWithState(
+                changedAt,
+                State(changedAt, [LowWindow()], identity: Generation(1)))));
+    }
+
+    [Fact]
+    public void QuotaCandidateFailsDeliveryValidationWhenTheSourceBecomesIneligible()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var candidate = Assert.Single(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, Generation(1), LowWindow()),
+            Start));
+
+        Assert.False(policy.Validate(
+            candidate,
+            SnapshotWithState(
+                Start,
+                State(Start, [LowWindow()], identity: Generation(1)),
+                enabled: false)));
+        Assert.False(policy.Validate(
+            candidate,
+            SnapshotWithState(
+                Start,
+                State(
+                    Start,
+                    [LowWindow()],
+                    status: QuotaRefreshStatus.Stale,
+                    isStale: true,
+                    identity: Generation(1)))));
+    }
+
     private static NotificationPolicy Policy(bool resourceAlerts = false, bool quotaAlerts = false) =>
         new(new NotificationPreferences(
             isEnabled: true,
@@ -531,7 +1021,8 @@ public sealed class NotificationPolicyTests
         (double? Percent, DateTimeOffset ObservedAt)? ram = null,
         (double? Percent, DateTimeOffset ObservedAt)? gpu = null,
         (double? Percent, DateTimeOffset ObservedAt)? dedicatedGpu = null,
-        string? adapter = "Adapter")
+        string? adapter = "Adapter",
+        long? monotonicTicks = null)
     {
         return new NotificationSnapshot(
             now,
@@ -540,7 +1031,8 @@ public sealed class NotificationPolicyTests
             Resource(gpu),
             Resource(dedicatedGpu),
             adapter,
-            []);
+            [],
+            monotonicTicks);
     }
 
     private static NotificationResourceObservation? Resource(
@@ -597,10 +1089,12 @@ public sealed class NotificationPolicyTests
         DateTimeOffset now,
         QuotaAccountState state,
         bool enabled = true,
-        QuotaAccount? account = null) =>
+        QuotaAccount? account = null,
+        long? monotonicTicks = null) =>
         new(
             now, null, null, null, null, null,
-            [new NotificationQuotaSource(account ?? Account, enabled, state)]);
+            [new NotificationQuotaSource(account ?? Account, enabled, state)],
+            monotonicTicks);
 
     private static QuotaWindow LowWindow() => new(
         "primary", "Primary", QuotaWindowDirection.Consumed,

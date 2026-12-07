@@ -74,9 +74,11 @@ internal sealed class TrayIconHost : IDisposable
 
     /// <summary>
     /// Submits one bounded local notification through the documented notification-area
-    /// info balloon. It respects Windows quiet time and never uses NIF_REALTIME, so it does
-    /// not bypass focus or notification settings. A true result only means the shell
-    /// accepted the request; it is not a claim that the user saw it.
+    /// info balloon. <c>NIF_REALTIME</c> discards the balloon when the shell cannot display
+    /// it immediately instead of presenting a time-sensitive observation later, while
+    /// <c>NIIF_RESPECT_QUIET_TIME</c> keeps Windows quiet time and notification settings in
+    /// control. A true result only means the shell accepted the request; it is not a claim
+    /// that the user saw it.
     /// </summary>
     public bool TryShowNotification(NotificationMessage message)
     {
@@ -87,7 +89,7 @@ internal sealed class TrayIconHost : IDisposable
             return false;
         }
 
-        var data = CreateData(NativeMethods.NotifyIconFlagInfo);
+        var data = CreateData(NativeMethods.NotifyIconFlagInfo | NativeMethods.NotifyIconFlagRealtime);
         unsafe
         {
             WriteText(data.InfoTitle, NotificationMessage.MaximumTitleLength + 1, message.Title);

@@ -38,6 +38,21 @@ internal sealed class QuotaNotificationPolicy
         _lastObservationAt.Clear();
     }
 
+    /// <summary>
+    /// Marks the current conditions as having lost evaluation continuity across a
+    /// wall-clock discontinuity. Fired state and cooldown are preserved; positive evidence
+    /// in the first following observation can rearm a condition, but the unobserved
+    /// transition never produces a recovery alert. Disablement, identity change, window
+    /// lifecycle change, settings change, or process restart still discard state normally.
+    /// </summary>
+    internal void SuspendContinuity()
+    {
+        foreach (var state in _conditions.Values)
+        {
+            state.RecoveryContinuitySuspended = true;
+        }
+    }
+
     internal void Evaluate(
         NotificationSnapshot snapshot,
         bool allowSubmission,
@@ -94,15 +109,21 @@ internal sealed class QuotaNotificationPolicy
     internal bool Validate(NotificationCandidate candidate, NotificationSnapshot snapshot)
     {
         if (!_conditions.TryGetValue(candidate.Key, out var state) ||
+            state.LastObservedAt != candidate.EvaluatedAt ||
             candidate.Key.AccountId is not { } accountId ||
             !_accountIdentities.TryGetValue(accountId, out var identity) ||
             !QuotaNotificationLookup.TryFindCurrentWindow(
                 snapshot,
                 candidate.Key,
                 identity,
+                out var observedAt,
                 out _,
-                out var remaining))
+                out var remaining) ||
+            observedAt != candidate.EvaluatedAt)
         {
+            // The candidate must still describe the exact current observation. A changed
+            // observation, identity, enablement, readiness, or expired reset is rejected
+            // before submission instead of displaying stale values.
             return false;
         }
 
@@ -174,6 +195,7 @@ internal sealed class QuotaNotificationPolicy
                     account,
                     window,
                     observation.ObservedAt,
+                    isNewContent,
                     now,
                     monotonicTicks,
                     allowSubmission,
@@ -186,6 +208,7 @@ internal sealed class QuotaNotificationPolicy
         QuotaAccount account,
         QuotaWindow window,
         DateTimeOffset observedAt,
+        bool isNewContent,
         DateTimeOffset now,
         long monotonicTicks,
         bool allowSubmission,
@@ -219,6 +242,14 @@ internal sealed class QuotaNotificationPolicy
         }
 
         quota.LastObservedAt = observedAt;
+        var recoveryWasSuspended = quota.RecoveryContinuitySuspended;
+        if (isNewContent)
+        {
+            // Only new content re-establishes evaluation continuity. Re-evaluating the same
+            // passive content does not clear the suspension or confirm a transition.
+            quota.RecoveryContinuitySuspended = false;
+        }
+
         if (remaining <= _preferences.QuotaLowRemainingPercent)
         {
             if (quota.IsFired || monotonicTicks < quota.NextAllowedAlertTicks)
@@ -239,16 +270,33 @@ internal sealed class QuotaNotificationPolicy
             return;
         }
 
-        if (remaining >= _preferences.QuotaClearRemainingPercent &&
-            quota.IsFired &&
-            allowSubmission)
+        if (remaining >= _preferences.QuotaClearRemainingPercent && quota.IsFired)
         {
-            candidates.Add(QuotaNotificationMessageFactory.CreateRecovery(
-                key,
-                account,
-                window,
-                remaining,
-                observedAt));
+            if (recoveryWasSuspended)
+            {
+                if (!isNewContent)
+                {
+                    // Unchanged passive content cannot confirm a recovery transition.
+                    return;
+                }
+
+                // The transition happened while evaluation continuity was lost. The fresh
+                // high observation rearms the condition, but no recovery is inferred from
+                // the missing interval or reported as an observed recovery.
+                quota.IsFired = false;
+                quota.NextAllowedAlertTicks = monotonicTicks + _options.PerConditionCooldown.Ticks;
+                return;
+            }
+
+            if (allowSubmission)
+            {
+                candidates.Add(QuotaNotificationMessageFactory.CreateRecovery(
+                    key,
+                    account,
+                    window,
+                    remaining,
+                    observedAt));
+            }
         }
     }
 
@@ -302,6 +350,8 @@ internal sealed class QuotaNotificationPolicy
     private sealed class QuotaConditionState
     {
         internal bool IsFired { get; set; }
+
+        internal bool RecoveryContinuitySuspended { get; set; }
 
         internal long NextAllowedAlertTicks { get; set; }
 

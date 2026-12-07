@@ -41,6 +41,23 @@ public sealed class ProjectConfigurationTests
     }
 
     [Fact]
+    public void AppTakesCollectionOwnershipBeforeExposingTheTrayOrStartingSampling()
+    {
+        var source = File.ReadAllText(
+            Path.Combine(RepositoryPaths.Root, "src", "BaboJUPulse", "App.xaml.cs"));
+
+        var ownership = source.IndexOf(
+            "AccountUiControllerFactory.TryCreate",
+            StringComparison.Ordinal);
+        var tray = source.IndexOf("new TrayIconHost", StringComparison.Ordinal);
+        var sampling = source.IndexOf("StartSampling();", StringComparison.Ordinal);
+
+        Assert.True(ownership >= 0, "The startup path must attempt collection ownership.");
+        Assert.True(tray > ownership, "The tray icon must not be created before ownership.");
+        Assert.True(sampling > tray, "Sampling must not start before the tray is created.");
+    }
+
+    [Fact]
     public void AppManifestRequestsPerMonitorDpiAwareness()
     {
         var manifest = LoadXml("src/BaboJUPulse/app.manifest");

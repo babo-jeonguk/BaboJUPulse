@@ -37,6 +37,18 @@ public sealed class AccountCollectionOwnershipTests
         Assert.True(File.Exists(directory.OwnerPath));
     }
 
+    [Fact]
+    public void AStoragePathFailureIsNotReportedAsConfirmedContention()
+    {
+        using var directory = new OwnerTestDirectory();
+        var blocker = Path.Combine(directory.Path, "blocker");
+        File.WriteAllText(blocker, "not a directory");
+        var invalidCollectionPath = Path.Combine(blocker, "accounts.json");
+
+        Assert.Throws<AccountCollectionAccessException>(
+            () => AccountCollectionOwner.Acquire(invalidCollectionPath));
+    }
+
     [Theory]
     [InlineData(32)]
     [InlineData(33)]

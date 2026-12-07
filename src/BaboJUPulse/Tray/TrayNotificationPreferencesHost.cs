@@ -21,6 +21,7 @@ internal sealed class TrayNotificationPreferencesHost : IDisposable
     private readonly Action<string> _showMessage;
     private int _stopRequested;
     private bool _disposed;
+    private string? _recoveryNotice;
 
     internal TrayNotificationPreferencesHost(
         TrayPopup popup,
@@ -65,6 +66,7 @@ internal sealed class TrayNotificationPreferencesHost : IDisposable
         }
 
         _onApplied(load.Preferences);
+        _recoveryNotice = load.RecoveryMessage;
         if (!string.IsNullOrWhiteSpace(load.RecoveryMessage))
         {
             _showMessage(load.RecoveryMessage);
@@ -124,7 +126,7 @@ internal sealed class TrayNotificationPreferencesHost : IDisposable
                     return;
                 }
 
-                var dialog = new NotificationPreferencesDialog(_session.Applied, notice: null)
+                var dialog = new NotificationPreferencesDialog(_session.Applied, _recoveryNotice)
                 {
                     Owner = _popup,
                 };
@@ -155,6 +157,7 @@ internal sealed class TrayNotificationPreferencesHost : IDisposable
                 }
 
                 _onApplied(commit.Preferences);
+                _recoveryNotice = null;
                 return;
             }
         }

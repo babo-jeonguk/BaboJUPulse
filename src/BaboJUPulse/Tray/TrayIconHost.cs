@@ -306,6 +306,7 @@ internal sealed class TrayIconHost : IDisposable
         {
             case NativeMethods.NotifyIconSelect:
             case NativeMethods.NotifyIconKeySelect:
+            case NativeMethods.NotifyIconBalloonUserClick:
             case NativeMethods.WindowMessageLeftButtonUp:
                 _open();
                 break;

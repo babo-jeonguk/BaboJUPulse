@@ -116,6 +116,7 @@ internal sealed class TrayNotificationFeed : INotificationObserver, IDisposable
     /// </summary>
     internal void Evaluate()
     {
+        NotificationSnapshot snapshot;
         lock (_gate)
         {
             if (_stopped)
@@ -123,15 +124,17 @@ internal sealed class TrayNotificationFeed : INotificationObserver, IDisposable
                 return;
             }
 
-            _runtime.Observe(new NotificationSnapshot(
+            snapshot = new NotificationSnapshot(
                 _timeProvider.GetUtcNow(),
                 ObserveCpu(_cpuReading),
                 ObserveRam(_ramReading),
                 ObserveGpuUtilization(_gpuReading),
                 ObserveDedicatedGpuMemory(_gpuReading),
                 _gpuReading?.AdapterLabel,
-                [.. _quotaSources.Values]));
+                [.. _quotaSources.Values]);
         }
+
+        _runtime.Observe(snapshot);
     }
 
     internal void Stop()

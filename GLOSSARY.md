@@ -138,6 +138,18 @@ _Avoid_: settings profile, dashboard layout, account configuration
 The local, opt-in record that starts BaboJUPulse at Windows sign-in for the current user. It is one product-owned current-user Run value containing the quoted absolute local drive-letter apphost path. It is source-of-truth state, but a matching value means registered, not that Windows will actually launch the application: Windows may delay or disable startup apps. It is separate from **Display Preferences** and the **Account Collection**.
 _Avoid_: autostart toggle, launch-on-boot, startup preference
 
+**Notification Preferences**:
+The local, opt-in, non-secret choice to receive **Resource Alerts** and **Quota Alerts**, including bounded alert and clear thresholds. It is off by default, separate from **Display Preferences**, **Startup Registration**, and the **Account Collection**, and never changes sampling, provider access, account records, or credentials.
+_Avoid_: alert settings, toast settings, notification configuration
+
+**Resource Alert**:
+A local notification that a supported resource **Metric** stayed at or above a high threshold for sustained fresh samples. It is an observation with no remediation, never uses shared GPU memory or temperature, and is not a hardware or medical safety limit.
+_Avoid_: warning, critical alert, threshold alarm
+
+**Quota Alert**:
+A local notification that a valid percentage **Quota Window** is at or below a low-remaining threshold, or that a fresh comparable observation established a recovery above the clear threshold. It is an observation, not a guaranteed **Quota Reset** or **Banked Reset**.
+_Avoid_: low-usage warning, reset notice
+
 **Taskbar Readout**:
 The persistent information display that BaboJUPulse attaches to the Windows taskbar and keeps visible while the application runs.
 _Avoid_: taskbar widget, deskband, toolbar
@@ -172,6 +184,9 @@ _Avoid_: tray window, flyout, dashboard
 - A **Quota Reset** and a **Banked Reset** may affect quota reported through a **Quota Window**, but the exact relationship is provider-specific.
 - **Display Preferences** order **Metrics** and **Accounts** for presentation only. They never change **Metric Sample** collection, **Account** identity, or provider authorization.
 - A **Startup Registration** is off by default and changes only through an explicit user action. It never changes **Display Preferences**, an **Account** record, a credential, or provider behavior.
+- A **Notification Preference** is off by default and changes only through an explicit user action. It never changes sampling cadence, **Display Preferences**, a **Quota Snapshot**, an **Account** record, a credential, or provider authorization.
+- A **Resource Alert** observes current fresh **Metric Samples** only. It does not treat a retained stale sample, a failed or unsupported reading, or elapsed wall time alone as sustained high use, and it excludes **Shared GPU Memory** and temperature.
+- A **Quota Alert** observes only a valid current percentage **Quota Window** from an enabled, unsuspended, Ready **Quota Snapshot**. It does not call a provider, infer a **Quota Reset** from elapsed time, or guarantee that a **Quota Reset** or **Banked Reset** occurred.
 - A registered **Startup Registration** is not proof of effective launch. Windows, the user, or policy may delay or disable it, and BaboJUPulse does not override a documented Windows startup control.
 - A moved, copied, or upgraded executable can leave a **Startup Registration** stale. Repair or removal is explicit; it is never rewritten merely because the application starts.
 - A **Taskbar Readout** presents selected **Metrics**. Whether it also presents subscription quota is not established.

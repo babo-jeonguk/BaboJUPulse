@@ -87,6 +87,7 @@ public partial class App : System.Windows.Application, IDisposable
         _accountUiController = AccountUiControllerFactory.TryCreate(
             _timeProvider,
             (accountId, state, isEnabled) => _uiUpdater?.PublishQuota(accountId, state, isEnabled),
+            preferences => _notificationFeed?.ApplyPreferences(preferences),
             _popup,
             _viewModel,
             Dispatcher,

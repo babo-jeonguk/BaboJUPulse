@@ -109,15 +109,21 @@ internal sealed class QuotaNotificationPolicy
     internal bool Validate(NotificationCandidate candidate, NotificationSnapshot snapshot)
     {
         if (!_conditions.TryGetValue(candidate.Key, out var state) ||
+            state.LastObservedAt != candidate.EvaluatedAt ||
             candidate.Key.AccountId is not { } accountId ||
             !_accountIdentities.TryGetValue(accountId, out var identity) ||
             !QuotaNotificationLookup.TryFindCurrentWindow(
                 snapshot,
                 candidate.Key,
                 identity,
+                out var observedAt,
                 out _,
-                out var remaining))
+                out var remaining) ||
+            observedAt != candidate.EvaluatedAt)
         {
+            // The candidate must still describe the exact current observation. A changed
+            // observation, identity, enablement, readiness, or expired reset is rejected
+            // before submission instead of displaying stale values.
             return false;
         }
 

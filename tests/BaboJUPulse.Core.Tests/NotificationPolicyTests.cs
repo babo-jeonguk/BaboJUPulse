@@ -628,6 +628,54 @@ public sealed class NotificationPolicyTests
     }
 
     [Fact]
+    public void SmallForwardWallClockJumpKeepsMonotonicContinuity()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        for (var second = 0; second <= 10; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now));
+        }
+
+        // A forty-second wall/content jump stays under the one-minute discontinuity
+        // threshold while only five seconds of monotonic time actually elapsed.
+        var jumped = Start.AddSeconds(50);
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(
+                jumped,
+                cpu: (95, jumped),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(15).Ticks),
+            jumped));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var elapsed = 20; elapsed <= 30; elapsed += 5)
+        {
+            var now = Start.AddSeconds(elapsed + 35);
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(elapsed).Ticks),
+                now);
+            if (elapsed < 30)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
     public void RepeatedIdenticalResourceObservationDoesNotAdvanceDwell()
     {
         var policy = Policy(resourceAlerts: true);
@@ -789,6 +837,67 @@ public sealed class NotificationPolicyTests
         }
 
         Assert.Single(result);
+    }
+
+    [Fact]
+    public void QuotaCandidateFailsDeliveryValidationAfterItsResetExpires()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var candidate = Assert.Single(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, Generation(1), LowWindow()),
+            Start));
+
+        var expiredAt = Start.AddHours(2);
+        Assert.False(policy.Validate(
+            candidate,
+            SnapshotWithState(
+                expiredAt,
+                State(Start, [LowWindow()], identity: Generation(1)))));
+    }
+
+    [Fact]
+    public void QuotaCandidateFailsDeliveryValidationForAChangedObservation()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var candidate = Assert.Single(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, Generation(1), LowWindow()),
+            Start));
+
+        var changedAt = Start.AddMinutes(1);
+        Assert.False(policy.Validate(
+            candidate,
+            SnapshotWithState(
+                changedAt,
+                State(changedAt, [LowWindow()], identity: Generation(1)))));
+    }
+
+    [Fact]
+    public void QuotaCandidateFailsDeliveryValidationWhenTheSourceBecomesIneligible()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var candidate = Assert.Single(Evaluate(
+            policy,
+            QuotaSnapshot(Start, Account, Generation(1), LowWindow()),
+            Start));
+
+        Assert.False(policy.Validate(
+            candidate,
+            SnapshotWithState(
+                Start,
+                State(Start, [LowWindow()], identity: Generation(1)),
+                enabled: false)));
+        Assert.False(policy.Validate(
+            candidate,
+            SnapshotWithState(
+                Start,
+                State(
+                    Start,
+                    [LowWindow()],
+                    status: QuotaRefreshStatus.Stale,
+                    isStale: true,
+                    identity: Generation(1)))));
     }
 
     private static NotificationPolicy Policy(bool resourceAlerts = false, bool quotaAlerts = false) =>

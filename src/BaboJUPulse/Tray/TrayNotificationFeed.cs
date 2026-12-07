@@ -15,7 +15,7 @@ internal sealed class TrayNotificationFeed : IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly long _monotonicOrigin;
     private readonly TrayNotificationRuntime _runtime;
-    private readonly Dictionary<QuotaAccountId, NotificationQuotaSource> _quotaSources = [];
+    private readonly QuotaNotificationSourceSet _quotaSources = new();
     private readonly object _gate = new();
     private CpuUtilizationReading? _cpuReading;
     private RamUsageReading? _ramReading;
@@ -82,29 +82,9 @@ internal sealed class TrayNotificationFeed : IDisposable
     {
         lock (_gate)
         {
-            if (_stopped)
+            if (!_stopped)
             {
-                return;
-            }
-
-            if (state is null)
-            {
-                _quotaSources.Remove(accountId);
-            }
-            else
-            {
-                if (_quotaSources.TryGetValue(accountId, out var existing) &&
-                    existing.State?.Observation is { } existingObservation &&
-                    state.Observation is { } nextObservation &&
-                    state.Failure is null &&
-                    !state.IsSuspended &&
-                    !state.IsStale &&
-                    nextObservation.ObservedAt < existingObservation.ObservedAt)
-                {
-                    return;
-                }
-
-                _quotaSources[accountId] = new NotificationQuotaSource(state.Account, isEnabled, state);
+                _quotaSources.Publish(accountId, state, isEnabled);
             }
         }
     }
@@ -133,7 +113,7 @@ internal sealed class TrayNotificationFeed : IDisposable
                 ObserveGpuUtilization(_gpuReading),
                 ObserveDedicatedGpuMemory(_gpuReading),
                 _gpuReading?.AdapterLabel,
-                [.. _quotaSources.Values],
+                _quotaSources.ActiveSources,
                 _timeProvider.GetElapsedTime(_monotonicOrigin).Ticks);
         }
 

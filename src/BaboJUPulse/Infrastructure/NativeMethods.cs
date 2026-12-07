@@ -24,6 +24,7 @@ internal static partial class NativeMethods
     internal const uint NotifyIconIcon = 0x00000002;
     internal const uint NotifyIconTip = 0x00000004;
     internal const uint NotifyIconFlagInfo = 0x00000010;
+    internal const uint NotifyIconFlagRealtime = 0x00000040;
     internal const uint NotifyIconShowTip = 0x00000080;
     internal const uint NotifyIconInfoFlagInfo = 0x00000001;
     internal const uint NotifyIconInfoFlagWarning = 0x00000002;

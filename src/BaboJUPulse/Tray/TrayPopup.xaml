@@ -48,13 +48,20 @@
                        TextWrapping="Wrap"
                        Visibility="{Binding HasPreferencesNotice, Converter={StaticResource BooleanToVisibilityConverter}}" />
           </StackPanel>
-          <Button Grid.Column="1"
-                  Content="Settings"
-                  Margin="12,0,0,0"
-                  Padding="10,3"
-                  VerticalAlignment="Top"
-                  Click="OnSettingsClick"
-                  AutomationProperties.Name="Open display and account settings" />
+          <StackPanel Grid.Column="1"
+                      Orientation="Horizontal"
+                      VerticalAlignment="Top"
+                      Margin="12,0,0,0">
+            <Button Content="Settings"
+                    Padding="10,3"
+                    Click="OnSettingsClick"
+                    AutomationProperties.Name="Open display and account settings" />
+            <Button Content="Startup"
+                    Margin="6,0,0,0"
+                    Padding="10,3"
+                    Click="OnStartupClick"
+                    AutomationProperties.Name="Open startup settings" />
+          </StackPanel>
         </Grid>
 
         <Grid Grid.Row="1" Margin="0,16,0,0">

@@ -134,6 +134,10 @@ _Avoid_: alert, notification
 The local, non-secret choice of which supported **Metrics** are visible, their order, and the order of configured **Accounts** by local **QuotaAccountId**. It is separate from the **Account Collection** and does not change sampling, provider behavior, account records, or credentials. Hiding a **Metric** changes presentation only.
 _Avoid_: settings profile, dashboard layout, account configuration
 
+**Startup Registration**:
+The local, opt-in record that starts BaboJUPulse at Windows sign-in for the current user. It is one product-owned current-user Run value containing the quoted absolute local drive-letter apphost path. It is source-of-truth state, but a matching value means registered, not that Windows will actually launch the application: Windows may delay or disable startup apps. It is separate from **Display Preferences** and the **Account Collection**.
+_Avoid_: autostart toggle, launch-on-boot, startup preference
+
 **Taskbar Readout**:
 The persistent information display that BaboJUPulse attaches to the Windows taskbar and keeps visible while the application runs.
 _Avoid_: taskbar widget, deskband, toolbar
@@ -167,6 +171,9 @@ _Avoid_: tray window, flyout, dashboard
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.
 - A **Quota Reset** and a **Banked Reset** may affect quota reported through a **Quota Window**, but the exact relationship is provider-specific.
 - **Display Preferences** order **Metrics** and **Accounts** for presentation only. They never change **Metric Sample** collection, **Account** identity, or provider authorization.
+- A **Startup Registration** is off by default and changes only through an explicit user action. It never changes **Display Preferences**, an **Account** record, a credential, or provider behavior.
+- A registered **Startup Registration** is not proof of effective launch. Windows, the user, or policy may delay or disable it, and BaboJUPulse does not override a documented Windows startup control.
+- A moved, copied, or upgraded executable can leave a **Startup Registration** stale. Repair or removal is explicit; it is never rewritten merely because the application starts.
 - A **Taskbar Readout** presents selected **Metrics**. Whether it also presents subscription quota is not established.
 - A **Tray Popup** is opened from the **Tray Icon** and is intended to present detail such as **Metric Samples** and **Quota Snapshots**.
 
@@ -183,6 +190,7 @@ These points remain open. Do not resolve them by assumption in a specification, 
 - **GPU selection and aggregation.** How to select or combine multiple **GPU Adapters**, and how to handle multiple physical nodes, is not established. The initial GPU decision supports one hardware adapter and one physical node.
 - **GPU temperature.** A GPU temperature **Metric** and its relationship to a **GPU Adapter** remain unresolved until a source decision exists.
 - **Shared GPU memory percentage.** Shared GPU memory is a byte quantity with no established denominator or percentage.
+- **Packaged startup migration.** The current-user Run registration applies to the unpackaged Alpha. A packaged StartupTask migration, installer behavior, and update-channel interaction are not established.
 
 ## Maintaining this glossary
 

@@ -16,7 +16,7 @@ internal sealed class AccountUiController : IDisposable
     private readonly AccountManager _accountManager;
     private readonly ProviderEnrollmentFlow _enrollmentFlow;
     private readonly AccountOperationFeedback _feedback;
-    private readonly TrayDisplayPreferencesHost _preferences;
+    private readonly TraySecondarySettingsHost _secondarySettings;
     private readonly TrayPopup _popup;
     private readonly TrayPopupViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
@@ -26,25 +26,26 @@ internal sealed class AccountUiController : IDisposable
     private bool _lifetimeDisposed;
 
     internal AccountUiController(
-        TimeProvider timeProvider,
-        Action<QuotaAccountId, QuotaAccountState?, bool> publish,
+        AccountManager accountManager,
+        TraySecondarySettingsHost secondarySettings,
         TrayPopup popup,
         TrayPopupViewModel viewModel,
         Dispatcher dispatcher)
     {
-        ArgumentNullException.ThrowIfNull(timeProvider);
-        ArgumentNullException.ThrowIfNull(publish);
+        ArgumentNullException.ThrowIfNull(accountManager);
+        ArgumentNullException.ThrowIfNull(secondarySettings);
         ArgumentNullException.ThrowIfNull(popup);
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(dispatcher);
 
+        _accountManager = accountManager;
+        _secondarySettings = secondarySettings;
         _popup = popup;
         _viewModel = viewModel;
         _dispatcher = dispatcher;
-        _accountManager = AccountManagerFactory.CreateDefault(timeProvider, publish, ShowMessage);
         _feedback = CreateFeedback(popup);
         _enrollmentFlow = CreateEnrollmentFlow(popup);
-        _preferences = CreatePreferencesHost(popup, viewModel);
+
         _popup.AddAccountRequested += OnAddAccountRequested;
         _popup.RefreshQuotaRequested += OnRefreshQuotaRequested;
         _popup.DisableAccountRequested += OnDisableAccountRequested;
@@ -58,7 +59,7 @@ internal sealed class AccountUiController : IDisposable
     internal async Task LoadAsync(CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
-        await _preferences.LoadAsync(linked.Token).ConfigureAwait(true);
+        await _secondarySettings.LoadAsync(linked.Token).ConfigureAwait(true);
         var load = await _accountManager.LoadAsync(linked.Token).ConfigureAwait(true);
         if (load.IsReadOnly)
         {
@@ -73,13 +74,13 @@ internal sealed class AccountUiController : IDisposable
 
     internal async Task<bool> StopAsync()
     {
-        var preferences = _preferences.StopAsync();
+        var secondarySettings = _secondarySettings.StopAsync();
         var accounts = _accountManager.StopAsync();
-        var preferencesTimedOut = await preferences.ConfigureAwait(false);
+        var secondarySettingsTimedOut = await secondarySettings.ConfigureAwait(false);
         var accountsTimedOut = await accounts.ConfigureAwait(false);
         _stopped = true;
         DisposeLifetime();
-        return preferencesTimedOut || accountsTimedOut;
+        return secondarySettingsTimedOut || accountsTimedOut;
     }
 
     internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
@@ -111,15 +112,15 @@ internal sealed class AccountUiController : IDisposable
             }
         }
 
-        var preferencesCompletion = _preferences.Completion;
-        _preferences.Dispose();
-        if (preferencesCompletion.IsCompleted)
+        var secondarySettingsCompletion = _secondarySettings.Completion;
+        _secondarySettings.Dispose();
+        if (secondarySettingsCompletion.IsCompleted)
         {
             _accountManager.Dispose();
         }
         else
         {
-            _ = ReleaseAccountManagerAfterAsync(preferencesCompletion);
+            _ = ReleaseAccountManagerAfterAsync(secondarySettingsCompletion);
         }
 
         if (_stopped)
@@ -129,11 +130,6 @@ internal sealed class AccountUiController : IDisposable
     }
 
     private static AccountOperationFeedback CreateFeedback(TrayPopup owner) => new(owner);
-
-    private TrayDisplayPreferencesHost CreatePreferencesHost(
-        TrayPopup popup,
-        TrayPopupViewModel viewModel) =>
-        new(popup, viewModel, _accountManager, ShowMessage);
 
     private ProviderEnrollmentFlow CreateEnrollmentFlow(TrayPopup popup) =>
         new(_accountManager, popup, _feedback.RunAsync, ShowMessage);

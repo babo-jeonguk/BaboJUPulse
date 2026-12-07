@@ -13,13 +13,18 @@ namespace BaboJUPulse.Accounts;
 /// </summary>
 internal static class AccountManagerFactory
 {
+    internal static AccountCollectionOwner AcquireOwnership() =>
+        AccountCollectionOwner.Acquire(LocalAccountStore.DefaultFilePath);
+
     internal static AccountManager CreateDefault(
         TimeProvider timeProvider,
+        AccountCollectionOwner ownership,
         Action<QuotaAccountId, QuotaAccountState?, bool> publish,
         Action<string> showMessage)
     {
+        ArgumentNullException.ThrowIfNull(ownership);
+
         var filePath = LocalAccountStore.DefaultFilePath;
-        var ownership = AccountCollectionOwner.Acquire(filePath);
         var store = new LocalAccountStore(filePath);
         try
         {
@@ -39,7 +44,6 @@ internal static class AccountManagerFactory
         catch
         {
             store.Dispose();
-            ownership.Dispose();
             throw;
         }
     }

@@ -3,13 +3,41 @@ using System.IO;
 namespace BaboJUPulse.Core.Accounts;
 
 /// <summary>
-/// Raised when this process cannot take the application-lifetime exclusive ownership of
-/// the current user's **Account Collection**. The message is safe to show to the user and
-/// never contains the collection path.
+/// Base failure for this process not taking the application-lifetime exclusive ownership
+/// of the current user's **Account Collection**. The concrete type distinguishes confirmed
+/// contention from an access or storage failure. Messages are safe to show to the user and
+/// never contain the collection path.
 /// </summary>
-public sealed class AccountCollectionOwnershipException : IOException
+public class AccountCollectionOwnershipException : IOException
 {
     internal AccountCollectionOwnershipException(string message, Exception? innerException = null)
+        : base(message, innerException)
+    {
+    }
+}
+
+/// <summary>
+/// Another BaboJUPulse process for the same Windows user holds the collection owner. The
+/// current process must exit without creating a second tray, sampling, or runtime host.
+/// </summary>
+public sealed class AccountCollectionContentionException : AccountCollectionOwnershipException
+{
+    internal AccountCollectionContentionException(Exception? innerException = null)
+        : base(
+            "Another BaboJUPulse instance is already running for this Windows user. This instance will exit without starting a second tray icon or monitoring host.",
+            innerException)
+    {
+    }
+}
+
+/// <summary>
+/// Ownership could not be acquired for a reason other than confirmed contention, such as a
+/// permission, path, or local storage failure. Account behavior is unavailable, but the
+/// caller may keep the ordinary tray-first failure presentation.
+/// </summary>
+public sealed class AccountCollectionAccessException : AccountCollectionOwnershipException
+{
+    internal AccountCollectionAccessException(string message, Exception? innerException = null)
         : base(message, innerException)
     {
     }
@@ -28,6 +56,10 @@ public sealed class AccountCollectionOwnershipException : IOException
 public sealed class AccountCollectionOwner : IDisposable
 {
     internal const string OwnerFileSuffix = ".owner";
+
+    private const int WindowsSharingViolation = 32;
+    private const int WindowsLockViolation = 33;
+    private const int UnixResourceBusy = 11;
 
     private FileStream? _lease;
 
@@ -67,15 +99,19 @@ public sealed class AccountCollectionOwner : IDisposable
                 FileOptions.None);
             return new AccountCollectionOwner(lease);
         }
+        catch (IOException exception) when (IsContention(exception))
+        {
+            throw new AccountCollectionContentionException(exception);
+        }
         catch (IOException exception)
         {
-            throw new AccountCollectionOwnershipException(
-                "BaboJUPulse could not take exclusive ownership of the local account collection. Another BaboJUPulse instance may be running for this Windows user. Close the other instance and try again.",
+            throw new AccountCollectionAccessException(
+                "BaboJUPulse could not open the local account collection for exclusive use because of a local storage failure. Check that the local application data directory is available and writable, then try again.",
                 exception);
         }
         catch (UnauthorizedAccessException exception)
         {
-            throw new AccountCollectionOwnershipException(
+            throw new AccountCollectionAccessException(
                 "BaboJUPulse could not open the local account collection for exclusive use. Check that the current Windows user can write the local application data directory, then try again.",
                 exception);
         }
@@ -84,5 +120,18 @@ public sealed class AccountCollectionOwner : IDisposable
     public void Dispose()
     {
         Interlocked.Exchange(ref _lease, null)?.Dispose();
+    }
+
+    /// <summary>
+    /// Recognizes the platform's file-sharing or lock failure without classifying every IO
+    /// error as another instance. Windows reports HRESULT 0x80070020/0x80070021; .NET on
+    /// Unix reports the raw errno for a conflicting exclusive open.
+    /// </summary>
+    internal static bool IsContention(IOException exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        var code = exception.HResult;
+        return code is WindowsSharingViolation or WindowsLockViolation or UnixResourceBusy ||
+            (code & 0xFFFF) is WindowsSharingViolation or WindowsLockViolation;
     }
 }

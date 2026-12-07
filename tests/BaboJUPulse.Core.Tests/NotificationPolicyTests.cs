@@ -496,6 +496,301 @@ public sealed class NotificationPolicyTests
         Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31), cpu: (95, Start.AddSeconds(31))), Start.AddSeconds(31)));
     }
 
+    [Fact]
+    public void FiredQuotaConditionDoesNotRepeatAfterALongEvaluationGapOnUnchangedContent()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var content = PassiveState(Start.AddHours(-1), Start, 95m);
+        var alert = Assert.Single(Evaluate(policy, SnapshotWithState(Start, content), Start));
+        Accept(policy, alert, Start);
+
+        var afterGap = Start.AddMinutes(5);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                afterGap,
+                content,
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            afterGap));
+    }
+
+    [Fact]
+    public void FiredQuotaConditionDoesNotRepeatAfterABackwardWallClockChange()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var content = PassiveState(Start.AddHours(-1), Start, 95m);
+        var alert = Assert.Single(Evaluate(policy, SnapshotWithState(Start, content), Start));
+        Accept(policy, alert, Start);
+
+        var backward = Start.AddMinutes(-5);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                backward,
+                content,
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            backward));
+    }
+
+    [Fact]
+    public void QuotaRecoveryAfterATimeDiscontinuityIsRearmedWithoutARecoveryAlert()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
+        Accept(policy, alert, Start);
+
+        var afterGap = Start.AddMinutes(5);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                afterGap,
+                State(afterGap, [HighWindow()], identity: Generation(1)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            afterGap));
+
+        // The high observation silently rearmed the condition. A later low observation
+        // alerts once because positive evidence, not missing data, established the rearm.
+        var later = afterGap.AddMinutes(1);
+        var repeated = Evaluate(
+            policy,
+            SnapshotWithState(later, State(later, [LowWindow()], identity: Generation(1))),
+            later);
+        Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(repeated).Kind);
+    }
+
+    [Fact]
+    public void FiredResourceConditionDoesNotRepeatAfterALongEvaluationGap()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var alert = Assert.Single(BurnInCpu(policy, value: 95));
+        Accept(policy, alert, Start.AddSeconds(30));
+
+        var resume = Start.AddMinutes(5);
+        for (var second = 0; second <= 40; second += 5)
+        {
+            var now = resume.AddSeconds(second);
+            Assert.Empty(Evaluate(policy, Snapshot(now, cpu: (95, now)), now));
+        }
+    }
+
+    [Fact]
+    public void FiredResourceConditionDoesNotRepeatAfterABackwardWallClockChange()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var alert = Assert.Single(BurnInCpu(policy, value: 95));
+        Accept(policy, alert, Start.AddSeconds(30));
+
+        var backward = Start.AddMinutes(-5);
+        for (var second = 0; second <= 40; second += 5)
+        {
+            var now = backward.AddSeconds(second);
+            Assert.Empty(Evaluate(policy, Snapshot(now, cpu: (95, now)), now));
+        }
+    }
+
+    [Fact]
+    public void ResourceDwellUsesMonotonicElapsedTimeNotWallClockProgression()
+    {
+        var policy = Policy(resourceAlerts: true);
+        IReadOnlyList<NotificationCandidate> result = [];
+
+        for (var index = 0; index <= 6; index++)
+        {
+            var now = Start.AddSeconds(index * 5);
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(index).Ticks),
+                now);
+        }
+
+        Assert.Empty(result);
+
+        for (var index = 1; index <= 5; index++)
+        {
+            var now = Start.AddSeconds(30 + (index * 5));
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(6 + (index * 5)).Ticks),
+                now);
+            if (index < 5)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void RepeatedIdenticalResourceObservationDoesNotAdvanceDwell()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var observedAt = Start;
+        var now = Start.AddSeconds(1);
+
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(now, cpu: (95, observedAt), monotonicTicks: Start.UtcTicks),
+            now));
+
+        for (var elapsed = 1; elapsed <= 40; elapsed++)
+        {
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, observedAt),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(elapsed).Ticks),
+                now));
+        }
+    }
+
+    [Fact]
+    public void OutOfOrderResourceSampleBreaksIncompleteContinuity()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        for (var second = 0; second <= 10; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now));
+        }
+
+        var disorder = Start.AddSeconds(11);
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(
+                disorder,
+                cpu: (95, Start.AddSeconds(9)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(11).Ticks),
+            disorder));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var second = 12; second <= 45; second += 3)
+        {
+            var now = Start.AddSeconds(second);
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now);
+            if (second < 42)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void UnobservedEvaluationGapBreaksSustainedContinuity()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        for (var second = 0; second <= 15; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now));
+        }
+
+        // The dispatcher stalled: the next evaluated observation is only five seconds
+        // newer in content time but twenty-five seconds later on the monotonic clock.
+        var stalled = Start.AddSeconds(20);
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(
+                stalled,
+                cpu: (95, stalled),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            stalled));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var index = 1; index <= 6; index++)
+        {
+            var now = Start.AddSeconds(20 + (index * 5));
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40 + (index * 5)).Ticks),
+                now);
+            if (index < 6)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
+    [Fact]
+    public void KnownLowResourceSampleBreaksSustainedContinuity()
+    {
+        var policy = Policy(resourceAlerts: true);
+
+        for (var second = 0; second <= 15; second += 5)
+        {
+            var now = Start.AddSeconds(second);
+            Assert.Empty(Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(second).Ticks),
+                now));
+        }
+
+        var low = Start.AddSeconds(20);
+        Assert.Empty(Evaluate(
+            policy,
+            Snapshot(
+                low,
+                cpu: (40, low),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(20).Ticks),
+            low));
+
+        IReadOnlyList<NotificationCandidate> result = [];
+        for (var index = 1; index <= 7; index++)
+        {
+            var now = Start.AddSeconds(20 + (index * 5));
+            result = Evaluate(
+                policy,
+                Snapshot(
+                    now,
+                    cpu: (95, now),
+                    monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(20 + (index * 5)).Ticks),
+                now);
+            if (index < 7)
+            {
+                Assert.Empty(result);
+            }
+        }
+
+        Assert.Single(result);
+    }
+
     private static NotificationPolicy Policy(bool resourceAlerts = false, bool quotaAlerts = false) =>
         new(new NotificationPreferences(
             isEnabled: true,
@@ -531,7 +826,8 @@ public sealed class NotificationPolicyTests
         (double? Percent, DateTimeOffset ObservedAt)? ram = null,
         (double? Percent, DateTimeOffset ObservedAt)? gpu = null,
         (double? Percent, DateTimeOffset ObservedAt)? dedicatedGpu = null,
-        string? adapter = "Adapter")
+        string? adapter = "Adapter",
+        long? monotonicTicks = null)
     {
         return new NotificationSnapshot(
             now,
@@ -540,7 +836,8 @@ public sealed class NotificationPolicyTests
             Resource(gpu),
             Resource(dedicatedGpu),
             adapter,
-            []);
+            [],
+            monotonicTicks);
     }
 
     private static NotificationResourceObservation? Resource(
@@ -597,10 +894,12 @@ public sealed class NotificationPolicyTests
         DateTimeOffset now,
         QuotaAccountState state,
         bool enabled = true,
-        QuotaAccount? account = null) =>
+        QuotaAccount? account = null,
+        long? monotonicTicks = null) =>
         new(
             now, null, null, null, null, null,
-            [new NotificationQuotaSource(account ?? Account, enabled, state)]);
+            [new NotificationQuotaSource(account ?? Account, enabled, state)],
+            monotonicTicks);
 
     private static QuotaWindow LowWindow() => new(
         "primary", "Primary", QuotaWindowDirection.Consumed,

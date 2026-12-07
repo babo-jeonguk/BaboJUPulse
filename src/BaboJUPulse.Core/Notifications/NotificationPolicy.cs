@@ -6,21 +6,23 @@ namespace BaboJUPulse.Core.Notifications;
 /// and never starts a collector, calls a provider, or persists an event history.
 ///
 /// Resource rules: a resource must be at or above the high threshold on successive fresh
-/// samples with distinct observation times and bounded gaps for the sustained dwell before
-/// one alert. It is rearmed only after a fresh sample at or below the clear threshold; a
-/// missing, stale, failed, unsupported, or out-of-order sample breaks the streak but does
-/// not rearm a fired condition. One breach alerts at most once until positive recovery.
-/// GPU adapter label changes discard old GPU condition state instead of attaching it to a
-/// replacement adapter.
+/// samples with distinct observation times and bounded monotonic gaps for the sustained
+/// monotonic dwell before one alert. It is rearmed only after a fresh sample at or below
+/// the clear threshold; a missing, stale, failed, unsupported, out-of-order, or repeated
+/// sample breaks or does not advance the streak but does not rearm a fired condition. One
+/// breach alerts at most once until positive recovery. GPU adapter label changes discard
+/// old GPU condition state instead of attaching it to a replacement adapter.
 ///
 /// Quota rules: only a valid percentage window from an enabled, unsuspended, current Ready
 /// observation with no failure or mismatch is considered. Consumed values are complemented
 /// to remaining. A window at or below the low threshold alerts once; it is rearmed only by
 /// a fresh comparable observation at or above the clear threshold, which produces an
 /// observed recovery event. A window absent from a newer eligible observation expires its
-/// condition state, so a reappearance is a fresh baseline. Amount-only, expired-reset,
-/// stale, disabled, unchanged passive content, and elapsed reset time do not trigger,
-/// rearm, or imply a reset.
+/// condition state, so a reappearance is a fresh baseline. A wall-clock discontinuity keeps
+/// the fired condition; a fresh high observation can silently rearm it, but an unobserved
+/// transition never produces a recovery alert. Amount-only, expired-reset, stale, disabled,
+/// unchanged passive content, missing evidence, and elapsed reset time do not trigger,
+/// rearm loudly, or imply a reset.
 ///
 /// This type coordinates the two condition policies. Delivery rate limiting and candidate
 /// selection belong to <see cref="NotificationOrchestrator"/>.
@@ -83,11 +85,13 @@ public sealed class NotificationPolicy
         if (_lastEvaluationAt is { } last &&
             (snapshot.Now < last || snapshot.Now - last > MaximumClockJump))
         {
-            // A backward change or a long jump (sleep/resume, a stalled dispatcher) starts a
-            // fresh baseline. The policy never turns an untracked gap into a sustained breach
-            // or replays state from before the gap.
-            _resources.Clear();
-            _quotas.Clear();
+            // A backward change or a long jump (sleep/resume, a stalled dispatcher) is not
+            // positive recovery evidence. Preserve fired/rearm state and monotonic cooldown,
+            // break an incomplete resource dwell, and never report a quota recovery for a
+            // transition that was not observed. Only a settings change, a real identity or
+            // window lifecycle change, or a process restart starts a new baseline.
+            _resources.SuspendContinuity();
+            _quotas.SuspendContinuity();
         }
 
         _lastEvaluationAt = snapshot.Now;

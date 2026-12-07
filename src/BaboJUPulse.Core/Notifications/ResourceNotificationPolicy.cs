@@ -49,6 +49,21 @@ internal sealed class ResourceNotificationPolicy
         _gpuAdapterLabel = null;
     }
 
+    /// <summary>
+    /// Breaks an incomplete sustained streak after a wall-clock discontinuity without
+    /// discarding a fired condition or its monotonic cooldown. The next distinct fresh
+    /// sample starts a new dwell baseline, and missing evidence never rearms a fired
+    /// condition.
+    /// </summary>
+    internal void SuspendContinuity()
+    {
+        foreach (var state in _conditions.Values)
+        {
+            state.StreakStartedMonotonicTicks = null;
+            state.LastSampleMonotonicTicks = null;
+        }
+    }
+
     internal void Evaluate(
         NotificationSnapshot snapshot,
         bool allowSubmission,
@@ -146,7 +161,8 @@ internal sealed class ResourceNotificationPolicy
         {
             if (_conditions.TryGetValue(key, out var invalid))
             {
-                invalid.StreakStartedAt = null;
+                invalid.StreakStartedMonotonicTicks = null;
+                invalid.LastSampleMonotonicTicks = null;
                 invalid.LastObservedAt = null;
             }
 
@@ -159,29 +175,45 @@ internal sealed class ResourceNotificationPolicy
             _conditions[key] = state;
         }
 
-        if (state.LastObservedAt is { } last && observation.ObservedAt <= last)
+        if (state.LastObservedAt is { } last)
         {
-            return;
+            if (observation.ObservedAt < last)
+            {
+                // A delayed or out-of-order content time is not continuity evidence. It
+                // breaks an incomplete dwell and never rearms the fired condition.
+                state.StreakStartedMonotonicTicks = null;
+                state.LastSampleMonotonicTicks = null;
+                return;
+            }
+
+            if (observation.ObservedAt == last)
+            {
+                // Repeated identical content does not advance sustained elapsed time.
+                return;
+            }
         }
+
+        var isContinuous = state.LastSampleMonotonicTicks is { } previous &&
+            monotonicTicks >= previous &&
+            monotonicTicks - previous <= _options.MaximumSampleGap.Ticks;
+
+        state.LastObservedAt = observation.ObservedAt;
+        state.LastSampleMonotonicTicks = monotonicTicks;
 
         if (value >= _preferences.ResourceHighPercent)
         {
             if (state.IsFired)
             {
-                state.LastObservedAt = observation.ObservedAt;
                 return;
             }
 
-            if (state.StreakStartedAt is null ||
-                state.LastObservedAt is not { } previous ||
-                observation.ObservedAt - previous > _options.MaximumSampleGap)
+            if (!isContinuous || state.StreakStartedMonotonicTicks is null)
             {
-                state.StreakStartedAt = observation.ObservedAt;
+                state.StreakStartedMonotonicTicks = monotonicTicks;
             }
 
-            state.LastObservedAt = observation.ObservedAt;
             if (allowSubmission &&
-                observation.ObservedAt - state.StreakStartedAt >= _options.SustainedDwell &&
+                monotonicTicks - state.StreakStartedMonotonicTicks >= _options.SustainedDwell.Ticks &&
                 monotonicTicks >= state.NextAllowedAlertTicks)
             {
                 candidates.Add(CreateCandidate(metric, value, observation.ObservedAt));
@@ -190,8 +222,7 @@ internal sealed class ResourceNotificationPolicy
             return;
         }
 
-        state.StreakStartedAt = null;
-        state.LastObservedAt = observation.ObservedAt;
+        state.StreakStartedMonotonicTicks = null;
         if (value <= _preferences.ResourceClearPercent && state.IsFired)
         {
             state.IsFired = false;
@@ -261,7 +292,9 @@ internal sealed class ResourceNotificationPolicy
 
     private sealed class ResourceConditionState
     {
-        internal DateTimeOffset? StreakStartedAt { get; set; }
+        internal long? StreakStartedMonotonicTicks { get; set; }
+
+        internal long? LastSampleMonotonicTicks { get; set; }
 
         internal DateTimeOffset? LastObservedAt { get; set; }
 

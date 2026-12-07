@@ -12,6 +12,7 @@ public enum StartupRegistrationCommandFailure
     InvalidCharacters,
     NotAbsolute,
     NotCanonical,
+    UnsupportedPathForm,
     UnsupportedExecutable,
     TooLong,
 }
@@ -46,7 +47,9 @@ public sealed record StartupRegistrationCommand
     public string CommandLine { get; }
 
     /// <summary>
-    /// Builds the exact quoted command line for an absolute Windows executable path.
+    /// Builds the exact quoted command line for a supported absolute local drive path.
+    /// UNC, device-namespace, stream, malformed component, reserved-device-name, and
+    /// non-canonical forms are rejected instead of being treated as app-owned.
     /// </summary>
     public static StartupRegistrationCommandResult Create(string? executablePath)
     {
@@ -55,23 +58,13 @@ public sealed record StartupRegistrationCommand
             return StartupRegistrationCommandResult.Failed(StartupRegistrationCommandFailure.MissingExecutable);
         }
 
-        if (!string.Equals(executablePath, executablePath.Trim(), StringComparison.Ordinal) ||
-            ContainsInvalidCharacter(executablePath))
+        var validationFailure = ValidatePath(executablePath, out var fileName);
+        if (validationFailure is { } failure)
         {
-            return StartupRegistrationCommandResult.Failed(StartupRegistrationCommandFailure.InvalidCharacters);
+            return StartupRegistrationCommandResult.Failed(failure);
         }
 
-        if (!IsAbsoluteWindowsPath(executablePath))
-        {
-            return StartupRegistrationCommandResult.Failed(StartupRegistrationCommandFailure.NotAbsolute);
-        }
-
-        if (ContainsNonCanonicalSegment(executablePath))
-        {
-            return StartupRegistrationCommandResult.Failed(StartupRegistrationCommandFailure.NotCanonical);
-        }
-
-        if (!string.Equals(GetFileName(executablePath), ExpectedExecutableFileName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(fileName, ExpectedExecutableFileName, StringComparison.OrdinalIgnoreCase))
         {
             return StartupRegistrationCommandResult.Failed(StartupRegistrationCommandFailure.UnsupportedExecutable);
         }
@@ -115,28 +108,107 @@ public sealed record StartupRegistrationCommand
         return true;
     }
 
-    internal static bool IsAbsoluteWindowsPath(string path)
+    internal static StartupRegistrationCommandFailure? ValidatePath(
+        string path,
+        out string fileName)
     {
+        fileName = string.Empty;
+
         if (path.Length < 3)
         {
-            return false;
+            return StartupRegistrationCommandFailure.NotAbsolute;
         }
 
-        if (path[0] == '\\' && path[1] == '\\')
+        // Only a local drive-letter path is supported. UNC and device-namespace paths have
+        // ambiguous or unsupported launch semantics for this unpackaged Alpha.
+        if (path[0] == '\\' || path[1] == ':')
         {
-            return true;
+            if (path[0] == '\\')
+            {
+                return StartupRegistrationCommandFailure.UnsupportedPathForm;
+            }
+
+            if (!char.IsAsciiLetter(path[0]))
+            {
+                return StartupRegistrationCommandFailure.NotAbsolute;
+            }
+
+            if (path[2] != '\\')
+            {
+                return StartupRegistrationCommandFailure.UnsupportedPathForm;
+            }
+        }
+        else
+        {
+            return StartupRegistrationCommandFailure.NotAbsolute;
         }
 
-        return char.IsAsciiLetter(path[0]) &&
-            path[1] == ':' &&
-            (path[2] == '\\' || path[2] == '/');
+        var components = path[3..].Split('\\');
+        if (components.Length == 0 || components[0].Length == 0)
+        {
+            return StartupRegistrationCommandFailure.NotCanonical;
+        }
+
+        foreach (var component in components)
+        {
+            if (component.Length == 0 || component is "." or "..")
+            {
+                return StartupRegistrationCommandFailure.NotCanonical;
+            }
+
+            if (ContainsInvalidCharacter(component))
+            {
+                return StartupRegistrationCommandFailure.InvalidCharacters;
+            }
+
+            if (IsReservedDeviceName(component))
+            {
+                return StartupRegistrationCommandFailure.UnsupportedPathForm;
+            }
+
+            if (component[^1] is '.' or ' ')
+            {
+                return StartupRegistrationCommandFailure.NotCanonical;
+            }
+        }
+
+        fileName = components[^1];
+        return null;
     }
 
-    private static bool ContainsInvalidCharacter(string path)
+    private static readonly string[] ReservedDeviceNames =
+    [
+        "CON",
+        "PRN",
+        "AUX",
+        "NUL",
+        "COM1",
+        "COM2",
+        "COM3",
+        "COM4",
+        "COM5",
+        "COM6",
+        "COM7",
+        "COM8",
+        "COM9",
+        "LPT1",
+        "LPT2",
+        "LPT3",
+        "LPT4",
+        "LPT5",
+        "LPT6",
+        "LPT7",
+        "LPT8",
+        "LPT9",
+    ];
+
+    private static bool IsReservedDeviceName(string component)
     {
-        foreach (var character in path)
+        var dot = component.IndexOf('.', StringComparison.Ordinal);
+        var baseName = dot >= 0 ? component[..dot] : component;
+        foreach (var reserved in ReservedDeviceNames)
         {
-            if (character == '"' || char.IsControl(character))
+            if (string.Equals(baseName, reserved, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -145,24 +217,18 @@ public sealed record StartupRegistrationCommand
         return false;
     }
 
-    private static bool ContainsNonCanonicalSegment(string path)
+    private static bool ContainsInvalidCharacter(string component)
     {
-        var segments = path.Split(['\\', '/']);
-        foreach (var segment in segments)
+        foreach (var character in component)
         {
-            if (segment is "." or "..")
+            if (character is '<' or '>' or ':' or '"' or '/' or '\\' or '|' or '?' or '*' ||
+                char.IsControl(character))
             {
                 return true;
             }
         }
 
         return false;
-    }
-
-    private static string GetFileName(string path)
-    {
-        var lastSeparator = path.LastIndexOfAny(['\\', '/']);
-        return lastSeparator >= 0 ? path[(lastSeparator + 1)..] : path;
     }
 }
 

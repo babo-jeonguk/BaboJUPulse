@@ -14,21 +14,28 @@ public partial class StartupRegistrationDialog : Window
 {
     private readonly Func<
         StartupRegistrationOperation,
+        StartupRegistrationSnapshot,
         CancellationToken,
         Task<StartupRegistrationOperationResult>> _execute;
     private readonly string? _currentExecutableFailureMessage;
+    private StartupRegistrationSnapshot _state;
     private bool _busy;
 
     internal StartupRegistrationDialog(
         StartupRegistrationSnapshot state,
         string? currentExecutableFailureMessage,
-        Func<StartupRegistrationOperation, CancellationToken, Task<StartupRegistrationOperationResult>> execute)
+        Func<
+            StartupRegistrationOperation,
+            StartupRegistrationSnapshot,
+            CancellationToken,
+            Task<StartupRegistrationOperationResult>> execute)
     {
         ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(execute);
 
         _currentExecutableFailureMessage = currentExecutableFailureMessage;
         _execute = execute;
+        _state = state;
         InitializeComponent();
         DialogWorkArea.Attach(this);
         ApplyState(state);
@@ -73,7 +80,7 @@ public partial class StartupRegistrationDialog : Window
         SetBusy(true);
         try
         {
-            var result = await _execute(operation, CancellationToken.None).ConfigureAwait(true);
+            var result = await _execute(operation, _state, CancellationToken.None).ConfigureAwait(true);
             ApplyState(result.ObservedState);
             ShowResult(result.Message);
         }
@@ -93,6 +100,7 @@ public partial class StartupRegistrationDialog : Window
 
     private void ApplyState(StartupRegistrationSnapshot state)
     {
+        _state = state;
         StatusTextBlock.Text = DescribeStatus(state.Status);
         DetailTextBlock.Text = DescribeDetail(state);
 

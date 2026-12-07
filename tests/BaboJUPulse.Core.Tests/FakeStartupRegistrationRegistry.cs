@@ -16,9 +16,17 @@ internal sealed class FakeStartupRegistrationRegistry : IStartupRegistrationRegi
 
     public Exception? OpenOrCreateWriteFailure { get; set; }
 
+    public Exception? GetValueKindFailure { get; set; }
+
     public Exception? SetValueFailure { get; set; }
 
     public Exception? DeleteValueFailure { get; set; }
+
+    public bool RemoveValueBeforeKindRead { get; set; }
+
+    public bool OpenExistingWriteReturnsNull { get; set; }
+
+    public bool OpenOrCreateWriteReturnsNull { get; set; }
 
     public int OpenReadCount { get; private set; }
 
@@ -51,6 +59,11 @@ internal sealed class FakeStartupRegistrationRegistry : IStartupRegistrationRegi
             throw exception;
         }
 
+        if (OpenExistingWriteReturnsNull)
+        {
+            return null;
+        }
+
         return KeyExists ? new FakeRegistryKey(this) : null;
     }
 
@@ -60,6 +73,11 @@ internal sealed class FakeStartupRegistrationRegistry : IStartupRegistrationRegi
         if (OpenOrCreateWriteFailure is { } exception)
         {
             throw exception;
+        }
+
+        if (OpenOrCreateWriteReturnsNull)
+        {
+            return null;
         }
 
         if (!KeyExists)
@@ -112,6 +130,17 @@ internal sealed class FakeStartupRegistrationRegistry : IStartupRegistrationRegi
             if (_owner is not { } owner || !owner.Values.ContainsKey(valueName))
             {
                 return StartupRegistrationRegistryValueKind.Missing;
+            }
+
+            if (owner.RemoveValueBeforeKindRead)
+            {
+                owner.Values.Remove(valueName);
+                throw new IOException("The value disappeared during the kind read.");
+            }
+
+            if (owner.GetValueKindFailure is { } exception)
+            {
+                throw exception;
             }
 
             return owner.ValueKindIsString

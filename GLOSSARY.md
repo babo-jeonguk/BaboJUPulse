@@ -135,7 +135,7 @@ The local, non-secret choice of which supported **Metrics** are visible, their o
 _Avoid_: settings profile, dashboard layout, account configuration
 
 **Startup Registration**:
-The local, opt-in record that starts BaboJUPulse at Windows sign-in for the current user. It is one product-owned current-user Run value containing the quoted absolute apphost path. It is source-of-truth state, but a matching value means registered, not that Windows will actually launch the application: Windows may delay or disable startup apps. It is separate from **Display Preferences** and the **Account Collection**.
+The local, opt-in record that starts BaboJUPulse at Windows sign-in for the current user. It is one product-owned current-user Run value containing the quoted absolute local drive-letter apphost path. It is source-of-truth state, but a matching value means registered, not that Windows will actually launch the application: Windows may delay or disable startup apps. It is separate from **Display Preferences** and the **Account Collection**.
 _Avoid_: autostart toggle, launch-on-boot, startup preference
 
 **Taskbar Readout**:

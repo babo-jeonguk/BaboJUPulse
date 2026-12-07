@@ -60,9 +60,24 @@ public sealed class StartupRegistrationCommandTests
     [InlineData(@".\BaboJUPulse.exe", StartupRegistrationCommandFailure.NotAbsolute)]
     [InlineData(@"C:\Apps\BaboJUPulse\dotnet.exe", StartupRegistrationCommandFailure.UnsupportedExecutable)]
     [InlineData(@"C:\Apps\BaboJUPulse\BaboJUPulse.dll", StartupRegistrationCommandFailure.UnsupportedExecutable)]
-    [InlineData(@"C:\Apps\BaboJUPulse\BaboJUPulse.exe" + " ", StartupRegistrationCommandFailure.InvalidCharacters)]
+    [InlineData(@"C:\Apps\BaboJUPulse\BaboJUPulse.exe" + " ", StartupRegistrationCommandFailure.NotCanonical)]
+    [InlineData(@"C:\Apps\BaboJUPulse\BaboJUPulse.exe.", StartupRegistrationCommandFailure.NotCanonical)]
     [InlineData(@"C:\Apps\BaboJUPulse\BaboJUPulse.exe\..\BaboJUPulse.exe", StartupRegistrationCommandFailure.NotCanonical)]
+    [InlineData(@"C:\Apps\BaboJUPulse\\BaboJUPulse.exe", StartupRegistrationCommandFailure.NotCanonical)]
+    [InlineData(@"C:\Apps\BaboJUPulse\.\BaboJUPulse.exe", StartupRegistrationCommandFailure.NotCanonical)]
+    [InlineData(@"C:\Apps\BaboJUPulse\BaboJUPulse.exe\", StartupRegistrationCommandFailure.NotCanonical)]
+    [InlineData(@"C:\Apps \BaboJUPulse.exe", StartupRegistrationCommandFailure.NotCanonical)]
     [InlineData("C:\\Apps\\BaboJUPulse\\Babo\"JUPulse.exe", StartupRegistrationCommandFailure.InvalidCharacters)]
+    [InlineData(@"C:\Apps\BaboJUPulse|.exe", StartupRegistrationCommandFailure.InvalidCharacters)]
+    [InlineData(@"C:\Apps\BaboJUPulse<.exe", StartupRegistrationCommandFailure.InvalidCharacters)]
+    [InlineData(@"C:\Apps\BaboJUPulse.exe:stream", StartupRegistrationCommandFailure.InvalidCharacters)]
+    [InlineData(@"\\?\C:\Apps\BaboJUPulse.exe", StartupRegistrationCommandFailure.UnsupportedPathForm)]
+    [InlineData(@"\\.\C:\Apps\BaboJUPulse.exe", StartupRegistrationCommandFailure.UnsupportedPathForm)]
+    [InlineData(@"\\server\share\BaboJUPulse.exe", StartupRegistrationCommandFailure.UnsupportedPathForm)]
+    [InlineData(@"C:/Apps/BaboJUPulse.exe", StartupRegistrationCommandFailure.UnsupportedPathForm)]
+    [InlineData(@"C:Apps\BaboJUPulse.exe", StartupRegistrationCommandFailure.UnsupportedPathForm)]
+    [InlineData(@"C:\CON\BaboJUPulse.exe", StartupRegistrationCommandFailure.UnsupportedPathForm)]
+    [InlineData(@"C:\Apps\NUL.txt\BaboJUPulse.exe", StartupRegistrationCommandFailure.UnsupportedPathForm)]
     public void RejectsMissingUnsupportedAmbiguousOrUnsafeTargets(
         string? path,
         StartupRegistrationCommandFailure expectedFailure)
@@ -72,6 +87,21 @@ public sealed class StartupRegistrationCommandTests
         Assert.False(result.IsValid);
         Assert.Equal(expectedFailure, result.Failure);
         Assert.Null(result.Command);
+    }
+
+    [Fact]
+    public void MalformedPathFormsAreNeverRecognizedAsAppOwned()
+    {
+        Assert.False(StartupRegistrationCommand.TryParseOwned(
+            "\"\\\\?\\C:\\Apps\\BaboJUPulse.exe\"", out _));
+        Assert.False(StartupRegistrationCommand.TryParseOwned(
+            "\"C:\\CON\\BaboJUPulse.exe\"", out _));
+        Assert.False(StartupRegistrationCommand.TryParseOwned(
+            "\"C:\\Apps\\BaboJUPulse.exe:stream\"", out _));
+        Assert.False(StartupRegistrationCommand.TryParseOwned(
+            "\"C:\\Apps\\BaboJUPulse.exe.\"", out _));
+        Assert.False(StartupRegistrationCommand.TryParseOwned(
+            "\"C:\\Apps\\BaboJUPulse.exe\\\\\"", out _));
     }
 
     [Fact]

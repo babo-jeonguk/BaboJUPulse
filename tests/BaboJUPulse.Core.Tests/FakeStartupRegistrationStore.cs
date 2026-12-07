@@ -48,7 +48,7 @@ internal sealed class FakeStartupRegistrationStore : IStartupRegistrationStore
 
     public bool CancelAfterDelete { get; init; }
 
-    public StartupRegistrationStoreReadStatus? ForcedReadStatus { get; init; }
+    public StartupRegistrationStoreReadStatus? ForcedReadStatus { get; set; }
 
     public StartupRegistrationFailure? ReadFailure { get; init; }
 

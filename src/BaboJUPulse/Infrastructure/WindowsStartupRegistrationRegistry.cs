@@ -61,24 +61,10 @@ internal sealed class WindowsStartupRegistrationRegistry : IStartupRegistrationR
 
         public IReadOnlyList<string> GetValueNames() => _key.GetValueNames();
 
-        public StartupRegistrationRegistryValueKind GetValueKind(string valueName)
-        {
-            try
-            {
-                return _key.GetValueKind(valueName) == RegistryValueKind.String
-                    ? StartupRegistrationRegistryValueKind.StringValue
-                    : StartupRegistrationRegistryValueKind.Other;
-            }
-            catch (IOException)
-            {
-                // The value disappeared after the names were inspected.
-                return StartupRegistrationRegistryValueKind.Missing;
-            }
-            catch (ArgumentException)
-            {
-                return StartupRegistrationRegistryValueKind.Missing;
-            }
-        }
+        public StartupRegistrationRegistryValueKind GetValueKind(string valueName) =>
+            _key.GetValueKind(valueName) == RegistryValueKind.String
+                ? StartupRegistrationRegistryValueKind.StringValue
+                : StartupRegistrationRegistryValueKind.Other;
 
         public string? GetStringValue(string valueName) =>
             _key.GetValue(

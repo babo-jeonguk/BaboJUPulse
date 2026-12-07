@@ -54,7 +54,8 @@ public sealed class StartupRegistrationStore : IStartupRegistrationStore
                 return new StartupRegistrationStoreReadResult(StartupRegistrationStoreReadStatus.Missing);
             }
 
-            return key.GetValueKind(_valueName) switch
+            var kind = ReadObservedKind(key);
+            return kind switch
             {
                 StartupRegistrationRegistryValueKind.Missing => new StartupRegistrationStoreReadResult(
                     StartupRegistrationStoreReadStatus.Missing),
@@ -69,6 +70,27 @@ public sealed class StartupRegistrationStore : IStartupRegistrationStore
             return new StartupRegistrationStoreReadResult(
                 StartupRegistrationStoreReadStatus.Unavailable,
                 Failure: MapFailure(exception));
+        }
+    }
+
+    private StartupRegistrationRegistryValueKind ReadObservedKind(
+        IStartupRegistrationRegistryKey key)
+    {
+        try
+        {
+            return key.GetValueKind(_valueName);
+        }
+        catch (Exception exception) when (exception is IOException or ArgumentException)
+        {
+            // A failed kind read is ambiguous. Only an explicit second observation that
+            // the product value is gone may authorize the absent state; otherwise the
+            // failure stays unavailable and no mutation can be authorized from it.
+            if (!ContainsProductValue(key.GetValueNames()))
+            {
+                return StartupRegistrationRegistryValueKind.Missing;
+            }
+
+            throw;
         }
     }
 

@@ -19,6 +19,9 @@ public static class StartupRegistrationMessages
     public const string CanceledBeforeMutation =
         "The startup registration change was canceled before it was applied.";
 
+    public const string StateChanged =
+        "The startup registration changed after it was displayed. Review the current state, then try again.";
+
     public static string DescribeCommandFailure(StartupRegistrationCommandFailure? failure) => failure switch
     {
         StartupRegistrationCommandFailure.MissingExecutable =>
@@ -29,6 +32,8 @@ public static class StartupRegistrationMessages
             "The running executable path is not absolute, so startup cannot be registered.",
         StartupRegistrationCommandFailure.NotCanonical =>
             "The running executable path is not in a canonical form, so startup cannot be registered.",
+        StartupRegistrationCommandFailure.UnsupportedPathForm =>
+            "The running executable path uses an unsupported or ambiguous Windows path form, such as a UNC, device-namespace, stream, or reserved-device name.",
         StartupRegistrationCommandFailure.UnsupportedExecutable =>
             "The running process is not the BaboJUPulse apphost, so startup cannot be registered.",
         StartupRegistrationCommandFailure.TooLong =>

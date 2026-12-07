@@ -28,13 +28,13 @@ public sealed class StartupRegistrationOperationHostTests
         var store = new FakeStartupRegistrationStore();
         using var host = CreateHost(store);
 
-        var result = await host.EnableAsync(CancellationToken.None);
+        var result = await EnableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Registered, result.ObservedState.Status);
         Assert.Equal(CurrentCommand, store.Value);
         Assert.Equal(1, store.WriteCount);
-        Assert.Equal(2, store.ReadCount);
+        Assert.Equal(3, store.ReadCount);
     }
 
     [Fact]
@@ -43,7 +43,7 @@ public sealed class StartupRegistrationOperationHostTests
         var store = new FakeStartupRegistrationStore { Value = CurrentCommand };
         using var host = CreateHost(store);
 
-        var result = await host.EnableAsync(CancellationToken.None);
+        var result = await EnableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.AlreadySatisfied, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Registered, result.ObservedState.Status);
@@ -57,7 +57,7 @@ public sealed class StartupRegistrationOperationHostTests
         var store = new FakeStartupRegistrationStore { Value = CurrentCommand };
         using var host = CreateHost(store);
 
-        var result = await host.DisableAsync(CancellationToken.None);
+        var result = await DisableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Absent, result.ObservedState.Status);
@@ -71,7 +71,7 @@ public sealed class StartupRegistrationOperationHostTests
         var store = new FakeStartupRegistrationStore();
         using var host = CreateHost(store);
 
-        var result = await host.DisableAsync(CancellationToken.None);
+        var result = await DisableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.AlreadySatisfied, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Absent, result.ObservedState.Status);
@@ -84,12 +84,12 @@ public sealed class StartupRegistrationOperationHostTests
         var store = new FakeStartupRegistrationStore { Value = StaleCommand };
         using var host = CreateHost(store);
 
-        var enable = await host.EnableAsync(CancellationToken.None);
+        var enable = await EnableAsync(host);
         Assert.Equal(StartupRegistrationOperationOutcome.Rejected, enable.Outcome);
         Assert.Equal(StartupRegistrationStatus.Stale, enable.ObservedState.Status);
         Assert.Equal(0, store.WriteCount);
 
-        var repair = await host.RepairAsync(CancellationToken.None);
+        var repair = await RepairAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.Succeeded, repair.Outcome);
         Assert.Equal(StartupRegistrationStatus.Registered, repair.ObservedState.Status);
@@ -103,8 +103,8 @@ public sealed class StartupRegistrationOperationHostTests
         var store = new FakeStartupRegistrationStore { Value = StaleCommand };
         using var host = CreateHost(store);
 
-        var removed = await host.RemoveStaleAsync(CancellationToken.None);
-        var repeated = await host.RemoveStaleAsync(CancellationToken.None);
+        var removed = await RemoveStaleAsync(host);
+        var repeated = await RemoveStaleAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.Succeeded, removed.Outcome);
         Assert.Equal(StartupRegistrationOperationOutcome.AlreadySatisfied, repeated.Outcome);
@@ -118,7 +118,7 @@ public sealed class StartupRegistrationOperationHostTests
         var store = new FakeStartupRegistrationStore { Value = StaleCommand };
         using var host = CreateHost(store);
 
-        var result = await host.DisableAsync(CancellationToken.None);
+        var result = await DisableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.Rejected, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Stale, result.ObservedState.Status);
@@ -131,16 +131,20 @@ public sealed class StartupRegistrationOperationHostTests
     [InlineData("\"C:\\Other\\BaboJUPulse.exe\" --background")]
     [InlineData("\"C:\\Other\\BaboJUPulse.exe")]
     [InlineData("C:\\Other\\BaboJUPulse.exe")]
+    [InlineData("\"\\\\?\\C:\\Other\\BaboJUPulse.exe\"")]
+    [InlineData("\"C:\\CON\\BaboJUPulse.exe\"")]
+    [InlineData("\"C:\\Other\\BaboJUPulse.exe:stream\"")]
+    [InlineData("\"C:\\Other\\BaboJUPulse.exe.\"")]
     public async Task ForeignOrMalformedValuesArePreservedAndNeverMutated(string value)
     {
         var store = new FakeStartupRegistrationStore { Value = value };
         using var host = CreateHost(store);
 
         var read = await host.ReadAsync(CancellationToken.None);
-        var enable = await host.EnableAsync(CancellationToken.None);
-        var disable = await host.DisableAsync(CancellationToken.None);
-        var repair = await host.RepairAsync(CancellationToken.None);
-        var remove = await host.RemoveStaleAsync(CancellationToken.None);
+        var enable = await EnableAsync(host);
+        var disable = await DisableAsync(host);
+        var repair = await RepairAsync(host);
+        var remove = await RemoveStaleAsync(host);
 
         Assert.Equal(StartupRegistrationStatus.Conflicting, read.Status);
         Assert.Equal(StartupRegistrationOperationOutcome.Rejected, enable.Outcome);
@@ -163,7 +167,7 @@ public sealed class StartupRegistrationOperationHostTests
         using var host = CreateHost(store);
 
         var read = await host.ReadAsync(CancellationToken.None);
-        var enable = await host.EnableAsync(CancellationToken.None);
+        var enable = await EnableAsync(host);
 
         Assert.Equal(StartupRegistrationStatus.Conflicting, read.Status);
         Assert.Equal(StartupRegistrationOperationOutcome.Rejected, enable.Outcome);
@@ -172,17 +176,58 @@ public sealed class StartupRegistrationOperationHostTests
     }
 
     [Fact]
-    public async Task TheOperationRereadsStateBeforeMutating()
+    public async Task AChangedObservedStateIsRejectedBeforeMutation()
     {
         var store = new FakeStartupRegistrationStore();
         using var host = CreateHost(store);
-        Assert.Equal(StartupRegistrationStatus.Absent, (await host.ReadAsync(CancellationToken.None)).Status);
+        var expected = await host.ReadAsync(CancellationToken.None);
 
         store.Value = CurrentCommand;
-        var result = await host.EnableAsync(CancellationToken.None);
+        var result = await host.EnableAsync(expected, CancellationToken.None);
 
-        Assert.Equal(StartupRegistrationOperationOutcome.AlreadySatisfied, result.Outcome);
+        Assert.Equal(StartupRegistrationOperationOutcome.Rejected, result.Outcome);
+        Assert.Equal(StartupRegistrationStatus.Registered, result.ObservedState.Status);
         Assert.Equal(0, store.WriteCount);
+    }
+
+    [Fact]
+    public async Task AChangedStaleCommandIsRejectedBeforeRepairOrRemoval()
+    {
+        var store = new FakeStartupRegistrationStore { Value = StaleCommand };
+        using var host = CreateHost(store);
+        var expected = await host.ReadAsync(CancellationToken.None);
+        const string changedStaleCommand = "\"C:\\Other\\BaboJUPulse.exe\"";
+        store.Value = changedStaleCommand;
+
+        var repair = await host.RepairAsync(expected, CancellationToken.None);
+        var remove = await host.RemoveStaleAsync(expected, CancellationToken.None);
+
+        Assert.Equal(StartupRegistrationOperationOutcome.Rejected, repair.Outcome);
+        Assert.Equal(StartupRegistrationOperationOutcome.Rejected, remove.Outcome);
+        Assert.Equal(StartupRegistrationStatus.Stale, repair.ObservedState.Status);
+        Assert.Equal(changedStaleCommand, repair.ObservedState.ObservedCommand);
+        Assert.Equal(changedStaleCommand, store.Value);
+        Assert.Equal(0, store.WriteCount);
+        Assert.Equal(0, store.DeleteCount);
+    }
+
+    [Fact]
+    public async Task AChangedValueKindIsRejectedBeforeRepairOrRemoval()
+    {
+        var store = new FakeStartupRegistrationStore { Value = StaleCommand };
+        using var host = CreateHost(store);
+        var expected = await host.ReadAsync(CancellationToken.None);
+        store.ForcedReadStatus = StartupRegistrationStoreReadStatus.Malformed;
+
+        var repair = await host.RepairAsync(expected, CancellationToken.None);
+        var remove = await host.RemoveStaleAsync(expected, CancellationToken.None);
+
+        Assert.Equal(StartupRegistrationOperationOutcome.Rejected, repair.Outcome);
+        Assert.Equal(StartupRegistrationOperationOutcome.Rejected, remove.Outcome);
+        Assert.Equal(StartupRegistrationStatus.Conflicting, repair.ObservedState.Status);
+        Assert.Equal(StaleCommand, store.Value);
+        Assert.Equal(0, store.WriteCount);
+        Assert.Equal(0, store.DeleteCount);
     }
 
     [Fact]
@@ -195,7 +240,7 @@ public sealed class StartupRegistrationOperationHostTests
         using var host = CreateHost(store);
 
         var read = await host.ReadAsync(CancellationToken.None);
-        var enable = await host.EnableAsync(CancellationToken.None);
+        var enable = await EnableAsync(host);
 
         Assert.Equal(StartupRegistrationStatus.Unavailable, read.Status);
         Assert.Equal(StartupRegistrationFailure.AccessDenied, read.Failure);
@@ -212,7 +257,7 @@ public sealed class StartupRegistrationOperationHostTests
         };
         using var host = CreateHost(store);
 
-        var result = await host.EnableAsync(CancellationToken.None);
+        var result = await EnableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.Failed, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Absent, result.ObservedState.Status);
@@ -230,7 +275,7 @@ public sealed class StartupRegistrationOperationHostTests
         };
         using var host = CreateHost(store);
 
-        var result = await host.DisableAsync(CancellationToken.None);
+        var result = await DisableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.Failed, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Registered, result.ObservedState.Status);
@@ -247,7 +292,7 @@ public sealed class StartupRegistrationOperationHostTests
         };
         using var host = CreateHost(store);
 
-        var result = await host.EnableAsync(CancellationToken.None);
+        var result = await EnableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.VerificationFailed, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Unavailable, result.ObservedState.Status);
@@ -265,8 +310,9 @@ public sealed class StartupRegistrationOperationHostTests
         };
         using var host = CreateHost(store);
         using var cancellation = new CancellationTokenSource();
+        var expected = new StartupRegistrationSnapshot(StartupRegistrationStatus.Absent);
 
-        var enable = host.EnableAsync(cancellation.Token);
+        var enable = host.EnableAsync(expected, cancellation.Token);
         await store.EnteredRead;
         await cancellation.CancelAsync();
         var result = await enable;
@@ -282,7 +328,7 @@ public sealed class StartupRegistrationOperationHostTests
         var store = new FakeStartupRegistrationStore { CancelAfterWrite = true };
         using var host = CreateHost(store);
 
-        var result = await host.EnableAsync(CancellationToken.None);
+        var result = await EnableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Registered, result.ObservedState.Status);
@@ -299,7 +345,7 @@ public sealed class StartupRegistrationOperationHostTests
         };
         using var host = CreateHost(store);
 
-        var result = await host.DisableAsync(CancellationToken.None);
+        var result = await DisableAsync(host);
 
         Assert.Equal(StartupRegistrationOperationOutcome.Succeeded, result.Outcome);
         Assert.Equal(StartupRegistrationStatus.Absent, result.ObservedState.Status);
@@ -317,9 +363,9 @@ public sealed class StartupRegistrationOperationHostTests
         };
         using var host = CreateHost(store);
 
-        var first = host.EnableAsync(CancellationToken.None);
+        var first = EnableAsync(host);
         await store.EnteredWrite;
-        var second = host.EnableAsync(CancellationToken.None);
+        var second = EnableAsync(host);
 
         Assert.False(second.IsCompleted);
         store.ReleaseWrite();
@@ -341,7 +387,7 @@ public sealed class StartupRegistrationOperationHostTests
         };
         using var host = CreateHost(store);
 
-        var enable = Task.Run(() => host.EnableAsync(CancellationToken.None));
+        var enable = Task.Run(() => EnableAsync(host));
         await store.EnteredWrite;
         var timedOut = await host.StopAsync(TimeSpan.Zero);
         var completion = host.Completion;
@@ -372,7 +418,7 @@ public sealed class StartupRegistrationOperationHostTests
         var owner = new StubOwner();
         var releaseOwner = ReleaseAfterAsync(host.Completion, owner);
 
-        var enable = Task.Run(() => host.EnableAsync(CancellationToken.None));
+        var enable = Task.Run(() => EnableAsync(host));
         await store.EnteredWrite;
         _ = await host.StopAsync(TimeSpan.Zero);
 
@@ -393,7 +439,7 @@ public sealed class StartupRegistrationOperationHostTests
             ObserveCancellation = false,
         };
         var host = CreateHost(store);
-        var enable = Task.Run(() => host.EnableAsync(CancellationToken.None));
+        var enable = Task.Run(() => EnableAsync(host));
         await store.EnteredWrite;
 
         host.Dispose();
@@ -417,15 +463,62 @@ public sealed class StartupRegistrationOperationHostTests
             StartupRegistrationCommand.Create(executablePath: null));
 
         var read = await host.ReadAsync(CancellationToken.None);
-        var enable = await host.EnableAsync(CancellationToken.None);
+        var enable = await EnableAsync(host);
 
         Assert.Equal(StartupRegistrationStatus.Absent, read.Status);
         Assert.Equal(StartupRegistrationOperationOutcome.Failed, enable.Outcome);
         Assert.Equal(0, store.WriteCount);
     }
 
+    [Theory]
+    [InlineData(@"\\?\C:\Apps\BaboJUPulse.exe")]
+    [InlineData(@"C:\CON\BaboJUPulse.exe")]
+    [InlineData(@"C:\Apps\BaboJUPulse.exe:stream")]
+    public async Task AnUnsupportedCurrentExecutableCannotBeRegistered(string currentExecutable)
+    {
+        var store = new FakeStartupRegistrationStore();
+        using var host = new StartupRegistrationOperationHost(
+            store,
+            StartupRegistrationCommand.Create(currentExecutable));
+
+        var expected = await host.ReadAsync(CancellationToken.None);
+        var enable = await host.EnableAsync(expected, CancellationToken.None);
+
+        Assert.Equal(StartupRegistrationStatus.Absent, expected.Status);
+        Assert.Equal(StartupRegistrationOperationOutcome.Failed, enable.Outcome);
+        Assert.Equal(0, store.WriteCount);
+    }
+
     private static StartupRegistrationOperationHost CreateHost(FakeStartupRegistrationStore store) =>
         new(store, StartupRegistrationCommand.Create(CurrentExecutable));
+
+    private static async Task<StartupRegistrationOperationResult> EnableAsync(
+        StartupRegistrationOperationHost host)
+    {
+        var state = await host.ReadAsync(CancellationToken.None);
+        return await host.EnableAsync(state, CancellationToken.None);
+    }
+
+    private static async Task<StartupRegistrationOperationResult> DisableAsync(
+        StartupRegistrationOperationHost host)
+    {
+        var state = await host.ReadAsync(CancellationToken.None);
+        return await host.DisableAsync(state, CancellationToken.None);
+    }
+
+    private static async Task<StartupRegistrationOperationResult> RepairAsync(
+        StartupRegistrationOperationHost host)
+    {
+        var state = await host.ReadAsync(CancellationToken.None);
+        return await host.RepairAsync(state, CancellationToken.None);
+    }
+
+    private static async Task<StartupRegistrationOperationResult> RemoveStaleAsync(
+        StartupRegistrationOperationHost host)
+    {
+        var state = await host.ReadAsync(CancellationToken.None);
+        return await host.RemoveStaleAsync(state, CancellationToken.None);
+    }
 
     private static async Task ReleaseAfterAsync(Task completion, StubOwner owner)
     {

@@ -109,21 +109,22 @@ internal sealed class TrayStartupRegistrationHost : IDisposable
 
     private async Task<StartupRegistrationOperationResult> ExecuteAsync(
         StartupRegistrationOperation operation,
+        StartupRegistrationSnapshot expectedState,
         CancellationToken cancellationToken)
     {
         var result = operation switch
         {
             StartupRegistrationOperation.Enable => await _session
-                .EnableAsync(cancellationToken)
+                .EnableAsync(expectedState, cancellationToken)
                 .ConfigureAwait(true),
             StartupRegistrationOperation.Disable => await _session
-                .DisableAsync(cancellationToken)
+                .DisableAsync(expectedState, cancellationToken)
                 .ConfigureAwait(true),
             StartupRegistrationOperation.Repair => await _session
-                .RepairAsync(cancellationToken)
+                .RepairAsync(expectedState, cancellationToken)
                 .ConfigureAwait(true),
             StartupRegistrationOperation.RemoveStale => await _session
-                .RemoveStaleAsync(cancellationToken)
+                .RemoveStaleAsync(expectedState, cancellationToken)
                 .ConfigureAwait(true),
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };

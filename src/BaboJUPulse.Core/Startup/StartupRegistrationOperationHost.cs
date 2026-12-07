@@ -88,17 +88,37 @@ public sealed class StartupRegistrationOperationHost : IDisposable
     public Task<StartupRegistrationSnapshot> ReadAsync(CancellationToken cancellationToken) =>
         ExecuteAsync(ReadCoreAsync, cancellationToken);
 
-    public Task<StartupRegistrationOperationResult> EnableAsync(CancellationToken cancellationToken) =>
-        ExecuteOperationAsync(StartupRegistrationOperation.Enable, cancellationToken);
+    public Task<StartupRegistrationOperationResult> EnableAsync(
+        StartupRegistrationSnapshot expectedState,
+        CancellationToken cancellationToken) =>
+        ExecuteOperationAsync(
+            StartupRegistrationOperation.Enable,
+            expectedState,
+            cancellationToken);
 
-    public Task<StartupRegistrationOperationResult> DisableAsync(CancellationToken cancellationToken) =>
-        ExecuteOperationAsync(StartupRegistrationOperation.Disable, cancellationToken);
+    public Task<StartupRegistrationOperationResult> DisableAsync(
+        StartupRegistrationSnapshot expectedState,
+        CancellationToken cancellationToken) =>
+        ExecuteOperationAsync(
+            StartupRegistrationOperation.Disable,
+            expectedState,
+            cancellationToken);
 
-    public Task<StartupRegistrationOperationResult> RepairAsync(CancellationToken cancellationToken) =>
-        ExecuteOperationAsync(StartupRegistrationOperation.Repair, cancellationToken);
+    public Task<StartupRegistrationOperationResult> RepairAsync(
+        StartupRegistrationSnapshot expectedState,
+        CancellationToken cancellationToken) =>
+        ExecuteOperationAsync(
+            StartupRegistrationOperation.Repair,
+            expectedState,
+            cancellationToken);
 
-    public Task<StartupRegistrationOperationResult> RemoveStaleAsync(CancellationToken cancellationToken) =>
-        ExecuteOperationAsync(StartupRegistrationOperation.RemoveStale, cancellationToken);
+    public Task<StartupRegistrationOperationResult> RemoveStaleAsync(
+        StartupRegistrationSnapshot expectedState,
+        CancellationToken cancellationToken) =>
+        ExecuteOperationAsync(
+            StartupRegistrationOperation.RemoveStale,
+            expectedState,
+            cancellationToken);
 
     /// <summary>
     /// Stops admission and cancels admitted work. Returns true when admitted operations did
@@ -180,12 +200,15 @@ public sealed class StartupRegistrationOperationHost : IDisposable
 
     private async Task<StartupRegistrationOperationResult> ExecuteOperationAsync(
         StartupRegistrationOperation operation,
+        StartupRegistrationSnapshot expectedState,
         CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(expectedState);
+
         try
         {
             return await ExecuteAsync(
-                token => RunOperationAsync(operation, token),
+                token => RunOperationAsync(operation, expectedState, token),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -200,9 +223,19 @@ public sealed class StartupRegistrationOperationHost : IDisposable
 
     private async Task<StartupRegistrationOperationResult> RunOperationAsync(
         StartupRegistrationOperation operation,
+        StartupRegistrationSnapshot expectedState,
         CancellationToken cancellationToken)
     {
         var before = await ReadCoreAsync(cancellationToken).ConfigureAwait(false);
+        if (!MatchesExpected(before, expectedState))
+        {
+            return new StartupRegistrationOperationResult(
+                operation,
+                StartupRegistrationOperationOutcome.Rejected,
+                before,
+                StartupRegistrationMessages.StateChanged);
+        }
+
         var plan = Decide(operation, before);
         if (plan.IsTerminal)
         {
@@ -383,6 +416,13 @@ public sealed class StartupRegistrationOperationHost : IDisposable
             ? new StartupRegistrationSnapshot(StartupRegistrationStatus.Stale, value)
             : new StartupRegistrationSnapshot(StartupRegistrationStatus.Conflicting, value);
     }
+
+    private static bool MatchesExpected(
+        StartupRegistrationSnapshot observed,
+        StartupRegistrationSnapshot expected) =>
+        observed.Status == expected.Status &&
+        observed.Failure == expected.Failure &&
+        string.Equals(observed.ObservedCommand, expected.ObservedCommand, StringComparison.Ordinal);
 
     private static OperationPlan Decide(
         StartupRegistrationOperation operation,

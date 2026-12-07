@@ -38,7 +38,8 @@ public sealed class StartupRegistrationSessionTests
         var session = new StartupRegistrationSession(host);
         Assert.True(session.TryBeginSettings());
 
-        var enable = session.EnableAsync(CancellationToken.None);
+        var expected = await session.ReadAsync(CancellationToken.None);
+        var enable = session.EnableAsync(expected, CancellationToken.None);
         await store.EnteredVerificationRead;
         session.Stop();
         store.ReleaseVerificationRead();
@@ -58,7 +59,8 @@ public sealed class StartupRegistrationSessionTests
         using var host = CreateHost(store);
         var session = new StartupRegistrationSession(host);
 
-        var enable = session.EnableAsync(CancellationToken.None);
+        var expected = await session.ReadAsync(CancellationToken.None);
+        var enable = session.EnableAsync(expected, CancellationToken.None);
         await store.EnteredWrite;
         var read = session.ReadAsync(CancellationToken.None);
 
@@ -83,7 +85,8 @@ public sealed class StartupRegistrationSessionTests
         var session = new StartupRegistrationSession(host);
         Assert.True(session.TryBeginSettings());
 
-        var enable = Task.Run(() => session.EnableAsync(CancellationToken.None));
+        var expected = await session.ReadAsync(CancellationToken.None);
+        var enable = Task.Run(() => session.EnableAsync(expected, CancellationToken.None));
         await store.EnteredWrite;
         session.Stop();
         _ = await host.StopAsync(TimeSpan.Zero);

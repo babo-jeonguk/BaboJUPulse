@@ -96,6 +96,43 @@ public sealed class StartupRegistrationStoreTests
     }
 
     [Fact]
+    public async Task AValueKindReadFailureWithTheValueStillPresentIsUnavailableAndDoesNotWrite()
+    {
+        var registry = new FakeStartupRegistrationRegistry
+        {
+            GetValueKindFailure = new IOException("synthetic kind read failure"),
+        };
+        registry.Values[ValueName] = CommandLine;
+        var store = CreateStore(registry);
+
+        var result = await store.ReadAsync(CancellationToken.None);
+
+        Assert.Equal(StartupRegistrationStoreReadStatus.Unavailable, result.Status);
+        Assert.Equal(StartupRegistrationFailure.StorageFailure, result.Failure);
+        Assert.Equal(CommandLine, registry.Values[ValueName]);
+        Assert.Equal(0, registry.WriteCount);
+        Assert.Equal(0, registry.DeleteCount);
+    }
+
+    [Fact]
+    public async Task AValueThatDisappearsDuringTheKindReadIsReobservedAsMissing()
+    {
+        var registry = new FakeStartupRegistrationRegistry
+        {
+            RemoveValueBeforeKindRead = true,
+        };
+        registry.Values[ValueName] = CommandLine;
+        var store = CreateStore(registry);
+
+        var result = await store.ReadAsync(CancellationToken.None);
+
+        Assert.Equal(StartupRegistrationStoreReadStatus.Missing, result.Status);
+        Assert.False(registry.Values.ContainsKey(ValueName));
+        Assert.Equal(0, registry.WriteCount);
+        Assert.Equal(0, registry.DeleteCount);
+    }
+
+    [Fact]
     public async Task WriteOpensOrCreatesTheKeyAndSetsOneStringValue()
     {
         var registry = new FakeStartupRegistrationRegistry { KeyExists = false };
@@ -155,6 +192,75 @@ public sealed class StartupRegistrationStoreTests
         Assert.False(result.IsSuccess);
         Assert.Equal(StartupRegistrationFailure.StorageFailure, result.Failure);
         Assert.Empty(registry.Values);
+    }
+
+    [Fact]
+    public async Task AnOpenWriteAccessFailureIsTypedAndDoesNotClaimSuccess()
+    {
+        var registry = new FakeStartupRegistrationRegistry
+        {
+            OpenOrCreateWriteFailure = new UnauthorizedAccessException("synthetic access denial"),
+        };
+        var store = CreateStore(registry);
+
+        var result = await store.WriteAsync(CommandLine, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(StartupRegistrationFailure.AccessDenied, result.Failure);
+        Assert.Empty(registry.Values);
+        Assert.Equal(0, registry.WriteCount);
+    }
+
+    [Fact]
+    public async Task ANullOpenWriteResultIsTypedAndDoesNotClaimSuccess()
+    {
+        var registry = new FakeStartupRegistrationRegistry
+        {
+            OpenOrCreateWriteReturnsNull = true,
+        };
+        var store = CreateStore(registry);
+
+        var result = await store.WriteAsync(CommandLine, CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(StartupRegistrationFailure.AccessDenied, result.Failure);
+        Assert.Empty(registry.Values);
+        Assert.Equal(0, registry.WriteCount);
+    }
+
+    [Fact]
+    public async Task AnOpenExistingWriteAccessFailureIsTypedAndDoesNotClaimSuccess()
+    {
+        var registry = new FakeStartupRegistrationRegistry
+        {
+            OpenExistingWriteFailure = new IOException("synthetic delete open failure"),
+        };
+        registry.Values[ValueName] = CommandLine;
+        var store = CreateStore(registry);
+
+        var result = await store.DeleteAsync(CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(StartupRegistrationFailure.StorageFailure, result.Failure);
+        Assert.Equal(CommandLine, registry.Values[ValueName]);
+        Assert.Equal(0, registry.DeleteCount);
+    }
+
+    [Fact]
+    public async Task ANullOpenExistingWriteResultIsTreatedAsAnAbsentKey()
+    {
+        var registry = new FakeStartupRegistrationRegistry
+        {
+            KeyExists = false,
+            OpenExistingWriteReturnsNull = true,
+        };
+        var store = CreateStore(registry);
+
+        var result = await store.DeleteAsync(CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, registry.WriteCount);
+        Assert.Equal(0, registry.DeleteCount);
     }
 
     [Fact]

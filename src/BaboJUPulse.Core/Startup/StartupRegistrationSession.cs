@@ -60,25 +60,37 @@ public sealed class StartupRegistrationSession
         return state;
     }
 
-    public Task<StartupRegistrationOperationResult> EnableAsync(CancellationToken cancellationToken) =>
+    public Task<StartupRegistrationOperationResult> EnableAsync(
+        StartupRegistrationSnapshot expectedState,
+        CancellationToken cancellationToken) =>
         ExecuteOperationAsync(
             StartupRegistrationOperation.Enable,
-            () => _operations.EnableAsync(cancellationToken));
+            expectedState,
+            () => _operations.EnableAsync(expectedState, cancellationToken));
 
-    public Task<StartupRegistrationOperationResult> DisableAsync(CancellationToken cancellationToken) =>
+    public Task<StartupRegistrationOperationResult> DisableAsync(
+        StartupRegistrationSnapshot expectedState,
+        CancellationToken cancellationToken) =>
         ExecuteOperationAsync(
             StartupRegistrationOperation.Disable,
-            () => _operations.DisableAsync(cancellationToken));
+            expectedState,
+            () => _operations.DisableAsync(expectedState, cancellationToken));
 
-    public Task<StartupRegistrationOperationResult> RepairAsync(CancellationToken cancellationToken) =>
+    public Task<StartupRegistrationOperationResult> RepairAsync(
+        StartupRegistrationSnapshot expectedState,
+        CancellationToken cancellationToken) =>
         ExecuteOperationAsync(
             StartupRegistrationOperation.Repair,
-            () => _operations.RepairAsync(cancellationToken));
+            expectedState,
+            () => _operations.RepairAsync(expectedState, cancellationToken));
 
-    public Task<StartupRegistrationOperationResult> RemoveStaleAsync(CancellationToken cancellationToken) =>
+    public Task<StartupRegistrationOperationResult> RemoveStaleAsync(
+        StartupRegistrationSnapshot expectedState,
+        CancellationToken cancellationToken) =>
         ExecuteOperationAsync(
             StartupRegistrationOperation.RemoveStale,
-            () => _operations.RemoveStaleAsync(cancellationToken));
+            expectedState,
+            () => _operations.RemoveStaleAsync(expectedState, cancellationToken));
 
     public void Stop()
     {
@@ -90,8 +102,10 @@ public sealed class StartupRegistrationSession
 
     private async Task<StartupRegistrationOperationResult> ExecuteOperationAsync(
         StartupRegistrationOperation operation,
+        StartupRegistrationSnapshot expectedState,
         Func<Task<StartupRegistrationOperationResult>> execute)
     {
+        ArgumentNullException.ThrowIfNull(expectedState);
         EnsureAccepting();
         var result = await execute().ConfigureAwait(false);
         if (!IsAccepting)

@@ -148,13 +148,67 @@ public sealed class QuotaNotificationSourceSetTests
         Assert.Equal(Start.AddMinutes(1), source.State?.Observation?.ObservedAt);
     }
 
+    [Fact]
+    public void DisabledLocalLifecycleStateWithoutGenerationSupersedesEnabledGeneration()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(1), generation: 5), isEnabled: true);
+
+        sources.Publish(
+            Account.AccountId,
+            State(
+                Start,
+                generation: null,
+                isSuspended: true,
+                status: QuotaRefreshStatus.Waiting),
+            isEnabled: false);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.False(source.IsEnabled);
+        Assert.True(source.State?.IsSuspended);
+        Assert.Null(source.State?.RuntimeGeneration);
+    }
+
+    [Fact]
+    public void LocalFailureWithoutGenerationSupersedesEnabledGeneration()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(1), generation: 5), isEnabled: true);
+
+        sources.Publish(
+            Account.AccountId,
+            State(
+                Start,
+                generation: null,
+                isSuspended: true,
+                status: QuotaRefreshStatus.BindingUnavailable),
+            isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.True(source.State?.IsSuspended);
+        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, source.State?.Status);
+    }
+
+    [Fact]
+    public void UnannotatedEligiblePublicationCannotOverwriteAGeneration()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(1), generation: 5), isEnabled: true);
+        var current = Assert.Single(sources.ActiveSources);
+
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(2), generation: null), isEnabled: true);
+
+        Assert.Same(current, Assert.Single(sources.ActiveSources));
+    }
+
     private static QuotaAccountState State(
         DateTimeOffset observedAt,
         long? generation,
         decimal consumedPercent = 95m,
         bool isStale = false,
         bool isSuspended = false,
-        QuotaReadFailure? failure = null)
+        QuotaReadFailure? failure = null,
+        QuotaRefreshStatus status = QuotaRefreshStatus.Ready)
     {
         var windows = new[]
         {
@@ -180,7 +234,7 @@ public sealed class QuotaNotificationSourceSetTests
                 windows,
                 bankedResets: null,
                 planLabel: null),
-            Status = isStale ? QuotaRefreshStatus.Stale : QuotaRefreshStatus.Ready,
+            Status = isStale ? QuotaRefreshStatus.Stale : status,
             Failure = failure,
             IsStale = isStale,
             IsSuspended = isSuspended,

@@ -314,18 +314,73 @@ public sealed class NotificationPolicyTests
     }
 
     [Fact]
-    public void ForwardClockJumpStartsAFreshBaselineInsteadOfReportingRecovery()
+    public void ForwardClockJumpPreservesFiredStateWithoutReportingRecovery()
     {
         var policy = Policy(quotaAlerts: true);
         var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
         Accept(policy, alert, Start);
 
-        // A sleep/resume or stalled dispatcher gap longer than the bounded clock jump
-        // discards old condition state. The high reading is a fresh baseline, not recovery.
+        // A sleep/resume or stalled dispatcher gap longer than the bounded clock jump keeps
+        // the fired condition. The high reading silently rearms it instead of reporting a
+        // recovery for a transition that was not observed.
+        var afterGap = Start.AddMinutes(5);
         Assert.Empty(Evaluate(
             policy,
-            QuotaSnapshot(Start.AddMinutes(5), Account, Generation(1), HighWindow()),
-            Start.AddMinutes(5)));
+            SnapshotWithState(
+                afterGap,
+                State(afterGap, [HighWindow()], identity: Generation(1)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            afterGap));
+        Assert.Equal(1, policy.ConditionCount);
+
+        // The fresh high evidence established a new cooldown. A low observation inside that
+        // cooldown does not alert, while one after it does.
+        var insideCooldown = afterGap.AddSeconds(30);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                insideCooldown,
+                State(insideCooldown, [LowWindow()], identity: Generation(1)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(300).Ticks),
+            insideCooldown));
+
+        var afterCooldown = afterGap.AddMinutes(1);
+        var repeated = Evaluate(
+            policy,
+            SnapshotWithState(
+                afterCooldown,
+                State(afterCooldown, [LowWindow()], identity: Generation(1)),
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(360).Ticks),
+            afterCooldown);
+        Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(repeated).Kind);
+    }
+
+    [Fact]
+    public void UnchangedContentAfterAGapDoesNotClearRecoverySuspension()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var content = PassiveState(Start.AddHours(-1), Start, 95m);
+        var alert = Assert.Single(Evaluate(policy, SnapshotWithState(Start, content), Start));
+        Accept(policy, alert, Start);
+
+        var afterGap = Start.AddMinutes(5);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                afterGap,
+                content,
+                monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
+            afterGap));
+
+        // Re-evaluating the same passive content is not new evidence. The later high
+        // observation must silently rearm the condition rather than report a recovery.
+        var later = afterGap.AddMinutes(1);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                later,
+                State(later, [HighWindow()], identity: Generation(1))),
+            later));
         Assert.Equal(1, policy.ConditionCount);
     }
 
@@ -837,6 +892,37 @@ public sealed class NotificationPolicyTests
         }
 
         Assert.Single(result);
+    }
+
+    [Fact]
+    public void DisabledLocalLifecycleStateDiscardsPolicyConditionState()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(
+            Account.AccountId,
+            State(Start, [LowWindow()], identity: Generation(5)),
+            isEnabled: true);
+        var policy = Policy(quotaAlerts: true);
+
+        var enabled = new NotificationSnapshot(
+            Start, null, null, null, null, null, sources.ActiveSources);
+        var candidate = Assert.Single(policy.Evaluate(enabled, allowSubmission: true));
+        policy.Accept(candidate, Start, Start.UtcTicks);
+        Assert.Equal(1, policy.ConditionCount);
+
+        sources.Publish(
+            Account.AccountId,
+            State(Start, [LowWindow()], identity: null) with
+            {
+                IsSuspended = true,
+                Status = QuotaRefreshStatus.Waiting,
+            },
+            isEnabled: false);
+
+        var disabled = new NotificationSnapshot(
+            Start.AddSeconds(30), null, null, null, null, null, sources.ActiveSources);
+        Assert.Empty(policy.Evaluate(disabled, allowSubmission: true));
+        Assert.Equal(0, policy.ConditionCount);
     }
 
     [Fact]

@@ -188,7 +188,9 @@ internal sealed class ResourceNotificationPolicy
 
             if (observation.ObservedAt == last)
             {
-                // Repeated identical content does not advance sustained elapsed time.
+                // Equal content time identifies the same observation even if a repeated
+                // publication carries a different value. It does not advance sustained
+                // elapsed time and it does not break the existing continuity.
                 return;
             }
         }

@@ -195,6 +195,7 @@ internal sealed class QuotaNotificationPolicy
                     account,
                     window,
                     observation.ObservedAt,
+                    isNewContent,
                     now,
                     monotonicTicks,
                     allowSubmission,
@@ -207,6 +208,7 @@ internal sealed class QuotaNotificationPolicy
         QuotaAccount account,
         QuotaWindow window,
         DateTimeOffset observedAt,
+        bool isNewContent,
         DateTimeOffset now,
         long monotonicTicks,
         bool allowSubmission,
@@ -241,7 +243,12 @@ internal sealed class QuotaNotificationPolicy
 
         quota.LastObservedAt = observedAt;
         var recoveryWasSuspended = quota.RecoveryContinuitySuspended;
-        quota.RecoveryContinuitySuspended = false;
+        if (isNewContent)
+        {
+            // Only new content re-establishes evaluation continuity. Re-evaluating the same
+            // passive content does not clear the suspension or confirm a transition.
+            quota.RecoveryContinuitySuspended = false;
+        }
 
         if (remaining <= _preferences.QuotaLowRemainingPercent)
         {
@@ -267,6 +274,12 @@ internal sealed class QuotaNotificationPolicy
         {
             if (recoveryWasSuspended)
             {
+                if (!isNewContent)
+                {
+                    // Unchanged passive content cannot confirm a recovery transition.
+                    return;
+                }
+
                 // The transition happened while evaluation continuity was lost. The fresh
                 // high observation rearms the condition, but no recovery is inferred from
                 // the missing interval or reported as an observed recovery.

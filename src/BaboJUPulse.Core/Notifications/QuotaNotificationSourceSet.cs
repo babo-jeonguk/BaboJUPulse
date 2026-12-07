@@ -46,13 +46,27 @@ public sealed class QuotaNotificationSourceSet
     {
         var currentGeneration = existing.State?.RuntimeGeneration;
         var nextGeneration = incoming.State?.RuntimeGeneration;
-        if (currentGeneration != nextGeneration)
+        var invalidates = IsAuthoritativeInvalidation(incoming.State);
+
+        if (currentGeneration is { } current &&
+            nextGeneration is { } next &&
+            current != next)
         {
-            // A runtime generation is session-local and increases when an account runtime is
-            // replaced. A newer generation supersedes old content even when its content time
-            // is older, and a superseded generation cannot overwrite the current one.
-            return nextGeneration is { } next &&
-                (currentGeneration is not { } current || next > current);
+            // Two annotated runtime generations are ordered numerically. A newer generation
+            // supersedes old content even when its content time is older, and a superseded
+            // generation cannot overwrite the current one.
+            return next > current;
+        }
+
+        if (nextGeneration is null &&
+            currentGeneration is not null &&
+            !invalidates &&
+            existing.IsEnabled == incoming.IsEnabled)
+        {
+            // An unannotated eligible read cannot overwrite a known generation. Local
+            // disable and failure publications carry no generation, so they are handled as
+            // authoritative invalidation below instead of being discarded.
+            return false;
         }
 
         if (existing.IsEnabled != incoming.IsEnabled)
@@ -61,7 +75,7 @@ public sealed class QuotaNotificationSourceSet
             return true;
         }
 
-        if (IsAuthoritativeInvalidation(incoming.State))
+        if (invalidates)
         {
             // A failure, suspension, staleness, disabled state, or removed observation
             // supersedes an older eligible source so a stale condition cannot survive it.

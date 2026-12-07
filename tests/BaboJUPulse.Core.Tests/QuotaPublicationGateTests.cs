@@ -1,4 +1,5 @@
 using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -10,18 +11,28 @@ public sealed class QuotaPublicationGateTests
         var gate = new QuotaPublicationGate();
         var oldGeneration = QuotaPublicationGate.CreateGeneration();
         var newGeneration = QuotaPublicationGate.CreateGeneration();
-        var sink = new List<int>();
+        var state = new QuotaAccountState
+        {
+            Account = new QuotaAccount(
+                QuotaAccountId.New(),
+                new ProviderId("fake"),
+                "Account",
+                QuotaAuthorizationKind.DelegatedProviderLogin),
+        };
+        var published = new List<long?>();
 
         gate.Activate(oldGeneration);
-        Assert.True(gate.TryPublish(oldGeneration, () => sink.Add(1)));
+        Assert.True(gate.TryPublishState(oldGeneration, state, item => published.Add(item.RuntimeGeneration)));
 
         gate.Activate(newGeneration);
-        Assert.False(gate.TryPublish(oldGeneration, () => sink.Add(2)));
-        Assert.True(gate.TryPublish(newGeneration, () => sink.Add(3)));
+        Assert.False(gate.TryPublishState(oldGeneration, state, item => published.Add(item.RuntimeGeneration)));
+        Assert.True(gate.TryPublishState(newGeneration, state, item => published.Add(item.RuntimeGeneration)));
 
         gate.Invalidate();
-        Assert.False(gate.TryPublish(newGeneration, () => sink.Add(4)));
+        Assert.False(gate.TryPublishState(newGeneration, state, item => published.Add(item.RuntimeGeneration)));
 
-        Assert.Equal([1, 3], sink);
+        Assert.Equal(2, published.Count);
+        Assert.All(published, generation => Assert.NotNull(generation));
+        Assert.NotEqual(published[0], published[1]);
     }
 }

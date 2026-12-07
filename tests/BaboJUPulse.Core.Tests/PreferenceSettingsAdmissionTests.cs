@@ -2,12 +2,12 @@ using BaboJUPulse.Core.Preferences;
 
 namespace BaboJUPulse.Core.Tests;
 
-public sealed class DisplayPreferencesSettingsAdmissionTests
+public sealed class PreferenceSettingsAdmissionTests
 {
     [Fact]
     public void ConcurrentSettingsRequestsCannotOverlap()
     {
-        var admission = new DisplayPreferencesSettingsAdmission();
+        var admission = new PreferenceSettingsAdmission();
 
         Assert.True(admission.TryBegin());
         Assert.False(admission.TryBegin());

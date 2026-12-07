@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO;
-using System.Text;
 
 namespace BaboJUPulse.Core.Preferences;
 
@@ -20,41 +19,6 @@ public sealed record DisplayPreferencesStoreResult(DisplayPreferencesStoreOutcom
         new(DisplayPreferencesStoreOutcome.StorageFailure);
 }
 
-internal enum DisplayPreferencesFileReadStatus
-{
-    Missing,
-    Success,
-    TooLarge,
-    Failed,
-}
-
-internal sealed record DisplayPreferencesFileReadResult(
-    DisplayPreferencesFileReadStatus Status,
-    string Text)
-{
-    internal static DisplayPreferencesFileReadResult Missing { get; } =
-        new(DisplayPreferencesFileReadStatus.Missing, string.Empty);
-
-    internal static DisplayPreferencesFileReadResult Failed { get; } =
-        new(DisplayPreferencesFileReadStatus.Failed, string.Empty);
-}
-
-internal interface IDisplayPreferencesFileSystem
-{
-    Task<DisplayPreferencesFileReadResult> ReadAllTextAsync(
-        string path,
-        int maximumBytes,
-        CancellationToken cancellationToken);
-
-    Task WriteAllTextAsync(string path, string text, CancellationToken cancellationToken);
-
-    void MoveReplace(string sourcePath, string destinationPath);
-
-    void Delete(string path);
-
-    void CreateDirectory(string path);
-}
-
 /// <summary>
 /// Stores the small non-secret display preference document beside the **Account
 /// Collection**, never inside it. A missing file uses defaults; invalid or unsupported
@@ -67,7 +31,7 @@ public sealed class DisplayPreferencesStore
     public const int MaximumFileBytes = 64 * 1024;
 
     private readonly string _filePath;
-    private readonly IDisplayPreferencesFileSystem _fileSystem;
+    private readonly IPreferenceFileSystem _fileSystem;
 
     public DisplayPreferencesStore()
         : this(DefaultFilePath)
@@ -75,11 +39,11 @@ public sealed class DisplayPreferencesStore
     }
 
     public DisplayPreferencesStore(string filePath)
-        : this(filePath, PhysicalDisplayPreferencesFileSystem.Instance)
+        : this(filePath, PhysicalPreferenceFileSystem.Instance)
     {
     }
 
-    internal DisplayPreferencesStore(string filePath, IDisplayPreferencesFileSystem fileSystem)
+    internal DisplayPreferencesStore(string filePath, IPreferenceFileSystem fileSystem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(fileSystem);
@@ -96,14 +60,14 @@ public sealed class DisplayPreferencesStore
         var read = await _fileSystem
             .ReadAllTextAsync(_filePath, MaximumFileBytes, cancellationToken)
             .ConfigureAwait(false);
-        if (read.Status == DisplayPreferencesFileReadStatus.Missing)
+        if (read.Status == PreferenceFileReadStatus.Missing)
         {
             return new DisplayPreferencesLoadResult(
                 DisplayPreferences.Default,
                 DisplayPreferencesLoadStatus.Missing);
         }
 
-        if (read.Status != DisplayPreferencesFileReadStatus.Success)
+        if (read.Status != PreferenceFileReadStatus.Success)
         {
             return new DisplayPreferencesLoadResult(
                 DisplayPreferences.Default,
@@ -149,7 +113,7 @@ public sealed class DisplayPreferencesStore
             var readBack = await _fileSystem
                 .ReadAllTextAsync(temporaryPath, MaximumFileBytes, cancellationToken)
                 .ConfigureAwait(false);
-            if (readBack.Status != DisplayPreferencesFileReadStatus.Success ||
+            if (readBack.Status != PreferenceFileReadStatus.Success ||
                 DisplayPreferencesValidator.Parse(readBack.Text).Status != DisplayPreferencesParseStatus.Valid)
             {
                 return DisplayPreferencesStoreResult.StorageFailure;
@@ -241,112 +205,4 @@ public sealed class DisplayPreferencesStore
 
         return Path.Combine(localApplicationData, "BaboJUPulse", "display-preferences.json");
     }
-}
-
-internal sealed class PhysicalDisplayPreferencesFileSystem : IDisplayPreferencesFileSystem
-{
-    private static readonly UTF8Encoding StrictUtf8Instance = new(
-        encoderShouldEmitUTF8Identifier: false,
-        throwOnInvalidBytes: true);
-
-    internal static PhysicalDisplayPreferencesFileSystem Instance { get; } = new();
-
-    public async Task<DisplayPreferencesFileReadResult> ReadAllTextAsync(
-        string path,
-        int maximumBytes,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            await using var stream = new FileStream(
-                path,
-                FileMode.Open,
-                FileAccess.Read,
-                FileShare.ReadWrite | FileShare.Delete,
-                bufferSize: 4096,
-                FileOptions.Asynchronous | FileOptions.SequentialScan);
-            using var buffer = new MemoryStream();
-            var chunk = new byte[4096];
-            while (true)
-            {
-                var read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false);
-                if (read == 0)
-                {
-                    break;
-                }
-
-                if (buffer.Length + read > maximumBytes)
-                {
-                    return new DisplayPreferencesFileReadResult(
-                        DisplayPreferencesFileReadStatus.TooLarge,
-                        string.Empty);
-                }
-
-                await buffer
-                    .WriteAsync(chunk.AsMemory(0, read), cancellationToken)
-                    .ConfigureAwait(false);
-            }
-
-            return new DisplayPreferencesFileReadResult(
-                DisplayPreferencesFileReadStatus.Success,
-                StrictUtf8Instance.GetString(buffer.ToArray()));
-        }
-        catch (FileNotFoundException)
-        {
-            return DisplayPreferencesFileReadResult.Missing;
-        }
-        catch (DirectoryNotFoundException)
-        {
-            return DisplayPreferencesFileReadResult.Missing;
-        }
-        catch (IOException)
-        {
-            return DisplayPreferencesFileReadResult.Failed;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return DisplayPreferencesFileReadResult.Failed;
-        }
-        catch (DecoderFallbackException)
-        {
-            return DisplayPreferencesFileReadResult.Failed;
-        }
-    }
-
-    public async Task WriteAllTextAsync(string path, string text, CancellationToken cancellationToken)
-    {
-        await using var stream = new FileStream(
-            path,
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 4096,
-            FileOptions.Asynchronous | FileOptions.WriteThrough);
-        await using var writer = new StreamWriter(stream, new UTF8Encoding(false));
-        await writer.WriteAsync(text.AsMemory(), cancellationToken).ConfigureAwait(false);
-        await writer.FlushAsync(cancellationToken).ConfigureAwait(false);
-        await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
-    }
-
-    public void MoveReplace(string sourcePath, string destinationPath) =>
-        File.Move(sourcePath, destinationPath, overwrite: true);
-
-    public void Delete(string path)
-    {
-        // File.Exists reports false for access and other filesystem failures as well as
-        // absence. Delete directly and treat only a confirmed absent target as success so
-        // an access or I/O failure cannot be mistaken for a durable reset.
-        try
-        {
-            File.Delete(path);
-        }
-        catch (FileNotFoundException)
-        {
-        }
-        catch (DirectoryNotFoundException)
-        {
-        }
-    }
-
-    public void CreateDirectory(string path) => Directory.CreateDirectory(path);
 }

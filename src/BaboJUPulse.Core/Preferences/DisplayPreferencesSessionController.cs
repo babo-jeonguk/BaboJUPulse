@@ -26,7 +26,7 @@ public sealed record DisplayPreferencesCommitResult(
 public sealed class DisplayPreferencesSessionController
 {
     private readonly DisplayPreferencesOperationHost _operations;
-    private readonly DisplayPreferencesSettingsAdmission _settingsAdmission = new();
+    private readonly PreferenceSettingsAdmission _settingsAdmission = new();
     private readonly object _gate = new();
     private Task<DisplayPreferencesLoadResult>? _loadTask;
     private DisplayPreferences _applied = DisplayPreferences.Default;

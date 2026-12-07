@@ -1,5 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Markup;
 
 namespace BaboJUPulse;
@@ -28,4 +29,11 @@ internal static class AppStartup
             fail();
         }
     }
+
+    internal static void ShowStartupFailure() =>
+        MessageBox.Show(
+            "BaboJUPulse could not start its tray icon. The application will close.",
+            "BaboJUPulse",
+            MessageBoxButton.OK,
+            MessageBoxImage.Error);
 }

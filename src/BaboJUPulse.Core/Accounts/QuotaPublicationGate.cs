@@ -1,3 +1,5 @@
+using BaboJUPulse.Core.Quotas;
+
 namespace BaboJUPulse.Core.Accounts;
 
 
@@ -9,8 +11,11 @@ namespace BaboJUPulse.Core.Accounts;
 /// </summary>
 public sealed class QuotaPublicationGate
 {
+    private static long _nextRuntimeGeneration;
+
     private readonly object _gate = new();
     private object? _currentGeneration;
+    private long? _runtimeGeneration;
 
     public static object CreateGeneration() => new();
 
@@ -20,6 +25,7 @@ public sealed class QuotaPublicationGate
         lock (_gate)
         {
             _currentGeneration = generation;
+            _runtimeGeneration = Interlocked.Increment(ref _nextRuntimeGeneration);
         }
     }
 
@@ -28,12 +34,35 @@ public sealed class QuotaPublicationGate
         lock (_gate)
         {
             _currentGeneration = null;
+            _runtimeGeneration = null;
         }
     }
 
-    public bool TryPublish(object generation, Action publish)
+    /// <summary>
+    /// Adds the session-local runtime generation to a state that is read outside a
+    /// publication callback. The consumer uses it only to discard stale condition state.
+    /// </summary>
+    public QuotaAccountState? Annotate(QuotaAccountState? state)
+    {
+        lock (_gate)
+        {
+            return state is null || _runtimeGeneration is not { } generation
+                ? state
+                : state with { RuntimeGeneration = generation };
+        }
+    }
+
+    /// <summary>
+    /// Publishes a state annotated with the runtime generation guarded by this instance. A
+    /// late result from a replaced generation is suppressed.
+    /// </summary>
+    public bool TryPublishState(
+        object generation,
+        QuotaAccountState state,
+        Action<QuotaAccountState> publish)
     {
         ArgumentNullException.ThrowIfNull(generation);
+        ArgumentNullException.ThrowIfNull(state);
         ArgumentNullException.ThrowIfNull(publish);
 
         lock (_gate)
@@ -43,7 +72,9 @@ public sealed class QuotaPublicationGate
                 return false;
             }
 
-            publish();
+            publish(_runtimeGeneration is { } runtimeGeneration
+                ? state with { RuntimeGeneration = runtimeGeneration }
+                : state);
             return true;
         }
     }

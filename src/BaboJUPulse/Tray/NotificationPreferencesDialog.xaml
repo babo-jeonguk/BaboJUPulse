@@ -1,0 +1,139 @@
+<Window x:Class="BaboJUPulse.Tray.NotificationPreferencesDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Notifications"
+        Width="500"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+        AutomationProperties.Name="Notification preferences">
+  <Border Padding="18">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <TextBlock Text="Notifications"
+                   FontSize="16"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+        <TextBlock Text="Local notifications are off by default and are never a provider request. Enable them explicitly, then choose resource and quota categories."
+                   Margin="0,4,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                   TextWrapping="Wrap" />
+        <TextBlock x:Name="NoticeTextBlock"
+                   Margin="0,8,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                   TextWrapping="Wrap"
+                   Visibility="Collapsed" />
+
+        <CheckBox x:Name="EnabledCheckBox"
+                  Content="Enable notifications"
+                  Margin="0,14,0,0"
+                  AutomationProperties.Name="Enable local notifications" />
+        <CheckBox x:Name="ResourceCheckBox"
+                  Content="Resource alerts"
+                  Margin="0,10,0,0"
+                  AutomationProperties.Name="Enable resource alerts" />
+        <TextBlock Text="Alert when CPU utilization, RAM usage, GPU utilization, or dedicated GPU memory stays at or above the alert threshold for a sustained interval of fresh samples. Shared GPU memory and temperature are not eligible."
+                   Margin="22,2,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                   TextWrapping="Wrap" />
+        <Grid Margin="22,8,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="64" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="64" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0"
+                     Text="Alert at or above (%)"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+          <TextBox x:Name="ResourceHighTextBox"
+                   Grid.Column="1"
+                   Margin="8,0,16,0"
+                   AutomationProperties.Name="Resource alert threshold percent" />
+          <TextBlock Grid.Column="2"
+                     Text="Clear at or below (%)"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+          <TextBox x:Name="ResourceClearTextBox"
+                   Grid.Column="3"
+                   Margin="8,0,0,0"
+                   AutomationProperties.Name="Resource clear threshold percent" />
+        </Grid>
+
+        <CheckBox x:Name="QuotaCheckBox"
+                  Content="Quota alerts"
+                  Margin="0,16,0,0"
+                  AutomationProperties.Name="Enable quota alerts" />
+        <TextBlock Text="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh observation at or above the clear threshold reports an observed recovery, never a guaranteed reset."
+                   Margin="22,2,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                   TextWrapping="Wrap" />
+        <Grid Margin="22,8,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="64" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="64" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0"
+                     Text="Alert at or below (% remaining)"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+          <TextBox x:Name="QuotaLowTextBox"
+                   Grid.Column="1"
+                   Margin="8,0,16,0"
+                   AutomationProperties.Name="Quota low remaining threshold percent" />
+          <TextBlock Grid.Column="2"
+                     Text="Clear at or above (%)"
+                     VerticalAlignment="Center"
+                     Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+          <TextBox x:Name="QuotaClearTextBox"
+                   Grid.Column="3"
+                   Margin="8,0,0,0"
+                   AutomationProperties.Name="Quota clear remaining threshold percent" />
+        </Grid>
+
+        <TextBlock x:Name="ErrorTextBlock"
+                   Margin="0,12,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                   TextWrapping="Wrap"
+                   Visibility="Collapsed" />
+
+        <TextBlock Text="Defaults: resource alert 90% and clear 85%; quota alert 10% remaining and clear 15%. Resource alerts need about 30 seconds of successive fresh samples and rearm only after a clear reading. Each condition alerts at most once until recovery, with a five-minute per-condition repeat interval after rearm and at most one notification submission per 30 seconds. Windows quiet time and notification settings are respected; BaboJUPulse cannot guarantee that a notification is displayed, keeps no notification history, and does not retry a suppressed or failed submission."
+                   Margin="0,14,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                   TextWrapping="Wrap" />
+        <TextBlock Text="Notifications use generic provider and metric labels. They never include an account alias, account identifier, token, path, provider payload, or private log. Account enablement, provider access, and reset behavior are not changed by notification settings."
+                   Margin="0,8,0,0"
+                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
+                   TextWrapping="Wrap" />
+
+        <WrapPanel Margin="0,16,0,0">
+          <Button x:Name="ApplyButton"
+                  Content="Apply"
+                  Padding="12,4"
+                  Margin="0,0,6,6"
+                  Click="OnApplyClick"
+                  AutomationProperties.Name="Apply notification preferences" />
+          <Button x:Name="ResetButton"
+                  Content="Reset"
+                  Padding="12,4"
+                  Margin="0,0,6,6"
+                  Click="OnResetClick"
+                  AutomationProperties.Name="Reset notification preferences" />
+          <Button x:Name="CancelButton"
+                  Content="Cancel"
+                  Padding="12,4"
+                  Margin="0,0,0,6"
+                  IsCancel="True"
+                  Click="OnCancelClick"
+                  AutomationProperties.Name="Cancel notification preferences" />
+        </WrapPanel>
+      </StackPanel>
+    </ScrollViewer>
+  </Border>
+</Window>

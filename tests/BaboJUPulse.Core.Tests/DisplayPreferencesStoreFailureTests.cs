@@ -26,7 +26,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         var bytes = await File.ReadAllBytesAsync(_filePath);
         var failing = new DisplayPreferencesStore(
             _filePath,
-            new PreparationFailingFileSystem(PhysicalDisplayPreferencesFileSystem.Instance));
+            new PreparationFailingFileSystem(PhysicalPreferenceFileSystem.Instance));
 
         var result = await failing.SaveAsync(DisplayPreferences.Default, CancellationToken.None);
 
@@ -67,7 +67,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         var bytes = await File.ReadAllBytesAsync(_filePath);
         var failing = new DisplayPreferencesStore(
             _filePath,
-            new DeleteAccessFailingFileSystem(PhysicalDisplayPreferencesFileSystem.Instance));
+            new DeleteAccessFailingFileSystem(PhysicalPreferenceFileSystem.Instance));
 
         var result = await failing.ResetAsync(CancellationToken.None);
 
@@ -84,7 +84,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         var bytes = await File.ReadAllBytesAsync(_filePath);
         var failing = new DisplayPreferencesStore(
             _filePath,
-            new DeleteIoFailingFileSystem(PhysicalDisplayPreferencesFileSystem.Instance));
+            new DeleteIoFailingFileSystem(PhysicalPreferenceFileSystem.Instance));
 
         var result = await failing.ResetAsync(CancellationToken.None);
 
@@ -102,7 +102,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         var completing = new DisplayPreferencesStore(
             _filePath,
             new DeleteCompletingFileSystem(
-                PhysicalDisplayPreferencesFileSystem.Instance,
+                PhysicalPreferenceFileSystem.Instance,
                 cancellation));
 
         var result = await completing.ResetAsync(cancellation.Token);
@@ -122,7 +122,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         var canceling = new DisplayPreferencesStore(
             _filePath,
             new ReadBackCancelingFileSystem(
-                PhysicalDisplayPreferencesFileSystem.Instance,
+                PhysicalPreferenceFileSystem.Instance,
                 cancellation));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(
@@ -143,7 +143,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         var canceling = new DisplayPreferencesStore(
             _filePath,
             new ReplaceCompletingFileSystem(
-                PhysicalDisplayPreferencesFileSystem.Instance,
+                PhysicalPreferenceFileSystem.Instance,
                 cancellation));
 
         var result = await canceling.SaveAsync(updated, cancellation.Token);
@@ -183,13 +183,13 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         }
     }
 
-    private class DelegatingFileSystem : IDisplayPreferencesFileSystem
+    private class DelegatingFileSystem : IPreferenceFileSystem
     {
-        private readonly IDisplayPreferencesFileSystem _inner;
+        private readonly IPreferenceFileSystem _inner;
 
-        protected DelegatingFileSystem(IDisplayPreferencesFileSystem inner) => _inner = inner;
+        protected DelegatingFileSystem(IPreferenceFileSystem inner) => _inner = inner;
 
-        public virtual Task<DisplayPreferencesFileReadResult> ReadAllTextAsync(
+        public virtual Task<PreferenceFileReadResult> ReadAllTextAsync(
             string path,
             int maximumBytes,
             CancellationToken cancellationToken) =>
@@ -211,7 +211,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
 
     private sealed class PreparationFailingFileSystem : DelegatingFileSystem
     {
-        public PreparationFailingFileSystem(IDisplayPreferencesFileSystem inner)
+        public PreparationFailingFileSystem(IPreferenceFileSystem inner)
             : base(inner)
         {
         }
@@ -222,7 +222,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
 
     private sealed class DeleteAccessFailingFileSystem : DelegatingFileSystem
     {
-        public DeleteAccessFailingFileSystem(IDisplayPreferencesFileSystem inner)
+        public DeleteAccessFailingFileSystem(IPreferenceFileSystem inner)
             : base(inner)
         {
         }
@@ -233,7 +233,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
 
     private sealed class DeleteIoFailingFileSystem : DelegatingFileSystem
     {
-        public DeleteIoFailingFileSystem(IDisplayPreferencesFileSystem inner)
+        public DeleteIoFailingFileSystem(IPreferenceFileSystem inner)
             : base(inner)
         {
         }
@@ -247,7 +247,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         private readonly CancellationTokenSource _cancellation;
 
         public DeleteCompletingFileSystem(
-            IDisplayPreferencesFileSystem inner,
+            IPreferenceFileSystem inner,
             CancellationTokenSource cancellation)
             : base(inner) =>
             _cancellation = cancellation;
@@ -264,12 +264,12 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         private readonly CancellationTokenSource _cancellation;
 
         public ReadBackCancelingFileSystem(
-            IDisplayPreferencesFileSystem inner,
+            IPreferenceFileSystem inner,
             CancellationTokenSource cancellation)
             : base(inner) =>
             _cancellation = cancellation;
 
-        public override async Task<DisplayPreferencesFileReadResult> ReadAllTextAsync(
+        public override async Task<PreferenceFileReadResult> ReadAllTextAsync(
             string path,
             int maximumBytes,
             CancellationToken cancellationToken)
@@ -291,7 +291,7 @@ public sealed class DisplayPreferencesStoreFailureTests : IDisposable
         private readonly CancellationTokenSource _cancellation;
 
         public ReplaceCompletingFileSystem(
-            IDisplayPreferencesFileSystem inner,
+            IPreferenceFileSystem inner,
             CancellationTokenSource cancellation)
             : base(inner) =>
             _cancellation = cancellation;

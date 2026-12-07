@@ -61,6 +61,11 @@
                     Padding="10,3"
                     Click="OnStartupClick"
                     AutomationProperties.Name="Open startup settings" />
+            <Button Content="Notifications"
+                    Margin="6,0,0,0"
+                    Padding="10,3"
+                    Click="OnNotificationsClick"
+                    AutomationProperties.Name="Open notification settings" />
           </StackPanel>
         </Grid>
 

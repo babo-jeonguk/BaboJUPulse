@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Threading;
+using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Tray;
@@ -69,6 +70,35 @@ internal sealed class TrayIconHost : IDisposable
         _tip = tip;
         var data = CreateData(NativeMethods.NotifyIconTip | NativeMethods.NotifyIconShowTip);
         _ = NativeMethods.ShellNotifyIcon(NativeMethods.NotifyIconModify, ref data);
+    }
+
+    /// <summary>
+    /// Submits one bounded local notification through the documented notification-area
+    /// info balloon. It respects Windows quiet time and never uses NIF_REALTIME, so it does
+    /// not bypass focus or notification settings. A true result only means the shell
+    /// accepted the request; it is not a claim that the user saw it.
+    /// </summary>
+    public bool TryShowNotification(NotificationMessage message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        if (_disposed || !_iconAdded)
+        {
+            return false;
+        }
+
+        var data = CreateData(NativeMethods.NotifyIconFlagInfo);
+        unsafe
+        {
+            WriteText(data.InfoTitle, NotificationMessage.MaximumTitleLength + 1, message.Title);
+            WriteText(data.Info, NotificationMessage.MaximumBodyLength + 1, message.Body);
+        }
+
+        data.InfoFlags = (message.Severity == NotificationSeverity.Warning
+            ? NativeMethods.NotifyIconInfoFlagWarning
+            : NativeMethods.NotifyIconInfoFlagInfo) | NativeMethods.NotifyIconInfoFlagRespectQuietTime;
+
+        return NativeMethods.ShellNotifyIcon(NativeMethods.NotifyIconModify, ref data);
     }
 
     public void Dispose()
@@ -276,6 +306,7 @@ internal sealed class TrayIconHost : IDisposable
         {
             case NativeMethods.NotifyIconSelect:
             case NativeMethods.NotifyIconKeySelect:
+            case NativeMethods.NotifyIconBalloonUserClick:
             case NativeMethods.WindowMessageLeftButtonUp:
                 _open();
                 break;

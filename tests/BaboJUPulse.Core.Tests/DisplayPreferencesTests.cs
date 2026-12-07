@@ -385,7 +385,7 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         var bytes = await File.ReadAllBytesAsync(_store.FilePath);
         var store = new DisplayPreferencesStore(
             _store.FilePath,
-            new FailingFileSystem(PhysicalDisplayPreferencesFileSystem.Instance));
+            new FailingFileSystem(PhysicalPreferenceFileSystem.Instance));
 
         var result = await store.SaveAsync(DisplayPreferences.Default, CancellationToken.None);
 
@@ -408,13 +408,13 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         }
     }
 
-    private sealed class FailingFileSystem : IDisplayPreferencesFileSystem
+    private sealed class FailingFileSystem : IPreferenceFileSystem
     {
-        private readonly IDisplayPreferencesFileSystem _inner;
+        private readonly IPreferenceFileSystem _inner;
 
-        public FailingFileSystem(IDisplayPreferencesFileSystem inner) => _inner = inner;
+        public FailingFileSystem(IPreferenceFileSystem inner) => _inner = inner;
 
-        public Task<DisplayPreferencesFileReadResult> ReadAllTextAsync(
+        public Task<PreferenceFileReadResult> ReadAllTextAsync(
             string path,
             int maximumBytes,
             CancellationToken cancellationToken) =>

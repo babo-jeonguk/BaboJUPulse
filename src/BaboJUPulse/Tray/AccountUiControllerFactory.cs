@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows.Threading;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
@@ -19,6 +20,7 @@ internal static class AccountUiControllerFactory
     internal static AccountUiController? TryCreate(
         TimeProvider timeProvider,
         Action<QuotaAccountId, QuotaAccountState?, bool> publish,
+        Action<NotificationPreferences> notificationPreferencesApplied,
         TrayPopup popup,
         TrayPopupViewModel viewModel,
         Dispatcher dispatcher,
@@ -31,6 +33,8 @@ internal static class AccountUiControllerFactory
         TraySecondarySettingsHost? secondarySettings = null;
         try
         {
+            ArgumentNullException.ThrowIfNull(notificationPreferencesApplied);
+
             void ShowMessage(string message) =>
                 _ = dispatcher.InvokeAsync(() => viewModel.ShowQuotaNotice(message));
 
@@ -45,7 +49,8 @@ internal static class AccountUiControllerFactory
                 popup,
                 viewModel,
                 accountManager,
-                ShowMessage);
+                ShowMessage,
+                notificationPreferencesApplied);
             var controller = new AccountUiController(
                 accountManager,
                 secondarySettings,

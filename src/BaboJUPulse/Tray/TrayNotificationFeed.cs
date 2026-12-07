@@ -91,6 +91,17 @@ internal sealed class TrayNotificationFeed : IDisposable
             }
             else
             {
+                if (_quotaSources.TryGetValue(accountId, out var existing) &&
+                    existing.State?.Observation is { } existingObservation &&
+                    state.Observation is { } nextObservation &&
+                    state.Failure is null &&
+                    !state.IsSuspended &&
+                    !state.IsStale &&
+                    nextObservation.ObservedAt < existingObservation.ObservedAt)
+                {
+                    return;
+                }
+
                 _quotaSources[accountId] = new NotificationQuotaSource(state.Account, isEnabled, state);
             }
         }
@@ -120,7 +131,8 @@ internal sealed class TrayNotificationFeed : IDisposable
                 ObserveGpuUtilization(_gpuReading),
                 ObserveDedicatedGpuMemory(_gpuReading),
                 _gpuReading?.AdapterLabel,
-                [.. _quotaSources.Values]);
+                [.. _quotaSources.Values],
+                Environment.TickCount64 * TimeSpan.TicksPerMillisecond);
         }
 
         _runtime.Observe(snapshot);

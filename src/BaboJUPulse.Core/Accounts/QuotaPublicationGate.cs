@@ -52,28 +52,6 @@ public sealed class QuotaPublicationGate
         }
     }
 
-    public bool TryPublish(object generation, Action publish)
-    {
-        ArgumentNullException.ThrowIfNull(generation);
-        ArgumentNullException.ThrowIfNull(publish);
-
-        lock (_gate)
-        {
-            if (!ReferenceEquals(_currentGeneration, generation))
-            {
-                return false;
-            }
-
-            publish();
-            return true;
-        }
-    }
-
-    /// <summary>
-    /// Publishes a state annotated with the runtime generation guarded by this instance.
-    /// A late result from a replaced generation is suppressed exactly like
-    /// <see cref="TryPublish"/>.
-    /// </summary>
     public bool TryPublishState(
         object generation,
         QuotaAccountState state,

@@ -12,6 +12,7 @@ internal sealed class QuotaNotificationPolicy
     private readonly NotificationPolicyOptions _options;
     private readonly Dictionary<NotificationConditionKey, QuotaConditionState> _conditions = [];
     private readonly Dictionary<Guid, long?> _accountIdentities = [];
+    private readonly Dictionary<Guid, DateTimeOffset> _lastObservationAt = [];
     private NotificationPreferences _preferences;
 
     internal QuotaNotificationPolicy(
@@ -34,6 +35,7 @@ internal sealed class QuotaNotificationPolicy
     {
         _conditions.Clear();
         _accountIdentities.Clear();
+        _lastObservationAt.Clear();
     }
 
     internal void Evaluate(
@@ -66,12 +68,18 @@ internal sealed class QuotaNotificationPolicy
                 _accountIdentities[accountId] = state.RuntimeGeneration;
             }
 
-            if (!IsEligibleQuotaState(state) || state.Observation is not { } observation)
+            if (!QuotaNotificationLookup.IsEligible(state) || state.Observation is not { } observation)
             {
                 continue;
             }
 
-            EvaluateObservation(source.Account, observation, snapshot.Now, allowSubmission, candidates);
+            EvaluateObservation(
+                source.Account,
+                observation,
+                snapshot.Now,
+                snapshot.MonotonicTicks,
+                allowSubmission,
+                candidates);
         }
 
         foreach (var accountId in _accountIdentities.Keys.ToArray())
@@ -106,8 +114,12 @@ internal sealed class QuotaNotificationPolicy
         return !state.IsFired && remaining <= _preferences.QuotaLowRemainingPercent;
     }
 
-    internal void Accept(NotificationCandidate candidate, DateTimeOffset acceptedAt)
+    internal void Accept(
+        NotificationCandidate candidate,
+        DateTimeOffset acceptedAt,
+        long acceptedMonotonicTicks)
     {
+        _ = acceptedAt;
         if (!_conditions.TryGetValue(candidate.Key, out var state))
         {
             return;
@@ -115,13 +127,14 @@ internal sealed class QuotaNotificationPolicy
 
         var rearmed = candidate.Kind == NotificationCandidateKind.QuotaRecovery;
         state.IsFired = !rearmed;
-        state.NextAllowedAlertAt = acceptedAt + _options.PerConditionCooldown;
+        state.NextAllowedAlertTicks = acceptedMonotonicTicks + _options.PerConditionCooldown.Ticks;
     }
 
     private void EvaluateObservation(
         QuotaAccount account,
         QuotaObservation observation,
         DateTimeOffset now,
+        long monotonicTicks,
         bool allowSubmission,
         List<NotificationCandidate> candidates)
     {
@@ -130,24 +143,42 @@ internal sealed class QuotaNotificationPolicy
             return;
         }
 
-        var presentWindowKeys = new HashSet<string>(StringComparer.Ordinal);
+        var accountId = account.AccountId.Value;
+        var isNewContent = !_lastObservationAt.TryGetValue(accountId, out var lastObserved) ||
+            observation.ObservedAt > lastObserved;
+        if (!isNewContent && observation.ObservedAt < lastObserved)
+        {
+            return;
+        }
+
+        if (isNewContent)
+        {
+            _lastObservationAt[accountId] = observation.ObservedAt;
+            var presentWindowKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var window in observation.Windows)
+            {
+                if (window.ValueKind == QuotaWindowValueKind.Percent)
+                {
+                    presentWindowKeys.Add(window.Key);
+                }
+            }
+
+            ExpireMissingWindows(accountId, presentWindowKeys);
+        }
+
         foreach (var window in observation.Windows)
         {
             if (window.ValueKind == QuotaWindowValueKind.Percent)
             {
-                presentWindowKeys.Add(window.Key);
+                EvaluateWindow(
+                    account,
+                    window,
+                    observation.ObservedAt,
+                    now,
+                    monotonicTicks,
+                    allowSubmission,
+                    candidates);
             }
-        }
-
-        ExpireMissingWindows(account.AccountId.Value, presentWindowKeys);
-        foreach (var window in observation.Windows)
-        {
-            if (window.ValueKind != QuotaWindowValueKind.Percent)
-            {
-                continue;
-            }
-
-            EvaluateWindow(account, window, observation.ObservedAt, now, allowSubmission, candidates);
         }
     }
 
@@ -156,6 +187,7 @@ internal sealed class QuotaNotificationPolicy
         QuotaWindow window,
         DateTimeOffset observedAt,
         DateTimeOffset now,
+        long monotonicTicks,
         bool allowSubmission,
         List<NotificationCandidate> candidates)
     {
@@ -189,8 +221,7 @@ internal sealed class QuotaNotificationPolicy
         quota.LastObservedAt = observedAt;
         if (remaining <= _preferences.QuotaLowRemainingPercent)
         {
-            if (quota.IsFired ||
-                (quota.NextAllowedAlertAt is { } allowed && now < allowed))
+            if (quota.IsFired || monotonicTicks < quota.NextAllowedAlertTicks)
             {
                 return;
             }
@@ -262,23 +293,17 @@ internal sealed class QuotaNotificationPolicy
         }
 
         _accountIdentities.Remove(accountId);
+        _lastObservationAt.Remove(accountId);
     }
 
-    private static bool IsEligibleQuotaState(QuotaAccountState state) =>
-        !state.IsSuspended &&
-        !state.IsStale &&
-        state.Failure is null &&
-        state.Status == QuotaRefreshStatus.Ready &&
-        state.Observation is not null;
-
     private static bool IsNewer(QuotaConditionState state, DateTimeOffset observedAt) =>
-        state.LastObservedAt is not { } last || observedAt > last;
+        state.LastObservedAt is not { } last || observedAt >= last;
 
     private sealed class QuotaConditionState
     {
         internal bool IsFired { get; set; }
 
-        internal DateTimeOffset? NextAllowedAlertAt { get; set; }
+        internal long NextAllowedAlertTicks { get; set; }
 
         internal DateTimeOffset? LastObservedAt { get; set; }
     }

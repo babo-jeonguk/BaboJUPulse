@@ -37,7 +37,8 @@ public sealed record NotificationSnapshot
         NotificationResourceObservation? gpuUtilization,
         NotificationResourceObservation? dedicatedGpuMemory,
         string? gpuAdapterLabel,
-        IReadOnlyList<NotificationQuotaSource> quotas)
+        IReadOnlyList<NotificationQuotaSource> quotas,
+        long monotonicTicks = 0)
     {
         ArgumentNullException.ThrowIfNull(quotas);
 
@@ -49,6 +50,7 @@ public sealed record NotificationSnapshot
         }
 
         Now = now;
+        MonotonicTicks = monotonicTicks != 0 ? monotonicTicks : now.UtcTicks;
         Cpu = cpu;
         Ram = ram;
         GpuUtilization = gpuUtilization;
@@ -58,6 +60,13 @@ public sealed record NotificationSnapshot
     }
 
     public DateTimeOffset Now { get; }
+
+    /// <summary>
+    /// A monotonic timestamp used for cooldown and submission-rate decisions. The app
+    /// supplies a source that is not affected by wall-clock changes; tests may omit it and
+    /// receive a deterministic fallback derived from <see cref="Now"/>.
+    /// </summary>
+    public long MonotonicTicks { get; }
 
     public NotificationResourceObservation? Cpu { get; }
 

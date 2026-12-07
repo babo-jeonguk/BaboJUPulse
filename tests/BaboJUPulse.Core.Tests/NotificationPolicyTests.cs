@@ -441,6 +441,49 @@ public sealed class NotificationPolicyTests
     }
 
     [Fact]
+    public void RestartBaselineMayAlertOnceAndNeverReplaysHistory()
+    {
+        var first = Policy(quotaAlerts: true);
+        var alert = Assert.Single(Evaluate(first, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
+        first.Accept(alert, Start);
+
+        var restarted = Policy(quotaAlerts: true);
+        var restartAt = Start.AddMinutes(1);
+        var baseline = Evaluate(restarted, QuotaSnapshot(restartAt, Account, Generation(2), LowWindow()), restartAt);
+        restarted.Accept(Assert.Single(baseline), restartAt);
+        Assert.Empty(Evaluate(restarted, QuotaSnapshot(restartAt, Account, Generation(2), LowWindow()), restartAt));
+    }
+
+    [Fact]
+    public void OlderQuotaObservationDoesNotExpireNewerConditionState()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var alert = Assert.Single(Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(2), Account, Generation(1), LowWindow()),
+            Start.AddMinutes(2)));
+        policy.Accept(alert, Start.AddMinutes(2));
+
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(Start.AddMinutes(2), State(Start, [], identity: Generation(1))),
+            Start.AddMinutes(2)));
+        Assert.Equal(1, policy.ConditionCount);
+    }
+
+    [Fact]
+    public void ResourceCandidateFailsDeliveryRevalidationAfterFreshnessExpires()
+    {
+        var policy = Policy(resourceAlerts: true);
+        var now = Start.AddSeconds(30);
+        var snapshot = Snapshot(now, cpu: (95, now));
+        var candidate = Assert.Single(BurnInCpu(policy, value: 95));
+
+        Assert.True(policy.Validate(candidate, snapshot));
+        Assert.False(policy.Validate(candidate, Snapshot(now.AddSeconds(10), cpu: (95, now))));
+    }
+
+    [Fact]
     public void ApplyingPreferencesClearsConditionStateWithoutReplayingHistory()
     {
         var policy = Policy(resourceAlerts: true);

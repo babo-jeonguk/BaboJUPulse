@@ -17,8 +17,10 @@ namespace BaboJUPulse.Core.Notifications;
 /// observation with no failure or mismatch is considered. Consumed values are complemented
 /// to remaining. A window at or below the low threshold alerts once; it is rearmed only by
 /// a fresh comparable observation at or above the clear threshold, which produces an
-/// observed recovery event. Missing, expired, amount-only, stale, disabled, unchanged
-/// passive content, and elapsed reset time do not trigger, rearm, or imply a reset.
+/// observed recovery event. A window absent from a newer eligible observation expires its
+/// condition state, so a reappearance is a fresh baseline. Amount-only, expired-reset,
+/// stale, disabled, unchanged passive content, and elapsed reset time do not trigger,
+/// rearm, or imply a reset.
 ///
 /// This type coordinates the two condition policies. Delivery rate limiting and candidate
 /// selection belong to <see cref="NotificationOrchestrator"/>.
@@ -123,7 +125,7 @@ public sealed class NotificationPolicy
 
         return candidate.Key.Kind switch
         {
-            NotificationConditionKind.Resource => _resources.Validate(candidate),
+            NotificationConditionKind.Resource => _resources.Validate(candidate, snapshot),
             NotificationConditionKind.Quota => _quotas.Validate(candidate, snapshot),
             _ => false,
         };
@@ -133,17 +135,26 @@ public sealed class NotificationPolicy
     /// Marks one submitted candidate. The caller invokes this whether or not the operating
     /// system reports delivery, because the attempt is rate-limited, not only success.
     /// </summary>
-    public void Accept(NotificationCandidate candidate, DateTimeOffset acceptedAt)
+    public void Accept(NotificationCandidate candidate, DateTimeOffset acceptedAt) =>
+        Accept(candidate, acceptedAt, acceptedAt.UtcTicks);
+
+    /// <summary>
+    /// Marks one submitted candidate with the monotonic timestamp used for cooldown.
+    /// </summary>
+    public void Accept(
+        NotificationCandidate candidate,
+        DateTimeOffset acceptedAt,
+        long acceptedMonotonicTicks)
     {
         ArgumentNullException.ThrowIfNull(candidate);
 
         if (candidate.Key.Kind == NotificationConditionKind.Resource)
         {
-            _resources.Accept(candidate, acceptedAt);
+            _resources.Accept(candidate, acceptedAt, acceptedMonotonicTicks);
         }
         else if (candidate.Key.Kind == NotificationConditionKind.Quota)
         {
-            _quotas.Accept(candidate, acceptedAt);
+            _quotas.Accept(candidate, acceptedAt, acceptedMonotonicTicks);
         }
     }
 }

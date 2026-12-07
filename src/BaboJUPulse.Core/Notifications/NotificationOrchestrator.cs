@@ -42,7 +42,7 @@ public sealed class NotificationOrchestrator
             return [];
         }
 
-        var allowSubmission = IsGlobalIntervalElapsed(snapshot.Now);
+        var allowSubmission = IsGlobalIntervalElapsed(snapshot.MonotonicTicks);
         var candidates = _policy.Evaluate(snapshot, allowSubmission);
         if (!allowSubmission || candidates.Count == 0)
         {
@@ -63,8 +63,8 @@ public sealed class NotificationOrchestrator
                 continue;
             }
 
-            _lastSubmissionTimestamp = snapshot.Now.UtcTicks;
-            _policy.Accept(candidate, snapshot.Now);
+            _lastSubmissionTimestamp = snapshot.MonotonicTicks;
+            _policy.Accept(candidate, snapshot.Now, snapshot.MonotonicTicks);
             try
             {
                 _ = _sink.Publish(new NotificationMessage(
@@ -93,16 +93,14 @@ public sealed class NotificationOrchestrator
             ObjectDisposedException or
             System.Security.SecurityException;
 
-    private bool IsGlobalIntervalElapsed(DateTimeOffset now)
+    private bool IsGlobalIntervalElapsed(long monotonicTicks)
     {
         if (_lastSubmissionTimestamp is not { } last)
         {
             return true;
         }
 
-        // UtcTicks is wall-clock, not monotonic. A backward change therefore looks like a
-        // negative interval and is treated as not elapsed instead of allowing a burst.
-        var elapsed = now.UtcTicks - last;
+        var elapsed = monotonicTicks - last;
         return elapsed >= 0 && elapsed >= _minimumGlobalInterval.Ticks;
     }
 }

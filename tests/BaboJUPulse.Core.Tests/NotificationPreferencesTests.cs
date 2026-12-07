@@ -160,6 +160,28 @@ public sealed class NotificationPreferencesTests
     }
 
     [Fact]
+    public async Task FailedResetCommitKeepsAppliedStateAndDurableDocument()
+    {
+        var fileSystem = new MemoryNotificationFileSystem();
+        var store = new NotificationPreferencesStore("preferences.json", fileSystem);
+        var operations = new NotificationPreferencesOperationHost(store);
+        var session = new NotificationPreferencesSession(operations);
+        var applied = new NotificationPreferences(true, true, false, 90, 85, 10, 15);
+        _ = await session.LoadAsync(CancellationToken.None);
+        Assert.Equal(
+            NotificationPreferencesCommitOutcome.Applied,
+            (await session.CommitAsync(applied, resetRequested: false, CancellationToken.None)).Outcome);
+
+        fileSystem.FailDeletes = true;
+        var reset = await session.CommitAsync(applied, resetRequested: true, CancellationToken.None);
+
+        Assert.Equal(NotificationPreferencesCommitOutcome.Retry, reset.Outcome);
+        Assert.Equal(applied, session.Applied);
+        Assert.True(fileSystem.Files.ContainsKey(store.FilePath));
+        operations.Dispose();
+    }
+
+    [Fact]
     public async Task SessionKeepsAppliedStateWhenCommitFailsAndSuppressesLatePublication()
     {
         var fileSystem = new MemoryNotificationFileSystem();

@@ -54,6 +54,7 @@ internal sealed class ResourceNotificationPolicy
         bool allowSubmission,
         List<NotificationCandidate> candidates)
     {
+        var monotonicTicks = snapshot.MonotonicTicks;
         if (!string.Equals(snapshot.GpuAdapterLabel, _gpuAdapterLabel, StringComparison.Ordinal))
         {
             _conditions.Remove(GpuKey);
@@ -67,6 +68,7 @@ internal sealed class ResourceNotificationPolicy
             snapshot.Cpu,
             _options.CpuFreshness,
             snapshot.Now,
+            monotonicTicks,
             allowSubmission,
             candidates);
         EvaluateResource(
@@ -75,6 +77,7 @@ internal sealed class ResourceNotificationPolicy
             snapshot.Ram,
             _options.RamFreshness,
             snapshot.Now,
+            monotonicTicks,
             allowSubmission,
             candidates);
         EvaluateResource(
@@ -83,6 +86,7 @@ internal sealed class ResourceNotificationPolicy
             snapshot.GpuUtilization,
             _options.GpuFreshness,
             snapshot.Now,
+            monotonicTicks,
             allowSubmission,
             candidates);
         EvaluateResource(
@@ -91,21 +95,38 @@ internal sealed class ResourceNotificationPolicy
             snapshot.DedicatedGpuMemory,
             _options.GpuFreshness,
             snapshot.Now,
+            monotonicTicks,
             allowSubmission,
             candidates);
     }
 
-    internal bool Validate(NotificationCandidate candidate) =>
-        _conditions.TryGetValue(candidate.Key, out var state) &&
-        !state.IsFired &&
-        state.LastObservedAt == candidate.EvaluatedAt;
-
-    internal void Accept(NotificationCandidate candidate, DateTimeOffset acceptedAt)
+    internal bool Validate(NotificationCandidate candidate, NotificationSnapshot snapshot)
     {
+        if (candidate.Key.Metric is not { } metric ||
+            !_conditions.TryGetValue(candidate.Key, out var state) ||
+            state.IsFired ||
+            state.LastObservedAt != candidate.EvaluatedAt ||
+            !TryGetObservation(snapshot, metric, out var observation) ||
+            observation is not { Percent: { } value } ||
+            value < _preferences.ResourceHighPercent)
+        {
+            return false;
+        }
+
+        return IsFresh(observation.ObservedAt, snapshot.Now, FreshnessFor(metric));
+    }
+
+    internal void Accept(
+        NotificationCandidate candidate,
+        DateTimeOffset acceptedAt,
+        long acceptedMonotonicTicks)
+    {
+        _ = acceptedAt;
         if (_conditions.TryGetValue(candidate.Key, out var state))
         {
             state.IsFired = true;
-            state.NextAllowedAlertAt = acceptedAt + _options.PerConditionCooldown;
+            state.NextAllowedAlertTicks =
+                acceptedMonotonicTicks + _options.PerConditionCooldown.Ticks;
         }
     }
 
@@ -115,6 +136,7 @@ internal sealed class ResourceNotificationPolicy
         NotificationResourceObservation? observation,
         TimeSpan freshness,
         DateTimeOffset now,
+        long monotonicTicks,
         bool allowSubmission,
         List<NotificationCandidate> candidates)
     {
@@ -160,7 +182,7 @@ internal sealed class ResourceNotificationPolicy
             state.LastObservedAt = observation.ObservedAt;
             if (allowSubmission &&
                 observation.ObservedAt - state.StreakStartedAt >= _options.SustainedDwell &&
-                (state.NextAllowedAlertAt is null || now >= state.NextAllowedAlertAt))
+                monotonicTicks >= state.NextAllowedAlertTicks)
             {
                 candidates.Add(CreateCandidate(metric, value, observation.ObservedAt));
             }
@@ -173,7 +195,7 @@ internal sealed class ResourceNotificationPolicy
         if (value <= _preferences.ResourceClearPercent && state.IsFired)
         {
             state.IsFired = false;
-            state.NextAllowedAlertAt = now + _options.PerConditionCooldown;
+            state.NextAllowedAlertTicks = monotonicTicks + _options.PerConditionCooldown.Ticks;
         }
     }
 
@@ -197,6 +219,32 @@ internal sealed class ResourceNotificationPolicy
     private static bool IsFresh(DateTimeOffset observedAt, DateTimeOffset now, TimeSpan freshness) =>
         observedAt <= now && now - observedAt < freshness;
 
+    private TimeSpan FreshnessFor(NotificationMetric metric) => metric switch
+    {
+        NotificationMetric.CpuUtilization => _options.CpuFreshness,
+        NotificationMetric.RamUsage => _options.RamFreshness,
+        NotificationMetric.GpuUtilization or NotificationMetric.DedicatedGpuMemory =>
+            _options.GpuFreshness,
+        _ => _options.CpuFreshness,
+    };
+
+    private static bool TryGetObservation(
+        NotificationSnapshot snapshot,
+        NotificationMetric metric,
+        out NotificationResourceObservation? observation)
+    {
+        observation = metric switch
+        {
+            NotificationMetric.CpuUtilization => snapshot.Cpu,
+            NotificationMetric.RamUsage => snapshot.Ram,
+            NotificationMetric.GpuUtilization => snapshot.GpuUtilization,
+            NotificationMetric.DedicatedGpuMemory => snapshot.DedicatedGpuMemory,
+            _ => null,
+        };
+
+        return observation is not null;
+    }
+
     private static string ResourceLabel(NotificationMetric metric) => metric switch
     {
         NotificationMetric.CpuUtilization => "CPU utilization",
@@ -219,6 +267,6 @@ internal sealed class ResourceNotificationPolicy
 
         internal bool IsFired { get; set; }
 
-        internal DateTimeOffset? NextAllowedAlertAt { get; set; }
+        internal long NextAllowedAlertTicks { get; set; }
     }
 }

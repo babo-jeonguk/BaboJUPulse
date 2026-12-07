@@ -65,6 +65,56 @@ public sealed class NotificationOrchestratorTests
     }
 
     [Fact]
+    public void UnselectedQuotaSiblingStaysEligibleForIdenticalContent()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var sink = new RecordingSink();
+        var orchestrator = new NotificationOrchestrator(policy, sink, FastOptions());
+
+        var first = LowWindowsSnapshot(Start, Start, Start.UtcTicks);
+        var second = LowWindowsSnapshot(
+            Start,
+            Start.AddSeconds(40),
+            Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks);
+
+        Assert.Single(orchestrator.Evaluate(first));
+        Assert.Single(orchestrator.Evaluate(second));
+        Assert.Equal(2, sink.Messages.Count);
+    }
+
+    private static NotificationSnapshot LowWindowsSnapshot(
+        DateTimeOffset observationAt,
+        DateTimeOffset now,
+        long monotonicTicks)
+    {
+        var account = Account();
+        var state = new QuotaAccountState
+        {
+            Account = account,
+            Observation = QuotaObservation.WithProviderSource(
+                account,
+                new QuotaSource("Fake", "1", QuotaDeliveryMode.OnDemand),
+                observationAt,
+                observationAt,
+                [
+                    new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+                        QuotaWindowValueKind.Percent, 95m, null, observationAt.AddHours(1), TimeSpan.FromHours(5)),
+                    new QuotaWindow("secondary", "Secondary", QuotaWindowDirection.Consumed,
+                        QuotaWindowValueKind.Percent, 94m, null, observationAt.AddHours(1), TimeSpan.FromHours(5)),
+                ],
+                bankedResets: null,
+                planLabel: null),
+            Status = QuotaRefreshStatus.Ready,
+            RuntimeGeneration = 1,
+        };
+
+        return new NotificationSnapshot(
+            now, null, null, null, null, null,
+            [new NotificationQuotaSource(account, true, state)],
+            monotonicTicks);
+    }
+
+    [Fact]
     public void StopPreventsAnyFurtherSubmission()
     {
         var policy = Policy(quotaAlerts: true);

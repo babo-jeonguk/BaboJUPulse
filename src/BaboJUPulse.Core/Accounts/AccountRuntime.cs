@@ -24,7 +24,9 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     private QuotaRefreshCoordinator? _coordinator;
     private Task<QuotaRefreshShutdownResult>? _stopTask;
     private QuotaAccountState? _localState;
+    private const long EnabledBit = 1;
     private bool _enabled;
+    private long _lifecycle;
     private bool _disposed;
 
     internal AccountRuntime(
@@ -71,11 +73,65 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         }
     }
 
-    public QuotaAccountState? GetCurrentState() =>
-        _publicationGate.Annotate(
-            !_enabled && _localState is not null
-                ? _localState
-                : _coordinator?.GetState() ?? _localState);
+    /// <summary>
+    /// Reads the current state, enablement, and lifecycle version as one coherent immutable
+    /// snapshot. A caller must not pair a state from one read with an enablement flag from a
+    /// separate read while a provider publication or local invalidation may be running.
+    /// The coordinator state is read outside <see cref="_stateGate"/> so a coordinator
+    /// publication cannot hold its own gate while waiting for this gate; the captured
+    /// lifecycle value is verified after the read and retried if a transition raced it.
+    /// </summary>
+    public QuotaAccountState? GetCurrentState()
+    {
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            long lifecycle;
+            QuotaRefreshCoordinator? coordinator;
+            QuotaAccountState? localState;
+            lock (_stateGate)
+            {
+                lifecycle = _lifecycle;
+                coordinator = _coordinator;
+                localState = _localState;
+            }
+
+            var enabled = IsLifecycleEnabled(lifecycle);
+            var version = LifecycleVersionOf(lifecycle);
+            var state = !enabled && localState is not null
+                ? localState
+                : coordinator?.GetState() ?? localState;
+            var annotated = _publicationGate.Annotate(state);
+
+            lock (_stateGate)
+            {
+                if (lifecycle == _lifecycle &&
+                    ReferenceEquals(coordinator, _coordinator) &&
+                    ReferenceEquals(localState, _localState))
+                {
+                    return annotated is null
+                        ? null
+                        : annotated with
+                        {
+                            IsEnabled = enabled,
+                            LifecycleVersion = version,
+                        };
+                }
+            }
+        }
+
+        lock (_stateGate)
+        {
+            var lifecycle = _lifecycle;
+            var annotated = _publicationGate.Annotate(_localState);
+            return annotated is null
+                ? null
+                : annotated with
+                {
+                    IsEnabled = IsLifecycleEnabled(lifecycle),
+                    LifecycleVersion = LifecycleVersionOf(lifecycle),
+                };
+        }
+    }
 
     public bool TryRequestRefresh(QuotaRefreshTrigger trigger) =>
         _enabled && _coordinator?.RequestRefresh(trigger) == true;
@@ -84,14 +140,17 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(configuration);
-        _configuration = configuration;
-        _account = configuration.CreateQuotaAccount();
-        _stopTask = null;
-        _enabled = false;
-        _localState = CreateLocalState(
-            _account,
-            QuotaRefreshStatus.Waiting,
-            suspended: true);
+        lock (_stateGate)
+        {
+            _configuration = configuration;
+            _account = configuration.CreateQuotaAccount();
+            _stopTask = null;
+            SetLifecycleLocked(enabled: false);
+            _localState = CreateLocalState(
+                _account,
+                QuotaRefreshStatus.Waiting,
+                suspended: true);
+        }
     }
 
     public async Task<QuotaActivationOutcome> ActivateAsync(
@@ -112,8 +171,12 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
         var generation = QuotaPublicationGate.CreateGeneration();
         var coordinator = CreateCoordinator(configuration, key, generation);
-        var previousCoordinator = _coordinator;
-        _enabled = false;
+        QuotaRefreshCoordinator? previousCoordinator;
+        lock (_stateGate)
+        {
+            previousCoordinator = _coordinator;
+            SetLifecycleLocked(enabled: false);
+        }
 
         try
         {
@@ -140,7 +203,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 _stopTask = null;
                 _localState = null;
                 _publicationGate.Activate(generation);
-                _enabled = true;
+                SetLifecycleLocked(enabled: true);
                 coordinator.Start();
             }
 
@@ -200,7 +263,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         QuotaRefreshCoordinator? coordinator;
         lock (_stateGate)
         {
-            _enabled = false;
+            SetLifecycleLocked(enabled: false);
             coordinator = _coordinator;
         }
 
@@ -236,7 +299,8 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     private void PublishActivationDeferred() =>
         PublishLocalState(
             QuotaRefreshStatus.ActivationDeferred,
-            suspended: true);
+            suspended: true,
+            enabled: false);
 
 
 
@@ -252,53 +316,69 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         ArgumentNullException.ThrowIfNull(account);
-        _account = account;
-        if (!_enabled && _localState is { } local)
+
+        QuotaAccountState? localSnapshot = null;
+        bool localEnabled;
+        long localVersion;
+        QuotaRefreshCoordinator? coordinator;
+        lock (_stateGate)
         {
-            _localState = local with { Account = account };
-            _publish(_localState, _enabled);
+            _account = account;
+            localEnabled = _enabled;
+            localVersion = LifecycleVersionOf(_lifecycle);
+            coordinator = _coordinator;
+            if (!_enabled && _localState is { } local)
+            {
+                _localState = local with { Account = account };
+                localSnapshot = _publicationGate.Annotate(_localState);
+            }
+            else if (_coordinator is null && _localState is { } state)
+            {
+                _localState = state with { Account = account };
+                localSnapshot = _publicationGate.Annotate(_localState);
+            }
+        }
+
+        if (localSnapshot is not null)
+        {
+            _publish(
+                localSnapshot with
+                {
+                    IsEnabled = localEnabled,
+                    LifecycleVersion = localVersion,
+                },
+                localEnabled);
             return;
         }
 
-        var coordinator = _coordinator;
-        if (coordinator is not null)
-        {
-            coordinator.UpdateAccount(account);
-            return;
-        }
-
-        if (_localState is { } state)
-        {
-            _localState = state with { Account = account };
-            _publish(_localState, _enabled);
-        }
+        coordinator?.UpdateAccount(account);
     }
 
     public void PublishDisabled()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _enabled = false;
         PublishLocalState(
             QuotaRefreshStatus.Waiting,
-            suspended: true);
+            suspended: true,
+            enabled: false);
     }
 
     public void PublishBindingFailure()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _enabled = false;
         PublishLocalState(
             QuotaRefreshStatus.BindingUnavailable,
-            suspended: true);
+            suspended: true,
+            enabled: false);
     }
 
     public void PublishContextFailure()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        _enabled = false;
         PublishLocalState(
             QuotaRefreshStatus.ContextUnavailable,
-            suspended: true);
+            suspended: true,
+            enabled: false);
     }
 
     public async Task<bool> StopAsync()
@@ -317,7 +397,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
                 _publicationGate.Invalidate();
                 coordinator = _coordinator;
-                _enabled = false;
+                SetLifecycleLocked(enabled: false);
             }
             else
             {
@@ -359,7 +439,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             _publicationGate.Invalidate();
             coordinator = _coordinator;
             _coordinator = null;
-            _enabled = false;
+            SetLifecycleLocked(enabled: false);
             _configuration = null;
             _account = null;
             _localState = null;
@@ -397,7 +477,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             _disposed = true;
             coordinator = _coordinator;
             _coordinator = null;
-            _enabled = false;
+            SetLifecycleLocked(enabled: false);
         }
 
         if (coordinator is not null)
@@ -472,10 +552,20 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     }
 
     private Action<QuotaAccountState> CreatePublisher(object generation) =>
-        state => _publicationGate.TryPublishState(
-            generation,
-            state,
-            published => _publish(published, _enabled));
+        state =>
+        {
+            var lifecycle = Volatile.Read(ref _lifecycle);
+            _publicationGate.TryPublishState(
+                generation,
+                state,
+                published => _publish(
+                    published with
+                    {
+                        IsEnabled = IsLifecycleEnabled(lifecycle),
+                        LifecycleVersion = LifecycleVersionOf(lifecycle),
+                    },
+                    IsLifecycleEnabled(lifecycle)));
+        };
 
     private Func<CancellationToken, Task<IDisposable>>? AcquireOperationLease =>
         _providerFactory.OperationLimiter is { } limiter
@@ -487,21 +577,57 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         HmacQuotaBindingVerifier verifier) =>
         _providerFactory.Create(configuration, verifier);
 
-    private void PublishLocalState(QuotaRefreshStatus status, bool suspended)
+    private void PublishLocalState(
+        QuotaRefreshStatus status,
+        bool suspended,
+        bool enabled)
     {
-        if (_account is not { } account)
+        QuotaAccountState? localState = null;
+        long version;
+        lock (_stateGate)
+        {
+            SetLifecycleLocked(enabled);
+            version = LifecycleVersionOf(_lifecycle);
+            if (_account is { } account)
+            {
+                var observation = _coordinator?.GetState().Observation ?? _localState?.Observation;
+                _localState = CreateLocalState(account, status, suspended) with
+                {
+                    Observation = observation,
+                };
+                localState = _publicationGate.Annotate(_localState);
+            }
+            else
+            {
+                _localState = null;
+            }
+        }
+
+        if (localState is null)
         {
             _publish(null, false);
             return;
         }
 
-        var observation = _coordinator?.GetState().Observation ?? _localState?.Observation;
-        _localState = CreateLocalState(account, status, suspended) with
-        {
-            Observation = observation,
-        };
-        _publish(_localState, _enabled);
+        _publish(
+            localState with
+            {
+                IsEnabled = enabled,
+                LifecycleVersion = version,
+            },
+            enabled);
     }
+
+    private void SetLifecycleLocked(bool enabled)
+    {
+        var version = LifecycleVersionOf(_lifecycle) + 1;
+        _enabled = enabled;
+        _lifecycle = (version << 1) | (enabled ? EnabledBit : 0);
+    }
+
+    private static bool IsLifecycleEnabled(long lifecycle) => (lifecycle & EnabledBit) != 0;
+
+    private static long LifecycleVersionOf(long lifecycle) => lifecycle >> 1;
 
     private static QuotaAccountState CreateLocalState(
         QuotaAccount account,

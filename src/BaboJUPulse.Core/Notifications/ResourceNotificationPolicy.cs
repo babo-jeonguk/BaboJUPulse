@@ -5,7 +5,9 @@ namespace BaboJUPulse.Core.Notifications;
 /// <summary>
 /// Owns the bounded resource-alert condition state and its sustained-sample, hysteresis,
 /// rearm, and cooldown rules. It is separate from quota state so each policy keeps one
-/// concern and a small dependency surface.
+/// concern and a small dependency surface. A changed GPU display label is a conservative
+/// invalidation because the old condition no longer has known mapping context; equal
+/// labels do not prove that two samples came from the same hardware adapter.
 /// </summary>
 internal sealed class ResourceNotificationPolicy
 {
@@ -123,7 +125,9 @@ internal sealed class ResourceNotificationPolicy
             state.LastObservedAt != candidate.EvaluatedAt ||
             !TryGetObservation(snapshot, metric, out var observation) ||
             observation is not { Percent: { } value } ||
-            value < _preferences.ResourceHighPercent)
+            value < _preferences.ResourceHighPercent ||
+            observation.ObservedAt != candidate.EvaluatedAt ||
+            observation.ContinuityInterrupted)
         {
             return false;
         }
@@ -173,6 +177,18 @@ internal sealed class ResourceNotificationPolicy
         {
             state = new ResourceConditionState();
             _conditions[key] = state;
+        }
+
+        if (observation.ContinuityInterrupted)
+        {
+            // The feed saw a publication between evaluations that cannot support a
+            // sustained streak: an unavailable or non-finite sample, a value below the
+            // high threshold, or an out-of-order observation. Break incomplete dwell
+            // before considering the coalesced latest reading. Fired state and its
+            // monotonic cooldown remain untouched; a visible low sample below still
+            // provides the only positive recovery evidence.
+            state.StreakStartedMonotonicTicks = null;
+            state.LastSampleMonotonicTicks = null;
         }
 
         if (state.LastObservedAt is { } last)

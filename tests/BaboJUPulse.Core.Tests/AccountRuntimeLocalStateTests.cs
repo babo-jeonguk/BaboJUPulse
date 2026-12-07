@@ -32,6 +32,47 @@ public sealed class AccountRuntimeLocalStateTests
     }
 
     [Fact]
+    public void FreshnessSnapshotKeepsStateAndEnablementFromTheSameLifecycle()
+    {
+        var published = new List<QuotaAccountState?>();
+        using var runtime = AccountRuntimeFactory.Create(
+            new ManualTimeProvider(Start),
+            QuotaRefreshPolicy.Default,
+            new FakeQuotaProviderComposition(),
+            (state, _) => published.Add(state));
+        runtime.SetLocalAccount(Configuration("Work account"));
+        runtime.PublishBindingFailure();
+
+        var state = runtime.GetCurrentState();
+
+        Assert.NotNull(state);
+        Assert.False(state.IsEnabled);
+        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, state.Status);
+        Assert.True(state.IsSuspended);
+        Assert.True(state.LifecycleVersion > 0);
+    }
+
+    [Fact]
+    public void LocalInvalidationAdvancesTheLifecycleVersion()
+    {
+        using var runtime = AccountRuntimeFactory.Create(
+            new ManualTimeProvider(Start),
+            QuotaRefreshPolicy.Default,
+            new FakeQuotaProviderComposition(),
+            (_, _) => { });
+        runtime.SetLocalAccount(Configuration("Work account"));
+
+        var before = runtime.GetCurrentState();
+        runtime.PublishBindingFailure();
+        var after = runtime.GetCurrentState();
+
+        Assert.NotNull(before);
+        Assert.NotNull(after);
+        Assert.True(after.LifecycleVersion > before.LifecycleVersion);
+        Assert.False(after.IsEnabled);
+    }
+
+    [Fact]
     public void AliasUpdateKeepsTheBindingFailureState()
     {
         var published = new List<QuotaAccountState?>();

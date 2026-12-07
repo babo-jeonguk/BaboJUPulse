@@ -86,9 +86,6 @@ internal sealed class AccountUiController : IDisposable
     internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
         _accountManager.GetCurrentState(accountId);
 
-    internal bool IsEnabled(QuotaAccountId accountId) =>
-        _accountManager.IsEnabled(accountId);
-
     internal AccountManager AccountManager => _accountManager;
 
     internal void RequestPopupOpenRefresh()

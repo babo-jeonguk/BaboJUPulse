@@ -20,7 +20,6 @@ internal sealed class TrayUiUpdater
     private readonly Dispatcher _dispatcher;
     private readonly LatestMetricPublicationBuffer _publications = new();
     private readonly Func<QuotaAccountId, QuotaAccountState?>? _quotaStateProvider;
-    private readonly Func<QuotaAccountId, bool>? _quotaEnabledProvider;
     private readonly TrayNotificationFeed? _notifications;
     private readonly DispatcherTimer _freshnessTimer;
     private volatile bool _stopped;
@@ -31,7 +30,6 @@ internal sealed class TrayUiUpdater
         Dispatcher dispatcher,
         TimeSpan freshnessTickInterval,
         Func<QuotaAccountId, QuotaAccountState?>? quotaStateProvider = null,
-        Func<QuotaAccountId, bool>? quotaEnabledProvider = null,
         TrayNotificationFeed? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -42,7 +40,6 @@ internal sealed class TrayUiUpdater
         _trayIcon = trayIcon;
         _dispatcher = dispatcher;
         _quotaStateProvider = quotaStateProvider;
-        _quotaEnabledProvider = quotaEnabledProvider;
         _notifications = notifications;
         _freshnessTimer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher)
         {
@@ -132,9 +129,10 @@ internal sealed class TrayUiUpdater
             {
                 if (_quotaStateProvider(item.AccountId) is { } state)
                 {
-                    var enabled = _quotaEnabledProvider?.Invoke(item.AccountId) ?? false;
-                    _notifications?.PublishQuota(item.AccountId, state, enabled);
-                    _viewModel.UpdateQuota(item.AccountId, state, enabled);
+                    // The state carries the enablement and lifecycle version captured in
+                    // one coherent read, so provider publication cannot split the pair.
+                    _notifications?.PublishQuota(item.AccountId, state, state.IsEnabled);
+                    _viewModel.UpdateQuota(item.AccountId, state, state.IsEnabled);
                 }
             }
         }

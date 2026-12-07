@@ -108,7 +108,6 @@ public partial class App : System.Windows.Application, IDisposable
             Dispatcher,
             FreshnessTickInterval,
             accountId => _accountUiController?.GetCurrentState(accountId),
-            accountId => _accountUiController?.IsEnabled(accountId) ?? false,
             _notificationFeed);
         if (_accountUiController is null)
         {

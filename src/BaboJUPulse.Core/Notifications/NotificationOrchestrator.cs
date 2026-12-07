@@ -15,7 +15,7 @@ public sealed class NotificationOrchestrator
     private readonly Func<NotificationSnapshot>? _currentSnapshotProvider;
     private long? _lastSubmissionTimestamp;
     private int _rotation;
-    private bool _stopped;
+    private volatile bool _stopped;
 
     /// <param name="currentSnapshotProvider">
     /// An optional narrow publication fence. When supplied, the orchestrator revalidates
@@ -91,6 +91,11 @@ public sealed class NotificationOrchestrator
 
             _lastSubmissionTimestamp = admissionSnapshot.MonotonicTicks;
             _policy.Accept(candidate, admissionSnapshot.Now, admissionSnapshot.MonotonicTicks);
+            if (_stopped)
+            {
+                return [];
+            }
+
             try
             {
                 _ = _sink.Publish(new NotificationMessage(

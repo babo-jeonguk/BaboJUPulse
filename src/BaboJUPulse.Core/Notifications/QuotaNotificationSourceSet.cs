@@ -15,9 +15,10 @@ namespace BaboJUPulse.Core.Notifications;
 /// A numeric runtime generation is also retained after a local invalidation or removal,
 /// so a late read from a retired generation cannot resurrect an earlier lifecycle. A
 /// coherent lifecycle version rejects an in-flight read captured before a later local
-/// disable or failure even when the runtime generation is unchanged. A genuinely new
-/// activation advances the session-local generation and is accepted even when its content
-/// time is older. Removal retains only the generation fence, not the stale source;
+/// disable or failure within the same runtime generation. A genuinely new activation
+/// advances the session-local generation, starts a new version baseline, and is accepted
+/// even when its content time is older. Removal retains only the generation fence, not the
+/// stale source;
 /// retained fences are bounded and trimmed independently of active sources. Equal content
 /// at the same receipt time remains the same evidence, while a newer local receipt can
 /// make a genuinely current passive observation eligible without turning a changed
@@ -97,6 +98,7 @@ public sealed class QuotaNotificationSourceSet
 
         var nextGeneration = state.RuntimeGeneration;
         var nextVersion = state.LifecycleVersion;
+        var isNewGeneration = false;
         if (!_entries.TryGetValue(accountId, out var entry))
         {
             entry = new SourceEntry();
@@ -104,42 +106,49 @@ public sealed class QuotaNotificationSourceSet
         }
         else
         {
-            if (nextVersion > 0 &&
-                entry.HighestLifecycleVersion > 0 &&
-                nextVersion < entry.HighestLifecycleVersion)
-            {
-                // An in-flight read captured before a later local invalidation cannot
-                // resurrect the older enabled state, even when its generation is unchanged.
-                return;
-            }
+            isNewGeneration = nextGeneration is { } candidateGeneration &&
+                (entry.HighestGeneration is not { } highestGeneration ||
+                    candidateGeneration > highestGeneration);
 
-            if (nextGeneration is { } next &&
-                entry.HighestGeneration is { } highest &&
-                next < highest)
+            if (!isNewGeneration)
             {
-                // A retired or superseded generation cannot overwrite a known later
-                // lifecycle, even when an enabled transition or missing current source
-                // would otherwise look acceptable.
-                return;
-            }
-
-            if (entry.Source is null)
-            {
-                if (nextGeneration is not { } activation)
+                if (nextVersion > 0 &&
+                    entry.HighestLifecycleVersion > 0 &&
+                    nextVersion < entry.HighestLifecycleVersion)
                 {
-                    // A local state without a generation is not evidence of a new
-                    // activation after removal. Only a later generation can rebind the
-                    // account.
+                    // An in-flight read captured before a later local invalidation cannot
+                    // resurrect the older enabled state within the same lifecycle.
                     return;
                 }
 
-                if (entry.HighestGeneration is { } retired &&
-                    activation <= retired)
+                if (nextGeneration is { } next &&
+                    entry.HighestGeneration is { } highest &&
+                    next < highest)
                 {
+                    // A retired or superseded generation cannot overwrite a known later
+                    // lifecycle, even when an enabled transition or missing current source
+                    // would otherwise look acceptable.
                     return;
                 }
 
-                _retiredOrder.Remove(accountId);
+                if (entry.Source is null)
+                {
+                    if (nextGeneration is not { } activation)
+                    {
+                        // A local state without a generation is not evidence of a new
+                        // activation after removal. Only a later generation can rebind the
+                        // account.
+                        return;
+                    }
+
+                    if (entry.HighestGeneration is { } retired &&
+                        activation <= retired)
+                    {
+                        return;
+                    }
+
+                    _retiredOrder.Remove(accountId);
+                }
             }
         }
 
@@ -156,7 +165,9 @@ public sealed class QuotaNotificationSourceSet
         }
 
         var incoming = new NotificationQuotaSource(state.Account, isEnabled, incomingState);
-        if (entry.Source is { } current && !Supersedes(current, incoming))
+        if (!isNewGeneration &&
+            entry.Source is { } current &&
+            !Supersedes(current, incoming))
         {
             return;
         }
@@ -167,7 +178,14 @@ public sealed class QuotaNotificationSourceSet
             entry.HighestGeneration = generation;
         }
 
-        if (nextVersion > entry.HighestLifecycleVersion)
+        if (isNewGeneration)
+        {
+            // A replacement runtime has its own lifecycle counter, so adopting a newer
+            // generation also starts a new version baseline instead of keeping the retired
+            // runtime's larger value.
+            entry.HighestLifecycleVersion = nextVersion;
+        }
+        else if (nextVersion > entry.HighestLifecycleVersion)
         {
             entry.HighestLifecycleVersion = nextVersion;
         }
@@ -286,16 +304,10 @@ public sealed class QuotaNotificationSourceSet
             return true;
         }
 
-        // A real re-enable starts a new runtime generation. A same-generation enabled
-        // publication is an in-flight read from before the disable and cannot turn the
-        // Account back on. A newer version without a generation is accepted only when it
-        // is genuinely newer.
-        if (existing.State?.RuntimeGeneration is { } currentRetired &&
-            incoming.State?.RuntimeGeneration is { } nextActivation)
-        {
-            return nextActivation > currentRetired;
-        }
-
+        // A newer runtime generation is accepted before this helper is reached. Within the
+        // same generation, allow a genuinely newer lifecycle version to recover a temporary
+        // invalidation, but reject a same-generation in-flight enabled read from before the
+        // disable.
         var currentVersion = existing.State?.LifecycleVersion ?? 0;
         var nextVersion = incoming.State?.LifecycleVersion ?? 0;
         return nextVersion > currentVersion;

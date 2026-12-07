@@ -324,7 +324,10 @@ public sealed class QuotaNotificationSourceSetTests
     public void RemovalRetainsGenerationFenceAndAcceptsOnlyANewerGeneration()
     {
         var sources = new QuotaNotificationSourceSet();
-        sources.Publish(Account.AccountId, State(Start.AddMinutes(1), generation: 5), isEnabled: true);
+        sources.Publish(
+            Account.AccountId,
+            State(Start.AddMinutes(1), generation: 5, lifecycleVersion: 6),
+            isEnabled: true);
 
         sources.Publish(Account.AccountId, state: null, isEnabled: false);
         sources.Publish(Account.AccountId, State(Start.AddMinutes(2), generation: 4), isEnabled: true);
@@ -336,6 +339,71 @@ public sealed class QuotaNotificationSourceSetTests
         var source = Assert.Single(sources.ActiveSources);
         Assert.Equal(6, source.State?.RuntimeGeneration);
         Assert.Equal(Start, source.State?.Observation?.ObservedAt);
+    }
+
+    [Fact]
+    public void ReplacementGenerationStartsANewLifecycleVersionBaseline()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(
+            Account.AccountId,
+            State(Start.AddMinutes(1), generation: 5, lifecycleVersion: 6),
+            isEnabled: true);
+        sources.Publish(Account.AccountId, state: null, isEnabled: false);
+
+        // A new AccountRuntime has its own lifecycle counter, so its lower version must not
+        // be compared with the retired runtime's larger value once the generation advances.
+        sources.Publish(
+            Account.AccountId,
+            State(Start, generation: 6, lifecycleVersion: 2),
+            isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.Equal(6, source.State?.RuntimeGeneration);
+        Assert.Equal(2, source.State?.LifecycleVersion);
+
+        sources.Publish(
+            Account.AccountId,
+            State(Start.AddSeconds(1), generation: 6, lifecycleVersion: 2),
+            isEnabled: true);
+        Assert.Equal(Start.AddSeconds(1), Assert.Single(sources.ActiveSources).State?.Observation?.ObservedAt);
+
+        sources.Publish(
+            Account.AccountId,
+            State(Start.AddMinutes(3), generation: 5, lifecycleVersion: 7),
+            isEnabled: true);
+        Assert.Equal(6, Assert.Single(sources.ActiveSources).State?.RuntimeGeneration);
+    }
+
+    [Fact]
+    public void SameGenerationReEnableRequiresANewerLifecycleVersion()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(
+            Account.AccountId,
+            State(Start, generation: 5, lifecycleVersion: 5),
+            isEnabled: true);
+        sources.Publish(
+            Account.AccountId,
+            State(
+                Start,
+                generation: 5,
+                lifecycleVersion: 6,
+                isSuspended: true,
+                status: QuotaRefreshStatus.Waiting),
+            isEnabled: false);
+
+        sources.Publish(
+            Account.AccountId,
+            State(Start, generation: 5, lifecycleVersion: 5),
+            isEnabled: true);
+        Assert.False(Assert.Single(sources.ActiveSources).IsEnabled);
+
+        sources.Publish(
+            Account.AccountId,
+            State(Start, generation: 5, lifecycleVersion: 7),
+            isEnabled: true);
+        Assert.True(Assert.Single(sources.ActiveSources).IsEnabled);
     }
 
     [Fact]

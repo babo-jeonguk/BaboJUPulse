@@ -40,11 +40,12 @@ public sealed record QuotaAccountState
     public long? RuntimeGeneration { get; init; }
 
     /// <summary>
-    /// A session-local, monotonically increasing lifecycle version assigned when the runtime
-    /// captures a coherent state/enablement snapshot. It is not persisted and does not
-    /// replace <see cref="RuntimeGeneration"/>; a consumer uses it to reject an in-flight read
-    /// that is older than a later local invalidation. Zero means the publication is not
-    /// versioned.
+    /// A session-local lifecycle version assigned when one runtime captures a coherent
+    /// state/enablement snapshot. It increases within that runtime instance, is not
+    /// persisted, and does not replace <see cref="RuntimeGeneration"/>; a consumer orders it
+    /// only within the same generation so an in-flight read cannot predate a later local
+    /// invalidation. A replacement runtime starts a new baseline. Zero means the publication
+    /// is not versioned.
     /// </summary>
     public long LifecycleVersion { get; init; }
 

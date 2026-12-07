@@ -330,24 +330,24 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             if (!_enabled && _localState is { } local)
             {
                 _localState = local with { Account = account };
-                localSnapshot = _localState;
+                localSnapshot = _publicationGate.Annotate(_localState);
             }
             else if (_coordinator is null && _localState is { } state)
             {
                 _localState = state with { Account = account };
-                localSnapshot = _localState;
+                localSnapshot = _publicationGate.Annotate(_localState);
             }
         }
 
         if (localSnapshot is not null)
         {
-            var annotated = _publicationGate.Annotate(
+            _publish(
                 localSnapshot with
                 {
                     IsEnabled = localEnabled,
                     LifecycleVersion = localVersion,
-                });
-            _publish(annotated, localEnabled);
+                },
+                localEnabled);
             return;
         }
 
@@ -595,7 +595,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 {
                     Observation = observation,
                 };
-                localState = _localState;
+                localState = _publicationGate.Annotate(_localState);
             }
             else
             {
@@ -609,13 +609,13 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             return;
         }
 
-        var annotated = _publicationGate.Annotate(
+        _publish(
             localState with
             {
                 IsEnabled = enabled,
                 LifecycleVersion = version,
-            });
-        _publish(annotated, enabled);
+            },
+            enabled);
     }
 
     private void SetLifecycleLocked(bool enabled)

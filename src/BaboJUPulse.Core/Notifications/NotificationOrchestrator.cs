@@ -12,14 +12,22 @@ public sealed class NotificationOrchestrator
     private readonly NotificationPolicy _policy;
     private readonly INotificationSink _sink;
     private readonly TimeSpan _minimumGlobalInterval;
+    private readonly Func<NotificationSnapshot>? _currentSnapshotProvider;
     private long? _lastSubmissionTimestamp;
     private int _rotation;
     private bool _stopped;
 
+    /// <param name="currentSnapshotProvider">
+    /// An optional narrow publication fence. When supplied, the orchestrator revalidates
+    /// each selected candidate against the current bounded publications immediately before
+    /// admission to the sink, rather than against the detached evaluation snapshot alone.
+    /// The provider must not perform provider, storage, or UI work.
+    /// </param>
     public NotificationOrchestrator(
         NotificationPolicy policy,
         INotificationSink sink,
-        NotificationPolicyOptions? options = null)
+        NotificationPolicyOptions? options = null,
+        Func<NotificationSnapshot>? currentSnapshotProvider = null)
     {
         ArgumentNullException.ThrowIfNull(policy);
         ArgumentNullException.ThrowIfNull(sink);
@@ -27,6 +35,7 @@ public sealed class NotificationOrchestrator
         _policy = policy;
         _sink = sink;
         _minimumGlobalInterval = (options ?? NotificationPolicyOptions.Default).GlobalMinimumInterval;
+        _currentSnapshotProvider = currentSnapshotProvider;
     }
 
     /// <summary>
@@ -58,13 +67,20 @@ public sealed class NotificationOrchestrator
         for (var offset = 0; offset < ordered.Length; offset++)
         {
             var candidate = ordered[(start + offset) % ordered.Length];
-            if (!_policy.Validate(candidate, snapshot))
+
+            // Re-read the narrow publication state immediately before admission. A
+            // disablement, removal, newer observation, or continuity break that became
+            // known after the evaluation snapshot rejects the candidate instead of
+            // displaying stale values. This does not claim atomicity with the OS after a
+            // submission is admitted.
+            var admissionSnapshot = _currentSnapshotProvider?.Invoke() ?? snapshot;
+            if (!_policy.Validate(candidate, admissionSnapshot))
             {
                 continue;
             }
 
-            _lastSubmissionTimestamp = snapshot.MonotonicTicks;
-            _policy.Accept(candidate, snapshot.Now, snapshot.MonotonicTicks);
+            _lastSubmissionTimestamp = admissionSnapshot.MonotonicTicks;
+            _policy.Accept(candidate, admissionSnapshot.Now, admissionSnapshot.MonotonicTicks);
             try
             {
                 _ = _sink.Publish(new NotificationMessage(

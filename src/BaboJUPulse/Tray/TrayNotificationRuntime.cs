@@ -43,7 +43,8 @@ internal sealed class TrayNotificationRuntime
     internal TrayNotificationRuntime(
         TrayIconHost trayIcon,
         NotificationPreferences initialPreferences,
-        NotificationPolicyOptions? options = null)
+        NotificationPolicyOptions? options = null,
+        Func<NotificationSnapshot>? currentSnapshotProvider = null)
     {
         ArgumentNullException.ThrowIfNull(trayIcon);
         ArgumentNullException.ThrowIfNull(initialPreferences);
@@ -53,7 +54,8 @@ internal sealed class TrayNotificationRuntime
         _orchestrator = new NotificationOrchestrator(
             _policy,
             new TrayIconNotificationSink(trayIcon),
-            effectiveOptions);
+            effectiveOptions,
+            currentSnapshotProvider);
     }
 
     public void Observe(NotificationSnapshot snapshot)

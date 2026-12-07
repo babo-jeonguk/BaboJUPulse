@@ -77,6 +77,25 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 ? _localState
                 : _coordinator?.GetState() ?? _localState);
 
+    /// <summary>
+    /// Reads the current state and enablement as one coherent freshness snapshot. A caller
+    /// must not pair a state from one read with an enablement flag from a separate read
+    /// while a provider publication or local invalidation may be running.
+    /// </summary>
+    public QuotaAccountLifecycleSnapshot GetCurrentSnapshot()
+    {
+        lock (_stateGate)
+        {
+            var enabled = _enabled;
+            var state = !enabled && _localState is not null
+                ? _localState
+                : _coordinator?.GetState() ?? _localState;
+            return new QuotaAccountLifecycleSnapshot(
+                _publicationGate.Annotate(state),
+                enabled);
+        }
+    }
+
     public bool TryRequestRefresh(QuotaRefreshTrigger trigger) =>
         _enabled && _coordinator?.RequestRefresh(trigger) == true;
 

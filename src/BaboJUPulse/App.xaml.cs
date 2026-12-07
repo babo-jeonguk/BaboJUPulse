@@ -107,8 +107,7 @@ public partial class App : System.Windows.Application, IDisposable
             _trayIcon,
             Dispatcher,
             FreshnessTickInterval,
-            accountId => _accountUiController?.GetCurrentState(accountId),
-            accountId => _accountUiController?.IsEnabled(accountId) ?? false,
+            accountId => _accountUiController?.GetCurrentSnapshot(accountId),
             _notificationFeed);
         if (_accountUiController is null)
         {

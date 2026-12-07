@@ -1,3 +1,4 @@
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Quotas;
 
@@ -166,7 +167,7 @@ public sealed class QuotaNotificationSourceSetTests
         var source = Assert.Single(sources.ActiveSources);
         Assert.False(source.IsEnabled);
         Assert.True(source.State?.IsSuspended);
-        Assert.Null(source.State?.RuntimeGeneration);
+        Assert.Equal(5, source.State?.RuntimeGeneration);
     }
 
     [Fact]
@@ -201,6 +202,149 @@ public sealed class QuotaNotificationSourceSetTests
         Assert.Same(current, Assert.Single(sources.ActiveSources));
     }
 
+    [Fact]
+    public void LocalDisableThenRetiredGenerationCannotResurrect()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(1), generation: 5), isEnabled: true);
+
+        sources.Publish(
+            Account.AccountId,
+            State(
+                Start,
+                generation: null,
+                isSuspended: true,
+                status: QuotaRefreshStatus.Waiting),
+            isEnabled: false);
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(2), generation: 4), isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.False(source.IsEnabled);
+        Assert.Equal(5, source.State?.RuntimeGeneration);
+        Assert.True(source.State?.IsSuspended);
+    }
+
+    [Fact]
+    public void LocalFailureThenRetiredGenerationCannotResurrect()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(1), generation: 5), isEnabled: true);
+
+        sources.Publish(
+            Account.AccountId,
+            State(
+                Start,
+                generation: null,
+                isSuspended: true,
+                status: QuotaRefreshStatus.BindingUnavailable),
+            isEnabled: true);
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(2), generation: 4), isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.True(source.State?.IsSuspended);
+        Assert.Equal(QuotaRefreshStatus.BindingUnavailable, source.State?.Status);
+        Assert.Equal(5, source.State?.RuntimeGeneration);
+    }
+
+    [Fact]
+    public void RemovalRetainsGenerationFenceAndAcceptsOnlyANewerGeneration()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(1), generation: 5), isEnabled: true);
+
+        sources.Publish(Account.AccountId, state: null, isEnabled: false);
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(2), generation: 4), isEnabled: true);
+
+        Assert.Empty(sources.ActiveSources);
+
+        sources.Publish(Account.AccountId, State(Start, generation: 6), isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.Equal(6, source.State?.RuntimeGeneration);
+        Assert.Equal(Start, source.State?.Observation?.ObservedAt);
+    }
+
+    [Fact]
+    public void GenuineSameGenerationRecoveryWithANewerReceiptBecomesEligible()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start, generation: 5), isEnabled: true);
+        sources.Publish(
+            Account.AccountId,
+            State(
+                Start,
+                generation: null,
+                isSuspended: true,
+                status: QuotaRefreshStatus.BindingUnavailable),
+            isEnabled: true);
+
+        sources.Publish(
+            Account.AccountId,
+            State(Start, generation: 5, acquiredAt: Start.AddSeconds(1)),
+            isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.True(source.IsEnabled);
+        Assert.Equal(5, source.State?.RuntimeGeneration);
+        Assert.Equal(Start, source.State?.Observation?.ObservedAt);
+    }
+
+    [Fact]
+    public void IdenticalEvidenceAtTheSameReceiptDoesNotResurrectInvalidation()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start, generation: 5), isEnabled: true);
+        sources.Publish(
+            Account.AccountId,
+            State(Start, generation: 5, isStale: true),
+            isEnabled: true);
+
+        sources.Publish(Account.AccountId, State(Start, generation: 5), isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        Assert.True(source.State?.IsStale);
+    }
+
+    [Fact]
+    public void SiblingAccountFencesAreIndependent()
+    {
+        var sibling = new QuotaAccount(
+            new QuotaAccountId(Guid.Parse("22222222-2222-2222-2222-222222222222")),
+            new ProviderId("codex"),
+            "Sibling",
+            QuotaAuthorizationKind.DelegatedProviderLogin);
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(1), generation: 5), isEnabled: true);
+        sources.Publish(sibling.AccountId, StateFor(sibling, Start.AddMinutes(1), generation: 1), isEnabled: true);
+
+        sources.Publish(Account.AccountId, state: null, isEnabled: false);
+        sources.Publish(Account.AccountId, State(Start.AddMinutes(2), generation: 4), isEnabled: true);
+
+        var current = Assert.Single(sources.ActiveSources);
+        Assert.Equal(sibling.AccountId, current.Account.AccountId);
+        Assert.Equal(1, current.State?.RuntimeGeneration);
+    }
+
+    [Fact]
+    public void RetainedGenerationFencesAreBounded()
+    {
+        var sources = new QuotaNotificationSourceSet();
+
+        for (var index = 0; index < ProviderEnrollmentPolicy.MaximumAccounts + 8; index++)
+        {
+            var account = new QuotaAccount(
+                new QuotaAccountId(Guid.NewGuid()),
+                new ProviderId("codex"),
+                $"Account {index}",
+                QuotaAuthorizationKind.DelegatedProviderLogin);
+            sources.Publish(account.AccountId, StateFor(account, Start, generation: index + 1), isEnabled: true);
+            sources.Publish(account.AccountId, state: null, isEnabled: false);
+        }
+
+        Assert.Empty(sources.ActiveSources);
+        Assert.True(sources.RetainedGenerationCount <= ProviderEnrollmentPolicy.MaximumAccounts);
+    }
+
     private static QuotaAccountState State(
         DateTimeOffset observedAt,
         long? generation,
@@ -208,7 +352,29 @@ public sealed class QuotaNotificationSourceSetTests
         bool isStale = false,
         bool isSuspended = false,
         QuotaReadFailure? failure = null,
-        QuotaRefreshStatus status = QuotaRefreshStatus.Ready)
+        QuotaRefreshStatus status = QuotaRefreshStatus.Ready,
+        DateTimeOffset? acquiredAt = null) =>
+        StateFor(
+            Account,
+            observedAt,
+            generation,
+            consumedPercent,
+            isStale,
+            isSuspended,
+            failure,
+            status,
+            acquiredAt);
+
+    private static QuotaAccountState StateFor(
+        QuotaAccount account,
+        DateTimeOffset observedAt,
+        long? generation,
+        decimal consumedPercent = 95m,
+        bool isStale = false,
+        bool isSuspended = false,
+        QuotaReadFailure? failure = null,
+        QuotaRefreshStatus status = QuotaRefreshStatus.Ready,
+        DateTimeOffset? acquiredAt = null)
     {
         var windows = new[]
         {
@@ -225,12 +391,12 @@ public sealed class QuotaNotificationSourceSetTests
 
         return new QuotaAccountState
         {
-            Account = Account,
+            Account = account,
             Observation = QuotaObservation.WithProviderSource(
-                Account,
+                account,
                 new QuotaSource("Fake", "1", QuotaDeliveryMode.OnDemand),
                 observedAt,
-                observedAt,
+                acquiredAt ?? observedAt,
                 windows,
                 bankedResets: null,
                 planLabel: null),

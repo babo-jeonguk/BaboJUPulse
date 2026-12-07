@@ -19,8 +19,7 @@ internal sealed class TrayUiUpdater
     private readonly TrayIconHost _trayIcon;
     private readonly Dispatcher _dispatcher;
     private readonly LatestMetricPublicationBuffer _publications = new();
-    private readonly Func<QuotaAccountId, QuotaAccountState?>? _quotaStateProvider;
-    private readonly Func<QuotaAccountId, bool>? _quotaEnabledProvider;
+    private readonly Func<QuotaAccountId, QuotaAccountLifecycleSnapshot?>? _quotaSnapshotProvider;
     private readonly TrayNotificationFeed? _notifications;
     private readonly DispatcherTimer _freshnessTimer;
     private volatile bool _stopped;
@@ -30,8 +29,7 @@ internal sealed class TrayUiUpdater
         TrayIconHost trayIcon,
         Dispatcher dispatcher,
         TimeSpan freshnessTickInterval,
-        Func<QuotaAccountId, QuotaAccountState?>? quotaStateProvider = null,
-        Func<QuotaAccountId, bool>? quotaEnabledProvider = null,
+        Func<QuotaAccountId, QuotaAccountLifecycleSnapshot?>? quotaSnapshotProvider = null,
         TrayNotificationFeed? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
@@ -41,8 +39,7 @@ internal sealed class TrayUiUpdater
         _viewModel = viewModel;
         _trayIcon = trayIcon;
         _dispatcher = dispatcher;
-        _quotaStateProvider = quotaStateProvider;
-        _quotaEnabledProvider = quotaEnabledProvider;
+        _quotaSnapshotProvider = quotaSnapshotProvider;
         _notifications = notifications;
         _freshnessTimer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher)
         {
@@ -126,15 +123,16 @@ internal sealed class TrayUiUpdater
         }
 
         _viewModel.RefreshFreshness();
-        if (_quotaStateProvider is not null)
+        if (_quotaSnapshotProvider is not null)
         {
             foreach (var item in _viewModel.AccountList.Items.ToArray())
             {
-                if (_quotaStateProvider(item.AccountId) is { } state)
+                if (_quotaSnapshotProvider(item.AccountId) is { State: { } state } snapshot)
                 {
-                    var enabled = _quotaEnabledProvider?.Invoke(item.AccountId) ?? false;
-                    _notifications?.PublishQuota(item.AccountId, state, enabled);
-                    _viewModel.UpdateQuota(item.AccountId, state, enabled);
+                    // One coherent read keeps the published state and enablement from the
+                    // same lifecycle moment while provider publication can run concurrently.
+                    _notifications?.PublishQuota(item.AccountId, state, snapshot.IsEnabled);
+                    _viewModel.UpdateQuota(item.AccountId, state, snapshot.IsEnabled);
                 }
             }
         }

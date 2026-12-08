@@ -175,6 +175,29 @@ public sealed class TrayPopupAccountListTests
     }
 
     [Fact]
+    public void RepublishedExistingAccountDoesNotClearCollectionRecoveryNotice()
+    {
+        var viewModel = CreateViewModel();
+        var accountId = QuotaAccountId.New();
+        viewModel.UpdateQuota(
+            accountId,
+            State(accountId, "existing", "codex", QuotaRefreshStatus.Ready),
+            isEnabled: true);
+        viewModel.ShowAccountCollectionNotice("The saved account collection needs recovery.");
+
+        viewModel.UpdateQuota(
+            accountId,
+            State(accountId, "existing", "codex", QuotaRefreshStatus.Ready),
+            isEnabled: true);
+        viewModel.RefreshFreshness();
+
+        Assert.True(viewModel.HasAccountCollectionNotice);
+        Assert.Equal(
+            "The saved account collection needs recovery.",
+            viewModel.AccountCollectionNoticeText);
+    }
+
+    [Fact]
     public void TransientActionNoticeStillClearsWithoutASelection()
     {
         var viewModel = CreateViewModel();

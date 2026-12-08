@@ -245,6 +245,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
     public void UpdateQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
+        var hadAccounts = AccountList.Items.Count > 0;
         var wasSelected = AccountList.SelectedAccountId == accountId.Value;
         AccountList.Update(accountId, state, isEnabled);
         if (AccountList.Items.Count == 0)
@@ -253,7 +254,11 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
             return;
         }
 
-        ClearAccountCollectionNotice();
+        if (!hadAccounts)
+        {
+            ClearAccountCollectionNotice();
+        }
+
         if (wasSelected || AccountList.SelectedAccount is not null)
         {
             RenderSelectedQuota();

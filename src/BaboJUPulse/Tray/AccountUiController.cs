@@ -63,12 +63,15 @@ internal sealed class AccountUiController : IDisposable
         var load = await _accountManager.LoadAsync(linked.Token).ConfigureAwait(true);
         if (load.IsReadOnly)
         {
-            _viewModel.ShowQuotaUnavailable(
-                "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.");
+            _viewModel.ShowQuotaUnavailable(AccountManager.ReadOnlyCollectionRecoveryMessage);
         }
         else if (load.Accounts.Count == 0)
         {
             _viewModel.ShowQuotaUnavailable("No accounts configured. Add an account to monitor provider quota.");
+        }
+        else
+        {
+            _viewModel.ClearAccountCollectionNotice();
         }
     }
 
@@ -98,6 +101,9 @@ internal sealed class AccountUiController : IDisposable
 
     internal void ShowMessage(string message) =>
         _ = _dispatcher.InvokeAsync(() => _viewModel.ShowQuotaNotice(message));
+
+    internal void ShowAccountCollectionNotice(string message) =>
+        _ = _dispatcher.InvokeAsync(() => _viewModel.ShowAccountCollectionNotice(message));
 
     public void Dispose()
     {
@@ -156,6 +162,7 @@ internal sealed class AccountUiController : IDisposable
             _accountManager,
             _popup,
             ShowMessage,
+            ShowAccountCollectionNotice,
             _enrollmentFlow,
             _lifetime.Token).ConfigureAwait(true);
 

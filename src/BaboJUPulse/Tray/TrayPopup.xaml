@@ -141,6 +141,11 @@
             <TextBlock Text="Accounts"
                        FontWeight="SemiBold"
                        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+            <TextBlock Text="{Binding AccountCollectionNoticeText}"
+                       Margin="0,4,0,0"
+                       Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
+                       TextWrapping="Wrap"
+                       Visibility="{Binding HasAccountCollectionNotice, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <TextBlock Text="{Binding Quota.NoticeText}"
                        Margin="0,4,0,0"
                        Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"

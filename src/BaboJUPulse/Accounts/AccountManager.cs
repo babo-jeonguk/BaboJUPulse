@@ -16,6 +16,9 @@ public sealed record AccountProviderChoice(
 /// </summary>
 internal sealed class AccountManager : IDisposable
 {
+    internal const string ReadOnlyCollectionRecoveryMessage =
+        "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.";
+
     private readonly LocalAccountStore _store;
     private readonly AccountRuntimeSet _runtimes;
     private readonly AccountEnrollmentCoordinator _enrollment;
@@ -87,7 +90,7 @@ internal sealed class AccountManager : IDisposable
         ArgumentNullException.ThrowIfNull(load);
         if (load.IsReadOnly)
         {
-            return "The saved account collection needs recovery before another account can be added.";
+            return ReadOnlyCollectionRecoveryMessage;
         }
 
         if (load.Accounts.Count >= ProviderEnrollmentPolicy.MaximumAccounts)

@@ -139,6 +139,77 @@ public sealed class TrayPopupAccountListTests
         Assert.Equal("Stale", viewModel.AccountList.Items[1].StatusText);
     }
 
+    [Fact]
+    public void CollectionRecoveryNoticeSurvivesUnavailableRenderingAndFreshness()
+    {
+        var viewModel = CreateViewModel();
+        const string message =
+            "The saved account collection needs recovery. Quota monitoring is paused; no account was changed.";
+
+        viewModel.ShowQuotaNotice("A transient account action notice.");
+        viewModel.ShowQuotaUnavailable(message);
+        viewModel.RefreshFreshness();
+        viewModel.RefreshFreshness();
+
+        Assert.True(viewModel.HasAccountCollectionNotice);
+        Assert.Equal(message, viewModel.AccountCollectionNoticeText);
+        Assert.False(viewModel.Quota.HasNotice);
+        Assert.Empty(viewModel.Quota.NoticeText);
+    }
+
+    [Fact]
+    public void HealthyAccountPublicationClearsAStaleCollectionRecoveryNotice()
+    {
+        var viewModel = CreateViewModel();
+        viewModel.ShowQuotaUnavailable("The saved account collection needs recovery.");
+        var accountId = QuotaAccountId.New();
+
+        viewModel.UpdateQuota(
+            accountId,
+            State(accountId, "healthy", "codex", QuotaRefreshStatus.Ready),
+            isEnabled: true);
+
+        Assert.False(viewModel.HasAccountCollectionNotice);
+        Assert.Empty(viewModel.AccountCollectionNoticeText);
+        Assert.True(viewModel.Quota.IsConfigured);
+    }
+
+    [Fact]
+    public void RepublishedExistingAccountDoesNotClearCollectionRecoveryNotice()
+    {
+        var viewModel = CreateViewModel();
+        var accountId = QuotaAccountId.New();
+        viewModel.UpdateQuota(
+            accountId,
+            State(accountId, "existing", "codex", QuotaRefreshStatus.Ready),
+            isEnabled: true);
+        viewModel.ShowAccountCollectionNotice("The saved account collection needs recovery.");
+
+        viewModel.UpdateQuota(
+            accountId,
+            State(accountId, "existing", "codex", QuotaRefreshStatus.Ready),
+            isEnabled: true);
+        viewModel.RefreshFreshness();
+
+        Assert.True(viewModel.HasAccountCollectionNotice);
+        Assert.Equal(
+            "The saved account collection needs recovery.",
+            viewModel.AccountCollectionNoticeText);
+    }
+
+    [Fact]
+    public void TransientActionNoticeStillClearsWithoutASelection()
+    {
+        var viewModel = CreateViewModel();
+
+        viewModel.ShowQuotaNotice("The account was removed.");
+        viewModel.RefreshFreshness();
+
+        Assert.False(viewModel.Quota.HasNotice);
+        Assert.Empty(viewModel.Quota.NoticeText);
+        Assert.False(viewModel.HasAccountCollectionNotice);
+    }
+
     private static TrayPopupViewModel CreateViewModel() =>
         new(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
 

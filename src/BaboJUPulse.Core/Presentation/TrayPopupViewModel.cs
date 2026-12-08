@@ -29,7 +29,9 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     private string _gpuAccessibleName = "GPU metrics not yet available";
     private string _trayText = "BaboJUPulse";
     private string _preferencesNotice = string.Empty;
+    private string _accountCollectionNoticeText = string.Empty;
     private bool _hasPreferencesNotice;
+    private bool _hasAccountCollectionNotice;
     private CpuUtilizationReading? _cpuReading;
     private RamUsageReading? _ramReading;
     private GpuMetricsReading? _gpuReading;
@@ -180,6 +182,22 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         private set => SetField(ref _hasPreferencesNotice, value);
     }
 
+    /// <summary>
+    /// Persistent state of the local **Account Collection**. It is independent of the
+    /// selected-account quota detail and of transient action notices.
+    /// </summary>
+    public string AccountCollectionNoticeText
+    {
+        get => _accountCollectionNoticeText;
+        private set => SetField(ref _accountCollectionNoticeText, value);
+    }
+
+    public bool HasAccountCollectionNotice
+    {
+        get => _hasAccountCollectionNotice;
+        private set => SetField(ref _hasAccountCollectionNotice, value);
+    }
+
     public void ShowPreferencesNotice(string? message)
     {
         PreferencesNotice = string.IsNullOrWhiteSpace(message) ? string.Empty : message;
@@ -227,12 +245,18 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
     public void UpdateQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
+        var hadAccounts = AccountList.Items.Count > 0;
         var wasSelected = AccountList.SelectedAccountId == accountId.Value;
         AccountList.Update(accountId, state, isEnabled);
         if (AccountList.Items.Count == 0)
         {
             Quota.Clear();
             return;
+        }
+
+        if (!hadAccounts)
+        {
+            ClearAccountCollectionNotice();
         }
 
         if (wasSelected || AccountList.SelectedAccount is not null)
@@ -243,11 +267,31 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
     public void ShowQuotaUnavailable(string message)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
         AccountList.ClearSelection();
         Quota.ShowUnavailable(message);
+        ShowAccountCollectionNotice(message);
     }
 
     public void ShowQuotaNotice(string message) => Quota.ShowNotice(message);
+
+    /// <summary>
+    /// Publishes a persistent collection-level notice. It replaces a transient action
+    /// notice so the same recovery reason is not shown twice.
+    /// </summary>
+    public void ShowAccountCollectionNotice(string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        Quota.ClearNotice();
+        AccountCollectionNoticeText = message;
+        HasAccountCollectionNotice = true;
+    }
+
+    public void ClearAccountCollectionNotice()
+    {
+        AccountCollectionNoticeText = string.Empty;
+        HasAccountCollectionNotice = false;
+    }
 
     public void RefreshFreshness()
     {

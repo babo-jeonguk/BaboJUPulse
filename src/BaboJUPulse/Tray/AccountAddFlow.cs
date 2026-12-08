@@ -15,12 +15,14 @@ internal static class AccountAddFlow
         AccountManager accountManager,
         Window owner,
         Action<string> showMessage,
+        Action<string> showAccountCollectionNotice,
         ProviderEnrollmentFlow enrollmentFlow,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(showMessage);
+        ArgumentNullException.ThrowIfNull(showAccountCollectionNotice);
         ArgumentNullException.ThrowIfNull(enrollmentFlow);
 
         IReadOnlyList<AccountProviderChoice> providers;
@@ -47,7 +49,16 @@ internal static class AccountAddFlow
                 return;
             }
 
-            showMessage(AccountManager.DescribeUnavailableProviders(load));
+            var message = AccountManager.DescribeUnavailableProviders(load);
+            if (load.IsReadOnly)
+            {
+                showAccountCollectionNotice(message);
+            }
+            else
+            {
+                showMessage(message);
+            }
+
             return;
         }
 

@@ -91,6 +91,69 @@ public sealed class AntigravityStatusLineParserTests : AntigravityCaptureTestBas
     }
 
     [Fact]
+    public async Task InvalidRawUtf8FailsClosedInConsumedIgnoredAndPropertyNameContent()
+    {
+        byte[][] cases =
+        [
+            [.. Encoding.UTF8.GetBytes("{\"email\":\"dev"), 0xFF, .. Encoding.UTF8.GetBytes("@example.com\",\"quota\":{}}")],
+            [.. Encoding.UTF8.GetBytes("{\"email\":\"developer@example.com\",\"quota\":{},\""), 0xFF, .. Encoding.UTF8.GetBytes("\":1}")],
+            [.. Encoding.UTF8.GetBytes("{\"email\":\"developer@example.com\",\"quota\":{},\"ignored\":{\"nested\":\""), 0xE2, 0x82, .. Encoding.UTF8.GetBytes("\"}}")],
+            [.. Encoding.UTF8.GetBytes("{\"email\":\"developer@example.com\",\"quota\":{},\"ignored\":{\"nested"), 0xFF, .. Encoding.UTF8.GetBytes("\":1}}")],
+        ];
+
+        foreach (var utf8 in cases)
+        {
+            var result = await ParseBytesAsync(utf8);
+            Assert.Equal(AntigravityParseOutcome.Malformed, result.Outcome);
+            Assert.Null(result.Payload);
+        }
+    }
+
+    [Fact]
+    public async Task MalformedEscapedUnicodeFailsClosedInConsumedIgnoredAndPropertyNameContent()
+    {
+        var cases = new[]
+        {
+            """{"email":"\uD800","quota":{}}""",
+            """{"email":"developer@example.com","\uD800":1,"quota":{}}""",
+            """{"email":"developer@example.com","quota":{},"ignored":"\uD800"}""",
+            """{"email":"\uDC00","quota":{}}""",
+        };
+
+        foreach (var json in cases)
+        {
+            var result = await ParseAsync(json);
+            Assert.Equal(AntigravityParseOutcome.Malformed, result.Outcome);
+            Assert.Null(result.Payload);
+        }
+    }
+
+    [Fact]
+    public async Task BomRemainsMalformed()
+    {
+        var result = await ParseBytesAsync(
+            [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(StatusLine(quota: FractionalQuota))]);
+
+        Assert.Equal(AntigravityParseOutcome.Malformed, result.Outcome);
+        Assert.Null(result.Payload);
+    }
+
+    [Fact]
+    public async Task ValidMultibyteUtf8PreservesNonAsciiContent()
+    {
+        var result = await ParseAsync(StatusLine(
+            planTier: "플랜 A",
+            conversationId: "대화-1",
+            quota: """{"버킷-가":{"remaining_fraction":0.25}}"""));
+
+        Assert.Equal(AntigravityParseOutcome.Success, result.Outcome);
+        var payload = Assert.IsType<AntigravityStatusLinePayload>(result.Payload);
+        Assert.Equal("플랜 A", payload.PlanTier);
+        Assert.Equal("대화-1", payload.ConversationId);
+        Assert.Equal("버킷-가", Assert.Single(payload.Buckets).Id);
+    }
+
+    [Fact]
     public async Task InvalidResetIsOmittedAndCountdownIsNeverUsed()
     {
         var result = await ParseAsync(StatusLine(
@@ -148,5 +211,11 @@ public sealed class AntigravityStatusLineParserTests : AntigravityCaptureTestBas
                 .Select(index => $"\"bucket-{index}\":{{\"remaining_fraction\":0.5}}"));
         var result = await ParseAsync(StatusLine(quota: "{" + buckets + "}"));
         Assert.Equal(AntigravityParseOutcome.Malformed, result.Outcome);
+    }
+
+    private static async Task<AntigravityParseResult> ParseBytesAsync(byte[] utf8)
+    {
+        using var input = new MemoryStream(utf8);
+        return await AntigravityStatusLineParser.ReadAsync(input, CancellationToken.None);
     }
 }

@@ -74,6 +74,10 @@ This slice owns no provider secret. When a future provider requires a user-suppl
 
 No credential-entry UI, general secret abstraction, or future-provider key flow is implemented in this slice. Adding one needs its own provider-specific work and review.
 
+### Related decision: Antigravity manual source
+
+[ADR-0016](0016-antigravity-manual-quota-refresh.md) records a provider-specific exception for new Antigravity enrollment. The result is an **Unverified Current CLI Sign-in Context**, not a verified subscription binding, and the existing passive email comparison marker cannot authenticate it. It does not change delegated login, binding, credential storage, rebinding, or removal rules for Codex, OpenCode Go, Claude Code, or legacy passive Antigravity records.
+
 ### Threat model and limits
 
 Windows Credential Manager and a user-scoped local file protect at rest against another local user, offline disk access, ordinary backup inspection, and casual disclosure. They do not protect against:

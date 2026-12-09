@@ -58,7 +58,7 @@ Account consent, binding, and removal stay explicit at a narrow enrollment seam.
 Future providers are candidates, not approved implementations:
 
 - **Claude Code:** passive status-line delivery during an active session. It has no account identity in the payload and cannot be asked for a fresh server value.
-- **Antigravity:** passive status-line buckets. It carries provider-defined bucket identifiers and requires coexistence with the user's single status-line command.
+- **Antigravity:** passive status-line buckets. It carries provider-defined bucket identifiers and requires coexistence with the user's single status-line command. [ADR-0010](0010-antigravity-passive-capture.md) records the accepted passive source; [ADR-0016](0016-antigravity-manual-quota-refresh.md) later accepts a manual-only source for new enrollment, which is not implemented.
 - **OpenCode Go:** a documented key-based HTTPS usage endpoint. It requires a user-supplied key and does not expose an identity endpoint.
 
 No second production adapter, provider registry, plugin loader, authentication framework, HTTP/stdio abstraction, or placeholder adapter is introduced by this decision.

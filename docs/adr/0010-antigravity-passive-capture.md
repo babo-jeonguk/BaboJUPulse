@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Deciders:** Maintainer
+- **Superseded in part by:** [ADR-0016](0016-antigravity-manual-quota-refresh.md) for the active-source deferral and the new-enrollment default only. This ADR remains the record for legacy passive Accounts.
 
 ## Context
 
@@ -117,7 +118,7 @@ Rejected. Concurrent sessions can repeat different cached values. Choosing the n
 
 ### Active `agy usage` polling
 
-Deferred. The command exists, but its structured schema is not documented, it has no documented account identity, each run refreshes from the backend, and automatic polling is not supported. It is not part of this passive slice.
+Deferred. The command exists, but its structured schema is not documented, it has no documented account identity, each run refreshes from the backend, and automatic polling is not supported. It is not part of this passive slice. [ADR-0016](0016-antigravity-manual-quota-refresh.md) later supersedes this deferral only for a bounded manual-only source; automatic polling remains deferred, and this ADR remains the legacy passive record.
 
 ### Automatic settings composition
 

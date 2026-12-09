@@ -78,6 +78,65 @@ public sealed class ClaudeCodeStatusLineParserTests
     }
 
     [Fact]
+    public void InvalidRawUtf8FailsClosedInConsumedIgnoredAndPropertyNameContent()
+    {
+        byte[][] cases =
+        [
+            [.. Encoding.UTF8.GetBytes("{\"session_id\":\"session-"), 0xFF, .. Encoding.UTF8.GetBytes("\",\"rate_limits\":{}}")],
+            [.. Encoding.UTF8.GetBytes("{\"session_id\":\"session-a\",\"rate_limits\":{},\""), 0xFF, .. Encoding.UTF8.GetBytes("\":1}")],
+            [.. Encoding.UTF8.GetBytes("{\"session_id\":\"session-a\",\"rate_limits\":{},\"ignored\":{\"nested\":\""), 0xE2, 0x82, .. Encoding.UTF8.GetBytes("\"}}")],
+            [.. Encoding.UTF8.GetBytes("{\"session_id\":\"session-a\",\"rate_limits\":{},\"ignored\":{\"nested"), 0xFF, .. Encoding.UTF8.GetBytes("\":1}}")],
+        ];
+
+        foreach (var utf8 in cases)
+        {
+            Assert.False(ClaudeCodeStatusLineParser.TryParse(utf8, out _));
+        }
+    }
+
+    [Fact]
+    public void MalformedEscapedUnicodeFailsClosedInConsumedIgnoredAndPropertyNameContent()
+    {
+        var cases = new[]
+        {
+            """{"session_id":"\uD800","rate_limits":{}}""",
+            """{"session_id":"session-a","\uD800":1,"rate_limits":{}}""",
+            """{"session_id":"session-a","rate_limits":{},"ignored":"\uD800"}""",
+            """{"session_id":"\uDC00","rate_limits":{}}""",
+        };
+
+        foreach (var json in cases)
+        {
+            Assert.False(ClaudeCodeStatusLineParser.TryParse(Encoding.UTF8.GetBytes(json), out _));
+        }
+    }
+
+    [Fact]
+    public void BomRemainsMalformed()
+    {
+        Assert.False(ClaudeCodeStatusLineParser.TryParse(
+            [
+                0xEF,
+                0xBB,
+                0xBF,
+                .. Encoding.UTF8.GetBytes("""{"session_id":"session-a","rate_limits":{}}"""),
+            ],
+            out _));
+    }
+
+    [Fact]
+    public void ValidMultibyteUtf8PreservesNonAsciiSessionId()
+    {
+        Assert.True(ClaudeCodeStatusLineParser.TryParse(
+            Encoding.UTF8.GetBytes(
+                """{"session_id":"세션-a","version":"2.1.312","rate_limits":{"five_hour":{"used_percentage":0}}}"""),
+            out var payload));
+        Assert.NotNull(payload);
+        Assert.Equal("세션-a", payload.SessionId);
+        Assert.Equal(0m, payload.FiveHour?.UsedPercentage);
+    }
+
+    [Fact]
     public void InvalidOptionalResetIsOmittedWithoutDiscardingTheWindow()
     {
         Assert.True(ClaudeCodeStatusLineParser.TryParse(

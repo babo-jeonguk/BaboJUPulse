@@ -1,5 +1,7 @@
+using System.Text;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
+using BaboJUPulse.Core.Quotas.PassiveCapture;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -54,6 +56,71 @@ public sealed class ClaudeCodeCaptureStoreTests : ClaudeCodeCaptureTestBase
     }
 
     [Fact]
+    public async Task InvalidEncodingLeavesExistingSnapshotAndMarkerUnchanged()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context) = ReadEnrollment(store);
+        await ForwardAsync(
+            store,
+            generation,
+            context,
+            """{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":12.5}}}""");
+
+        var paths = Paths(generation);
+        var expectedSnapshot = await File.ReadAllBytesAsync(paths.SnapshotPath);
+        var expectedMarker = await File.ReadAllBytesAsync(paths.MarkerPath);
+
+        foreach (var utf8 in InvalidEncodingCases())
+        {
+            await ForwardAsync(store, generation, context, utf8);
+        }
+
+        await AssertCaptureFilesUnchangedAsync(paths, expectedSnapshot, expectedMarker);
+        var read = store.Read(generation, context);
+        Assert.Null(read.Failure);
+        Assert.Equal(Start, read.Snapshot?.ContentReceivedAt);
+        Assert.Equal(Start, read.Snapshot?.LastReceivedAt);
+        Assert.Equal(1, read.Snapshot?.Sequence);
+    }
+
+    [Fact]
+    public async Task InvalidEncodingWithoutPriorSnapshotCreatesNothing()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context) = ReadEnrollment(store);
+        var paths = Paths(generation);
+        var expectedMarker = await File.ReadAllBytesAsync(paths.MarkerPath);
+
+        foreach (var utf8 in InvalidEncodingCases())
+        {
+            await ForwardAsync(store, generation, context, utf8);
+        }
+
+        await AssertNoSnapshotAndMarkerUnchangedAsync(paths, expectedMarker);
+    }
+
+    [Fact]
+    public async Task ValidMultibyteUtf8IsPersisted()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context) = ReadEnrollment(store);
+
+        await ForwardAsync(
+            store,
+            generation,
+            context,
+            """{"session_id":"세션-a","version":"2.1.312","rate_limits":{"five_hour":{"used_percentage":0}}}""");
+
+        var read = store.Read(generation, context);
+        Assert.Null(read.Failure);
+        Assert.NotNull(read.Snapshot);
+        Assert.Equal(
+            ClaudeCodeProducerMarker.Create(generation, context, "세션-a"),
+            read.Snapshot.ProducerMarker);
+        Assert.Equal(0m, read.Snapshot.FiveHour?.UsedPercentage);
+    }
+
+    [Fact]
     public void ProducerMarkerIsScopedToTheEnrollmentAndSession()
     {
         var generation = Guid.NewGuid();
@@ -67,6 +134,67 @@ public sealed class ClaudeCodeCaptureStoreTests : ClaudeCodeCaptureTestBase
         Assert.NotEqual(first, otherSession);
         Assert.NotEqual(first, otherEnrollment);
         Assert.Equal(ClaudeCodeProducerMarker.Length, first.Length);
+    }
+
+    [Fact]
+    public void InvalidEncodingInSnapshotAndMarkerFailsSafelyAsMalformed()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var snapshotJson = $$"""
+            {
+              "version": 2,
+              "generation": "{{generation:D}}",
+              "contextMarker": "{{context:D}}",
+              "producer": "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+              "cliVersion": "2.1.312",
+              "sequence": 1,
+              "lastReceivedAt": "{{Start:O}}",
+              "contentReceivedAt": "{{Start:O}}",
+              "conflict": false,
+              "windows": { "fiveHour": { "usedPercentage": 10 } },
+              "ignored": { "nested": "value" }
+            }
+            """;
+        var markerJson = $$"""
+            {
+              "version": 1,
+              "generation": "{{generation:D}}",
+              "contextMarker": "{{context:D}}"
+            }
+            """;
+        var snapshotCases = new[]
+        {
+            InvalidByteAt(snapshotJson, "value"),
+            InvalidByteAt(snapshotJson, "nested"),
+            InvalidByteAt(snapshotJson, "2.1.312"),
+            InvalidByteAt(snapshotJson, "cliVersion"),
+            Encoding.UTF8.GetBytes(snapshotJson.Replace("value", "\\uD800", StringComparison.Ordinal)),
+            [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(snapshotJson)],
+        };
+        var markerCases = new[]
+        {
+            InvalidByteAt(markerJson, "generation"),
+            InvalidByteAt(markerJson, "contextMarker"),
+            Encoding.UTF8.GetBytes(markerJson.Replace(generation.ToString("D"), "\\uD800", StringComparison.Ordinal)),
+            [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(markerJson)],
+        };
+
+        foreach (var utf8 in snapshotCases)
+        {
+            Assert.Equal(
+                ClaudeCodeSnapshotParseOutcome.Malformed,
+                ClaudeCodeCaptureSnapshotSerializer.TryRead(utf8, out var snapshot));
+            Assert.Null(snapshot);
+        }
+
+        foreach (var utf8 in markerCases)
+        {
+            Assert.Equal(
+                ClaudeCodeMarkerParseOutcome.Malformed,
+                ClaudeCodeCaptureMarkerSerializer.TryRead(utf8, out var marker));
+            Assert.Null(marker);
+        }
     }
 
     [Fact]
@@ -235,4 +363,45 @@ public sealed class ClaudeCodeCaptureStoreTests : ClaudeCodeCaptureTestBase
           }
         }
         """;
+
+    private static byte[] InvalidByteAt(string json, string token)
+    {
+        var index = json.IndexOf(token, StringComparison.Ordinal);
+        Assert.True(index >= 0);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        var offset = Encoding.UTF8.GetByteCount(json.AsSpan(0, index));
+        bytes[offset] = 0xFF;
+        return bytes;
+    }
+
+    private static async Task AssertCaptureFilesUnchangedAsync(
+        PassiveCapturePaths paths,
+        byte[] expectedSnapshot,
+        byte[] expectedMarker)
+    {
+        Assert.Equal(expectedSnapshot, await File.ReadAllBytesAsync(paths.SnapshotPath));
+        Assert.Equal(expectedMarker, await File.ReadAllBytesAsync(paths.MarkerPath));
+        Assert.Empty(Directory.GetFiles(paths.GenerationDirectory, "*.tmp"));
+    }
+
+    private static async Task AssertNoSnapshotAndMarkerUnchangedAsync(
+        PassiveCapturePaths paths,
+        byte[] expectedMarker)
+    {
+        Assert.False(File.Exists(paths.SnapshotPath));
+        Assert.Equal(expectedMarker, await File.ReadAllBytesAsync(paths.MarkerPath));
+        Assert.Empty(Directory.GetFiles(paths.GenerationDirectory, "*.tmp"));
+    }
+
+    private static byte[][] InvalidEncodingCases() =>
+    [
+        [.. Encoding.UTF8.GetBytes("{\"session_id\":\"session-"), 0xFF, .. Encoding.UTF8.GetBytes("\",\"rate_limits\":{}}")],
+        [.. Encoding.UTF8.GetBytes("{\"session_id\":\"session-a\",\"rate_limits\":{},\""), 0xFF, .. Encoding.UTF8.GetBytes("\":1}")],
+        [.. Encoding.UTF8.GetBytes("{\"session_id\":\"session-a\",\"rate_limits\":{},\"ignored\":{\"nested\":\""), 0xE2, 0x82, .. Encoding.UTF8.GetBytes("\"}}")],
+        [.. Encoding.UTF8.GetBytes("{\"session_id\":\"session-a\",\"rate_limits\":{},\"ignored\":{\"nested"), 0xFF, .. Encoding.UTF8.GetBytes("\":1}}")],
+        Encoding.UTF8.GetBytes("""{"session_id":"\uD800","rate_limits":{}}"""),
+        Encoding.UTF8.GetBytes("""{"session_id":"session-a","\uD800":1,"rate_limits":{}}"""),
+        Encoding.UTF8.GetBytes("""{"session_id":"session-a","rate_limits":{},"ignored":"\uD800"}"""),
+        [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes("""{"session_id":"session-a","rate_limits":{}}""")],
+    ];
 }

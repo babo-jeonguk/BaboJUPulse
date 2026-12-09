@@ -43,14 +43,26 @@ public abstract class ClaudeCodeCaptureTestBase : IDisposable
         return _enrollment;
     }
 
+    private protected static Task ForwardAsync(
+        ClaudeCodeCaptureStore store,
+        Guid generation,
+        Guid context,
+        string json) =>
+        ForwardAsync(store, generation, context, Encoding.UTF8.GetBytes(json));
+
     private protected static async Task ForwardAsync(
         ClaudeCodeCaptureStore store,
         Guid generation,
         Guid context,
-        string json)
+        byte[] utf8)
     {
-        using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        await ClaudeCodeStatusLineForwarder.RunAsync(input, generation, context, store, CancellationToken.None);
+        using var input = new MemoryStream(utf8);
+        await ClaudeCodeStatusLineForwarder.RunAsync(
+            input,
+            generation,
+            context,
+            store,
+            CancellationToken.None).ConfigureAwait(false);
     }
 
     private protected static ClaudeCodeStatusLinePayload Payload(

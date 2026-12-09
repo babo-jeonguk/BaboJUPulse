@@ -1,6 +1,7 @@
 using System.Text;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Core.Quotas.PassiveCapture;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -38,6 +39,81 @@ public sealed class AntigravityForwarderTests : AntigravityCaptureTestBase
             store,
             CancellationToken.None);
         Assert.Null(ReadSnapshotFile(generation));
+    }
+
+    [Fact]
+    public async Task InvalidEncodingLeavesExistingSnapshotAndMarkerUnchanged()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context, marker) = Enrollment;
+        await ForwardAsync(store, generation, context, StatusLine(quota: FractionalQuota));
+
+        var paths = PassiveCapturePaths.Create(Root, generation, PassiveCaptureLayout.Antigravity);
+        var expectedSnapshot = await File.ReadAllBytesAsync(paths.SnapshotPath);
+        var expectedMarker = await File.ReadAllBytesAsync(paths.MarkerPath);
+
+        foreach (var utf8 in InvalidEncodingCases())
+        {
+            await ForwardAsync(store, generation, context, utf8);
+        }
+
+        await AssertCaptureFilesUnchangedAsync(paths, expectedSnapshot, expectedMarker);
+        var read = store.Read(generation, context, marker);
+        Assert.Null(read.Failure);
+        Assert.Equal(Start, read.Snapshot?.ContentReceivedAt);
+        Assert.Equal(Start, read.Snapshot?.LastReceivedAt);
+        Assert.Equal(1, read.Snapshot?.Sequence);
+    }
+
+    [Fact]
+    public async Task InvalidEncodingWithoutPriorSnapshotCreatesNothing()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context, _) = Enrollment;
+        var paths = PassiveCapturePaths.Create(Root, generation, PassiveCaptureLayout.Antigravity);
+        var expectedMarker = await File.ReadAllBytesAsync(paths.MarkerPath);
+
+        foreach (var utf8 in InvalidEncodingCases())
+        {
+            await ForwardAsync(store, generation, context, utf8);
+        }
+
+        await AssertNoSnapshotAndMarkerUnchangedAsync(paths, expectedMarker);
+    }
+
+    [Fact]
+    public async Task InvalidEncodingWithMissingEmailDoesNotCreateIdentityUnavailableSnapshot()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context, marker) = Enrollment;
+        var paths = PassiveCapturePaths.Create(Root, generation, PassiveCaptureLayout.Antigravity);
+
+        await ForwardAsync(store, generation, context, MissingEmailInvalidEncoding());
+
+        Assert.False(File.Exists(paths.SnapshotPath));
+        Assert.Equal(QuotaFailureKind.NotAvailable, store.Read(generation, context, marker).Failure);
+    }
+
+    [Fact]
+    public async Task ValidMultibyteUtf8IsPersisted()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context, marker) = Enrollment;
+
+        await ForwardAsync(
+            store,
+            generation,
+            context,
+            StatusLine(
+                planTier: "플랜 A",
+                conversationId: "대화-1",
+                quota: """{"버킷-가":{"remaining_fraction":0.25}}"""));
+
+        var read = store.Read(generation, context, marker);
+        Assert.Null(read.Failure);
+        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(read.Snapshot);
+        Assert.Equal("플랜 A", snapshot.PlanTier);
+        Assert.Equal("버킷-가", Assert.Single(snapshot.Windows).BucketId);
     }
 
     [Fact]
@@ -116,14 +192,41 @@ public sealed class AntigravityForwarderTests : AntigravityCaptureTestBase
         AntigravityCaptureStore store,
         Guid generation,
         Guid context,
-        string json)
+        string json) =>
+        ForwardAsync(store, generation, context, Encoding.UTF8.GetBytes(json));
+
+    private static async Task AssertCaptureFilesUnchangedAsync(
+        PassiveCapturePaths paths,
+        byte[] expectedSnapshot,
+        byte[] expectedMarker)
     {
-        using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
-        return AntigravityStatusLineForwarder.RunAsync(
-            input,
-            generation,
-            context,
-            store,
-            CancellationToken.None);
+        Assert.Equal(expectedSnapshot, await File.ReadAllBytesAsync(paths.SnapshotPath));
+        Assert.Equal(expectedMarker, await File.ReadAllBytesAsync(paths.MarkerPath));
+        Assert.Empty(Directory.GetFiles(paths.GenerationDirectory, "*.tmp"));
     }
+
+    private static async Task AssertNoSnapshotAndMarkerUnchangedAsync(
+        PassiveCapturePaths paths,
+        byte[] expectedMarker)
+    {
+        Assert.False(File.Exists(paths.SnapshotPath));
+        Assert.Equal(expectedMarker, await File.ReadAllBytesAsync(paths.MarkerPath));
+        Assert.Empty(Directory.GetFiles(paths.GenerationDirectory, "*.tmp"));
+    }
+
+    private static byte[] MissingEmailInvalidEncoding() =>
+        [.. Encoding.UTF8.GetBytes("{\"quota\":{},\"ignored\":{\"nested\":\""), 0xFF, .. Encoding.UTF8.GetBytes("\"}}")];
+
+    private static byte[][] InvalidEncodingCases() =>
+    [
+        MissingEmailInvalidEncoding(),
+        [.. Encoding.UTF8.GetBytes("{\"email\":\"dev"), 0xFF, .. Encoding.UTF8.GetBytes("@example.com\",\"quota\":{}}")],
+        [.. Encoding.UTF8.GetBytes("{\"email\":\"developer@example.com\",\"quota\":{},\""), 0xFF, .. Encoding.UTF8.GetBytes("\":1}")],
+        [.. Encoding.UTF8.GetBytes("{\"email\":\"developer@example.com\",\"quota\":{},\"ignored\":{\"nested\":\""), 0xE2, 0x82, .. Encoding.UTF8.GetBytes("\"}}")],
+        [.. Encoding.UTF8.GetBytes("{\"email\":\"developer@example.com\",\"quota\":{},\"ignored\":{\"nested"), 0xFF, .. Encoding.UTF8.GetBytes("\":1}}")],
+        [.. Encoding.UTF8.GetBytes("""{"email":"\uD800","quota":{}}""")],
+        [.. Encoding.UTF8.GetBytes("""{"email":"developer@example.com","\uD800":1,"quota":{}}""")],
+        [.. Encoding.UTF8.GetBytes("""{"email":"developer@example.com","quota":{},"ignored":"\uD800"}""")],
+        [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(StatusLine(quota: FractionalQuota))],
+    ];
 }

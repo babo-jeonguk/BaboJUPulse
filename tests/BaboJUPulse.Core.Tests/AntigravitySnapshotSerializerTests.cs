@@ -8,6 +8,77 @@ public sealed class AntigravitySnapshotSerializerTests
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void InvalidEncodingInSnapshotFailsSafelyAsMalformed()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var valid = $$"""
+            {
+              "version": 2,
+              "generation": "{{generation:D}}",
+              "contextMarker": "{{context:D}}",
+              "identityState": "identityUnavailable",
+              "planTier": "Pro",
+              "contentAccepted": false,
+              "sequence": 1,
+              "lastReceivedAt": "{{Start:O}}",
+              "contentReceivedAt": "{{Start:O}}",
+              "conflict": false,
+              "windows": [],
+              "ignored": { "nested": "value" }
+            }
+            """;
+        var cases = new[]
+        {
+            InvalidByteAt(valid, "value"),
+            InvalidByteAt(valid, "nested"),
+            InvalidByteAt(valid, "Pro"),
+            InvalidByteAt(valid, "planTier"),
+            Encoding.UTF8.GetBytes(valid.Replace("value", "\\uD800", StringComparison.Ordinal)),
+            [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(valid)],
+        };
+
+        foreach (var utf8 in cases)
+        {
+            Assert.Equal(
+                AntigravitySnapshotParseOutcome.Malformed,
+                AntigravityCaptureSnapshotSerializer.TryRead(utf8, out var snapshot));
+            Assert.Null(snapshot);
+        }
+    }
+
+    [Fact]
+    public void InvalidEncodingInMarkerFailsSafelyAsMalformed()
+    {
+        var generation = Guid.NewGuid();
+        var context = Guid.NewGuid();
+        var valid = $$"""
+            {
+              "version": 1,
+              "generation": "{{generation:D}}",
+              "contextMarker": "{{context:D}}",
+              "identitySalt": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+              "identityMarker": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            }
+            """;
+        var cases = new[]
+        {
+            InvalidByteAt(valid, "generation"),
+            InvalidByteAt(valid, "contextMarker"),
+            Encoding.UTF8.GetBytes(valid.Replace(generation.ToString("D"), "\\uD800", StringComparison.Ordinal)),
+            [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(valid)],
+        };
+
+        foreach (var utf8 in cases)
+        {
+            Assert.Equal(
+                AntigravityMarkerParseOutcome.Malformed,
+                AntigravityCaptureMarkerSerializer.TryRead(utf8, out var marker));
+            Assert.Null(marker);
+        }
+    }
+
+    [Fact]
     public void DangerousOptionalTextIsDroppedWithoutDiscardingTheSnapshot()
     {
         var generation = Guid.NewGuid();
@@ -197,6 +268,16 @@ public sealed class AntigravitySnapshotSerializerTests
                 Encoding.UTF8.GetBytes(json),
                 out var snapshot));
         Assert.Null(snapshot);
+    }
+
+    private static byte[] InvalidByteAt(string json, string token)
+    {
+        var index = json.IndexOf(token, StringComparison.Ordinal);
+        Assert.True(index >= 0);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        var offset = Encoding.UTF8.GetByteCount(json.AsSpan(0, index));
+        bytes[offset] = 0xFF;
+        return bytes;
     }
 
     private static string LegacyJson(

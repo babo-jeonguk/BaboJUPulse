@@ -48,4 +48,4 @@ Before downgrading, use the current build to remove Accounts you do not need and
 
 ## Related limits
 
-The collection schema supports repeated Provider identifiers. The Codex, OpenCode Go, and Claude Code multi-account policies, the Antigravity single-account rule, the Codex home and Claude Code configuration-directory collision checks, and the 32-record total are stage policy, not provider entitlements. Antigravity multi-account remains a later stage that must define independent forwarding contexts, attribution, and removal semantics.
+The collection schema supports repeated Provider identifiers. The Codex, OpenCode Go, and Claude Code multi-account policies, the Antigravity single-account rule across manual and legacy passive modes, the Codex home and Claude Code configuration-directory collision checks, and the 32-record total are stage policy, not provider entitlements. Antigravity multi-account remains a later stage that must define independent forwarding contexts, attribution, and removal semantics.

@@ -100,6 +100,14 @@ _Avoid_: verified account, workspace binding
 An explicitly enrolled local configuration context that supplies provider data without a provider request. It is not a verified subscription identity, and a path, alias, session identifier, current authentication status, or forwarding marker cannot prove which identity produced a value.
 _Avoid_: verified account, session account, profile identity
 
+**Manual Quota Acquisition**:
+A quota read for an **Account** that proceeds only from an explicit user action on that **Account** and never from startup, enrollment, a schedule, a popup, a notification, freshness or reset expiry, backoff, or another provider's action. One action admits at most one attempt, with no retry, fallback, or queue. It is not an automatic polling policy.
+_Avoid_: auto refresh, background refresh, live polling
+
+**Unverified Current CLI Sign-in Context**:
+An Antigravity **Account** context whose values come from the current Windows CLI sign-in and whose subscription identity BaboJUPulse cannot verify. The **Account Alias** is only a label, a same-session login switch is not detectable, and a value is never reused across restart, rebind, removal, or re-enrollment.
+_Avoid_: verified account, current user account, CLI identity
+
 **Declared Configuration Context**:
 An existing local directory that the user explicitly names for one Claude Code **Account** and uses as that Account's `CLAUDE_CONFIG_DIR`. BaboJUPulse uses it only as a routing declaration and collision guard: it does not read the directory's settings, credentials, or contents, and the directory does not prove a distinct login or subscription.
 _Avoid_: verified profile, account directory identity, login proof
@@ -169,9 +177,9 @@ _Avoid_: tray window, flyout, dashboard
 - GPU utilization, dedicated GPU memory, and shared GPU memory are **Metrics** associated with a **GPU Adapter**. They keep independent **Availability** and **Freshness** even when one acquisition produces them together.
 - **Dedicated GPU Memory** and **Shared GPU Memory** are separate quantities. Their bytes are separate, and only dedicated memory has a capacity that can support a percentage.
 - A **GPU Adapter** identity is session-local. It is not a stable identity across sessions and does not select a default adapter when more than one hardware adapter is present.
-- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**. The current product stage permits multiple Codex, OpenCode Go, and Claude Code Accounts with distinct local contexts, and at most one Antigravity Account, including disabled and cleanup-incomplete records; the **Account Collection** schema itself does not require that limit.
+- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**. The current product stage permits multiple Codex, OpenCode Go, and Claude Code Accounts with distinct local contexts, and at most one Antigravity Account across manual and legacy passive modes, including disabled and cleanup-incomplete records; the **Account Collection** schema itself does not require that limit.
 - An **Account Collection** contains zero or more **Accounts**, each identified by a **QuotaAccountId**. The collection is not a **Quota Snapshot** and is not a cross-provider aggregate.
-- An **Enrollment Reservation** applies the provider-local policy for the current stage. An existing disabled or cleanup-incomplete Antigravity Account prevents a second Account for that Provider; Claude Code, Codex, and OpenCode Go may reserve another Account with a distinct local context while total capacity remains.
+- An **Enrollment Reservation** applies the provider-local policy for the current stage. An existing disabled or cleanup-incomplete Antigravity Account prevents a second Antigravity Account across manual and legacy passive modes; Claude Code, Codex, and OpenCode Go may reserve another Account with a distinct local context while total capacity remains.
 - A **Declared Configuration Context** belongs to one Claude Code **Account** and must resolve to a distinct local directory. A legacy Claude Code **Account** without one remains usable only while it is the sole Claude Code Account; adding a sibling requires explicit removal and re-enrollment. A missing or colliding context is an **Account**-local failure, not **Read-Only Recovery**.
 - A **Read-Only Recovery** collection may be inspected but not mutated. Its records do not authorize provider reads, credential deletion, capture cleanup, or the adoption of an **Account**. Recovery never guesses ownership.
 - A **Key-Bound Enrollment** creates a new **Account** and never deduplicates keys or infers that two keys belong to the same provider workspace.
@@ -179,6 +187,8 @@ _Avoid_: tray window, flyout, dashboard
 - A Claude Code **Passive Capture Context** may also carry one **Declared Configuration Context**. Distinct directories are local routing declarations, not proof of distinct subscriptions; a copied command, broadcast wrapper, shared credential, project or managed status line, or same-directory login change can defeat the intended routing. A same-user process can replace or repoint the directory after the collision check.
 - A **Local Identity Comparison Marker** gates adoption of any value from its **Passive Capture Context**. A different marker is an account mismatch and never silently rebinds. A matching **Local Producer Marker** may hand off producer selection when it reports the retained value; a different value from a different producer is ambiguous rather than current.
 - A **Local Producer Marker** is conversation-scoped, not account-scoped. Ordinary conversation rollover is not an account change and does not require re-enrollment; a changed value that cannot be attributed to the selected producer stays ambiguous.
+- A **Manual Quota Acquisition** is admitted only by an explicit action on one **Account** and produces at most one observation. No startup, enrollment, schedule, popup, notification, expiry, backoff, or sibling-provider path may invoke it, and no attempt is retried or queued.
+- An **Unverified Current CLI Sign-in Context** produces an in-memory observation only. It is not merged with a **Passive Capture Context**, is not treated as a verified **Account** identity, and does not remain current across restart, disable and enable, removal, re-enrollment, or context replacement.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.
 - A **Quota Reset** and a **Banked Reset** may affect quota reported through a **Quota Window**, but the exact relationship is provider-specific.
@@ -186,7 +196,7 @@ _Avoid_: tray window, flyout, dashboard
 - A **Startup Registration** is off by default and changes only through an explicit user action. It never changes **Display Preferences**, an **Account** record, a credential, or provider behavior.
 - A **Notification Preference** is off by default and changes only through an explicit user action. It never changes sampling cadence, **Display Preferences**, a **Quota Snapshot**, an **Account** record, a credential, or provider authorization.
 - A **Resource Alert** observes current fresh **Metric Samples** only. It does not treat a retained stale sample, a failed or unsupported reading, or elapsed wall time alone as sustained high use, and it excludes **Shared GPU Memory** and temperature.
-- A **Quota Alert** observes only a valid current percentage **Quota Window** from an enabled, unsuspended, Ready **Quota Snapshot**. It does not call a provider, infer a **Quota Reset** from elapsed time, or guarantee that a **Quota Reset** or **Banked Reset** occurred.
+- A **Quota Alert** observes only a valid current percentage **Quota Window** from an enabled, unsuspended, Ready **Quota Snapshot**. It does not call a provider, infer a **Quota Reset** from elapsed time, or guarantee that a **Quota Reset** or **Banked Reset** occurred. An **Unverified Current CLI Sign-in Context** is not eligible until a stable identity exists.
 - A registered **Startup Registration** is not proof of effective launch. Windows, the user, or policy may delay or disable it, and BaboJUPulse does not override a documented Windows startup control.
 - A moved, copied, or upgraded executable can leave a **Startup Registration** stale. Repair or removal is explicit; it is never rewritten merely because the application starts.
 - A **Taskbar Readout** presents selected **Metrics**. Whether it also presents subscription quota is not established.
@@ -202,6 +212,7 @@ These points remain open. Do not resolve them by assumption in a specification, 
 - **"Usage."** The word can mean consumed capacity or remaining capacity. Prefer **Quota** plus an explicit direction instead of the bare word.
 - **Taskbar quota display.** Product scope describes a taskbar readout for selected metrics and a tray popup for detail. A taskbar quota readout is not established.
 - **Account identity.** How an account is identified, authenticated, and stored is an architecture and security decision, not a settled domain relationship.
+- **Antigravity manual-source identity.** The current CLI sign-in is not verified. A stable identity that would support quota alerting, attribution, or safe concurrent sessions is unresolved.
 - **GPU selection and aggregation.** How to select or combine multiple **GPU Adapters**, and how to handle multiple physical nodes, is not established. The initial GPU decision supports one hardware adapter and one physical node.
 - **GPU temperature.** A GPU temperature **Metric** and its relationship to a **GPU Adapter** remain unresolved until a source decision exists.
 - **Shared GPU memory percentage.** Shared GPU memory is a byte quantity with no established denominator or percentage.

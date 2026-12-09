@@ -12,7 +12,7 @@ Each document has one authoritative responsibility.
 | [Architecture](architecture.md) | Current shape, boundaries, and open decisions |
 | [Development](development.md) | Setup, build/run, test execution, documentation validation commands, and troubleshooting |
 | [Claude Code status line](claude-code-statusline.md) | Manual forwarding-helper installation, coexistence, freshness wording, and removal |
-| [Antigravity status line](antigravity-statusline.md) | Manual forwarding-helper installation, email confirmation, coexistence, freshness wording, and removal |
+| [Antigravity status line](antigravity-statusline.md) | Current passive forwarding-helper installation, email confirmation, coexistence, freshness wording, and removal; [ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) records the accepted but unimplemented manual source |
 | [Coding standards](../CODING_STANDARDS.md) | Acceptable code, architectural constraints, and prohibited practices |
 | [Agent operations](agents/README.md) | Map of agent operating procedures |
 | [Domain guidance](agents/domain.md) | Discovering, using, and maintaining the product vocabulary |

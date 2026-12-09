@@ -50,14 +50,19 @@ public abstract class ClaudeCodeCaptureTestBase : IDisposable
         string json) =>
         ForwardAsync(store, generation, context, Encoding.UTF8.GetBytes(json));
 
-    private protected static Task ForwardAsync(
+    private protected static async Task ForwardAsync(
         ClaudeCodeCaptureStore store,
         Guid generation,
         Guid context,
         byte[] utf8)
     {
         using var input = new MemoryStream(utf8);
-        return ClaudeCodeStatusLineForwarder.RunAsync(input, generation, context, store, CancellationToken.None);
+        await ClaudeCodeStatusLineForwarder.RunAsync(
+            input,
+            generation,
+            context,
+            store,
+            CancellationToken.None).ConfigureAwait(false);
     }
 
     private protected static ClaudeCodeStatusLinePayload Payload(

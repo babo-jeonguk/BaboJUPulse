@@ -82,6 +82,19 @@ public sealed class AntigravityForwarderTests : AntigravityCaptureTestBase
     }
 
     [Fact]
+    public async Task InvalidEncodingWithMissingEmailDoesNotCreateIdentityUnavailableSnapshot()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context, marker) = Enrollment;
+        var paths = PassiveCapturePaths.Create(Root, generation, PassiveCaptureLayout.Antigravity);
+
+        await ForwardAsync(store, generation, context, MissingEmailInvalidEncoding());
+
+        Assert.False(File.Exists(paths.SnapshotPath));
+        Assert.Equal(QuotaFailureKind.NotAvailable, store.Read(generation, context, marker).Failure);
+    }
+
+    [Fact]
     public async Task ValidMultibyteUtf8IsPersisted()
     {
         var store = CreateEnrolledStore(new ManualTimeProvider(Start));
@@ -201,8 +214,12 @@ public sealed class AntigravityForwarderTests : AntigravityCaptureTestBase
         Assert.Empty(Directory.GetFiles(paths.GenerationDirectory, "*.tmp"));
     }
 
+    private static byte[] MissingEmailInvalidEncoding() =>
+        [.. Encoding.UTF8.GetBytes("{\"quota\":{},\"ignored\":{\"nested\":\""), 0xFF, .. Encoding.UTF8.GetBytes("\"}}")];
+
     private static byte[][] InvalidEncodingCases() =>
     [
+        MissingEmailInvalidEncoding(),
         [.. Encoding.UTF8.GetBytes("{\"email\":\"dev"), 0xFF, .. Encoding.UTF8.GetBytes("@example.com\",\"quota\":{}}")],
         [.. Encoding.UTF8.GetBytes("{\"email\":\"developer@example.com\",\"quota\":{},\""), 0xFF, .. Encoding.UTF8.GetBytes("\":1}")],
         [.. Encoding.UTF8.GetBytes("{\"email\":\"developer@example.com\",\"quota\":{},\"ignored\":{\"nested\":\""), 0xE2, 0x82, .. Encoding.UTF8.GetBytes("\"}}")],

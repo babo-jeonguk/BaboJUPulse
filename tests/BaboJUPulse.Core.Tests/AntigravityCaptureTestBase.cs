@@ -44,19 +44,19 @@ public abstract class AntigravityCaptureTestBase : IDisposable
         return await AntigravityStatusLineParser.ReadAsync(input, CancellationToken.None);
     }
 
-    private protected static Task ForwardAsync(
+    private protected static async Task ForwardAsync(
         AntigravityCaptureStore store,
         Guid generation,
         Guid context,
         byte[] utf8)
     {
         using var input = new MemoryStream(utf8);
-        return AntigravityStatusLineForwarder.RunAsync(
+        await AntigravityStatusLineForwarder.RunAsync(
             input,
             generation,
             context,
             store,
-            CancellationToken.None);
+            CancellationToken.None).ConfigureAwait(false);
     }
 
     private protected static async Task WriteAsync(

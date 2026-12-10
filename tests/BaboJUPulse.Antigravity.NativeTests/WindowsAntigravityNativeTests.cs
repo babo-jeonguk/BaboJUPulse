@@ -165,6 +165,7 @@ public sealed class WindowsAntigravityNativeTests
             Path.Combine(programFiles, "dotnet", "dotnet.exe"),
         };
         var signed = candidates.FirstOrDefault(File.Exists);
+        Assert.NotNull(signed);
         if (signed is null)
         {
             return;

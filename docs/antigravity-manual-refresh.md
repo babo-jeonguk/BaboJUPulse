@@ -8,7 +8,7 @@ This is an **Unverified Current CLI Sign-in Context**, not a verified subscripti
 
 ## Before you start
 
-- Use the official signed Windows x64 Antigravity CLI 1.5.27 release asset. The checked support target is that exact embedded file version, publisher signature, architecture, and file digest. Other versions are rejected rather than probed.
+- Use the official signed Windows x64 Antigravity CLI 1.5.27 release asset. The checked support target is the embedded 1.5.27 file version, AMD64 PE32+ image, trusted Google Authenticode signer, and the pinned official `antigravity.exe` SHA-256 recorded from the bounded release-asset verification. Other versions and binaries are rejected rather than probed. The selected path is checked immediately before launch, but the metadata check and process creation are not one atomic operation; replacing the file between them is outside the proven boundary.
 - Select the native executable explicitly. The release asset contains `antigravity.exe`; the installed shim name is not assumed. BaboJUPulse rejects `.cmd`, `.bat`, scripts, and shims without running them.
 - Close every existing Antigravity session before each refresh. The preflight checks supported process names and rejects the attempt when an Antigravity process exists or the check is indeterminate. This is best effort, not an atomic exclusion against a process starting later, and concurrent-session safety is not claimed.
 - Enroll only one Antigravity Account. Remove the existing Account before changing the CLI login or selecting a different executable.

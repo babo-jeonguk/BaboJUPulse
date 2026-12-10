@@ -34,7 +34,8 @@ internal static class AntigravityManualUsageParser
     internal const int MaximumGroupNameLength = 120;
     internal const int MaximumBucketNameLength = 120;
     internal const int MaximumWindowLength = 64;
-    internal const int MaximumBucketIdLength = QuotaWindow.MaximumKeyLength;
+    internal static readonly int MaximumBucketIdLength =
+        QuotaWindow.MaximumKeyLength - AntigravityManualObservationFactory.KeyPrefix.Length;
 
     internal static AntigravityManualUsageParseResult Parse(ReadOnlySpan<byte> utf8)
     {
@@ -168,7 +169,8 @@ internal static class AntigravityManualUsageParser
     {
         id = string.Empty;
         if (!TryReadString(bucket, "id", out var value) ||
-            value.Length is 0 or > MaximumBucketIdLength ||
+            value.Length == 0 ||
+            value.Length > MaximumBucketIdLength ||
             string.IsNullOrWhiteSpace(value) ||
             ContainsControl(value))
         {

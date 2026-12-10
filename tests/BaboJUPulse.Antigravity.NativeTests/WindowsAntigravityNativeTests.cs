@@ -59,6 +59,19 @@ public sealed class WindowsAntigravityNativeTests
     }
 
     [Fact]
+    public async Task ErrorStreamOverTheBoundIsRejectedAndNotSurfaced()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var result = await RunAsync("stderr_overflow");
+        Assert.Equal(AntigravityCliRunOutcome.OutputLimitExceeded, result.Outcome);
+        Assert.True(result.StandardOutput.IsEmpty);
+    }
+
+    [Fact]
     public async Task InvalidUtf8IsRejectedByTheSharedParser()
     {
         if (!OperatingSystem.IsWindows())
@@ -159,7 +172,7 @@ public sealed class WindowsAntigravityNativeTests
             await Task.Delay(500);
             Assert.Equal(
                 AntigravityProcessPreflightOutcome.ProcessDetected,
-                new WindowsAntigravityProcessPreflight().Inspect());
+                new WindowsAntigravityProcessPreflight().Inspect(agy));
         }
         finally
         {

@@ -10,7 +10,8 @@ This is an **unverified local capture context**, not a verified subscription ide
 
 - Use a Windows-native Antigravity CLI installation.
 - Antigravity supports one BaboJUPulse Account across manual and legacy passive modes in this release because the documented CLI uses one shared local sign-in and one settings file. Independent concurrent account contexts are not available under that documented model. This guide covers existing passive records; new enrollment uses the manual CLI source. Switch accounts with logout/login, then remove and re-enroll the single Account.
-- Enroll the Antigravity account in the BaboJUPulse **Tray Popup**, confirm the email of the intended account, and consent to the local capture setup.
+- This enrollment path requires a legacy passive-capable build. The current build enrolls new Antigravity Accounts through [Antigravity manual refresh](antigravity-manual-refresh.md); it does not offer new passive enrollment.
+- In a legacy passive-capable build, enroll the Antigravity account in the BaboJUPulse **Tray Popup**, confirm the email of the intended account, and consent to the local capture setup.
 - Enroll only the account you intend to monitor. Enrollment creates a keyed comparison marker from the confirmed email; a receipt from a different email is rejected instead of silently binding to it.
 - Copy the capture generation and context marker shown after enrollment. The forwarding command must name that generation.
 - Run one ordinary Antigravity conversation at a time when you need a stable value. Concurrent conversations for the same account can report different cached values; BaboJUPulse keeps the retained value and shows the account as ambiguous rather than choosing a newest local write.

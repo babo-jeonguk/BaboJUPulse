@@ -95,6 +95,23 @@ public sealed class AntigravityManualProviderTests
     }
 
     [Fact]
+    public async Task ProcessStateMayChangeAfterTheBestEffortPreflight()
+    {
+        using var harness = new ManualProviderHarness();
+        harness.Runner.Output = Encoding.UTF8.GetBytes(SuccessJson());
+        harness.Preflight.AfterInspect = () =>
+            harness.Preflight.Outcome = AntigravityProcessPreflightOutcome.ProcessDetected;
+
+        var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, harness.Runner.Calls);
+        Assert.Equal(
+            AntigravityProcessPreflightOutcome.ProcessDetected,
+            harness.Preflight.Outcome);
+    }
+
+    [Fact]
     public async Task MalformedStructuredResultIsNotZeroQuota()
     {
         using var harness = new ManualProviderHarness();
@@ -242,7 +259,20 @@ internal sealed class FakeProcessPreflight : IAntigravityProcessPreflight
     internal AntigravityProcessPreflightOutcome Outcome { get; set; } =
         AntigravityProcessPreflightOutcome.Clear;
 
-    public AntigravityProcessPreflightOutcome Inspect() => Outcome;
+    internal AntigravityProcessPreflightOutcome? NextOutcome { get; set; }
+
+    internal Action? AfterInspect { get; set; }
+
+    internal string? InspectedPath { get; private set; }
+
+    public AntigravityProcessPreflightOutcome Inspect(string executablePath)
+    {
+        InspectedPath = executablePath;
+        var outcome = NextOutcome ?? Outcome;
+        NextOutcome = null;
+        AfterInspect?.Invoke();
+        return outcome;
+    }
 }
 
 internal sealed class FakeCliRunner : IAntigravityCliRunner

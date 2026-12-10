@@ -126,9 +126,10 @@ internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
                 AntigravityNativeMethods.Infinite)).ConfigureAwait(false);
     }
 
-    internal async Task<bool> AwaitTreeAsync()
+    internal async Task<bool> AwaitTreeAsync(TimeSpan timeout)
     {
-        for (var attempt = 0; attempt < 20; attempt++)
+        var attempts = Math.Max(1, (int)(timeout.TotalMilliseconds / 50));
+        for (var attempt = 0; attempt < attempts; attempt++)
         {
             if (!AntigravityNativeMethods.QueryInformationJobObject(
                     _job,
@@ -151,7 +152,8 @@ internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
         return false;
     }
 
-    internal void TerminateTree() => _ = AntigravityNativeMethods.TerminateJobObject(_job, 1);
+    internal bool TerminateTree() =>
+        AntigravityNativeMethods.TerminateJobObject(_job, 1);
 
     internal bool TryGetExitCode(out uint exitCode) =>
         AntigravityNativeMethods.GetExitCodeProcess(_process.DangerousGetHandle(), out exitCode);

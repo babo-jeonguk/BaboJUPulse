@@ -105,7 +105,8 @@ public sealed class QuotaRefreshCoordinator : IDisposable
                 resolved.TimeProvider,
                 () => reader.IsOutstandingReadActive,
                 isAvailable,
-                Lifetime.SignalWake);
+                Lifetime.SignalWake,
+                resolved.RequiresManualRefreshConfirmation);
         }
 
         internal QuotaRefreshPolicy Policy { get; }
@@ -307,7 +308,14 @@ public sealed class QuotaRefreshCoordinator : IDisposable
                     continue;
                 }
 
-                await RefreshOnceAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await RefreshOnceAsync(cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _manual.CompleteAttempt();
+                }
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

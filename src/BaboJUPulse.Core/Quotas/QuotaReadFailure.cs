@@ -24,6 +24,7 @@ public enum QuotaFailureKind
     NoSubscriptionQuota,
     ProviderError,
     PreflightRejected,
+    ExecutableRejected,
 }
 
 /// <summary>

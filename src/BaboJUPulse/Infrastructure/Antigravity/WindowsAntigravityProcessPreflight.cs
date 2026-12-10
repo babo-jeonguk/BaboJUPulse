@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using BaboJUPulse.Core.Quotas.Antigravity;
 
 namespace BaboJUPulse.Infrastructure.Antigravity;
@@ -13,7 +14,7 @@ internal sealed class WindowsAntigravityProcessPreflight : IAntigravityProcessPr
 {
     private static readonly string[] ProcessNames = ["antigravity", "agy"];
 
-    public AntigravityProcessPreflightOutcome Inspect()
+    public AntigravityProcessPreflightOutcome Inspect(string executablePath)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -22,7 +23,7 @@ internal sealed class WindowsAntigravityProcessPreflight : IAntigravityProcessPr
 
         try
         {
-            foreach (var name in ProcessNames)
+            foreach (var name in CandidateNames(executablePath))
             {
                 var processes = Process.GetProcessesByName(name);
                 try
@@ -50,5 +51,18 @@ internal sealed class WindowsAntigravityProcessPreflight : IAntigravityProcessPr
         {
             return AntigravityProcessPreflightOutcome.Indeterminate;
         }
+    }
+
+    private static HashSet<string> CandidateNames(string executablePath)
+    {
+        var names = new HashSet<string>(ProcessNames, StringComparer.OrdinalIgnoreCase);
+        var selected = Path.GetFileNameWithoutExtension(executablePath);
+        if (!string.IsNullOrWhiteSpace(selected) &&
+            !selected.Any(char.IsControl))
+        {
+            names.Add(selected);
+        }
+
+        return names;
     }
 }

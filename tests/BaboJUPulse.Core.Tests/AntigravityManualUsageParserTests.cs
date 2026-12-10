@@ -6,6 +6,9 @@ namespace BaboJUPulse.Core.Tests;
 
 public sealed class AntigravityManualUsageParserTests
 {
+    private static readonly DateTimeOffset Start =
+        new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
     [Fact]
     public void ValidGroupsAndBucketsMapOnlyRemainingFractions()
     {
@@ -187,6 +190,29 @@ public sealed class AntigravityManualUsageParserTests
             .Select(index => Bucket($"b{index}", "B", "5h", "0.5", null))
             .ToArray();
         Assert.Equal(QuotaFailureKind.Malformed, Parse(SuccessJson(Group("G", buckets))).Failure);
+    }
+
+    [Fact]
+    public void BucketIdBoundLeavesRoomForTheMappedWindowKey()
+    {
+        var maximum = new string('a', AntigravityManualUsageParser.MaximumBucketIdLength);
+        var accepted = Parse(SuccessJson(Group("G", Bucket(maximum, "A", "5h", "0.5", null))));
+        Assert.True(accepted.IsSuccess);
+        var mapped = AntigravityManualObservationFactory.Create(
+            new QuotaAccount(
+                QuotaAccountId.New(),
+                new ProviderId("antigravity"),
+                "Manual",
+                QuotaAuthorizationKind.DelegatedProviderLogin),
+            accepted.Windows,
+            "1.5.27",
+            Start);
+        Assert.True(mapped.Windows[0].Key.Length <= QuotaWindow.MaximumKeyLength);
+
+        var tooLong = new string('a', AntigravityManualUsageParser.MaximumBucketIdLength + 1);
+        Assert.Equal(
+            QuotaFailureKind.Malformed,
+            Parse(SuccessJson(Group("G", Bucket(tooLong, "A", "5h", "0.5", null)))).Failure);
     }
 
     [Fact]

@@ -13,7 +13,8 @@ internal sealed class WindowsAntigravityCliRunner : IAntigravityCliRunner
 {
     internal const int MaximumStreamBytes = 1024 * 1024;
     internal static readonly TimeSpan Deadline = TimeSpan.FromSeconds(18);
-    private static readonly TimeSpan TreeGrace = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan TreeCompletionGrace = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan TreeTerminationGrace = TimeSpan.FromSeconds(2);
 
     public async Task<AntigravityCliRunResult> RunAsync(
         string executablePath,
@@ -76,9 +77,15 @@ internal sealed class WindowsAntigravityCliRunner : IAntigravityCliRunner
             : cancellationToken.IsCancellationRequested
                 ? AntigravityCliRunOutcome.Cancelled
                 : AntigravityCliRunOutcome.TimedOut;
-        await TerminateTreeAsync(process, stdoutTask, stderrTask, readCancellation)
-            .ConfigureAwait(false);
-        return AntigravityCliRunResult.Failed(outcome);
+        var containmentVerified = await TerminateTreeAsync(
+            process,
+            stdoutTask,
+            stderrTask,
+            readCancellation).ConfigureAwait(false);
+        return AntigravityCliRunResult.Failed(outcome) with
+        {
+            ContainmentUnverified = !containmentVerified,
+        };
     }
 
     private static async Task<AntigravityCliRunResult> FinishAfterExitAsync(
@@ -87,21 +94,24 @@ internal sealed class WindowsAntigravityCliRunner : IAntigravityCliRunner
         Task<StreamReadResult> stderrTask,
         CancellationTokenSource readCancellation)
     {
-        if (!await process.AwaitTreeAsync().ConfigureAwait(false))
+        var containmentVerified = await process.AwaitTreeAsync(TreeCompletionGrace)
+            .ConfigureAwait(false);
+        if (!containmentVerified)
         {
-            // A descendant still owns the tree after the direct child exited. Terminate
-            // only the owned job and then await its completion.
-            process.TerminateTree();
-            _ = await process.AwaitTreeAsync().ConfigureAwait(false);
+            // A descendant still owns the tree after the direct child exited. Give the
+            // owned tree a bounded grace, then terminate only the owned job and await it.
+            containmentVerified = process.TerminateTree() &&
+                await process.AwaitTreeAsync(TreeTerminationGrace).ConfigureAwait(false);
         }
 
         var streams = Task.WhenAll(stdoutTask, stderrTask);
-        var drained = await Task.WhenAny(streams, Task.Delay(TreeGrace, CancellationToken.None))
-            .ConfigureAwait(false);
+        var drained = await Task.WhenAny(
+            streams,
+            Task.Delay(TreeTerminationGrace, CancellationToken.None)).ConfigureAwait(false);
         if (drained != streams)
         {
-            process.TerminateTree();
-            _ = await process.AwaitTreeAsync().ConfigureAwait(false);
+            containmentVerified &= process.TerminateTree() &&
+                await process.AwaitTreeAsync(TreeTerminationGrace).ConfigureAwait(false);
             await readCancellation.CancelAsync().ConfigureAwait(false);
             streams = Task.WhenAll(stdoutTask, stderrTask);
         }
@@ -110,31 +120,38 @@ internal sealed class WindowsAntigravityCliRunner : IAntigravityCliRunner
         _ = await stderrTask.ConfigureAwait(false);
         if (output.Overflow)
         {
-            return AntigravityCliRunResult.Failed(AntigravityCliRunOutcome.OutputLimitExceeded);
+            return AntigravityCliRunResult.Failed(AntigravityCliRunOutcome.OutputLimitExceeded) with
+            {
+                ContainmentUnverified = !containmentVerified,
+            };
         }
 
-        return process.TryGetExitCode(out var exitCode) && exitCode == 0
-            ? new AntigravityCliRunResult(
-                AntigravityCliRunOutcome.Success,
-                output.Content)
-            : AntigravityCliRunResult.Failed(AntigravityCliRunOutcome.ExitFailure);
+        var success = process.TryGetExitCode(out var exitCode) && exitCode == 0;
+        return (success
+                ? new AntigravityCliRunResult(AntigravityCliRunOutcome.Success, output.Content)
+                : AntigravityCliRunResult.Failed(AntigravityCliRunOutcome.ExitFailure)) with
+        {
+            ContainmentUnverified = !containmentVerified,
+        };
     }
 
-    private static async Task TerminateTreeAsync(
+    private static async Task<bool> TerminateTreeAsync(
         WindowsAntigravityProcessLauncher process,
         Task<StreamReadResult> stdoutTask,
         Task<StreamReadResult> stderrTask,
         CancellationTokenSource readCancellation)
     {
-        process.TerminateTree();
+        var terminationAccepted = process.TerminateTree();
         _ = await Task.WhenAny(
             process.WaitForExitAsync(),
             Task.Delay(TimeSpan.FromSeconds(5), CancellationToken.None)).ConfigureAwait(false);
-        _ = await process.AwaitTreeAsync().ConfigureAwait(false);
+        var containmentVerified = terminationAccepted &&
+            await process.AwaitTreeAsync(TreeTerminationGrace).ConfigureAwait(false);
         await readCancellation.CancelAsync().ConfigureAwait(false);
         _ = await Task.WhenAny(
             Task.WhenAll(stdoutTask, stderrTask),
-            Task.Delay(TreeGrace, CancellationToken.None)).ConfigureAwait(false);
+            Task.Delay(TreeTerminationGrace, CancellationToken.None)).ConfigureAwait(false);
+        return containmentVerified;
     }
 
     private static async Task<StreamReadResult> ReadBoundedAsync(

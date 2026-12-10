@@ -93,6 +93,72 @@ public sealed class QuotaManualRefreshAdmissionTests
     }
 
     [Fact]
+    public async Task SimultaneousConfirmedRequestsAdmitExactlyOneAttempt()
+    {
+        using var scenario = new ManualRefreshScenario();
+        scenario.Start();
+        var first = scenario.CreateConfirmation();
+        var second = scenario.CreateConfirmation();
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+
+        var barrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var firstTask = Task.Run(async () =>
+        {
+            await barrier.Task;
+            return scenario.Request(first);
+        });
+        var secondTask = Task.Run(async () =>
+        {
+            await barrier.Task;
+            return scenario.Request(second);
+        });
+        barrier.SetResult();
+        var results = await Task.WhenAll(firstTask, secondTask);
+
+        Assert.Single(results, admitted => admitted);
+        await scenario.Provider.WaitForCallsAsync(1);
+        await scenario.WaitForNoAdditionalCallsAsync();
+        Assert.Equal(1, scenario.Calls);
+
+        await scenario.StopAsync();
+    }
+
+    [Fact]
+    public async Task FailedManualReadRetainsThePriorObservationWithItsOriginalAge()
+    {
+        using var scenario = new ManualRefreshScenario();
+        scenario.Start();
+        var first = scenario.CreateConfirmation();
+        Assert.NotNull(first);
+        Assert.True(scenario.Request(first));
+        var ready = await scenario.WaitForStatusAsync(QuotaRefreshStatus.Ready);
+        Assert.NotNull(ready.Observation);
+
+        scenario.Advance(TimeSpan.FromMinutes(2));
+        scenario.Provider.ReturnsFailure(QuotaFailureKind.Transient);
+        var second = scenario.CreateConfirmation();
+        Assert.NotNull(second);
+        Assert.True(scenario.Request(second));
+        var failed = await scenario.WaitForStatusAsync(QuotaRefreshStatus.TransientFailure);
+
+        Assert.NotNull(failed.Observation);
+        Assert.Equal(ready.Observation.AcquiredAt, failed.Observation.AcquiredAt);
+        Assert.Equal(ready.Observation.ObservedAt, failed.Observation.ObservedAt);
+
+        await scenario.StopAsync();
+    }
+
+    [Fact]
+    public void AnAutomaticCoordinatorCannotIssueOrAdmitAManualAttempt()
+    {
+        using var scenario = new ManualRefreshScenario(automatic: true);
+
+        Assert.Null(scenario.CreateConfirmation());
+        Assert.Equal(0, scenario.Calls);
+    }
+
+    [Fact]
     public async Task AStaleConfirmationFromAPreviousGenerationCannotAdmitARead()
     {
         using var oldScenario = new ManualRefreshScenario();
@@ -151,7 +217,7 @@ internal sealed class ManualRefreshScenario : IDisposable
     private readonly QuotaRefreshFakeProvider _provider;
     private readonly QuotaRefreshCoordinator _coordinator;
 
-    internal ManualRefreshScenario()
+    internal ManualRefreshScenario(bool automatic = false)
     {
         _account = new QuotaAccount(
             QuotaAccountId.New(),
@@ -162,13 +228,14 @@ internal sealed class ManualRefreshScenario : IDisposable
         _provider = new QuotaRefreshFakeProvider(
             _account.ProviderId,
             QuotaRefreshObservationFactory.Create(_account, _start, QuotaTestShape.Default));
-        _coordinator = CreateCoordinator(_account, _provider, _time);
+        _coordinator = CreateCoordinator(_account, _provider, _time, automatic);
     }
 
     private static QuotaRefreshCoordinator CreateCoordinator(
         QuotaAccount account,
         QuotaRefreshFakeProvider provider,
-        ManualTimeProvider time) =>
+        ManualTimeProvider time,
+        bool automatic) =>
         new(
             account,
             provider,
@@ -182,9 +249,9 @@ internal sealed class ManualRefreshScenario : IDisposable
                 Delay = static (_, cancellationToken) =>
                     Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken),
                 JitterSample = static () => 0.5,
-                AllowsAutomaticRefresh = false,
-                RequiresManualRefreshConfirmation = true,
-                AllowsNotifications = false,
+                AllowsAutomaticRefresh = automatic,
+                RequiresManualRefreshConfirmation = !automatic,
+                AllowsNotifications = automatic,
             },
             static _ => { });
 

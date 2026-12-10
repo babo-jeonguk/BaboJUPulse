@@ -209,6 +209,10 @@ internal sealed class QuotaRefreshStateStore
                     _status = QuotaRefreshStatus.PreflightRejected;
                     _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
                     break;
+                case QuotaFailureKind.ExecutableRejected:
+                    _status = QuotaRefreshStatus.Unsupported;
+                    _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                    break;
                 case QuotaFailureKind.Transient:
                 default:
                     _status = QuotaRefreshStatus.TransientFailure;

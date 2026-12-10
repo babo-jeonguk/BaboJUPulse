@@ -63,7 +63,11 @@ public enum AntigravityProcessPreflightOutcome
 
 public interface IAntigravityProcessPreflight
 {
-    AntigravityProcessPreflightOutcome Inspect();
+    /// <summary>
+    /// Checks supported Antigravity process names, including the selected executable's
+    /// own file name, immediately before an attempt. It never reads command lines.
+    /// </summary>
+    AntigravityProcessPreflightOutcome Inspect(string executablePath);
 }
 
 /// <summary>
@@ -84,6 +88,12 @@ public sealed record AntigravityCliRunResult(
     AntigravityCliRunOutcome Outcome,
     ReadOnlyMemory<byte> StandardOutput)
 {
+    /// <summary>
+    /// True when the owned tree could not be confirmed empty after termination or a job
+    /// query failed. The source must not claim complete containment in that case.
+    /// </summary>
+    public bool ContainmentUnverified { get; init; }
+
     public static AntigravityCliRunResult Failed(AntigravityCliRunOutcome outcome) =>
         new(outcome, ReadOnlyMemory<byte>.Empty);
 }

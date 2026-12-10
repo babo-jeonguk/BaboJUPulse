@@ -63,13 +63,22 @@ internal sealed class WindowsAntigravityCliExecutableProbe : IAntigravityCliExec
         }
 
         var digest = TryComputeSha256(canonicalPath);
-        return digest is null
-            ? AntigravityCliExecutableCheck.Rejected(AntigravityCliRejection.MetadataUnavailable)
-            : new AntigravityCliExecutableCheck(
+        if (digest is null)
+        {
+            return AntigravityCliExecutableCheck.Rejected(
+                AntigravityCliRejection.MetadataUnavailable);
+        }
+
+        return string.Equals(
+            digest,
+            AntigravityManualCliConfiguration.OfficialExecutableSha256,
+            StringComparison.OrdinalIgnoreCase)
+            ? new AntigravityCliExecutableCheck(
                 AntigravityCliRejection.None,
                 canonicalPath,
                 version,
-                digest);
+                digest)
+            : AntigravityCliExecutableCheck.Rejected(AntigravityCliRejection.DigestChanged);
     }
 
     private static bool IsNativeAmd64Image(

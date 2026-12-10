@@ -65,7 +65,7 @@ internal sealed class AntigravityManualQuotaProvider : IQuotaProvider
         account.AuthorizationKind != QuotaAuthorizationKind.DelegatedProviderLogin;
 
     private bool IsPreflightClear() =>
-        _preflight.Inspect() == AntigravityProcessPreflightOutcome.Clear;
+        _preflight.Inspect(_executablePath) == AntigravityProcessPreflightOutcome.Clear;
 
     private QuotaReadResult MapRun(
         QuotaAccount account,
@@ -80,6 +80,13 @@ internal sealed class AntigravityManualQuotaProvider : IQuotaProvider
 
         if (run.Outcome != AntigravityCliRunOutcome.Success)
         {
+            return Failure(QuotaFailureKind.ProviderError);
+        }
+
+        if (run.ContainmentUnverified)
+        {
+            // The owned tree could not be confirmed empty. Do not publish a value while
+            // claiming complete containment.
             return Failure(QuotaFailureKind.ProviderError);
         }
 

@@ -25,6 +25,10 @@ switch (mode)
     case "overflow":
         await Console.Out.WriteAsync(new string('x', 1_100_000));
         return 0;
+    case "stderr_overflow":
+        await Console.Error.WriteAsync(new string('x', 1_100_000));
+        await Console.Out.WriteAsync(Json);
+        return 0;
     case "badutf8":
         using (var stdout = Console.OpenStandardOutput())
         {

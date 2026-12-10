@@ -104,5 +104,5 @@ internal sealed class AntigravityManualCliComposition
     }
 
     private static QuotaEnrollmentResult Rejected() =>
-        QuotaEnrollmentResult.Failed(new QuotaReadFailure(QuotaFailureKind.Unsupported));
+        QuotaEnrollmentResult.Failed(new QuotaReadFailure(QuotaFailureKind.ExecutableRejected));
 }

@@ -7,6 +7,8 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 /// </summary>
 internal static class AntigravityManualObservationFactory
 {
+    internal const string KeyPrefix = "antigravity.cli:";
+
     internal static QuotaObservation Create(
         QuotaAccount account,
         IReadOnlyList<AntigravityManualWindow> windows,
@@ -17,9 +19,7 @@ internal static class AntigravityManualObservationFactory
         foreach (var window in windows)
         {
             mapped.Add(new QuotaWindow(
-                string.Create(
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    $"antigravity.cli:{window.BucketId}"),
+                KeyPrefix + window.BucketId,
                 window.Label,
                 QuotaWindowDirection.Remaining,
                 QuotaWindowValueKind.Percent,

@@ -14,6 +14,16 @@ public static class AntigravityManualCliConfiguration
     public const string ExecutableSha256Key = "cliSha256";
     public const string ExecutableVersionKey = "cliVersion";
     public const string SupportedVersion = "1.5.27";
+
+    /// <summary>
+    /// The tested official Windows x64 1.5.27 <c>antigravity.exe</c> digest from the
+    /// bounded release-asset verification. The gate additionally requires the version,
+    /// AMD64 PE32+ image, and trusted Google Authenticode signer, reducing trust in a
+    /// single digest to an explicit pinned compatibility target.
+    /// </summary>
+    public const string OfficialExecutableSha256 =
+        "d9ed57ca40f41b2df6b063c47691c0bad0957f95b1cd8c633be6e463e90f6cd4";
+
     public const int MaximumPathLength = 32767;
 
     public static bool IsManual(IReadOnlyDictionary<string, string> settings) =>

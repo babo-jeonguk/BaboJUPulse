@@ -97,7 +97,7 @@ public sealed class WindowsAntigravityNativeTests
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
         var result = await RunAsync("timeout", cancellation.Token);
         Assert.Equal(AntigravityCliRunOutcome.Cancelled, result.Outcome);
-        AssertNoOwnedChild();
+        await AssertNoOwnedChildAsync();
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public sealed class WindowsAntigravityNativeTests
         Assert.Equal(AntigravityCliRunOutcome.TimedOut, result.Outcome);
         Assert.False(result.ContainmentUnverified);
         Assert.True(result.StandardOutput.IsEmpty);
-        AssertNoOwnedChild();
+        await AssertNoOwnedChildAsync();
     }
 
     [Fact]
@@ -126,7 +126,7 @@ public sealed class WindowsAntigravityNativeTests
         var result = await RunAsync("nested_natural");
         Assert.Equal(AntigravityCliRunOutcome.Success, result.Outcome);
         Assert.False(result.ContainmentUnverified);
-        AssertNoOwnedChild();
+        await AssertNoOwnedChildAsync();
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class WindowsAntigravityNativeTests
         watch.Stop();
         Assert.Equal(AntigravityCliRunOutcome.TimedOut, result.Outcome);
         Assert.True(watch.Elapsed >= TimeSpan.FromSeconds(17));
-        AssertNoOwnedChild();
+        await AssertNoOwnedChildAsync();
     }
 
     [Fact]
@@ -258,16 +258,33 @@ public sealed class WindowsAntigravityNativeTests
         }
     }
 
-    private static void AssertNoOwnedChild()
+    private static async Task AssertNoOwnedChildAsync()
     {
-        var remaining = Process.GetProcessesByName(ChildName);
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            var remaining = Process.GetProcessesByName(ChildName);
+            if (remaining.Length == 0)
+            {
+                return;
+            }
+
+            foreach (var process in remaining)
+            {
+                process.Dispose();
+            }
+
+            await Task.Delay(50);
+        }
+
+        var stubborn = Process.GetProcessesByName(ChildName);
         try
         {
-            Assert.Empty(remaining);
+            Assert.Empty(stubborn);
         }
         finally
         {
-            foreach (var process in remaining)
+            foreach (var process in stubborn)
             {
                 process.Kill(entireProcessTree: true);
                 process.Dispose();

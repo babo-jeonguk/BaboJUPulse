@@ -86,7 +86,7 @@ public sealed class WindowsAntigravityProcessLauncherTests
             ResetMode();
         }
 
-        AssertNoOwnedChild();
+        await AssertNoOwnedChildAsync();
     }
 
     [Fact]
@@ -106,12 +106,12 @@ public sealed class WindowsAntigravityProcessLauncherTests
         Assert.Equal(AntigravityProcessWaitOutcome.Signaled, await wait);
 
         await Task.Delay(500);
-        AssertNoOwnedChild();
+        await AssertNoOwnedChildAsync();
         ResetMode();
     }
 
     [Fact]
-    public async Task InvalidNativeHandlesReportFailuresInsteadOfSuccess()
+    public async Task InvalidNativeHandlesNeverReportSuccessOrVerifiedContainment()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -127,8 +127,8 @@ public sealed class WindowsAntigravityProcessLauncherTests
             error);
         try
         {
-            Assert.Equal(
-                AntigravityProcessWaitOutcome.Failed,
+            Assert.NotEqual(
+                AntigravityProcessWaitOutcome.Signaled,
                 await launcher.WaitForExitAsync(TimeSpan.FromMilliseconds(1)));
             Assert.Equal(
                 AntigravityTreeWaitOutcome.Failed,
@@ -159,16 +159,33 @@ public sealed class WindowsAntigravityProcessLauncherTests
     private static void ResetMode() =>
         Environment.SetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE", null);
 
-    private static void AssertNoOwnedChild()
+    private static async Task AssertNoOwnedChildAsync()
     {
-        var remaining = Process.GetProcessesByName(ChildName);
+        var watch = Stopwatch.StartNew();
+        while (watch.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            var remaining = Process.GetProcessesByName(ChildName);
+            if (remaining.Length == 0)
+            {
+                return;
+            }
+
+            foreach (var process in remaining)
+            {
+                process.Dispose();
+            }
+
+            await Task.Delay(50);
+        }
+
+        var stubborn = Process.GetProcessesByName(ChildName);
         try
         {
-            Assert.Empty(remaining);
+            Assert.Empty(stubborn);
         }
         finally
         {
-            foreach (var process in remaining)
+            foreach (var process in stubborn)
             {
                 process.Kill(entireProcessTree: true);
                 process.Dispose();

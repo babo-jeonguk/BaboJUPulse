@@ -150,6 +150,41 @@ public sealed class WindowsAntigravityNativeTests
     }
 
     [Fact]
+    public void AuthenticodeExtractsTheSignerSubjectFromASignedSystemBinary()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var signed = Path.Combine(
+            Environment.SystemDirectory,
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe");
+        Assert.True(File.Exists(signed));
+
+        var trusted = WindowsAuthenticode.HasTrustedGoogleSigner(signed, out var rejection);
+
+        Assert.False(trusted);
+        Assert.Equal(AntigravityCliRejection.PublisherUntrusted, rejection);
+    }
+
+    [Fact]
+    public void UnsignedChildIsRejectedAsASignatureFailure()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var trusted = WindowsAuthenticode.HasTrustedGoogleSigner(ChildPath, out var rejection);
+
+        Assert.False(trusted);
+        Assert.Equal(AntigravityCliRejection.SignatureInvalid, rejection);
+    }
+
+    [Fact]
     public async Task PreflightDetectsAnOrdinaryAntigravityNamedProcess()
     {
         if (!OperatingSystem.IsWindows())

@@ -127,11 +127,13 @@ public sealed class WindowsAntigravityProcessLauncherTests
             error);
         try
         {
-            Assert.NotEqual(
-                AntigravityProcessWaitOutcome.Signaled,
-                await launcher.WaitForExitAsync(TimeSpan.FromMilliseconds(1)));
             Assert.Equal(
-                AntigravityTreeWaitOutcome.Failed,
+                AntigravityProcessWaitOutcome.Failed,
+                await launcher.WaitForExitAsync(TimeSpan.FromMilliseconds(1)));
+            // A null job handle queries the calling process's job. It can report active
+            // processes or a query failure, but it must never look like an empty owned tree.
+            Assert.NotEqual(
+                AntigravityTreeWaitOutcome.Empty,
                 await launcher.AwaitTreeAsync(TimeSpan.FromMilliseconds(1)));
             Assert.False(launcher.TerminateTree());
             Assert.False(launcher.TryGetExitCode(out _));

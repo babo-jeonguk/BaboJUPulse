@@ -6,21 +6,21 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 /// only the explicitly selected executable and the digest/version observed when it was
 /// accepted; no credential, token, or raw provider output is stored.
 /// </summary>
-internal static class AntigravityManualCliConfiguration
+public static class AntigravityManualCliConfiguration
 {
-    internal const string AcquisitionModeKey = "acquisitionMode";
-    internal const string ManualMode = "manualCli";
-    internal const string ExecutablePathKey = "cliExecutablePath";
-    internal const string ExecutableSha256Key = "cliSha256";
-    internal const string ExecutableVersionKey = "cliVersion";
-    internal const string SupportedVersion = "1.5.27";
-    internal const int MaximumPathLength = 32767;
+    public const string AcquisitionModeKey = "acquisitionMode";
+    public const string ManualMode = "manualCli";
+    public const string ExecutablePathKey = "cliExecutablePath";
+    public const string ExecutableSha256Key = "cliSha256";
+    public const string ExecutableVersionKey = "cliVersion";
+    public const string SupportedVersion = "1.5.27";
+    public const int MaximumPathLength = 32767;
 
-    internal static bool IsManual(IReadOnlyDictionary<string, string> settings) =>
+    public static bool IsManual(IReadOnlyDictionary<string, string> settings) =>
         settings.TryGetValue(AcquisitionModeKey, out var mode) &&
         string.Equals(mode, ManualMode, StringComparison.Ordinal);
 
-    internal static bool TryReadManualEnrollmentSettings(
+    public static bool TryReadManualEnrollmentSettings(
         IReadOnlyDictionary<string, string> settings,
         out string executablePath)
     {
@@ -30,7 +30,7 @@ internal static class AntigravityManualCliConfiguration
             TryReadPath(settings, out executablePath);
     }
 
-    internal static bool TryReadManualSettings(
+    public static bool TryReadManualSettings(
         IReadOnlyDictionary<string, string> settings,
         out string executablePath,
         out string sha256,
@@ -48,7 +48,7 @@ internal static class AntigravityManualCliConfiguration
             Assign(digest, fileVersion, out sha256, out version);
     }
 
-    internal static IReadOnlyDictionary<string, string> CreateSettings(
+    public static IReadOnlyDictionary<string, string> CreateSettings(
         AntigravityCliExecutableCheck check)
     {
         if (!check.IsAccepted ||
@@ -65,10 +65,16 @@ internal static class AntigravityManualCliConfiguration
             [ExecutablePathKey] = path,
             [ExecutableSha256Key] = sha256,
             [ExecutableVersionKey] = version,
+            // A supported older passive reader removes an Antigravity record only when
+            // its legacy cleanup names a generation and context. These values are inert
+            // downgrade-compatibility references: the manual source creates no directory,
+            // marker, snapshot, helper target, or passive generation.
+            [AntigravityProviderComposition.CaptureGenerationKey] = Guid.NewGuid().ToString("D"),
+            [AntigravityProviderComposition.CaptureContextKey] = Guid.NewGuid().ToString("D"),
         };
     }
 
-    internal static bool IsRejectedExtension(string executablePath)
+    public static bool IsRejectedExtension(string executablePath)
     {
         var extension = Path.GetExtension(executablePath);
         return string.Equals(extension, ".cmd", StringComparison.OrdinalIgnoreCase) ||
@@ -78,14 +84,14 @@ internal static class AntigravityManualCliConfiguration
             string.Equals(extension, ".js", StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static bool IsValidSha256(string value) =>
+    public static bool IsValidSha256(string value) =>
         value.Length == 64 &&
         value.All(character =>
             (character >= '0' && character <= '9') ||
             (character >= 'a' && character <= 'f') ||
             (character >= 'A' && character <= 'F'));
 
-    internal static bool IsValidVersion(string value) =>
+    public static bool IsValidVersion(string value) =>
         !string.IsNullOrWhiteSpace(value) &&
         value.Length <= QuotaSource.MaximumVersionLength &&
         !value.Any(char.IsControl);

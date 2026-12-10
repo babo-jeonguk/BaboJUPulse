@@ -24,10 +24,17 @@ public sealed class AntigravityManualEnrollmentTests
         Assert.Equal(
             AntigravityManualProviderTests.Digest,
             enrollment.ProviderSettings[AntigravityManualCliConfiguration.ExecutableSha256Key]);
+        Assert.True(enrollment.ProviderSettings.ContainsKey(
+            AntigravityProviderComposition.CaptureGenerationKey));
+        Assert.True(enrollment.ProviderSettings.ContainsKey(
+            AntigravityProviderComposition.CaptureContextKey));
         Assert.True(await fixture.Composition.CreateLocalStateAsync(
             enrollment.ProviderSettings,
             CancellationToken.None));
         Assert.False(Directory.Exists(fixture.CaptureRoot));
+        Assert.True(await fixture.Composition.RemoveLocalStateAsync(
+            enrollment.ProviderSettings,
+            CancellationToken.None));
     }
 
     [Fact]

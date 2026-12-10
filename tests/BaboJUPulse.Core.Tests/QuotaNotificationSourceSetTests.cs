@@ -14,6 +14,24 @@ public sealed class QuotaNotificationSourceSetTests
         QuotaAuthorizationKind.DelegatedProviderLogin);
 
     [Fact]
+    public void IneligibleManualSourceCannotSurviveAsNotificationEvidence()
+    {
+        var sources = new QuotaNotificationSourceSet();
+        sources.Publish(Account.AccountId, State(Start, generation: 1), isEnabled: true);
+
+        sources.Publish(
+            Account.AccountId,
+            State(Start, generation: 1) with { IsNotificationEligible = false },
+            isEnabled: true);
+
+        var source = Assert.Single(sources.ActiveSources);
+        var state = source.State;
+        Assert.NotNull(state);
+        Assert.False(state.IsNotificationEligible);
+        Assert.False(QuotaNotificationLookup.IsEligible(state));
+    }
+
+    [Fact]
     public void NewerRuntimeGenerationSupersedesOlderContent()
     {
         var sources = new QuotaNotificationSourceSet();

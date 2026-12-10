@@ -35,7 +35,7 @@ public sealed record AntigravityCliExecutableCheck(
         !string.IsNullOrWhiteSpace(FileVersion) &&
         !string.IsNullOrWhiteSpace(Sha256);
 
-    internal static AntigravityCliExecutableCheck Rejected(AntigravityCliRejection rejection) =>
+    public static AntigravityCliExecutableCheck Rejected(AntigravityCliRejection rejection) =>
         new(rejection, null, null, null);
 }
 
@@ -84,7 +84,7 @@ public sealed record AntigravityCliRunResult(
     AntigravityCliRunOutcome Outcome,
     ReadOnlyMemory<byte> StandardOutput)
 {
-    internal static AntigravityCliRunResult Failed(AntigravityCliRunOutcome outcome) =>
+    public static AntigravityCliRunResult Failed(AntigravityCliRunOutcome outcome) =>
         new(outcome, ReadOnlyMemory<byte>.Empty);
 }
 

@@ -320,6 +320,12 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                 "The local account binding is unavailable. Remove and re-enroll the account.",
             QuotaRefreshStatus.ActivationDeferred =>
                 "A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.",
+            QuotaRefreshStatus.NoSubscriptionQuota =>
+                "The CLI reports no subscription quota for the current sign-in. API-key billing is not a subscription quota.",
+            QuotaRefreshStatus.ProviderError =>
+                "The Antigravity CLI returned an explicit provider error. No quota value was adopted and no automatic retry is made.",
+            QuotaRefreshStatus.PreflightRejected =>
+                "An existing Antigravity process was detected or the process check was indeterminate. Close every Antigravity session and use Refresh to try again.",
             _ => "Quota status is unavailable.",
         };
 
@@ -390,6 +396,9 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             QuotaRefreshStatus.ContextUnavailable => localCapture
                 ? "The declared Claude Code configuration directory is unavailable or conflicts with another account. Restore it, or remove this account and enroll again with an existing context."
                 : "The declared local context directory is unavailable or conflicts with another account. Restore it, or remove this account and enroll again with an existing context.",
+            QuotaRefreshStatus.NoSubscriptionQuota => "The provider reports no subscription quota for this account.",
+            QuotaRefreshStatus.ProviderError => "The provider returned an explicit error. No quota value was adopted.",
+            QuotaRefreshStatus.PreflightRejected => "The provider preflight rejected this attempt.",
             _ => "Quota status is unavailable.",
         };
 

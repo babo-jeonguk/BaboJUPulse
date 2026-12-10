@@ -1,0 +1,202 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Infrastructure.Antigravity;
+
+namespace BaboJUPulse.Antigravity.NativeTests;
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class WindowsNativeFixture
+{
+    public const string Name = "Windows Antigravity native";
+}
+
+[Collection(WindowsNativeFixture.Name)]
+public sealed class WindowsAntigravityNativeTests
+{
+    private const string ChildName = "BaboJUPulse.Antigravity.TestChild";
+    private static string ChildPath => Path.Combine(AppContext.BaseDirectory, ChildName + ".exe");
+
+    [Fact]
+    public async Task FixedPrintModeChildReturnsBoundedStandardOutput()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var result = await RunAsync("success");
+
+        Assert.Equal(AntigravityCliRunOutcome.Success, result.Outcome);
+        Assert.False(result.StandardOutput.IsEmpty);
+        Assert.Contains("\"status\":\"SUCCESS\"", Encoding.UTF8.GetString(result.StandardOutput.Span));
+    }
+
+    [Fact]
+    public async Task NonZeroExitIsAnExplicitFailure()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Assert.Equal(AntigravityCliRunOutcome.ExitFailure, (await RunAsync("fail")).Outcome);
+    }
+
+    [Fact]
+    public async Task OutputOverThePerStreamBoundIsRejected()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Assert.Equal(
+            AntigravityCliRunOutcome.OutputLimitExceeded,
+            (await RunAsync("overflow")).Outcome);
+    }
+
+    [Fact]
+    public async Task InvalidUtf8IsRejectedByTheSharedParser()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var result = await RunAsync("badutf8");
+        Assert.Equal(AntigravityCliRunOutcome.Success, result.Outcome);
+        Assert.Equal(
+            QuotaFailureKind.Malformed,
+            AntigravityManualUsageParser.Parse(result.StandardOutput.Span).Failure);
+    }
+
+    [Fact]
+    public async Task CancellationTerminatesTheOwnedTree()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
+        var result = await Runner().RunAsync(ChildPath, cancellation.Token);
+        Assert.Equal(AntigravityCliRunOutcome.Cancelled, result.Outcome);
+        AssertNoOwnedChild();
+    }
+
+    [Fact]
+    public async Task NestedChildIsOwnedAndTerminatedAfterParentExit()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var result = await RunAsync("nested");
+        Assert.Equal(AntigravityCliRunOutcome.Success, result.Outcome);
+        await Task.Delay(500);
+        AssertNoOwnedChild();
+    }
+
+    [Fact]
+    public async Task DeadlineTerminatesANonCooperativeChild()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var watch = Stopwatch.StartNew();
+        var result = await RunAsync("timeout");
+        watch.Stop();
+        Assert.Equal(AntigravityCliRunOutcome.TimedOut, result.Outcome);
+        Assert.True(watch.Elapsed >= TimeSpan.FromSeconds(17));
+        AssertNoOwnedChild();
+    }
+
+    [Fact]
+    public void ScriptAndMissingTargetsAreRejectedWithoutExecution()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var probe = new WindowsAntigravityCliExecutableProbe();
+        var script = Path.Combine(AppContext.BaseDirectory, "script.cmd");
+        File.WriteAllText(script, "echo no");
+        Assert.Equal(
+            AntigravityCliRejection.PathInvalid,
+            probe.Inspect(script).Rejection);
+        Assert.Equal(
+            AntigravityCliRejection.PathInvalid,
+            probe.Inspect(Path.Combine(AppContext.BaseDirectory, "missing.exe")).Rejection);
+    }
+
+    [Fact]
+    public async Task PreflightDetectsAnOrdinaryAntigravityNamedProcess()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var agy = Path.Combine(AppContext.BaseDirectory, "agy.exe");
+        File.Copy(ChildPath, agy, overwrite: true);
+        var start = new ProcessStartInfo(agy)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        start.Environment["BJU_ANTIGRAVITY_FAKE_MODE"] = "timeout";
+        using var process = Process.Start(start);
+        Assert.NotNull(process);
+        try
+        {
+            await Task.Delay(500);
+            Assert.Equal(
+                AntigravityProcessPreflightOutcome.ProcessDetected,
+                new WindowsAntigravityProcessPreflight().Inspect());
+        }
+        finally
+        {
+            process.Kill(entireProcessTree: true);
+            await process.WaitForExitAsync();
+        }
+    }
+
+    private static WindowsAntigravityCliRunner Runner() => new();
+
+    private static async Task<AntigravityCliRunResult> RunAsync(string mode)
+    {
+        Environment.SetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE", mode);
+        try
+        {
+            return await Runner().RunAsync(ChildPath, CancellationToken.None);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE", null);
+        }
+    }
+
+    private static void AssertNoOwnedChild()
+    {
+        var remaining = Process.GetProcessesByName(ChildName);
+        try
+        {
+            Assert.Empty(remaining);
+        }
+        finally
+        {
+            foreach (var process in remaining)
+            {
+                process.Kill(entireProcessTree: true);
+                process.Dispose();
+            }
+        }
+    }
+}

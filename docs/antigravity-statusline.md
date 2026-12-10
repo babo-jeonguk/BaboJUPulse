@@ -4,12 +4,12 @@ BaboJUPulse can show the subscription quota buckets that Antigravity CLI reports
 
 This is an **unverified local capture context**, not a verified subscription identity. The status-line payload includes the signed-in account email and an optional plan tier, but no stable subscription, workspace, or organization identifier and no backend source timestamp. A value received again is not necessarily a new backend sample. A same-email organization, project, license, or plan change is not reliably detectable.
 
-[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) accepts a separate manual-only source for new enrollment that runs the explicitly selected CLI once after an explicit Refresh and per-acquisition confirmation. It is not implemented; this guide documents the passive source that the current release uses. Existing passive records remain valid.
+[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) replaces this passive source for new enrollment with an explicit manual CLI refresh. This guide documents the legacy passive source that existing records keep using. New enrollment uses [Antigravity manual refresh](antigravity-manual-refresh.md).
 
 ## Before you start
 
 - Use a Windows-native Antigravity CLI installation.
-- Antigravity supports one BaboJUPulse Account across manual and legacy passive modes in this release because the documented CLI uses one shared local sign-in and one settings file. Independent concurrent account contexts are not available under that documented model. The manual source accepted by ADR-0016 is not implemented; this guide covers the current passive mode. Switch accounts with logout/login, then remove and re-enroll the single Account.
+- Antigravity supports one BaboJUPulse Account across manual and legacy passive modes in this release because the documented CLI uses one shared local sign-in and one settings file. Independent concurrent account contexts are not available under that documented model. This guide covers existing passive records; new enrollment uses the manual CLI source. Switch accounts with logout/login, then remove and re-enroll the single Account.
 - Enroll the Antigravity account in the BaboJUPulse **Tray Popup**, confirm the email of the intended account, and consent to the local capture setup.
 - Enroll only the account you intend to monitor. Enrollment creates a keyed comparison marker from the confirmed email; a receipt from a different email is rejected instead of silently binding to it.
 - Copy the capture generation and context marker shown after enrollment. The forwarding command must name that generation.

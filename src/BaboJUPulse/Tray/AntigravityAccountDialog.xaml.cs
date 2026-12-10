@@ -1,5 +1,6 @@
+using System.IO;
 using System.Windows;
-using BaboJUPulse.Core.Quotas.Antigravity;
+using Microsoft.Win32;
 
 namespace BaboJUPulse.Tray;
 
@@ -13,7 +14,23 @@ public partial class AntigravityAccountDialog : Window
 
     public string Alias => AliasTextBox.Text.Trim();
 
-    public string Email => EmailTextBox.Text;
+    public string ExecutablePath => ExecutablePathTextBox.Text.Trim();
+
+    private void OnBrowseClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Select the Antigravity CLI executable",
+            CheckFileExists = true,
+            CheckPathExists = true,
+            Filter = "Windows executable (*.exe)|*.exe",
+            Multiselect = false,
+        };
+        if (dialog.ShowDialog(this) == true)
+        {
+            ExecutablePathTextBox.Text = dialog.FileName;
+        }
+    }
 
     private void OnConfirmClick(object sender, RoutedEventArgs e)
     {
@@ -39,15 +56,16 @@ public partial class AntigravityAccountDialog : Window
             return false;
         }
 
-        if (!AntigravityProviderComposition.TryNormalizeIntendedEmail(Email, out _))
+        if (string.IsNullOrWhiteSpace(ExecutablePath) ||
+            !Path.IsPathRooted(ExecutablePath))
         {
-            ShowError("Enter a valid email address for the Antigravity account you intend to monitor.");
+            ShowError("Select the existing Antigravity CLI executable.");
             return false;
         }
 
         if (ConsentCheckBox.IsChecked != true)
         {
-            ShowError("Consent is required before BaboJUPulse can create the local capture enrollment.");
+            ShowError("Consent is required before BaboJUPulse can enroll the manual CLI source.");
             return false;
         }
 

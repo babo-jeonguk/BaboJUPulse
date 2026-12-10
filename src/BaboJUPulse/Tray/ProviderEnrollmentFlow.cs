@@ -151,7 +151,7 @@ internal sealed class ProviderEnrollmentFlow
                 providerId,
                 AntigravityAccountEnrollmentRequests.Create(
                     dialog.Alias,
-                    dialog.Email,
+                    dialog.ExecutablePath,
                     consentGranted: true),
                 cancellationToken).ConfigureAwait(true);
         }
@@ -176,11 +176,11 @@ internal sealed class ProviderEnrollmentFlow
 
         if (result.AccountId is { } accountId)
         {
-            ShowAntigravityInstallation(accountId);
+            ShowAntigravityEnrollmentMessage(accountId);
         }
     }
 
-    private void ShowAntigravityInstallation(QuotaAccountId accountId)
+    private void ShowAntigravityEnrollmentMessage(QuotaAccountId accountId)
     {
         if (_accountManager.GetConfiguration(accountId) is not { } configuration)
         {
@@ -189,7 +189,7 @@ internal sealed class ProviderEnrollmentFlow
 
         System.Windows.MessageBox.Show(
             _owner,
-            AntigravityAccountEnrollmentRequests.CreateInstallationMessage(configuration),
+            AntigravityAccountEnrollmentRequests.CreateEnrollmentMessage(configuration),
             "BaboJUPulse",
             MessageBoxButton.OK,
             MessageBoxImage.Information);

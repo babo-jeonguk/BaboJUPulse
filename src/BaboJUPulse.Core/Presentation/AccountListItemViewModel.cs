@@ -117,6 +117,9 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
             QuotaRefreshStatus.ActivationDeferred => "Deferred",
             QuotaRefreshStatus.Deferred => "Paused",
             QuotaRefreshStatus.ContextUnavailable => "Context unavailable",
+            QuotaRefreshStatus.NoSubscriptionQuota => "No subscription quota",
+            QuotaRefreshStatus.ProviderError => "Provider error",
+            QuotaRefreshStatus.PreflightRejected => "Close sessions",
             _ => "Unavailable",
         };
     }

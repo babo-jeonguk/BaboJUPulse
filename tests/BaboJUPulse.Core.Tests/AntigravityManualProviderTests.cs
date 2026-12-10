@@ -26,6 +26,17 @@ public sealed class AntigravityManualProviderTests
         Assert.Equal(ExecutablePath, harness.Runner.ExecutablePath);
     }
 
+    [Fact]
+    public void CommandLineContainsOnlyTheFixedPrintModeArguments()
+    {
+        Assert.Equal(
+            ["-p", "/usage", "--output-format", "json"],
+            AntigravityManualCommandLine.Arguments);
+        Assert.Equal(
+            "\"C:\\Antigravity\\antigravity.exe\" -p /usage --output-format json",
+            AntigravityManualCommandLine.Build(@"C:\Antigravity\antigravity.exe"));
+    }
+
     private static void AssertObservation(QuotaObservation? observation)
     {
         Assert.NotNull(observation);

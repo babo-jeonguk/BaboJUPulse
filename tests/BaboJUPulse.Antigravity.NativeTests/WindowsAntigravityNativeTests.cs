@@ -95,7 +95,7 @@ public sealed class WindowsAntigravityNativeTests
         }
 
         using var cancellation = new CancellationTokenSource(TimeSpan.FromMilliseconds(500));
-        var result = await Runner().RunAsync(ChildPath, cancellation.Token);
+        var result = await RunAsync("timeout", cancellation.Token);
         Assert.Equal(AntigravityCliRunOutcome.Cancelled, result.Outcome);
         AssertNoOwnedChild();
     }
@@ -183,12 +183,17 @@ public sealed class WindowsAntigravityNativeTests
 
     private static WindowsAntigravityCliRunner Runner() => new();
 
-    private static async Task<AntigravityCliRunResult> RunAsync(string mode)
+    private static Task<AntigravityCliRunResult> RunAsync(string mode) =>
+        RunAsync(mode, CancellationToken.None);
+
+    private static async Task<AntigravityCliRunResult> RunAsync(
+        string mode,
+        CancellationToken cancellationToken)
     {
         Environment.SetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE", mode);
         try
         {
-            return await Runner().RunAsync(ChildPath, CancellationToken.None);
+            return await Runner().RunAsync(ChildPath, cancellationToken);
         }
         finally
         {

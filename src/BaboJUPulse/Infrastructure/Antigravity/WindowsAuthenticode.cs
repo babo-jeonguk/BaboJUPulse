@@ -12,8 +12,10 @@ internal static class WindowsAuthenticode
     private const uint QueryObjectFile = 1;
     private const uint QueryContentPkcs7SignedEmbedded = 1 << 10;
     private const uint QueryFormatBinary = 2;
-    private const uint CertificateCountParameter = 8;
-    private const uint CertificateParameter = 12;
+    private const uint SignerInfoParameter = 6;
+    private const uint FindCertId = 0x00100000;
+    private const uint CertIdIssuerSerial = 1;
+    private const uint AsnEncoding = 0x00010001;
     private const uint SimpleDisplayName = 4;
 
     internal static bool HasTrustedGoogleSigner(
@@ -114,56 +116,38 @@ internal static class WindowsAuthenticode
 
     private static string? ReadSubject(IntPtr store, IntPtr message)
     {
-        _ = store;
-        uint size = sizeof(uint);
-        var countBuffer = Marshal.AllocHGlobal(sizeof(uint));
-        try
+        uint size = 0;
+        if (!CryptMsgGetParam(message, SignerInfoParameter, 0, IntPtr.Zero, ref size) ||
+            size == 0)
         {
-            if (!CryptMsgGetParam(
-                    message,
-                    CertificateCountParameter,
-                    0,
-                    countBuffer,
-                    ref size))
-            {
-                return null;
-            }
-
-            var count = (uint)Marshal.ReadInt32(countBuffer);
-            for (uint index = 0; index < count; index++)
-            {
-                var subject = ReadCertificateSubject(message, index);
-                if (subject is not null)
-                {
-                    return subject;
-                }
-            }
-
             return null;
         }
-        finally
-        {
-            Marshal.FreeHGlobal(countBuffer);
-        }
-    }
 
-    private static string? ReadCertificateSubject(IntPtr message, uint index)
-    {
-        var size = (uint)IntPtr.Size;
-        var contextBuffer = Marshal.AllocHGlobal(IntPtr.Size);
+        var buffer = Marshal.AllocHGlobal((int)size);
         try
         {
-            if (!CryptMsgGetParam(
-                    message,
-                    CertificateParameter,
-                    index,
-                    contextBuffer,
-                    ref size))
+            if (!CryptMsgGetParam(message, SignerInfoParameter, 0, buffer, ref size))
             {
                 return null;
             }
 
-            var certificate = Marshal.ReadIntPtr(contextBuffer);
+            var signer = Marshal.PtrToStructure<CryptSignerInfo>(buffer);
+            var certId = new CertId
+            {
+                IdChoice = CertIdIssuerSerial,
+                IssuerSerial = new CertIssuerSerialInfo
+                {
+                    Issuer = signer.Issuer,
+                    SerialNumber = signer.SerialNumber,
+                },
+            };
+            var certificate = CertFindCertificateInStore(
+                store,
+                AsnEncoding,
+                0,
+                FindCertId,
+                ref certId,
+                IntPtr.Zero);
             if (certificate == IntPtr.Zero)
             {
                 return null;
@@ -200,8 +184,56 @@ internal static class WindowsAuthenticode
         }
         finally
         {
-            Marshal.FreeHGlobal(contextBuffer);
+            Marshal.FreeHGlobal(buffer);
         }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CryptDataBlob
+    {
+        internal int Size;
+        internal IntPtr Data;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CryptAlgorithmIdentifier
+    {
+        internal IntPtr ObjectId;
+        internal CryptDataBlob Parameters;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CryptAttributes
+    {
+        internal int Count;
+        internal IntPtr Values;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CryptSignerInfo
+    {
+        internal uint Version;
+        internal CryptDataBlob Issuer;
+        internal CryptDataBlob SerialNumber;
+        internal CryptAlgorithmIdentifier HashAlgorithm;
+        internal CryptAlgorithmIdentifier HashEncryptionAlgorithm;
+        internal CryptDataBlob EncryptedHash;
+        internal CryptAttributes AuthenticatedAttributes;
+        internal CryptAttributes UnauthenticatedAttributes;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CertIssuerSerialInfo
+    {
+        internal CryptDataBlob Issuer;
+        internal CryptDataBlob SerialNumber;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct CertId
+    {
+        internal uint IdChoice;
+        internal CertIssuerSerialInfo IssuerSerial;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -261,6 +293,15 @@ internal static class WindowsAuthenticode
         uint index,
         IntPtr output,
         ref uint outputSize);
+
+    [DllImport("crypt32.dll", EntryPoint = "CertFindCertificateInStore", ExactSpelling = true, SetLastError = true)]
+    private static extern IntPtr CertFindCertificateInStore(
+        IntPtr store,
+        uint encodingType,
+        uint flags,
+        uint findType,
+        ref CertId findParameter,
+        IntPtr previousCertificate);
 
     [DllImport("crypt32.dll", EntryPoint = "CertGetNameStringW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint CertGetNameString(

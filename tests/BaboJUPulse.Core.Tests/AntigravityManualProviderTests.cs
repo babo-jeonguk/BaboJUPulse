@@ -82,11 +82,27 @@ public sealed class AntigravityManualProviderTests
     [InlineData(AntigravityCliRunOutcome.ExitFailure)]
     [InlineData(AntigravityCliRunOutcome.TimedOut)]
     [InlineData(AntigravityCliRunOutcome.OutputLimitExceeded)]
+    [InlineData(AntigravityCliRunOutcome.Cancelled)]
+    [InlineData(AntigravityCliRunOutcome.StreamFailure)]
+    [InlineData(AntigravityCliRunOutcome.ProcessStateFailure)]
     public async Task ProcessFailureIsAProviderErrorNotZeroQuota(
         AntigravityCliRunOutcome outcome)
     {
         using var harness = new ManualProviderHarness();
         harness.Runner.Outcome = outcome;
+
+        var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
+
+        Assert.Equal(QuotaFailureKind.ProviderError, result.Failure?.Kind);
+        Assert.Null(result.Observation);
+    }
+
+    [Fact]
+    public async Task UnverifiedContainmentIsAProviderErrorNotAnObservation()
+    {
+        using var harness = new ManualProviderHarness();
+        harness.Runner.Output = Encoding.UTF8.GetBytes(SuccessJson());
+        harness.Runner.ContainmentUnverified = true;
 
         var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
 
@@ -285,6 +301,8 @@ internal sealed class FakeCliRunner : IAntigravityCliRunner
 
     internal ReadOnlyMemory<byte> Output { get; set; } = ReadOnlyMemory<byte>.Empty;
 
+    internal bool ContainmentUnverified { get; set; }
+
     public Task<AntigravityCliRunResult> RunAsync(
         string executablePath,
         CancellationToken cancellationToken)
@@ -292,6 +310,9 @@ internal sealed class FakeCliRunner : IAntigravityCliRunner
         _ = cancellationToken;
         Calls++;
         ExecutablePath = executablePath;
-        return Task.FromResult(new AntigravityCliRunResult(Outcome, Output));
+        return Task.FromResult(new AntigravityCliRunResult(Outcome, Output)
+        {
+            ContainmentUnverified = ContainmentUnverified,
+        });
     }
 }

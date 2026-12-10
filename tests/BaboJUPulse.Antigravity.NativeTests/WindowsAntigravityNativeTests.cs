@@ -101,7 +101,7 @@ public sealed class WindowsAntigravityNativeTests
     }
 
     [Fact]
-    public async Task NestedChildIsOwnedAndTerminatedAfterParentExit()
+    public async Task ParentExitWithBlockedDescendantIsNotSuccessAndLeavesNoOrphan()
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -109,8 +109,23 @@ public sealed class WindowsAntigravityNativeTests
         }
 
         var result = await RunAsync("nested");
+        Assert.Equal(AntigravityCliRunOutcome.TimedOut, result.Outcome);
+        Assert.False(result.ContainmentUnverified);
+        Assert.True(result.StandardOutput.IsEmpty);
+        AssertNoOwnedChild();
+    }
+
+    [Fact]
+    public async Task NestedChildThatCompletesNaturallyWithinTheDeadlineIsSuccess()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var result = await RunAsync("nested_natural");
         Assert.Equal(AntigravityCliRunOutcome.Success, result.Outcome);
-        await Task.Delay(500);
+        Assert.False(result.ContainmentUnverified);
         AssertNoOwnedChild();
     }
 

@@ -9,17 +9,21 @@ namespace BaboJUPulse.Infrastructure.Antigravity;
 /// <summary>
 /// Creates one suspended process, assigns it to an owned job object before resume, and
 /// exposes only tree termination and completion operations. Standard input is closed
-/// after launch so the child observes end-of-input. This type owns every native handle.
+/// after launch so the child observes end-of-input. This type owns every native handle
+/// and keeps the process handle referenced until each bounded native wait completes.
 /// </summary>
-internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
+internal sealed class WindowsAntigravityProcessLauncher : IAntigravityCliProcess
 {
+    private const uint LaunchTerminationMilliseconds = 2000;
+    private const int TreePollMilliseconds = 50;
+
     private readonly SafeProcessHandle _process;
     private readonly AntigravityNativeMethods.SafeJobHandle _job;
     private readonly AnonymousPipeServerStream _standardOutput;
     private readonly AnonymousPipeServerStream _standardError;
     private bool _disposed;
 
-    private WindowsAntigravityProcessLauncher(
+    internal WindowsAntigravityProcessLauncher(
         SafeProcessHandle process,
         AntigravityNativeMethods.SafeJobHandle job,
         AnonymousPipeServerStream standardOutput,
@@ -31,17 +35,21 @@ internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
         _standardError = standardError;
     }
 
-    internal Stream StandardOutput => _standardOutput;
+    public Stream StandardOutput => _standardOutput;
 
-    internal Stream StandardError => _standardError;
+    public Stream StandardError => _standardError;
 
-    internal static WindowsAntigravityProcessLauncher? TryStart(string executablePath)
+    internal static WindowsAntigravityProcessLauncher? TryStart(
+        string executablePath,
+        out bool containmentUnverified)
     {
+        containmentUnverified = false;
         AnonymousPipeServerStream? input = null;
         AnonymousPipeServerStream? output = null;
         AnonymousPipeServerStream? error = null;
         SafeProcessHandle? process = null;
         AntigravityNativeMethods.SafeJobHandle? job = null;
+        var thread = IntPtr.Zero;
         try
         {
             input = new AnonymousPipeServerStream(
@@ -80,6 +88,7 @@ internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
             }
 
             process = new SafeProcessHandle(processInformation.Process, ownsHandle: true);
+            thread = processInformation.Thread;
             job = new AntigravityNativeMethods.SafeJobHandle(
                 AntigravityNativeMethods.CreateJobObject(IntPtr.Zero, null));
             if (job.IsInvalid ||
@@ -88,8 +97,7 @@ internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
                     job,
                     processInformation.Process))
             {
-                _ = AntigravityNativeMethods.TerminateProcess(processInformation.Process, 1);
-                CloseThread(processInformation.Thread);
+                containmentUnverified = !TerminateSuspendedProcess(job, process, ref thread);
                 return null;
             }
 
@@ -98,8 +106,14 @@ internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
             error.DisposeLocalCopyOfClientHandle();
             input.Dispose();
             input = null;
-            _ = AntigravityNativeMethods.ResumeThread(processInformation.Thread);
-            CloseThread(processInformation.Thread);
+            var resume = AntigravityNativeMethods.ResumeThread(thread);
+            if (resume != 1)
+            {
+                containmentUnverified = !TerminateSuspendedProcess(job, process, ref thread);
+                return null;
+            }
+
+            CloseThread(ref thread);
             var launcher = new WindowsAntigravityProcessLauncher(process, job, output, error);
             process = null;
             job = null;
@@ -109,6 +123,7 @@ internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
         }
         finally
         {
+            CloseThread(ref thread);
             input?.Dispose();
             output?.Dispose();
             error?.Dispose();
@@ -117,46 +132,119 @@ internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
         }
     }
 
-    internal async Task WaitForExitAsync()
+    public async Task<AntigravityProcessWaitOutcome> WaitForExitAsync(TimeSpan timeout)
     {
-        var handle = _process.DangerousGetHandle();
-        await Task.Run(
-            () => AntigravityNativeMethods.WaitForSingleObject(
-                handle,
-                AntigravityNativeMethods.Infinite)).ConfigureAwait(false);
+        var milliseconds = (uint)Math.Clamp(timeout.TotalMilliseconds, 0, int.MaxValue);
+        var referenceAdded = false;
+        try
+        {
+            try
+            {
+                _process.DangerousAddRef(ref referenceAdded);
+            }
+            catch (ObjectDisposedException)
+            {
+                return AntigravityProcessWaitOutcome.Failed;
+            }
+
+            var handle = _process.DangerousGetHandle();
+            var result = await Task.Run(
+                () => AntigravityNativeMethods.WaitForSingleObject(handle, milliseconds))
+                .ConfigureAwait(false);
+            return result switch
+            {
+                AntigravityNativeMethods.WaitObject0 => AntigravityProcessWaitOutcome.Signaled,
+                AntigravityNativeMethods.WaitTimeout => AntigravityProcessWaitOutcome.TimedOut,
+                _ => AntigravityProcessWaitOutcome.Failed,
+            };
+        }
+        finally
+        {
+            if (referenceAdded)
+            {
+                _process.DangerousRelease();
+            }
+        }
     }
 
-    internal async Task<bool> AwaitTreeAsync(TimeSpan timeout)
+    public async Task<AntigravityTreeWaitOutcome> AwaitTreeAsync(TimeSpan timeout)
     {
-        var attempts = Math.Max(1, (int)(timeout.TotalMilliseconds / 50));
-        for (var attempt = 0; attempt < attempts; attempt++)
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
         {
-            if (!AntigravityNativeMethods.QueryInformationJobObject(
-                    _job,
-                    AntigravityNativeMethods.JobObjectBasicAccountingInformationClass,
-                    out var information,
-                    (uint)Marshal.SizeOf<AntigravityNativeMethods.JobObjectBasicAccountingInformation>(),
-                    IntPtr.Zero))
+            try
             {
-                return false;
+                if (!AntigravityNativeMethods.QueryInformationJobObject(
+                        _job,
+                        AntigravityNativeMethods.JobObjectBasicAccountingInformationClass,
+                        out var information,
+                        (uint)Marshal.SizeOf<AntigravityNativeMethods.JobObjectBasicAccountingInformation>(),
+                        IntPtr.Zero))
+                {
+                    return AntigravityTreeWaitOutcome.Failed;
+                }
+
+                if (information.ActiveProcesses == 0)
+                {
+                    return AntigravityTreeWaitOutcome.Empty;
+                }
+            }
+            catch (ObjectDisposedException)
+            {
+                return AntigravityTreeWaitOutcome.Failed;
             }
 
-            if (information.ActiveProcesses == 0)
+            var remaining = timeout - clock.Elapsed;
+            if (remaining <= TimeSpan.Zero)
             {
-                return true;
+                return AntigravityTreeWaitOutcome.TimedOut;
             }
 
-            await Task.Delay(50, CancellationToken.None).ConfigureAwait(false);
+            var delay = TimeSpan.FromMilliseconds(
+                Math.Min(TreePollMilliseconds, remaining.TotalMilliseconds));
+            await Task.Delay(delay, CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    public bool TerminateTree()
+    {
+        try
+        {
+            return AntigravityNativeMethods.TerminateJobObject(_job, 1);
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
+        }
+    }
+
+    public bool TryGetExitCode(out uint exitCode)
+    {
+        exitCode = 0;
+        var referenceAdded = false;
+        try
+        {
+            _process.DangerousAddRef(ref referenceAdded);
+        }
+        catch (ObjectDisposedException)
+        {
+            return false;
         }
 
-        return false;
+        try
+        {
+            return AntigravityNativeMethods.GetExitCodeProcess(
+                _process.DangerousGetHandle(),
+                out exitCode);
+        }
+        finally
+        {
+            if (referenceAdded)
+            {
+                _process.DangerousRelease();
+            }
+        }
     }
-
-    internal bool TerminateTree() =>
-        AntigravityNativeMethods.TerminateJobObject(_job, 1);
-
-    internal bool TryGetExitCode(out uint exitCode) =>
-        AntigravityNativeMethods.GetExitCodeProcess(_process.DangerousGetHandle(), out exitCode);
 
     internal static char[] BuildCommandLine(string executablePath) =>
         (AntigravityManualCommandLine.Build(executablePath) + '\0').ToCharArray();
@@ -187,11 +275,33 @@ internal sealed class WindowsAntigravityProcessLauncher : IAsyncDisposable
             (uint)Marshal.SizeOf<AntigravityNativeMethods.JobObjectExtendedLimitInformation>());
     }
 
-    private static void CloseThread(IntPtr thread)
+    private static bool TerminateSuspendedProcess(
+        AntigravityNativeMethods.SafeJobHandle? job,
+        SafeProcessHandle process,
+        ref IntPtr thread)
     {
-        if (thread != IntPtr.Zero)
+        CloseThread(ref thread);
+        if (job is not null && !job.IsInvalid)
         {
-            _ = AntigravityNativeMethods.CloseHandle(thread);
+            _ = AntigravityNativeMethods.TerminateJobObject(job, 1);
         }
+
+        var handle = process.DangerousGetHandle();
+        _ = AntigravityNativeMethods.TerminateProcess(handle, 1);
+        var wait = AntigravityNativeMethods.WaitForSingleObject(
+            handle,
+            LaunchTerminationMilliseconds);
+        return wait == AntigravityNativeMethods.WaitObject0;
+    }
+
+    private static void CloseThread(ref IntPtr thread)
+    {
+        if (thread == IntPtr.Zero)
+        {
+            return;
+        }
+
+        _ = AntigravityNativeMethods.CloseHandle(thread);
+        thread = IntPtr.Zero;
     }
 }

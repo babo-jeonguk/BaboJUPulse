@@ -82,6 +82,8 @@ public enum AntigravityCliRunOutcome
     TimedOut,
     OutputLimitExceeded,
     Cancelled,
+    StreamFailure,
+    ProcessStateFailure,
 }
 
 public sealed record AntigravityCliRunResult(

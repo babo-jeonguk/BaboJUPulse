@@ -18,7 +18,9 @@ internal static partial class AntigravityNativeMethods
     internal const uint JobObjectLimitKillOnJobClose = 0x00002000;
     internal const int JobObjectExtendedLimitInformationClass = 9;
     internal const int JobObjectBasicAccountingInformationClass = 1;
-    internal const uint Infinite = 0xFFFFFFFF;
+    internal const uint WaitObject0 = 0x00000000;
+    internal const uint WaitTimeout = 0x00000102;
+    internal const uint WaitFailed = 0xFFFFFFFF;
 
     internal sealed class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid
     {

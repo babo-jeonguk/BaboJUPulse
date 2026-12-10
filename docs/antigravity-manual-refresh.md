@@ -27,7 +27,7 @@ This is an **Unverified Current CLI Sign-in Context**, not a verified subscripti
 2. Choose **Refresh**. A confirmation dialog names the current unverified CLI sign-in and the sessions-closed prerequisite.
 3. Confirm that existing Antigravity sessions are closed. Consent is not stored or reused.
 4. BaboJUPulse rechecks the executable metadata, checks for an Antigravity process, and starts exactly one process with `-p /usage --output-format json`.
-5. The CLI process and any child it starts are owned by an application job object. Standard input is closed, standard output and standard error are drained concurrently with a 1 MiB per-stream bound, and the initial deadline is 18 seconds. Timeout, overflow, cancellation, disable, removal, re-enrollment, or shutdown terminates the owned tree and waits for actual completion.
+5. The CLI process and any child it starts are owned by an application job object. Standard input is closed, standard output and standard error are drained concurrently with a 1 MiB per-stream bound, and the initial deadline is 18 seconds. A result is accepted only when the direct process exits with code 0, both streams reach end without overflow, read failure, or cancellation, and the owned tree naturally completes within that same deadline. Timeout, overflow, cancellation, disable, removal, re-enrollment, or shutdown terminates the owned tree and waits for actual completion; forced termination or an incomplete stream drain is an explicit failure, not a quota result.
 
 One request admits at most one attempt. A second request while an attempt is in flight, or one inside the existing two-minute minimum manual age, is rejected rather than queued. There is no retry or fallback command.
 

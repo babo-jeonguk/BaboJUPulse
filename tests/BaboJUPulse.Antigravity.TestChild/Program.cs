@@ -7,6 +7,12 @@ if (args.Contains("--nested"))
     return 0;
 }
 
+if (args.Contains("--nested-short"))
+{
+    await Task.Delay(TimeSpan.FromSeconds(1));
+    return 0;
+}
+
 const string Json =
     "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[" +
     "{\"name\":\"Gemini\",\"buckets\":[{\"id\":\"primary\",\"name\":\"Remaining\",\"window\":\"5h\"," +
@@ -44,6 +50,20 @@ switch (mode)
         }
 
         _ = Process.Start(new ProcessStartInfo(processPath, "--nested")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        });
+        await Console.Out.WriteAsync(Json);
+        return 0;
+    case "nested_natural":
+        var naturalProcessPath = Environment.ProcessPath;
+        if (naturalProcessPath is null)
+        {
+            return 5;
+        }
+
+        _ = Process.Start(new ProcessStartInfo(naturalProcessPath, "--nested-short")
         {
             UseShellExecute = false,
             CreateNoWindow = true,

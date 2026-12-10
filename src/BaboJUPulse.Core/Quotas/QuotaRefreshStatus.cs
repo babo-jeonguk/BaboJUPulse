@@ -36,4 +36,7 @@ public enum QuotaRefreshStatus
     Deferred,
     IdentityUnavailable,
     ContextUnavailable,
+    NoSubscriptionQuota,
+    ProviderError,
+    PreflightRejected,
 }

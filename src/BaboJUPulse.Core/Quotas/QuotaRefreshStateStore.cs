@@ -197,6 +197,18 @@ internal sealed class QuotaRefreshStateStore
                     _status = QuotaRefreshStatus.Malformed;
                     _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
                     break;
+                case QuotaFailureKind.NoSubscriptionQuota:
+                    _status = QuotaRefreshStatus.NoSubscriptionQuota;
+                    _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                    break;
+                case QuotaFailureKind.ProviderError:
+                    _status = QuotaRefreshStatus.ProviderError;
+                    _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                    break;
+                case QuotaFailureKind.PreflightRejected:
+                    _status = QuotaRefreshStatus.PreflightRejected;
+                    _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                    break;
                 case QuotaFailureKind.Transient:
                 default:
                     _status = QuotaRefreshStatus.TransientFailure;

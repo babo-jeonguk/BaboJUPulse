@@ -31,12 +31,7 @@ internal static class AccountManagerFactory
             return new AccountManager(
                 store,
                 timeProvider,
-                [
-                    new AntigravityProviderComposition(timeProvider),
-                    new ClaudeCodeProviderComposition(timeProvider),
-                    new CodexProviderComposition(timeProvider),
-                    new OpenCodeGoProviderComposition(timeProvider),
-                ],
+                CreateCompositions(timeProvider),
                 publish,
                 showMessage,
                 ownership);
@@ -47,4 +42,12 @@ internal static class AccountManagerFactory
             throw;
         }
     }
+
+    private static IQuotaProviderComposition[] CreateCompositions(TimeProvider timeProvider) =>
+        [
+            new AntigravityProviderComposition(timeProvider),
+            new ClaudeCodeProviderComposition(timeProvider),
+            new CodexProviderComposition(timeProvider),
+            new OpenCodeGoProviderComposition(timeProvider),
+        ];
 }

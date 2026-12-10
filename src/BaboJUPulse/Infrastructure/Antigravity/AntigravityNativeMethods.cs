@@ -131,7 +131,11 @@ internal static partial class AntigravityNativeMethods
         ref StartupInfo startupInfo,
         out ProcessInformation processInformation);
 
-    [LibraryImport("kernel32.dll", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport(
+        "kernel32.dll",
+        EntryPoint = "CreateJobObjectW",
+        SetLastError = true,
+        StringMarshalling = StringMarshalling.Utf16)]
     internal static partial IntPtr CreateJobObject(IntPtr attributes, string? name);
 
     [DllImport("kernel32.dll", SetLastError = true)]

@@ -250,13 +250,13 @@ internal static class WindowsAuthenticode
         internal CryptDataBlob SerialNumber;
     }
 
-    [DllImport("wintrust.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("wintrust.dll", EntryPoint = "WinVerifyTrust", ExactSpelling = true, SetLastError = true)]
     private static extern int WinVerifyTrust(
         IntPtr window,
         ref Guid action,
         ref WinTrustData data);
 
-    [DllImport("crypt32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("crypt32.dll", EntryPoint = "CryptQueryObject", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CryptQueryObject(
         uint objectType,
@@ -271,7 +271,7 @@ internal static class WindowsAuthenticode
         out IntPtr message,
         IntPtr context);
 
-    [DllImport("crypt32.dll", SetLastError = true)]
+    [DllImport("crypt32.dll", EntryPoint = "CryptMsgGetParam", ExactSpelling = true, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CryptMsgGetParam(
         IntPtr message,
@@ -280,7 +280,7 @@ internal static class WindowsAuthenticode
         IntPtr output,
         ref uint outputSize);
 
-    [DllImport("crypt32.dll", SetLastError = true)]
+    [DllImport("crypt32.dll", EntryPoint = "CertFindCertificateInStore", ExactSpelling = true, SetLastError = true)]
     private static extern IntPtr CertFindCertificateInStore(
         IntPtr store,
         uint encodingType,
@@ -289,7 +289,7 @@ internal static class WindowsAuthenticode
         ref CertIssuerSerialInfo findParameter,
         IntPtr previousCertificate);
 
-    [DllImport("crypt32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [DllImport("crypt32.dll", EntryPoint = "CertGetNameStringW", ExactSpelling = true, CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint CertGetNameString(
         IntPtr certificate,
         uint nameType,
@@ -298,15 +298,15 @@ internal static class WindowsAuthenticode
         [Out] char[]? name,
         uint nameLength);
 
-    [DllImport("crypt32.dll")]
+    [DllImport("crypt32.dll", EntryPoint = "CertFreeCertificateContext", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CertFreeCertificateContext(IntPtr certificate);
 
-    [DllImport("crypt32.dll")]
+    [DllImport("crypt32.dll", EntryPoint = "CertCloseStore", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CertCloseStore(IntPtr store, uint flags);
 
-    [DllImport("crypt32.dll")]
+    [DllImport("crypt32.dll", EntryPoint = "CryptMsgClose", ExactSpelling = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CryptMsgClose(IntPtr message);
 }

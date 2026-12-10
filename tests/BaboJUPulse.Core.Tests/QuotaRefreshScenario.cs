@@ -166,11 +166,14 @@ internal sealed class QuotaRefreshScenario : IDisposable
         new(
             account,
             provider,
-            policy,
-            time,
-            publish,
-            delay: static (_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken),
-            jitterSample: static () => 0.5);
+            new QuotaRefreshCoordinatorOptions
+            {
+                Policy = policy,
+                TimeProvider = time,
+                Delay = static (_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken),
+                JitterSample = static () => 0.5,
+            },
+            publish);
 
     private static QuotaAccount CreateAccount() =>
         new(

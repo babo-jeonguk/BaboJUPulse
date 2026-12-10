@@ -58,6 +58,17 @@ internal sealed class QuotaRefreshStateStore
         }
     }
 
+    internal void SetInitialStatus(QuotaRefreshStatus status)
+    {
+        lock (_gate)
+        {
+            if (_observation is null && _failure is null && !_refreshInFlight)
+            {
+                _status = status;
+            }
+        }
+    }
+
     internal QuotaAccountState MarkRefreshing(QuotaAccount account, DateTimeOffset now, TimeSpan staleAfter)
     {
         lock (_gate)

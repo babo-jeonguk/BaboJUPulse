@@ -184,7 +184,10 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         }
 
         if (state.Observation is not null ||
-            state.Status is QuotaRefreshStatus.Waiting or QuotaRefreshStatus.Refreshing or QuotaRefreshStatus.Ready)
+            state.Status is QuotaRefreshStatus.Waiting or
+                QuotaRefreshStatus.NotChecked or
+                QuotaRefreshStatus.Refreshing or
+                QuotaRefreshStatus.Ready)
         {
             ClearNotice();
         }
@@ -195,21 +198,24 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             ? NoWindows
             : observation.Windows.Select(window => QuotaWindowView.From(window, now)).ToArray();
         var isLocalCapture = state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
+        var isManual = state.RequiresManualRefreshConfirmation;
 
         IsConfigured = true;
         IsEnabled = isEnabled;
         IsStale = state.IsStale;
         IsSuspended = state.IsSuspended;
         CanRefresh = isEnabled && state.CanRequestManualRefresh;
-        CanRebind = state.Account.AuthorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin;
+        CanRebind = state.Account.AuthorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin && !isManual;
         CanReplaceKey = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
         Alias = state.Account.Alias;
         ProviderName = ProviderDisplayName.Format(state.Account.ProviderId);
         Plan = observation?.PlanLabel ?? "Plan unavailable";
-        ContextText = isLocalCapture
-            ? "Unverified local capture context; not a verified subscription identity. Backend source time is unavailable."
-            : string.Empty;
-        HasContext = isLocalCapture;
+        ContextText = isManual
+            ? "Unverified current CLI sign-in. The alias is only a label; the subscription identity, workspace, organization, and backend source time are unavailable. Close existing Antigravity sessions before every refresh."
+            : isLocalCapture
+                ? "Unverified local capture context; not a verified subscription identity. Backend source time is unavailable."
+                : string.Empty;
+        HasContext = isLocalCapture || isManual;
         LastSyncText = observation is null
             ? "Never received"
             : FormatLastReceipt(observation);
@@ -272,7 +278,55 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         AccessibleName = "Quota monitoring is off";
     }
 
-    private static string FormatStatus(QuotaAccountState state, bool isEnabled)
+    private static string FormatStatus(QuotaAccountState state, bool isEnabled) =>
+        state.RequiresManualRefreshConfirmation
+            ? FormatManualStatus(state, isEnabled)
+            : FormatAutomaticStatus(state, isEnabled);
+
+    private static string FormatManualStatus(QuotaAccountState state, bool isEnabled)
+    {
+        if (!isEnabled &&
+            state.Failure is null &&
+            state.Status is not (
+                QuotaRefreshStatus.BindingUnavailable or
+                QuotaRefreshStatus.ActivationDeferred or
+                QuotaRefreshStatus.ContextUnavailable))
+        {
+            return state.Observation is null
+                ? "Quota monitoring is paused."
+                : "Quota monitoring is paused; the last manual Antigravity values are retained as historical.";
+        }
+
+        var status = state.Status switch
+        {
+            QuotaRefreshStatus.NotChecked or QuotaRefreshStatus.Waiting =>
+                "Not checked. Refresh runs the selected CLI once after you confirm the current unverified CLI sign-in and close existing Antigravity sessions.",
+            QuotaRefreshStatus.Refreshing => "Reading the current Antigravity CLI sign-in...",
+            QuotaRefreshStatus.Ready =>
+                "Quota read from the current unverified CLI sign-in; identity and source time are unavailable.",
+            QuotaRefreshStatus.Stale =>
+                "The last manual Antigravity read is stale; refresh to read the current CLI sign-in.",
+            QuotaRefreshStatus.AuthRequired =>
+                "The current Antigravity CLI sign-in requires attention. Sign in through the CLI, then remove and re-enroll this account; no automatic retry is made.",
+            QuotaRefreshStatus.Unsupported =>
+                "The selected Antigravity CLI, version, signature, or response is unsupported. Manual refresh fails closed; no probe, install, or update is performed.",
+            QuotaRefreshStatus.TransientFailure =>
+                "The manual Antigravity read failed. No automatic retry is made; close existing sessions and use Refresh to try again.",
+            QuotaRefreshStatus.Malformed =>
+                "The Antigravity CLI response was malformed or unsupported. No quota value was adopted.",
+            QuotaRefreshStatus.PermissionDenied =>
+                "The current Antigravity CLI sign-in was denied quota access. Check the CLI sign-in and try again.",
+            QuotaRefreshStatus.BindingUnavailable =>
+                "The local account binding is unavailable. Remove and re-enroll the account.",
+            QuotaRefreshStatus.ActivationDeferred =>
+                "A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.",
+            _ => "Quota status is unavailable.",
+        };
+
+        return AppendHistorical(state, status);
+    }
+
+    private static string FormatAutomaticStatus(QuotaAccountState state, bool isEnabled)
     {
         var keyBased = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
         var localCapture = state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
@@ -292,6 +346,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
 
         var status = state.Status switch
         {
+            QuotaRefreshStatus.NotChecked => "Not checked.",
             QuotaRefreshStatus.Waiting => localCapture
                 ? "Waiting for status line data. Add the forwarding command to the passive source; no provider request is made."
                 : "Waiting for the first quota read.",
@@ -338,15 +393,15 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             _ => "Quota status is unavailable.",
         };
 
-        if (state.Observation is not null &&
-            state.Failure is not null &&
-            state.IsStale)
-        {
-            return $"{status} Showing the last received values.";
-        }
-
-        return status;
+        return AppendHistorical(state, status);
     }
+
+    private static string AppendHistorical(QuotaAccountState state, string status) =>
+        state.Observation is not null &&
+        state.Failure is not null &&
+        state.IsStale
+            ? $"{status} Showing the last received values."
+            : status;
 
     private static string FormatLastReceipt(QuotaObservation observation) =>
         observation.Source.DeliveryMode == QuotaDeliveryMode.Passive

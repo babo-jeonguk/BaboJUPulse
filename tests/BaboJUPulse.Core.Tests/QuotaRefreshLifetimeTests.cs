@@ -118,13 +118,16 @@ public sealed class QuotaRefreshLifetimeTests
         new(
             account,
             provider,
-            new QuotaRefreshPolicy(
-                readTimeout: TimeSpan.FromMilliseconds(50),
-                cleanupGrace: TimeSpan.FromMilliseconds(50)),
-            TimeProvider.System,
-            _ => { },
-            delay: static (_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken),
-            ownedResource: owned);
+            new QuotaRefreshCoordinatorOptions
+            {
+                Policy = new QuotaRefreshPolicy(
+                    readTimeout: TimeSpan.FromMilliseconds(50),
+                    cleanupGrace: TimeSpan.FromMilliseconds(50)),
+                TimeProvider = TimeProvider.System,
+                Delay = static (_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken),
+                OwnedResource = owned,
+            },
+            _ => { });
 
     private sealed class TrackingDisposable : IDisposable
     {

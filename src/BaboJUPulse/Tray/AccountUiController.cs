@@ -95,7 +95,9 @@ internal sealed class AccountUiController : IDisposable
     {
         if (_viewModel.AccountList.SelectedAccountId is { } selected)
         {
-            _accountManager.TryRequestRefresh(new QuotaAccountId(selected), QuotaRefreshTrigger.PopupOpen);
+            _accountManager.Refresh.TryRequestRefresh(
+                new QuotaAccountId(selected),
+                QuotaRefreshTrigger.PopupOpen);
         }
     }
 
@@ -251,7 +253,9 @@ internal sealed class AccountUiController : IDisposable
     {
         if (SelectedAccount() is { } account)
         {
-            _accountManager.TryRequestRefresh(account.AccountId, QuotaRefreshTrigger.Manual);
+            _accountManager.Refresh.TryRequestRefresh(
+                account.AccountId,
+                QuotaRefreshTrigger.Manual);
         }
     }
 

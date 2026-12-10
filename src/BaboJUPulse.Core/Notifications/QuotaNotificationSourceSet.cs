@@ -353,6 +353,7 @@ public sealed class QuotaNotificationSourceSet
 
     private static bool IsAuthoritativeInvalidation(QuotaAccountState? state) =>
         state is null ||
+        !state.IsNotificationEligible ||
         state.Failure is not null ||
         state.IsSuspended ||
         state.IsStale ||

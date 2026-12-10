@@ -99,9 +99,11 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
 
         return state.Status switch
         {
-            QuotaRefreshStatus.Waiting or QuotaRefreshStatus.WaitingForData => "Waiting",
+            QuotaRefreshStatus.NotChecked => "Not checked",
+            QuotaRefreshStatus.Waiting or QuotaRefreshStatus.WaitingForData =>
+                state.RequiresManualRefreshConfirmation ? "Not checked" : "Waiting",
             QuotaRefreshStatus.Refreshing => "Refreshing",
-            QuotaRefreshStatus.Ready => "Current",
+            QuotaRefreshStatus.Ready => state.RequiresManualRefreshConfirmation ? "Current (unverified)" : "Current",
             QuotaRefreshStatus.Stale => "Stale",
             QuotaRefreshStatus.Conflict => "Conflict",
             QuotaRefreshStatus.AuthRequired => "Sign-in required",

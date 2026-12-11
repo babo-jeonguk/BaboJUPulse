@@ -1,9 +1,9 @@
 namespace BaboJUPulse.Core.Quotas.Antigravity;
 
 /// <summary>
-/// Rechecks the selected executable against the exact canonical path, digest, and embedded
-/// version observed at enrollment. It performs no execution and fails closed on any
-/// replacement, ambiguity, or metadata failure.
+/// Rechecks the selected executable against the exact canonical path, digest, and
+/// supported release version resolved from the pinned digest. It performs no execution and
+/// fails closed on any replacement, ambiguity, or metadata failure.
 /// </summary>
 internal sealed class AntigravityManualExecutableGate
 {

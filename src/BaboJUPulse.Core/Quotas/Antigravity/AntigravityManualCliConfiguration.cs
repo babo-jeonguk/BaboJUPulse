@@ -3,8 +3,9 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 /// <summary>
 /// The saved non-secret manual acquisition settings. A legacy passive record has no
 /// acquisition-mode key and keeps its original capture settings. A manual record names
-/// only the explicitly selected executable and the digest/version observed when it was
-/// accepted; no credential, token, or raw provider output is stored.
+/// only the explicitly selected executable, its digest, and the supported release version
+/// resolved from that digest when it was accepted; no credential, token, or raw provider
+/// output is stored.
 /// </summary>
 public static class AntigravityManualCliConfiguration
 {
@@ -59,9 +60,9 @@ public static class AntigravityManualCliConfiguration
             TryReadPath(settings, out executablePath) &&
             settings.TryGetValue(ExecutableSha256Key, out var digest) &&
             IsValidSha256(digest) &&
-            settings.TryGetValue(ExecutableVersionKey, out var fileVersion) &&
-            IsValidVersion(fileVersion) &&
-            Assign(digest, fileVersion, out sha256, out version);
+            settings.TryGetValue(ExecutableVersionKey, out var releaseVersion) &&
+            IsValidVersion(releaseVersion) &&
+            Assign(digest, releaseVersion, out sha256, out version);
     }
 
     public static IReadOnlyDictionary<string, string> CreateSettings(
@@ -149,12 +150,12 @@ public static class AntigravityManualCliConfiguration
 
     private static bool Assign(
         string digest,
-        string version,
+        string releaseVersion,
         out string sha256,
-        out string fileVersion)
+        out string version)
     {
         sha256 = digest;
-        fileVersion = version;
+        version = releaseVersion;
         return true;
     }
 }

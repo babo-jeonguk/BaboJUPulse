@@ -4,44 +4,41 @@ using BaboJUPulse.Core.Quotas.Antigravity;
 namespace BaboJUPulse.Accounts;
 
 /// <summary>
-/// Antigravity-specific UI composition. It maps the local dialog to the shared
-/// enrollment request and renders the manual forwarding command after enrollment. The
-/// intended email is transient request input and is never persisted. This type never
-/// edits Antigravity settings or executes an existing status line.
+/// Antigravity-specific UI composition. New enrollment selects the explicit manual CLI
+/// source and names only the user-chosen executable. The alias is a label, not a verified
+/// subscription identity, and no provider call happens during enrollment.
 /// </summary>
 internal static class AntigravityAccountEnrollmentRequests
 {
     internal static AccountEnrollmentRequest Create(
         string alias,
-        string intendedEmail,
+        string executablePath,
         bool consentGranted) =>
         new(
             alias,
             consentGranted,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                [AntigravityProviderComposition.IntendedEmailKey] = intendedEmail,
+                [AntigravityManualCliConfiguration.AcquisitionModeKey] =
+                    AntigravityManualCliConfiguration.ManualMode,
+                [AntigravityManualCliConfiguration.ExecutablePathKey] = executablePath,
             });
 
-    internal static string CreateInstallationMessage(AccountConfiguration configuration)
+    internal static string CreateEnrollmentMessage(AccountConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var generation = ReadSetting(
+        var version = ReadSetting(
             configuration,
-            AntigravityProviderComposition.CaptureGenerationKey);
-        var context = ReadSetting(
-            configuration,
-            AntigravityProviderComposition.CaptureContextKey);
+            AntigravityManualCliConfiguration.ExecutableVersionKey);
         return string.Join(
             Environment.NewLine,
-            "The Antigravity account is enrolled as an unverified local capture context.",
+            "The Antigravity account is enrolled as an unverified manual CLI source.",
             string.Empty,
-            "Forwarding command (replace <forwarder-path> with the helper you published):",
-            $"\"<forwarder-path>\" --capture {generation} --context {context}",
+            $"Selected CLI version: {version}",
             string.Empty,
-            "Add it to your own Antigravity statusLine settings at %USERPROFILE%\\.gemini\\antigravity-cli\\settings.json. Set stack_with_default to true if you want to keep the built-in status line. If you already use a status line, wrap both commands so the same stdin reaches each and your existing stdout is preserved. BaboJUPulse does not edit or restore Antigravity settings.",
+            "Refresh runs the selected CLI once with fixed arguments only after you confirm the current unverified CLI sign-in and that existing Antigravity sessions are closed. It does not poll, retry, install, update, sign in, or make a model request.",
             string.Empty,
-            "Before switching account emails, stop old sessions, remove this account, and enroll again with the intended email. Never reuse the old capture generation.");
+            "The CLI owns its own state directory. A same-session sign-in switch cannot be detected; remove and re-enroll after changing the CLI login. The alias is only a label and the result cannot support quota alerts.");
     }
 
     private static string ReadSetting(AccountConfiguration configuration, string key) =>

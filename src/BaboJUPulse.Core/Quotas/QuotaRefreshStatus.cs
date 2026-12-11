@@ -19,6 +19,7 @@ public enum QuotaRefreshTrigger
 public enum QuotaRefreshStatus
 {
     Waiting,
+    NotChecked,
     WaitingForData,
     Refreshing,
     Ready,
@@ -35,4 +36,7 @@ public enum QuotaRefreshStatus
     Deferred,
     IdentityUnavailable,
     ContextUnavailable,
+    NoSubscriptionQuota,
+    ProviderError,
+    PreflightRejected,
 }

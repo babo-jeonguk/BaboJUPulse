@@ -25,6 +25,28 @@ internal sealed class AccountProviderFactory
 
     internal IProviderOperationLimiter? OperationLimiter { get; }
 
+    internal QuotaRefreshCapability GetRefreshCapability(AccountConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        var composition = _compositions.Find(new ProviderId(configuration.ProviderId)) ??
+            throw new ArgumentException(
+                "The saved account names an unsupported provider.",
+                nameof(configuration));
+
+        return composition is IProviderRefreshPolicy policy
+            ? policy.GetRefreshCapability(configuration)
+            : QuotaRefreshCapability.Automatic;
+    }
+
+    internal bool AllowsAutomaticRefresh(AccountConfiguration configuration) =>
+        GetRefreshCapability(configuration).AllowsAutomaticRefresh;
+
+    internal bool RequiresManualRefreshConfirmation(AccountConfiguration configuration) =>
+        GetRefreshCapability(configuration).RequiresPerAcquisitionConfirmation;
+
+    internal bool AllowsNotifications(AccountConfiguration configuration) =>
+        GetRefreshCapability(configuration).AllowsNotifications;
+
     internal IQuotaProvider Create(
         AccountConfiguration configuration,
         IQuotaBindingVerifier bindingVerifier)

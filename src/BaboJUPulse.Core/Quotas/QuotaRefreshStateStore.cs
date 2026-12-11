@@ -58,6 +58,17 @@ internal sealed class QuotaRefreshStateStore
         }
     }
 
+    internal void SetInitialStatus(QuotaRefreshStatus status)
+    {
+        lock (_gate)
+        {
+            if (_observation is null && _failure is null && !_refreshInFlight)
+            {
+                _status = status;
+            }
+        }
+    }
+
     internal QuotaAccountState MarkRefreshing(QuotaAccount account, DateTimeOffset now, TimeSpan staleAfter)
     {
         lock (_gate)
@@ -184,6 +195,22 @@ internal sealed class QuotaRefreshStateStore
                     break;
                 case QuotaFailureKind.Malformed:
                     _status = QuotaRefreshStatus.Malformed;
+                    _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                    break;
+                case QuotaFailureKind.NoSubscriptionQuota:
+                    _status = QuotaRefreshStatus.NoSubscriptionQuota;
+                    _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                    break;
+                case QuotaFailureKind.ProviderError:
+                    _status = QuotaRefreshStatus.ProviderError;
+                    _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                    break;
+                case QuotaFailureKind.PreflightRejected:
+                    _status = QuotaRefreshStatus.PreflightRejected;
+                    _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
+                    break;
+                case QuotaFailureKind.ExecutableRejected:
+                    _status = QuotaRefreshStatus.Unsupported;
                     _nextRefreshAt = now + policy.WithJitter(policy.Interval, jitterSample());
                     break;
                 case QuotaFailureKind.Transient:

@@ -19,7 +19,6 @@ internal sealed class AntigravityCompositionFixture : IDisposable
         Time = new ManualTimeProvider(Start);
         CaptureRoot = Path.Combine(_store.Directory, "capture");
         Composition = new AntigravityProviderComposition(Time, CaptureRoot);
-        CaptureStore = new AntigravityCaptureStore(CaptureRoot, Time);
         _binding = new AccountBindingService(_keys, Time);
         Probe = new AntigravityStateProbe();
         (_runtimes, _enrollment) = CreateServices();
@@ -30,8 +29,6 @@ internal sealed class AntigravityCompositionFixture : IDisposable
     internal string CaptureRoot { get; }
 
     internal AntigravityProviderComposition Composition { get; }
-
-    internal AntigravityCaptureStore CaptureStore { get; }
 
     internal AntigravityStateProbe Probe { get; }
 
@@ -85,12 +82,13 @@ internal sealed class AntigravityCompositionFixture : IDisposable
               }
             }
             """,
-            CaptureStore);
+            CaptureRoot,
+            Time);
 
     internal Task WritePayloadAsync(
         AccountConfiguration configuration,
         string json) =>
-        AntigravitySharedCaptureWriter.WritePayloadAsync(configuration, json, CaptureStore);
+        AntigravitySharedCaptureWriter.WritePayloadAsync(configuration, json, CaptureRoot, Time);
 
     public void Dispose()
     {
@@ -116,6 +114,16 @@ internal static class AntigravitySharedCaptureWriter
     {
         using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
         await WriteAsync(input, configuration, captureStore).ConfigureAwait(false);
+    }
+
+    internal static async Task WritePayloadAsync(
+        AccountConfiguration configuration,
+        string json,
+        string captureRoot,
+        TimeProvider time)
+    {
+        var store = new AntigravityCaptureStore(captureRoot, time);
+        await WritePayloadAsync(configuration, json, store).ConfigureAwait(false);
     }
 
     internal static Task WriteAsync(

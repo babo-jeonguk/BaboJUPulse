@@ -46,7 +46,7 @@ internal sealed class AntigravityManualCliComposition
         var check = _probe.Inspect(executablePath);
         if (!check.IsAccepted ||
             check.CanonicalPath is not { } canonicalPath ||
-            check.FileVersion is not { } version ||
+            check.ReleaseVersion is not { } version ||
             check.Sha256 is not { } sha256 ||
             !string.Equals(
                 version,

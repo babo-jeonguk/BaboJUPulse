@@ -62,6 +62,30 @@ public sealed class AntigravityManualProviderTests
         Assert.Equal(0, harness.Runner.Calls);
     }
 
+    [Fact]
+    public async Task ChangedExecutablePathFailsClosedWithoutRunning()
+    {
+        using var harness = new ManualProviderHarness();
+        harness.Probe.CanonicalPath = @"C:\Other\antigravity.exe";
+
+        var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
+
+        Assert.Equal(QuotaFailureKind.Unsupported, result.Failure?.Kind);
+        Assert.Equal(0, harness.Runner.Calls);
+    }
+
+    [Fact]
+    public async Task ChangedPersistedReleaseVersionFailsClosedWithoutRunning()
+    {
+        using var harness = new ManualProviderHarness();
+        harness.Probe.Version = "1.5.24";
+
+        var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
+
+        Assert.Equal(QuotaFailureKind.Unsupported, result.Failure?.Kind);
+        Assert.Equal(0, harness.Runner.Calls);
+    }
+
     [Theory]
     [InlineData(AntigravityProcessPreflightOutcome.ProcessDetected)]
     [InlineData(AntigravityProcessPreflightOutcome.Indeterminate)]

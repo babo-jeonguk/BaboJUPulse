@@ -17,14 +17,20 @@ public static class AntigravityManualCliConfiguration
 
     /// <summary>
     /// The tested official Windows x64 1.5.27 <c>antigravity.exe</c> digest from the
-    /// bounded release-asset verification. The gate additionally requires the version,
-    /// AMD64 PE32+ image, and trusted Google Authenticode signer, reducing trust in a
-    /// single digest to an explicit pinned compatibility target.
+    /// bounded release-asset verification. The gate additionally requires an AMD64 PE32+
+    /// image, a trusted Google Authenticode signer, and an exact digest-to-release match,
+    /// reducing trust in a single digest to an explicit pinned compatibility target.
     /// </summary>
     public const string OfficialExecutableSha256 =
         "d9ed57ca40f41b2df6b063c47691c0bad0957f95b1cd8c633be6e463e90f6cd4";
 
     public const int MaximumPathLength = 32767;
+
+    private static readonly Dictionary<string, string> SupportedVersionsBySha256 =
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            [OfficialExecutableSha256] = SupportedVersion,
+        };
 
     public static bool IsManual(IReadOnlyDictionary<string, string> settings) =>
         settings.TryGetValue(AcquisitionModeKey, out var mode) &&
@@ -64,7 +70,7 @@ public static class AntigravityManualCliConfiguration
         if (!check.IsAccepted ||
             check.CanonicalPath is not { } path ||
             check.Sha256 is not { } sha256 ||
-            check.FileVersion is not { } version)
+            check.ReleaseVersion is not { } version)
         {
             throw new ArgumentException("An accepted executable check is required.", nameof(check));
         }
@@ -105,6 +111,24 @@ public static class AntigravityManualCliConfiguration
         !string.IsNullOrWhiteSpace(value) &&
         value.Length <= QuotaSource.MaximumVersionLength &&
         !value.Any(char.IsControl);
+
+    /// <summary>
+    /// Resolves a digest to the supported release version. Only the compiled-in official
+    /// target mapping is authoritative; a caller cannot supply a version for an arbitrary
+    /// digest.
+    /// </summary>
+    public static bool TryResolveSupportedVersion(string sha256, out string version)
+    {
+        version = string.Empty;
+        if (!IsValidSha256(sha256) ||
+            !SupportedVersionsBySha256.TryGetValue(sha256, out var resolved))
+        {
+            return false;
+        }
+
+        version = resolved;
+        return true;
+    }
 
     private static bool TryReadPath(
         IReadOnlyDictionary<string, string> settings,

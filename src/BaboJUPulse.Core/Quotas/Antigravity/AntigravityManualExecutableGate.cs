@@ -37,7 +37,7 @@ internal sealed class AntigravityManualExecutableGate
             string.Equals(canonicalPath, _executablePath, StringComparison.OrdinalIgnoreCase) &&
             check.Sha256 is { } sha256 &&
             string.Equals(sha256, _sha256, StringComparison.OrdinalIgnoreCase) &&
-            check.FileVersion is { } version &&
+            check.ReleaseVersion is { } version &&
             string.Equals(version, _version, StringComparison.Ordinal);
     }
 }

@@ -20,19 +20,19 @@ public enum AntigravityCliRejection
 
 /// <summary>
 /// The non-executing result of inspecting one selected executable. An accepted target
-/// carries the exact canonical path, embedded file version, and file digest that the
-/// source rechecks before each read.
+/// carries the exact canonical path, digest, and supported release version resolved from
+/// the compiled-in digest mapping. A contradictory embedded version resource fails closed.
 /// </summary>
 public sealed record AntigravityCliExecutableCheck(
     AntigravityCliRejection Rejection,
     string? CanonicalPath,
-    string? FileVersion,
+    string? ReleaseVersion,
     string? Sha256)
 {
     public bool IsAccepted =>
         Rejection == AntigravityCliRejection.None &&
         !string.IsNullOrWhiteSpace(CanonicalPath) &&
-        !string.IsNullOrWhiteSpace(FileVersion) &&
+        !string.IsNullOrWhiteSpace(ReleaseVersion) &&
         !string.IsNullOrWhiteSpace(Sha256);
 
     public static AntigravityCliExecutableCheck Rejected(AntigravityCliRejection rejection) =>
@@ -41,9 +41,9 @@ public sealed record AntigravityCliExecutableCheck(
 
 /// <summary>
 /// A non-executing executable inspection boundary. The Windows implementation verifies
-/// the native image, architecture, embedded version, publisher signature, and file digest.
-/// It must not run <c>--version</c>, <c>--help</c>, a probe invocation, an install, or an
-/// update.
+/// the native image, architecture, publisher signature, and file digest, then resolves the
+/// supported release version from the pinned digest. It must not run <c>--version</c>,
+/// <c>--help</c>, a probe invocation, an install, or an update.
 /// </summary>
 public interface IAntigravityCliExecutableProbe
 {

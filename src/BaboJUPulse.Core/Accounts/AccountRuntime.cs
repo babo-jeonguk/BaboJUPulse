@@ -134,7 +134,26 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     }
 
     public bool TryRequestRefresh(QuotaRefreshTrigger trigger) =>
-        _enabled && _coordinator?.RequestRefresh(trigger) == true;
+        _enabled &&
+        _configuration is not null &&
+        !_providerFactory.RequiresManualRefreshConfirmation(_configuration) &&
+        _coordinator?.RequestRefresh(trigger) == true;
+
+    /// <summary>
+    /// The active coordinator when this Account is enabled. The host uses its explicit
+    /// manual boundary to issue and consume a per-acquisition confirmation; this runtime
+    /// does not itself hold consent.
+    /// </summary>
+    public QuotaRefreshCoordinator? ActiveCoordinator
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _enabled ? _coordinator : null;
+            }
+        }
+    }
 
     public void SetLocalAccount(AccountConfiguration configuration)
     {
@@ -149,7 +168,9 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             _localState = CreateLocalState(
                 _account,
                 QuotaRefreshStatus.Waiting,
-                suspended: true);
+                suspended: true,
+                IsNotificationEligibleFor(configuration),
+                RequiresManualRefreshConfirmationFor(configuration));
         }
     }
 
@@ -544,11 +565,18 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         return new QuotaRefreshCoordinator(
             configuration.CreateQuotaAccount(),
             ownedResource.Provider,
-            _policy,
-            _timeProvider,
-            CreatePublisher(generation),
-            ownedResource: ownedResource,
-            acquireOperationLease: AcquireOperationLease);
+            new QuotaRefreshCoordinatorOptions
+            {
+                Policy = _policy,
+                TimeProvider = _timeProvider,
+                OwnedResource = ownedResource,
+                AcquireOperationLease = AcquireOperationLease,
+                AllowsAutomaticRefresh = _providerFactory.AllowsAutomaticRefresh(configuration),
+                RequiresManualRefreshConfirmation =
+                    _providerFactory.RequiresManualRefreshConfirmation(configuration),
+                AllowsNotifications = _providerFactory.AllowsNotifications(configuration),
+            },
+            CreatePublisher(generation));
     }
 
     private Action<QuotaAccountState> CreatePublisher(object generation) =>
@@ -591,7 +619,12 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             if (_account is { } account)
             {
                 var observation = _coordinator?.GetState().Observation ?? _localState?.Observation;
-                _localState = CreateLocalState(account, status, suspended) with
+                _localState = CreateLocalState(
+                    account,
+                    status,
+                    suspended,
+                    IsNotificationEligibleLocked(),
+                    RequiresManualRefreshConfirmationLocked()) with
                 {
                     Observation = observation,
                 };
@@ -632,14 +665,32 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     private static QuotaAccountState CreateLocalState(
         QuotaAccount account,
         QuotaRefreshStatus status,
-        bool suspended) =>
+        bool suspended,
+        bool isNotificationEligible,
+        bool requiresManualRefreshConfirmation) =>
         new()
         {
             Account = account,
             Status = status,
             IsSuspended = suspended,
             CanRequestManualRefresh = false,
+            IsNotificationEligible = isNotificationEligible,
+            RequiresManualRefreshConfirmation = requiresManualRefreshConfirmation,
         };
+
+    private bool IsNotificationEligibleFor(AccountConfiguration configuration) =>
+        _providerFactory.AllowsNotifications(configuration);
+
+    private bool IsNotificationEligibleLocked() =>
+        _configuration is { } configuration &&
+        _providerFactory.AllowsNotifications(configuration);
+
+    private bool RequiresManualRefreshConfirmationFor(AccountConfiguration configuration) =>
+        _providerFactory.RequiresManualRefreshConfirmation(configuration);
+
+    private bool RequiresManualRefreshConfirmationLocked() =>
+        _configuration is { } configuration &&
+        _providerFactory.RequiresManualRefreshConfirmation(configuration);
 
     private sealed class OwnedQuotaResources : IDisposable
     {

@@ -95,7 +95,9 @@ internal sealed class AccountUiController : IDisposable
     {
         if (_viewModel.AccountList.SelectedAccountId is { } selected)
         {
-            _accountManager.TryRequestRefresh(new QuotaAccountId(selected), QuotaRefreshTrigger.PopupOpen);
+            _accountManager.Refresh.TryRequestRefresh(
+                new QuotaAccountId(selected),
+                QuotaRefreshTrigger.PopupOpen);
         }
     }
 
@@ -247,12 +249,42 @@ internal sealed class AccountUiController : IDisposable
         await _feedback.RunAsync(() => _accountManager.RemoveAsync(accountId, _lifetime.Token));
     }
 
-    private void OnRefreshQuotaRequested(object? sender, EventArgs e)
+    private async void OnRefreshQuotaRequested(object? sender, EventArgs e)
     {
-        if (SelectedAccount() is { } account)
+        if (SelectedAccount() is not { } account)
         {
-            _accountManager.TryRequestRefresh(account.AccountId, QuotaRefreshTrigger.Manual);
+            return;
         }
+
+        var state = _accountManager.GetCurrentState(account.AccountId);
+        if (state?.RequiresManualRefreshConfirmation == true)
+        {
+            var dialog = new AntigravityManualRefreshDialog
+            {
+                Owner = _popup,
+            };
+            if (dialog.ShowDialog() != true)
+            {
+                return;
+            }
+
+            var confirmation = _accountManager.Refresh
+                .CreateManualRefreshConfirmation(account.AccountId);
+            if (confirmation is null ||
+                !_accountManager.Refresh.TryRequestManualRefresh(
+                    account.AccountId,
+                    confirmation))
+            {
+                ShowMessage(
+                    "Refresh is not available yet. Wait for the current read or the minimum refresh age, then try again.");
+            }
+
+            return;
+        }
+
+        _accountManager.Refresh.TryRequestRefresh(
+            account.AccountId,
+            QuotaRefreshTrigger.Manual);
     }
 
     private AccountListItemViewModel? SelectedAccount() => _viewModel.AccountList.SelectedAccount;

@@ -68,6 +68,16 @@ public interface IQuotaProviderComposition
 }
 
 /// <summary>
+/// Optional provider-owned refresh policy for a saved Account. A composition that does
+/// not implement this keeps the shared automatic refresh default. The capability is read
+/// from the saved, non-secret provider settings and performs no provider request.
+/// </summary>
+public interface IProviderRefreshPolicy
+{
+    QuotaRefreshCapability GetRefreshCapability(AccountConfiguration configuration);
+}
+
+/// <summary>
 /// A callback evaluated inside the collection write lease. It returns a rejected store
 /// outcome when a Provider-local context became invalid after the pre-check.
 /// </summary>

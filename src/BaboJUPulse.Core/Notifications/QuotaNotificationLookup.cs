@@ -64,6 +64,7 @@ internal static class QuotaNotificationLookup
     }
 
     internal static bool IsEligible(QuotaAccountState state) =>
+        state.IsNotificationEligible &&
         !state.IsSuspended &&
         !state.IsStale &&
         state.Failure is null &&

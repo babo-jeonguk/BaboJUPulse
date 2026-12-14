@@ -21,6 +21,10 @@ public enum QuotaFailureKind
     ContextRequired,
     ContextUnavailable,
     EnrollmentLimitReached,
+    NoSubscriptionQuota,
+    ProviderError,
+    PreflightRejected,
+    ExecutableRejected,
 }
 
 /// <summary>

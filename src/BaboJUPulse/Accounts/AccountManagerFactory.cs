@@ -4,6 +4,7 @@ using BaboJUPulse.Core.Quotas.Antigravity;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
+using BaboJUPulse.Infrastructure.Antigravity;
 
 namespace BaboJUPulse.Accounts;
 
@@ -31,12 +32,7 @@ internal static class AccountManagerFactory
             return new AccountManager(
                 store,
                 timeProvider,
-                [
-                    new AntigravityProviderComposition(timeProvider),
-                    new ClaudeCodeProviderComposition(timeProvider),
-                    new CodexProviderComposition(timeProvider),
-                    new OpenCodeGoProviderComposition(timeProvider),
-                ],
+                CreateCompositions(timeProvider),
                 publish,
                 showMessage,
                 ownership);
@@ -47,4 +43,16 @@ internal static class AccountManagerFactory
             throw;
         }
     }
+
+    private static IQuotaProviderComposition[] CreateCompositions(TimeProvider timeProvider) =>
+        [
+            new AntigravityProviderComposition(
+                timeProvider,
+                manualProbe: new WindowsAntigravityCliExecutableProbe(),
+                manualPreflight: new WindowsAntigravityProcessPreflight(),
+                manualRunner: new WindowsAntigravityCliRunner()),
+            new ClaudeCodeProviderComposition(timeProvider),
+            new CodexProviderComposition(timeProvider),
+            new OpenCodeGoProviderComposition(timeProvider),
+        ];
 }

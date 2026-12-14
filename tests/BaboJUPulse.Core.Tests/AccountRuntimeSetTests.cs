@@ -146,12 +146,15 @@ internal sealed class ProviderLeaseEnvironment : IDisposable
         new(
             account,
             provider,
-            new QuotaRefreshPolicy(
-                readTimeout: TimeSpan.FromMilliseconds(50),
-                cleanupGrace: TimeSpan.FromMilliseconds(20)),
-            TimeProvider.System,
-            static _ => { },
-            acquireOperationLease: limiter.AcquireAsync);
+            new QuotaRefreshCoordinatorOptions
+            {
+                Policy = new QuotaRefreshPolicy(
+                    readTimeout: TimeSpan.FromMilliseconds(50),
+                    cleanupGrace: TimeSpan.FromMilliseconds(20)),
+                TimeProvider = TimeProvider.System,
+                AcquireOperationLease = limiter.AcquireAsync,
+            },
+            static _ => { });
 
     internal async Task<ProviderLeaseResult> ExerciseAsync()
     {

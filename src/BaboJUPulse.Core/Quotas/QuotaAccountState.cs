@@ -26,6 +26,20 @@ public sealed record QuotaAccountState
     public bool CanRequestManualRefresh { get; init; }
 
     /// <summary>
+    /// Whether this source may participate in quota and recovery notifications. A source
+    /// whose account identity is unverified stays display-only even when its values are
+    /// current. The default preserves existing provider behavior.
+    /// </summary>
+    public bool IsNotificationEligible { get; init; } = true;
+
+    /// <summary>
+    /// Whether every read requires a fresh user confirmation of the current unverified
+    /// CLI sign-in and the sessions-closed prerequisite. This is provider capability
+    /// state, not evidence that a confirmation was granted.
+    /// </summary>
+    public bool RequiresManualRefreshConfirmation { get; init; }
+
+    /// <summary>
     /// The enablement captured with this immutable state. It lets a freshness read publish
     /// one coherent state/enablement pair rather than combining two separate reads.
     /// </summary>

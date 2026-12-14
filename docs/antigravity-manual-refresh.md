@@ -63,4 +63,4 @@ No manual value or passive snapshot is reused or merged. A source revert does no
 
 ## Limits
 
-Windows-native execution is the only supported environment. WSL integration is out of scope. The CLI owns and may change its own state directory. The process preflight does not prove concurrent-session safety. Provider terms and support guidance can change. The native acceptance of this source is separate from synthetic tests and does not establish concurrent-session safety or verified identity.
+Windows-native execution is the only supported environment. WSL integration is out of scope. The CLI owns and may change its own state directory. The process preflight does not prove concurrent-session safety. Provider terms and support guidance can change. The supported session-closed native path was accepted once on the reviewed Windows build. That run does not establish concurrent-session safety, verified identity, zero model turns or tokens, parent-child linkage, or universal process containment.

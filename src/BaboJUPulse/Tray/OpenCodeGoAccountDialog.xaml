@@ -7,76 +7,127 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
-  <ScrollViewer VerticalScrollBarVisibility="Auto"
+        Style="{StaticResource PulseWindow}">
+  <Window.Resources>
+    <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}" />
+  </Window.Resources>
+  <ScrollViewer Style="{StaticResource PulseScrollViewer}"
+                VerticalScrollBarVisibility="Auto"
                 HorizontalScrollBarVisibility="Disabled">
-    <Border Padding="18">
-    <StackPanel>
-      <TextBlock Text="Monitor one OpenCode Go key"
-                 FontSize="16"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-      <TextBlock Margin="0,8,0,0"
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                 Text="BaboJUPulse stores the key only in Windows Credential Manager for the current Windows user and machine, under the BaboJUPulse namespace. It sends the key only as a Bearer credential to the documented usage endpoint https://opencode.ai/inference/go/v1/usage. The alias is a label; BaboJUPulse cannot verify a workspace or subscription identity from this endpoint. Protection is at the Windows user boundary: same-user malware, administrators, and copied profiles are outside it." />
+    <Border Padding="20">
+      <StackPanel>
+        <TextBlock Text="Monitor one OpenCode Go key" Style="{StaticResource PulseTitleText}" />
 
-      <TextBlock Margin="0,14,0,4"
-                 Text="Account alias"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-      <TextBox x:Name="AliasTextBox"
-               Padding="4"
-               MaxLength="80"
-               VerticalContentAlignment="Center" />
-      <TextBlock Margin="0,4,0,0"
-                 Text="Use a label you recognize, for example the workspace name. It is not verified provider identity."
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+        <Border Style="{StaticResource PulseCallout}" Margin="0,12,0,0">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0"
+                  Data="{StaticResource Icon.Info}"
+                  Style="{StaticResource PulseIconPath}"
+                  Stroke="{DynamicResource Brush.Text.Accent}"
+                  VerticalAlignment="Top"
+                  Margin="0,2,8,0" />
+            <TextBlock Grid.Column="1"
+                       Text="BaboJUPulse stores the key only in Windows Credential Manager for the current Windows user and machine, under the BaboJUPulse namespace. It sends the key only as a Bearer credential to the documented usage endpoint https://opencode.ai/inference/go/v1/usage. The alias is a label; BaboJUPulse cannot verify a workspace or subscription identity from this endpoint. Protection is at the Windows user boundary: same-user malware, administrators, and copied profiles are outside it."
+                       Style="{StaticResource PulseBodyText}" />
+          </Grid>
+        </Border>
 
-      <TextBlock Margin="0,14,0,4"
-                 Text="OpenCode Go API key"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-      <PasswordBox x:Name="KeyPasswordBox"
-                   Padding="4"
-                   VerticalContentAlignment="Center" />
-      <TextBlock Margin="0,4,0,0"
-                 Text="Use the narrowest key the Console permits. Prefer a restricted key with Usage: Read where your role allows it. Do not grant model request permission just to monitor quota."
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
-      <TextBlock Margin="0,4,0,0"
-                 Text="To revoke access later, delete or revoke this key in OpenCode Console (Account › Personal API keys, or Settings › Service accounts), then replace or remove the local account. BaboJUPulse never revokes the provider-side key."
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+        <Border Style="{StaticResource PulseCard}" Padding="12" Margin="0,12,0,0">
+          <StackPanel>
+            <TextBlock Text="Account alias" Style="{StaticResource PulseLabelText}" />
+            <TextBox x:Name="AliasTextBox"
+                     Style="{StaticResource PulseTextBox}"
+                     MaxLength="80"
+                     Margin="0,6,0,0" />
+            <TextBlock Margin="0,4,0,0"
+                       Text="Use a label you recognize, for example the workspace name. It is not verified provider identity."
+                       Style="{StaticResource PulseCaptionText}" />
 
-      <CheckBox x:Name="ConsentCheckBox"
-                Margin="0,16,0,0">
-        <TextBlock Text="I consent to store this key in Windows Credential Manager for the current Windows user and machine and to send it to the documented OpenCode Go usage endpoint for quota monitoring."
-                   TextWrapping="Wrap" />
-      </CheckBox>
+            <TextBlock Margin="0,12,0,0"
+                       Text="OpenCode Go API key"
+                       Style="{StaticResource PulseLabelText}" />
+            <PasswordBox x:Name="KeyPasswordBox"
+                         Style="{StaticResource PulsePasswordBox}"
+                         Margin="0,6,0,0"
+                         AutomationProperties.Name="OpenCode Go API key" />
+            <TextBlock Margin="0,4,0,0"
+                       Text="Use the narrowest key the Console permits. Prefer a restricted key with Usage: Read where your role allows it. Do not grant model request permission just to monitor quota."
+                       Style="{StaticResource PulseCaptionText}" />
+          </StackPanel>
+        </Border>
 
-      <TextBlock x:Name="ErrorTextBlock"
-                 Margin="0,10,0,0"
-                 Foreground="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"
-                 TextWrapping="Wrap"
-                 Visibility="Collapsed" />
+        <Border Style="{StaticResource PulseCallout}" Margin="0,12,0,0">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0"
+                  Data="{StaticResource Icon.Info}"
+                  Style="{StaticResource PulseIconPath}"
+                  Stroke="{DynamicResource Brush.Text.Accent}"
+                  VerticalAlignment="Top"
+                  Margin="0,2,8,0" />
+            <TextBlock Grid.Column="1"
+                       Text="To revoke access later, delete or revoke this key in OpenCode Console (Account › Personal API keys, or Settings › Service accounts), then replace or remove the local account. BaboJUPulse never revokes the provider-side key."
+                       Style="{StaticResource PulseBodyText}" />
+          </Grid>
+        </Border>
 
-      <StackPanel Orientation="Horizontal"
-                  HorizontalAlignment="Right"
-                  Margin="0,18,0,0">
-        <Button Content="Cancel"
-                Padding="14,4"
-                Margin="0,0,8,0"
-                IsCancel="True"
-                Click="OnCancelClick" />
-        <Button x:Name="ConfirmButton"
-                Content="Add account"
-                Padding="14,4"
-                IsDefault="True"
-                Click="OnConfirmClick" />
+        <CheckBox x:Name="ConsentCheckBox"
+                  Style="{StaticResource PulseCheckBox}"
+                  Margin="0,12,0,0">
+          <TextBlock Text="I consent to store this key in Windows Credential Manager for the current Windows user and machine and to send it to the documented OpenCode Go usage endpoint for quota monitoring."
+                     TextWrapping="Wrap" />
+        </CheckBox>
+
+        <Border Style="{StaticResource PulseErrorCallout}"
+                Visibility="{Binding Visibility, ElementName=ErrorTextBlock}"
+                Margin="0,12,0,0">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0"
+                  Data="{StaticResource Icon.Error}"
+                  Style="{StaticResource PulseIconPath}"
+                  Stroke="{DynamicResource Brush.Status.Critical.Foreground}"
+                  VerticalAlignment="Top"
+                  Margin="0,2,8,0" />
+            <StackPanel Grid.Column="1">
+              <TextBlock Text="Error"
+                         Style="{StaticResource PulseLabelText}"
+                         Foreground="{DynamicResource Brush.Status.Critical.Foreground}" />
+              <TextBlock x:Name="ErrorTextBlock"
+                         Style="{StaticResource PulseBodyText}"
+                         Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
+                         Visibility="Collapsed"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Border Style="{StaticResource PulseDivider}" Margin="0,16,0,0" />
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,12,0,0">
+          <Button Style="{StaticResource PulseStandardButton}"
+                  Content="Cancel"
+                  Margin="0,0,8,0"
+                  IsCancel="True"
+                  Click="OnCancelClick" />
+          <Button x:Name="ConfirmButton"
+                  Style="{StaticResource PulsePrimaryButton}"
+                  Content="Add account"
+                  IsDefault="True"
+                  Click="OnConfirmClick" />
+        </StackPanel>
       </StackPanel>
-    </StackPanel>
     </Border>
   </ScrollViewer>
 </Window>

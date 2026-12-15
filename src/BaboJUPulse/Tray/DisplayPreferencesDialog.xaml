@@ -7,112 +7,139 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
+        Style="{StaticResource PulseWindow}"
         AutomationProperties.Name="Display and account order settings">
-  <Border Padding="18">
-    <ScrollViewer VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled">
+  <Window.Resources>
+    <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}" />
+  </Window.Resources>
+  <ScrollViewer Style="{StaticResource PulseScrollViewer}"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+    <Border Padding="20">
       <StackPanel>
-        <TextBlock Text="Display preferences"
-                   FontSize="16"
-                   FontWeight="SemiBold"
-                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
+        <TextBlock Text="Display preferences" Style="{StaticResource PulseTitleText}" />
         <TextBlock Text="Choose which metrics appear in the Tray Popup and their order. Hiding a metric does not stop sampling. Account order uses only the local account identifier."
-                   Margin="0,4,0,0"
-                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                   TextWrapping="Wrap" />
-        <TextBlock x:Name="NoticeTextBlock"
-                   Margin="0,8,0,0"
-                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
-                   TextWrapping="Wrap"
-                   Visibility="Collapsed" />
+                   Style="{StaticResource PulseCaptionText}"
+                   Margin="0,4,0,0" />
 
-        <TextBlock Text="Visible metrics"
-                   Margin="0,16,0,0"
-                   FontWeight="SemiBold"
-                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-        <ListBox x:Name="MetricsList"
-                 Margin="0,6,0,0"
-                 MaxHeight="180"
-                 MinHeight="36"
-                 BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}"
-                 Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
-                 AutomationProperties.Name="Metric visibility and order">
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <CheckBox IsChecked="{Binding Visible, Mode=TwoWay}"
-                        Content="{Binding Label}"
-                        AutomationProperties.Name="{Binding AccessibleName}" />
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-          <Button Content="Move up"
-                  Padding="10,3"
-                  Margin="0,0,6,0"
-                  Click="OnMoveMetricUpClick"
-                  AutomationProperties.Name="Move selected metric up" />
-          <Button Content="Move down"
-                  Padding="10,3"
-                  Click="OnMoveMetricDownClick"
-                  AutomationProperties.Name="Move selected metric down" />
-        </StackPanel>
+        <Border Style="{StaticResource PulseCallout}"
+                Visibility="{Binding Visibility, ElementName=NoticeTextBlock}"
+                Margin="0,12,0,0">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0"
+                  Data="{StaticResource Icon.Info}"
+                  Style="{StaticResource PulseIconPath}"
+                  Stroke="{DynamicResource Brush.Text.Accent}"
+                  VerticalAlignment="Top"
+                  Margin="0,2,8,0" />
+            <TextBlock x:Name="NoticeTextBlock"
+                       Grid.Column="1"
+                       Style="{StaticResource PulseBodyText}"
+                       Visibility="Collapsed" />
+          </Grid>
+        </Border>
 
-        <TextBlock Text="Account order"
-                   Margin="0,16,0,0"
-                   FontWeight="SemiBold"
-                   Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-        <TextBlock Text="All configured accounts are listed, including disabled and recoverable records that can be identified safely."
-                   Margin="0,4,0,0"
-                   Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                   TextWrapping="Wrap" />
-        <ListBox x:Name="AccountOrderList"
-                 Margin="0,6,0,0"
-                 MaxHeight="180"
-                 MinHeight="36"
-                 BorderBrush="{DynamicResource {x:Static SystemColors.ControlLightBrushKey}}"
-                 Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}"
-                 AutomationProperties.Name="Account order">
-          <ListBox.ItemTemplate>
-            <DataTemplate>
-              <TextBlock Text="{Binding DisplayName}"
-                         AutomationProperties.Name="{Binding AccessibleName}" />
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
-        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-          <Button Content="Move up"
-                  Padding="10,3"
-                  Margin="0,0,6,0"
-                  Click="OnMoveAccountUpClick"
-                  AutomationProperties.Name="Move selected account up" />
-          <Button Content="Move down"
-                  Padding="10,3"
-                  Click="OnMoveAccountDownClick"
-                  AutomationProperties.Name="Move selected account down" />
-        </StackPanel>
+        <Border Style="{StaticResource PulseCard}" Padding="12" Margin="0,16,0,0">
+          <StackPanel>
+            <TextBlock Text="Visible metrics" Style="{StaticResource PulseSectionText}" />
+            <ListBox x:Name="MetricsList"
+                     Style="{StaticResource PulseListBox}"
+                     ItemContainerStyle="{StaticResource PulseListBoxItem}"
+                     Margin="0,8,0,0"
+                     MaxHeight="180"
+                     MinHeight="36"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="Metric visibility and order">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <CheckBox Style="{StaticResource PulseCheckBox}"
+                            IsChecked="{Binding Visible, Mode=TwoWay}"
+                            Content="{Binding Label}"
+                            Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}"
+                            AutomationProperties.Name="{Binding AccessibleName}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+              <Button Style="{StaticResource PulseStandardButton}"
+                      Content="Move up"
+                      Margin="0,0,8,0"
+                      Click="OnMoveMetricUpClick"
+                      AutomationProperties.Name="Move selected metric up" />
+              <Button Style="{StaticResource PulseStandardButton}"
+                      Content="Move down"
+                      Click="OnMoveMetricDownClick"
+                      AutomationProperties.Name="Move selected metric down" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
 
-        <DockPanel Margin="0,18,0,0" LastChildFill="False">
-          <Button DockPanel.Dock="Left"
+        <Border Style="{StaticResource PulseCard}" Padding="12" Margin="0,12,0,0">
+          <StackPanel>
+            <TextBlock Text="Account order" Style="{StaticResource PulseSectionText}" />
+            <TextBlock Text="All configured accounts are listed, including disabled and recoverable records that can be identified safely."
+                       Style="{StaticResource PulseCaptionText}"
+                       Margin="0,4,0,0" />
+            <ListBox x:Name="AccountOrderList"
+                     Style="{StaticResource PulseListBox}"
+                     ItemContainerStyle="{StaticResource PulseListBoxItem}"
+                     Margin="0,8,0,0"
+                     MaxHeight="180"
+                     MinHeight="36"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="Account order">
+              <ListBox.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding DisplayName}"
+                             AutomationProperties.Name="{Binding AccessibleName}" />
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+              <Button Style="{StaticResource PulseStandardButton}"
+                      Content="Move up"
+                      Margin="0,0,8,0"
+                      Click="OnMoveAccountUpClick"
+                      AutomationProperties.Name="Move selected account up" />
+              <Button Style="{StaticResource PulseStandardButton}"
+                      Content="Move down"
+                      Click="OnMoveAccountDownClick"
+                      AutomationProperties.Name="Move selected account down" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource PulseDivider}" Margin="0,16,0,0" />
+        <Grid Margin="0,12,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Button Grid.Column="0"
+                  Style="{StaticResource PulseStandardButton}"
+                  HorizontalAlignment="Left"
                   Content="Reset to defaults"
-                  Padding="10,3"
                   Click="OnResetClick"
                   AutomationProperties.Name="Reset display preferences to defaults" />
-          <Button DockPanel.Dock="Right"
-                  Content="Apply"
-                  Padding="12,4"
-                  Margin="6,0,0,0"
-                  Click="OnApplyClick"
-                  IsDefault="True"
-                  AutomationProperties.Name="Apply display preferences" />
-          <Button DockPanel.Dock="Right"
-                  Content="Cancel"
-                  Padding="12,4"
-                  Click="OnCancelClick"
-                  IsCancel="True"
-                  AutomationProperties.Name="Cancel display preferences" />
-        </DockPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal">
+            <Button Style="{StaticResource PulseStandardButton}"
+                    Content="Cancel"
+                    Margin="0,0,8,0"
+                    IsCancel="True"
+                    Click="OnCancelClick"
+                    AutomationProperties.Name="Cancel display preferences" />
+            <Button Style="{StaticResource PulsePrimaryButton}"
+                    Content="Apply"
+                    IsDefault="True"
+                    Click="OnApplyClick"
+                    AutomationProperties.Name="Apply display preferences" />
+          </StackPanel>
+        </Grid>
       </StackPanel>
-    </ScrollViewer>
-  </Border>
+    </Border>
+  </ScrollViewer>
 </Window>

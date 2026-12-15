@@ -8,96 +8,152 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
-  <Border Padding="18">
-    <ScrollViewer VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled">
+        Style="{StaticResource PulseWindow}">
+  <Window.Resources>
+    <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}" />
+  </Window.Resources>
+  <ScrollViewer Style="{StaticResource PulseScrollViewer}"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+    <Border Padding="20">
       <StackPanel>
-      <TextBlock Text="Monitor one Claude Code status line context"
-                 FontSize="16"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-      <TextBlock Margin="0,8,0,0"
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                 Text="This is an explicitly unverified local capture context, not a verified subscription identity. BaboJUPulse reads a bounded local snapshot that you produce with a helper you install manually in your own Claude Code status line. It does not start Claude Code, make model requests, read credentials or transcripts, or edit Claude settings. The alias is only a label." />
+        <TextBlock Text="Monitor one Claude Code status line context"
+                   Style="{StaticResource PulseTitleText}" />
 
-      <TextBlock Margin="0,14,0,0"
-                 TextWrapping="Wrap"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}"
-                 Text="A Claude Code configuration directory is a local context, not a verified subscription. Distinct directories are not proof of distinct subscriptions. A project or managed statusLine setting, a copied command, a broadcast wrapper, shared credentials, or a same-directory login change can defeat the intended routing. BaboJUPulse cannot verify which directory produced a snapshot." />
+        <Border Style="{StaticResource PulseCallout}" Margin="0,12,0,0">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0"
+                  Data="{StaticResource Icon.Info}"
+                  Style="{StaticResource PulseIconPath}"
+                  Stroke="{DynamicResource Brush.Text.Accent}"
+                  VerticalAlignment="Top"
+                  Margin="0,2,8,0" />
+            <TextBlock Grid.Column="1"
+                       Text="This is an explicitly unverified local capture context, not a verified subscription identity. BaboJUPulse reads a bounded local snapshot that you produce with a helper you install manually in your own Claude Code status line. It does not start Claude Code, make model requests, read credentials or transcripts, or edit Claude settings. The alias is only a label."
+                       Style="{StaticResource PulseBodyText}" />
+          </Grid>
+        </Border>
 
-      <TextBlock Margin="0,10,0,0"
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}"
-                 Text="An older Claude Code account enrolled before configuration directories were supported has no declared context. It remains usable alone. Remove and re-enroll it before adding a second Claude Code account; no default directory is inferred." />
+        <Border Margin="0,12,0,0">
+          <Border.Style>
+            <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PulseCallout}">
+              <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
+              <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Caution.Fill}" />
+              <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
+            </Style>
+          </Border.Style>
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0"
+                  Data="{StaticResource Icon.Warning}"
+                  Style="{StaticResource PulseIconPath}"
+                  VerticalAlignment="Top"
+                  Margin="0,2,8,0" />
+            <TextBlock Grid.Column="1"
+                       Text="A Claude Code configuration directory is a local context, not a verified subscription. Distinct directories are not proof of distinct subscriptions. A project or managed statusLine setting, a copied command, a broadcast wrapper, shared credentials, or a same-directory login change can defeat the intended routing. BaboJUPulse cannot verify which directory produced a snapshot."
+                       Style="{StaticResource PulseBodyText}"
+                       Foreground="{DynamicResource Brush.Status.Caution.Foreground}" />
+          </Grid>
+        </Border>
 
-      <TextBlock Margin="0,14,0,4"
-                 Text="Claude Code configuration directory"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-      <Grid>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <TextBox x:Name="ConfigDirectoryTextBox"
-                 Grid.Column="0"
-                 Padding="4"
-                 VerticalContentAlignment="Center" />
-        <Button x:Name="BrowseDirectoryButton"
-                Grid.Column="1"
-                Content="Browse..."
-                Margin="8,0,0,0"
-                Padding="10,3"
-                Click="OnBrowseDirectoryClick" />
-      </Grid>
-      <TextBlock Margin="0,4,0,0"
-                 Text="Select an existing directory that you launch Claude Code with through CLAUDE_CONFIG_DIR. Use a distinct existing directory for each account. BaboJUPulse does not read its settings, credentials, or contents."
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+        <TextBlock Margin="0,10,0,0"
+                   Text="An older Claude Code account enrolled before configuration directories were supported has no declared context. It remains usable alone. Remove and re-enroll it before adding a second Claude Code account; no default directory is inferred."
+                   Style="{StaticResource PulseCaptionText}" />
 
-      <TextBlock Margin="0,14,0,4"
-                 Text="Account alias"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-      <TextBox x:Name="AliasTextBox"
-               Padding="4"
-               MaxLength="80"
-               VerticalContentAlignment="Center" />
-      <TextBlock Margin="0,4,0,0"
-                 Text="Use a label you recognize, for example the subscription you intend to forward. It is not verified identity."
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
+        <Border Style="{StaticResource PulseCard}" Padding="12" Margin="0,12,0,0">
+          <StackPanel>
+            <TextBlock Text="Claude Code configuration directory"
+                       Style="{StaticResource PulseLabelText}" />
+            <Grid Margin="0,6,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBox x:Name="ConfigDirectoryTextBox"
+                       Grid.Column="0"
+                       Style="{StaticResource PulseTextBox}" />
+              <Button x:Name="BrowseDirectoryButton"
+                      Grid.Column="1"
+                      Style="{StaticResource PulseStandardButton}"
+                      Content="Browse..."
+                      Margin="8,0,0,0"
+                      Click="OnBrowseDirectoryClick"
+                      AutomationProperties.Name="Browse for Claude Code configuration directory" />
+            </Grid>
+            <TextBlock Margin="0,4,0,0"
+                       Text="Select an existing directory that you launch Claude Code with through CLAUDE_CONFIG_DIR. Use a distinct existing directory for each account. BaboJUPulse does not read its settings, credentials, or contents."
+                       Style="{StaticResource PulseCaptionText}" />
 
-      <CheckBox x:Name="ConsentCheckBox"
-                Margin="0,16,0,0">
-        <TextBlock Text="I consent to create a local capture marker and read a bounded local snapshot produced by the forwarding helper I install manually. I understand that this context is unverified and that I must remove and re-enroll before switching accounts or contexts."
-                   TextWrapping="Wrap" />
-      </CheckBox>
+            <TextBlock Margin="0,12,0,0"
+                       Text="Account alias"
+                       Style="{StaticResource PulseLabelText}" />
+            <TextBox x:Name="AliasTextBox"
+                     Style="{StaticResource PulseTextBox}"
+                     MaxLength="80"
+                     Margin="0,6,0,0" />
+            <TextBlock Margin="0,4,0,0"
+                       Text="Use a label you recognize, for example the subscription you intend to forward. It is not verified identity."
+                       Style="{StaticResource PulseCaptionText}" />
+          </StackPanel>
+        </Border>
 
-      <TextBlock x:Name="ErrorTextBlock"
-                 Margin="0,10,0,0"
-                 Foreground="{DynamicResource {x:Static SystemColors.HighlightTextBrushKey}}"
-                 TextWrapping="Wrap"
-                 Visibility="Collapsed" />
+        <CheckBox x:Name="ConsentCheckBox"
+                  Style="{StaticResource PulseCheckBox}"
+                  Margin="0,12,0,0">
+          <TextBlock Text="I consent to create a local capture marker and read a bounded local snapshot produced by the forwarding helper I install manually. I understand that this context is unverified and that I must remove and re-enroll before switching accounts or contexts."
+                     TextWrapping="Wrap" />
+        </CheckBox>
 
-      <StackPanel Orientation="Horizontal"
-                  HorizontalAlignment="Right"
-                  Margin="0,18,0,0">
-        <Button Content="Cancel"
-                Padding="14,4"
-                Margin="0,0,8,0"
-                IsCancel="True"
-                Click="OnCancelClick" />
-        <Button x:Name="ConfirmButton"
-                Content="Add account"
-                Padding="14,4"
-                IsDefault="True"
-                Click="OnConfirmClick" />
+        <Border Style="{StaticResource PulseErrorCallout}"
+                Visibility="{Binding Visibility, ElementName=ErrorTextBlock}"
+                Margin="0,12,0,0">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Path Grid.Column="0"
+                  Data="{StaticResource Icon.Error}"
+                  Style="{StaticResource PulseIconPath}"
+                  Stroke="{DynamicResource Brush.Status.Critical.Foreground}"
+                  VerticalAlignment="Top"
+                  Margin="0,2,8,0" />
+            <StackPanel Grid.Column="1">
+              <TextBlock Text="Error"
+                         Style="{StaticResource PulseLabelText}"
+                         Foreground="{DynamicResource Brush.Status.Critical.Foreground}" />
+              <TextBlock x:Name="ErrorTextBlock"
+                         Style="{StaticResource PulseBodyText}"
+                         Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
+                         Visibility="Collapsed"
+                         Margin="0,2,0,0" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Border Style="{StaticResource PulseDivider}" Margin="0,16,0,0" />
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,12,0,0">
+          <Button Style="{StaticResource PulseStandardButton}"
+                  Content="Cancel"
+                  Margin="0,0,8,0"
+                  IsCancel="True"
+                  Click="OnCancelClick" />
+          <Button x:Name="ConfirmButton"
+                  Style="{StaticResource PulsePrimaryButton}"
+                  Content="Add account"
+                  IsDefault="True"
+                  Click="OnConfirmClick" />
+        </StackPanel>
       </StackPanel>
-      </StackPanel>
-    </ScrollViewer>
-  </Border>
+    </Border>
+  </ScrollViewer>
 </Window>

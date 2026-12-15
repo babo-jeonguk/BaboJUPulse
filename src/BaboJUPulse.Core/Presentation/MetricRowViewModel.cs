@@ -16,6 +16,10 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
     private string _retained = string.Empty;
     private string _accessibleName = string.Empty;
     private bool _showTopSeparator;
+    private double? _meterPercent;
+    private MetricVisualState _visualState = MetricVisualState.Starting;
+    private DateTimeOffset? _observedAt;
+    private bool _isRetained;
 
     public MetricRowViewModel(DisplayMetricId id)
     {
@@ -59,6 +63,7 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
             if (SetField(ref _status, value))
             {
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasStatus)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowInlineStatus)));
             }
         }
     }
@@ -93,6 +98,54 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
         private set => SetField(ref _showTopSeparator, value);
     }
 
+    public double? MeterPercent
+    {
+        get => _meterPercent;
+        private set
+        {
+            if (SetField(ref _meterPercent, value))
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasMeter)));
+            }
+        }
+    }
+
+    public bool HasMeter => MeterPercent.HasValue;
+
+    public MetricVisualState VisualState
+    {
+        get => _visualState;
+        private set
+        {
+            if (SetField(ref _visualState, value))
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Tone)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowInlineStatus)));
+            }
+        }
+    }
+
+    public DateTimeOffset? ObservedAt
+    {
+        get => _observedAt;
+        private set => SetField(ref _observedAt, value);
+    }
+
+    public bool IsRetained
+    {
+        get => _isRetained;
+        private set => SetField(ref _isRetained, value);
+    }
+
+    public PresentationTone Tone => VisualState switch
+    {
+        MetricVisualState.Saturated or MetricVisualState.Unsupported or MetricVisualState.Unavailable => PresentationTone.Caution,
+        MetricVisualState.Stale => PresentationTone.Stale,
+        _ => PresentationTone.Normal,
+    };
+
+    public bool ShowInlineStatus => HasStatus && VisualState != MetricVisualState.Current;
+
     public void Update(MetricRowState state)
     {
         Label = state.Label;
@@ -101,6 +154,10 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
         Status = state.Status;
         Retained = state.Retained;
         AccessibleName = state.AccessibleName;
+        MeterPercent = MetricPercentage.Normalize(state.MeterPercent);
+        VisualState = state.VisualState;
+        ObservedAt = state.ObservedAt;
+        IsRetained = state.IsRetained;
     }
 
     public void SetShowTopSeparator(bool show) => ShowTopSeparator = show;
@@ -118,6 +175,42 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
     }
 
     private bool SetField(ref bool field, bool value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+    {
+        if (field == value)
+        {
+            return false;
+        }
+
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        return true;
+    }
+
+    private bool SetField(ref double? field, double? value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+    {
+        if (field == value)
+        {
+            return false;
+        }
+
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        return true;
+    }
+
+    private bool SetField(ref MetricVisualState field, MetricVisualState value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+    {
+        if (field == value)
+        {
+            return false;
+        }
+
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        return true;
+    }
+
+    private bool SetField(ref DateTimeOffset? field, DateTimeOffset? value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {
         if (field == value)
         {

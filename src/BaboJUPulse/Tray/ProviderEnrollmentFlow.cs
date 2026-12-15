@@ -21,22 +21,26 @@ internal sealed class ProviderEnrollmentFlow
     private readonly Window _owner;
     private readonly Func<Func<Task<AccountOperationResult>>, Task> _runOperation;
     private readonly Action<string> _showMessage;
+    private readonly Action<Window> _attachDialogTheme;
 
     internal ProviderEnrollmentFlow(
         AccountManager accountManager,
         Window owner,
         Func<Func<Task<AccountOperationResult>>, Task> runOperation,
-        Action<string> showMessage)
+        Action<string> showMessage,
+        Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(runOperation);
         ArgumentNullException.ThrowIfNull(showMessage);
+        ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _accountManager = accountManager;
         _owner = owner;
         _runOperation = runOperation;
         _showMessage = showMessage;
+        _attachDialogTheme = attachDialogTheme;
     }
 
     internal async Task EnrollAsync(ProviderId providerId, CancellationToken cancellationToken)
@@ -80,6 +84,7 @@ internal sealed class ProviderEnrollmentFlow
             CodexAccountEnrollmentRequests.GetExecutablePath(configuration) ?? string.Empty,
             CodexAccountEnrollmentRequests.GetCodexHome(configuration),
             configuration.Alias);
+        _attachDialogTheme(dialog);
         if (dialog.ShowDialog() != true)
         {
             return;
@@ -139,6 +144,7 @@ internal sealed class ProviderEnrollmentFlow
         {
             Owner = _owner,
         };
+        _attachDialogTheme(dialog);
         if (dialog.ShowDialog() != true)
         {
             return;
@@ -201,6 +207,7 @@ internal sealed class ProviderEnrollmentFlow
         {
             Owner = _owner,
         };
+        _attachDialogTheme(dialog);
         if (dialog.ShowDialog() != true)
         {
             return;
@@ -279,6 +286,7 @@ internal sealed class ProviderEnrollmentFlow
         {
             Owner = _owner,
         };
+        _attachDialogTheme(dialog);
         if (dialog.ShowDialog() != true)
         {
             return;
@@ -300,6 +308,7 @@ internal sealed class ProviderEnrollmentFlow
         {
             Owner = _owner,
         };
+        _attachDialogTheme(dialog);
         if (dialog.ShowDialog() != true)
         {
             return;

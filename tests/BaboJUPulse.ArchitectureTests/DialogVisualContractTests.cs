@@ -186,6 +186,39 @@ public sealed class DialogVisualContractTests
     }
 
     [Fact]
+    public void DialogHostsAttachThemeBeforeShowingEveryDialog()
+    {
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
+        Assert.DoesNotContain("ThemeHelper", workArea, StringComparison.Ordinal);
+
+        foreach (var hostName in new[]
+                 {
+                     "AccountUiController",
+                     "AccountAddFlow",
+                     "ProviderEnrollmentFlow",
+                     "DisplayPreferencesCoordinator",
+                     "TrayNotificationPreferencesHost",
+                     "TrayStartupRegistrationHost",
+                 })
+        {
+            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{hostName}.cs");
+            Assert.DoesNotContain("DialogWorkArea.ThemeHelper", source, StringComparison.Ordinal);
+            var attachCount = CountOccurrences(source, "attachDialogTheme(dialog);", StringComparison.OrdinalIgnoreCase);
+            var showCount = CountOccurrences(source, "dialog.ShowDialog()", StringComparison.Ordinal);
+            Assert.True(attachCount > 0, $"{hostName} must explicitly attach theme to its dialogs.");
+            Assert.Equal(showCount, attachCount);
+        }
+
+        var app = TrackedFiles.ReadText("src/BaboJUPulse/App.xaml.cs");
+        Assert.DoesNotContain("RegisterDialogHost", app, StringComparison.Ordinal);
+        Assert.Contains("_themeRuntime.AttachDialog", app, StringComparison.Ordinal);
+        Assert.Contains(
+            "internal void AttachDialog(Window window) => Attach(window, isFlyout: false);",
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/WindowThemeHelper.cs"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void CriticalNamedControlsRemainIntactAcrossDialogs()
     {
         foreach (var (dialogName, expectedNames) in RequiredNamedControls)
@@ -212,14 +245,17 @@ public sealed class DialogVisualContractTests
     private static string? Named(XElement element) =>
         element.Attribute(XName.Get("Name", XamlNamespace))?.Value;
 
-    private static int CountOccurrences(string text, string value)
+    private static int CountOccurrences(
+        string text,
+        string value,
+        StringComparison comparison = StringComparison.Ordinal)
     {
         var count = 0;
-        var index = text.IndexOf(value, StringComparison.Ordinal);
+        var index = text.IndexOf(value, comparison);
         while (index >= 0)
         {
             count++;
-            index = text.IndexOf(value, index + value.Length, StringComparison.Ordinal);
+            index = text.IndexOf(value, index + value.Length, comparison);
         }
 
         return count;

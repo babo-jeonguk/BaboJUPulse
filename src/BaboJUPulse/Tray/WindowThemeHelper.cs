@@ -21,15 +21,7 @@ internal sealed class WindowThemeHelper : IDisposable
         _themeMonitor.ThemeChanged += OnThemeChanged;
     }
 
-    internal void RegisterDialogHost()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        DialogWorkArea.ThemeHelper = this;
-    }
+    internal void AttachDialog(Window window) => Attach(window, isFlyout: false);
 
     internal void Attach(Window window, bool isFlyout)
     {
@@ -45,14 +37,17 @@ internal sealed class WindowThemeHelper : IDisposable
             if (subscription.Target.TryGetTarget(out var existing) && ReferenceEquals(existing, window))
             {
                 subscription.IsFlyout |= isFlyout;
+                EnsureSourceInitializedSubscription(window, subscription);
                 ApplyWindowTheme(existing, _themeMonitor.CurrentTheme, subscription.IsFlyout);
                 return;
             }
         }
 
         var target = new WeakReference<Window>(window);
-        _subscriptions.Add(new WindowSubscription(target, isFlyout));
+        var created = new WindowSubscription(target, isFlyout);
+        _subscriptions.Add(created);
         window.Closed += OnWindowClosed;
+        EnsureSourceInitializedSubscription(window, created);
         ApplyWindowTheme(window, _themeMonitor.CurrentTheme, isFlyout);
     }
 
@@ -64,17 +59,13 @@ internal sealed class WindowThemeHelper : IDisposable
         }
 
         _disposed = true;
-        if (ReferenceEquals(DialogWorkArea.ThemeHelper, this))
-        {
-            DialogWorkArea.ThemeHelper = null;
-        }
-
         _themeMonitor.ThemeChanged -= OnThemeChanged;
         foreach (var subscription in _subscriptions)
         {
             if (subscription.Target.TryGetTarget(out var window))
             {
                 window.Closed -= OnWindowClosed;
+                window.SourceInitialized -= OnWindowSourceInitialized;
             }
         }
 
@@ -140,6 +131,40 @@ internal sealed class WindowThemeHelper : IDisposable
         }
     }
 
+    private void EnsureSourceInitializedSubscription(Window window, WindowSubscription subscription)
+    {
+        if (subscription.AwaitsSourceInitialized)
+        {
+            return;
+        }
+
+        if (new WindowInteropHelper(window).Handle != IntPtr.Zero)
+        {
+            return;
+        }
+
+        subscription.AwaitsSourceInitialized = true;
+        window.SourceInitialized += OnWindowSourceInitialized;
+    }
+
+    private void OnWindowSourceInitialized(object? sender, EventArgs e)
+    {
+        if (sender is not Window window || _disposed)
+        {
+            return;
+        }
+
+        window.SourceInitialized -= OnWindowSourceInitialized;
+        foreach (var subscription in _subscriptions)
+        {
+            if (subscription.Target.TryGetTarget(out var target) && ReferenceEquals(target, window))
+            {
+                subscription.AwaitsSourceInitialized = false;
+                ApplyWindowTheme(target, _themeMonitor.CurrentTheme, subscription.IsFlyout);
+            }
+        }
+    }
+
     private void OnThemeChanged(object? sender, AppVisualTheme theme)
     {
         if (_disposed)
@@ -165,6 +190,7 @@ internal sealed class WindowThemeHelper : IDisposable
         }
 
         window.Closed -= OnWindowClosed;
+        window.SourceInitialized -= OnWindowSourceInitialized;
         for (var index = _subscriptions.Count - 1; index >= 0; index--)
         {
             if (_subscriptions[index].Target.TryGetTarget(out var target)
@@ -197,5 +223,7 @@ internal sealed class WindowThemeHelper : IDisposable
         internal WeakReference<Window> Target { get; }
 
         internal bool IsFlyout { get; set; }
+
+        internal bool AwaitsSourceInitialized { get; set; }
     }
 }

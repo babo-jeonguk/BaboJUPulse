@@ -1,3 +1,4 @@
+using System.Windows;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
@@ -21,26 +22,30 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         TrayPopupViewModel viewModel,
         AccountManager accountManager,
         Action<string> showMessage,
-        Action<NotificationPreferences> notificationPreferencesApplied)
+        Action<NotificationPreferences> notificationPreferencesApplied,
+        Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(popup);
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(showMessage);
         ArgumentNullException.ThrowIfNull(notificationPreferencesApplied);
+        ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _displayPreferences = new TrayDisplayPreferencesHost(
             popup,
             viewModel,
             accountManager,
-            showMessage);
+            showMessage,
+            attachDialogTheme);
         _notifications = new TrayNotificationPreferencesHost(
             popup,
             notificationPreferencesApplied,
-            showMessage);
+            showMessage,
+            attachDialogTheme);
         try
         {
-            _startup = new TrayStartupRegistrationHost(popup);
+            _startup = new TrayStartupRegistrationHost(popup, attachDialogTheme);
         }
         catch
         {

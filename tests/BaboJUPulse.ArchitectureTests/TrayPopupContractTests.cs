@@ -168,6 +168,30 @@ public sealed class TrayPopupContractTests
     }
 
     [Fact]
+    public void AccountListUsesInlineListBoxInsideSingleVerticalScrollViewer()
+    {
+        var document = LoadXaml();
+        var accountList = Assert.Single(document.Descendants(), element => element.Name.LocalName == "ListBox");
+        Assert.Equal(
+            "{StaticResource PulseInlineListBox}",
+            accountList.Attribute("Style")?.Value);
+        Assert.Equal(
+            "{StaticResource PulseListBoxItem}",
+            accountList.Attribute("ItemContainerStyle")?.Value);
+        Assert.Equal("36", accountList.Attribute("MinHeight")?.Value);
+        Assert.Null(accountList.Attribute("MaxHeight"));
+        Assert.Null(accountList.Attribute("ScrollViewer.VerticalScrollBarVisibility"));
+        Assert.Null(accountList.Attribute("ScrollViewer.HorizontalScrollBarVisibility"));
+
+        var scrollViewers = document.Descendants()
+            .Where(element => element.Name.LocalName == "ScrollViewer")
+            .ToList();
+        var scrollViewer = Assert.Single(scrollViewers);
+        Assert.Equal("Auto", scrollViewer.Attribute("VerticalScrollBarVisibility")?.Value);
+        Assert.Equal("Disabled", scrollViewer.Attribute("HorizontalScrollBarVisibility")?.Value);
+    }
+
+    [Fact]
     public void PopupCodeUses420By720DesiredSizeAndClosesMoreActionsSafely()
     {
         var source = TrackedFiles.ReadText(CodePath);

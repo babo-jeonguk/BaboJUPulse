@@ -19,6 +19,7 @@ internal sealed class TrayNotificationPreferencesHost : IDisposable
     private readonly NotificationPreferencesSession _session;
     private readonly Action<NotificationPreferences> _onApplied;
     private readonly Action<string> _showMessage;
+    private readonly Action<Window> _attachDialogTheme;
     private int _stopRequested;
     private bool _disposed;
     private string? _recoveryNotice;
@@ -26,15 +27,18 @@ internal sealed class TrayNotificationPreferencesHost : IDisposable
     internal TrayNotificationPreferencesHost(
         TrayPopup popup,
         Action<NotificationPreferences> onApplied,
-        Action<string> showMessage)
+        Action<string> showMessage,
+        Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(popup);
         ArgumentNullException.ThrowIfNull(onApplied);
         ArgumentNullException.ThrowIfNull(showMessage);
+        ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _popup = popup;
         _onApplied = onApplied;
         _showMessage = showMessage;
+        _attachDialogTheme = attachDialogTheme;
         _operations = new NotificationPreferencesOperationHost();
         _session = new NotificationPreferencesSession(_operations);
         _popup.NotificationSettingsRequested += OnNotificationSettingsRequested;
@@ -130,6 +134,7 @@ internal sealed class TrayNotificationPreferencesHost : IDisposable
                 {
                     Owner = _popup,
                 };
+                _attachDialogTheme(dialog);
                 if (dialog.ShowDialog() != true)
                 {
                     return;

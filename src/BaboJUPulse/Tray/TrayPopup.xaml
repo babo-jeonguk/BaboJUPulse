@@ -366,14 +366,12 @@
               </Grid>
             </Border>
 
-            <ListBox Style="{StaticResource PulseListBox}"
+            <ListBox Style="{StaticResource PulseInlineListBox}"
                      ItemContainerStyle="{StaticResource PulseListBoxItem}"
                      ItemsSource="{Binding AccountList.Items}"
                      SelectedItem="{Binding AccountList.SelectedAccount, Mode=TwoWay}"
                      Margin="0,8,0,0"
-                     MaxHeight="136"
                      MinHeight="36"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      AutomationProperties.Name="Configured accounts">
               <ListBox.ItemTemplate>
                 <DataTemplate>

@@ -18,25 +18,29 @@ internal sealed class DisplayPreferencesCoordinator
     private readonly TrayPopupViewModel _viewModel;
     private readonly Func<CancellationToken, Task<AccountOrderSnapshot>> _loadAccountSnapshot;
     private readonly Action<string> _showMessage;
+    private readonly Action<Window> _attachDialogTheme;
 
     internal DisplayPreferencesCoordinator(
         TrayPopup popup,
         TrayPopupViewModel viewModel,
         Func<CancellationToken, Task<AccountOrderSnapshot>> loadAccountSnapshot,
         Action<string> showMessage,
-        DisplayPreferencesSessionController session)
+        DisplayPreferencesSessionController session,
+        Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(popup);
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(loadAccountSnapshot);
         ArgumentNullException.ThrowIfNull(showMessage);
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _popup = popup;
         _viewModel = viewModel;
         _loadAccountSnapshot = loadAccountSnapshot;
         _showMessage = showMessage;
         _session = session;
+        _attachDialogTheme = attachDialogTheme;
     }
 
     internal async Task LoadAsync(CancellationToken cancellationToken)
@@ -104,6 +108,7 @@ internal sealed class DisplayPreferencesCoordinator
             {
                 Owner = _popup,
             };
+            _attachDialogTheme(dialog);
             if (dialog.ShowDialog() != true)
             {
                 return;

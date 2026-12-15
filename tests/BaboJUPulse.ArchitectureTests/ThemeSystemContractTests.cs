@@ -76,6 +76,7 @@ public sealed class ThemeSystemContractTests
         "PulseCheckBox",
         "PulseComboBox",
         "PulseListBox",
+        "PulseInlineListBox",
         "PulseListBoxItem",
         "PulseScrollViewer",
         "PulseScrollBar",
@@ -200,6 +201,88 @@ public sealed class ThemeSystemContractTests
     }
 
     [Fact]
+    public void ItemTemplatesRenderFocusOutlineAboveChrome()
+    {
+        var controls = LoadXml("src/BaboJUPulse/Themes/Controls.xaml");
+        foreach (var styleKey in new[] { "PulseComboBoxItem", "PulseListBoxItem" })
+        {
+            var style = FindStyle(controls, styleKey);
+            var template = style.Descendants().Single(element => element.Name.LocalName == "ControlTemplate");
+            var grid = template.Descendants().First(element => element.Name.LocalName == "Grid");
+            var children = grid.Elements().ToList();
+            var chromeIndex = children.FindIndex(element => Named(element) == "Chrome");
+            var focusIndex = children.FindIndex(element => Named(element) == "FocusOutline");
+
+            Assert.True(chromeIndex >= 0, $"{styleKey} must declare Chrome.");
+            Assert.True(focusIndex > chromeIndex, $"{styleKey} must render FocusOutline above Chrome.");
+            var focusOutline = children[focusIndex];
+            Assert.Equal("False", focusOutline.Attribute("IsHitTestVisible")?.Value);
+            Assert.Equal("{x:Null}", focusOutline.Attribute("Background")?.Value);
+            Assert.Equal("2", focusOutline.Attribute("BorderThickness")?.Value);
+            Assert.Equal(
+                "{DynamicResource Brush.Border.Focus}",
+                focusOutline.Attribute("BorderBrush")?.Value);
+
+            var selectedBorder = template.Descendants()
+                .Where(element => element.Name.LocalName == "Setter")
+                .Single(element =>
+                    element.Attribute("TargetName")?.Value == "FocusOutline"
+                    && element.Attribute("Property")?.Value == "BorderBrush");
+            Assert.Equal(
+                "{DynamicResource Brush.Border.FocusOnSelected}",
+                selectedBorder.Attribute("Value")?.Value);
+            Assert.Contains(
+                selectedBorder.Ancestors(),
+                ancestor =>
+                    ancestor.Name.LocalName == "Trigger"
+                    && ancestor.Attribute("Property")?.Value == "IsSelected"
+                    && ancestor.Attribute("Value")?.Value == "True");
+        }
+    }
+
+    [Fact]
+    public void InlineListBoxTemplateHasNoNestedScrollViewer()
+    {
+        var controls = LoadXml("src/BaboJUPulse/Themes/Controls.xaml");
+        var inlineStyle = FindStyle(controls, "PulseInlineListBox");
+        var inlineTemplate = inlineStyle.Descendants()
+            .Single(element => element.Name.LocalName == "ControlTemplate");
+        Assert.DoesNotContain(
+            inlineTemplate.Descendants(),
+            element => element.Name.LocalName == "ScrollViewer");
+        Assert.Contains(
+            inlineTemplate.Descendants(),
+            element => element.Name.LocalName == "ItemsPresenter");
+
+        var scrollingStyle = FindStyle(controls, "PulseListBox");
+        Assert.Contains(
+            scrollingStyle.Descendants(),
+            element => element.Name.LocalName == "ScrollViewer");
+    }
+
+    [Fact]
+    public void MeterTrackRemainsVisibleWithHairlineBorder()
+    {
+        var controls = LoadXml("src/BaboJUPulse/Themes/Controls.xaml");
+        var metricStyle = FindStyle(controls, "PulseMetricMeter");
+        var track = metricStyle.Descendants()
+            .Single(element => Named(element) == "PART_Track");
+        Assert.Equal(
+            "{DynamicResource Brush.Border.Hairline}",
+            track.Attribute("BorderBrush")?.Value);
+        Assert.Equal("1", track.Attribute("BorderThickness")?.Value);
+
+        var quotaStyle = FindStyle(controls, "PulseQuotaMeter");
+        Assert.Contains(
+            "PulseMetricMeter",
+            quotaStyle.Attribute("BasedOn")?.Value ?? string.Empty,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            quotaStyle.Descendants(),
+            element => element.Name.LocalName == "ControlTemplate");
+    }
+
+    [Fact]
     public void AppAndTrayWireThemeLifetimeAndDwmChrome()
     {
         var appXaml = TrackedFiles.ReadText("src/BaboJUPulse/App.xaml");
@@ -234,10 +317,27 @@ public sealed class ThemeSystemContractTests
         var helper = TrackedFiles.ReadText("src/BaboJUPulse/Tray/WindowThemeHelper.cs");
         Assert.Contains("OperatingSystem.IsWindowsVersionAtLeast", helper, StringComparison.Ordinal);
         Assert.Contains("DwmAttributeUseImmersiveDarkMode", helper, StringComparison.Ordinal);
-        Assert.Contains("DialogWorkArea.ThemeHelper", helper, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogWorkArea", helper, StringComparison.Ordinal);
+        Assert.DoesNotContain("RegisterDialogHost", helper, StringComparison.Ordinal);
+        Assert.Contains("window.SourceInitialized += OnWindowSourceInitialized", helper, StringComparison.Ordinal);
+        Assert.Contains("window.SourceInitialized -= OnWindowSourceInitialized", helper, StringComparison.Ordinal);
+
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
+        Assert.DoesNotContain("ThemeHelper", workArea, StringComparison.Ordinal);
+        Assert.DoesNotContain("static WindowThemeHelper", workArea, StringComparison.Ordinal);
     }
 
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
+
+    private static XElement FindStyle(XDocument document, string key) =>
+        document.Root?.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Style"
+                && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == key)
+        ?? throw new InvalidOperationException($"Style {key} was not found.");
+
+    private static string? Named(XElement element) =>
+        element.Attribute(XName.Get("Name", XamlNamespace))?.Value;
 
     private static IEnumerable<XElement> KeyedElements(XDocument document) =>
         document.Root?.Elements()

@@ -45,27 +45,30 @@ internal static class GpuMetricsPresenter
             BuildGpuAccessibleName(reading, utilization, dedicated, shared),
             utilization.HasCurrent,
             utilization.IsStale || dedicated.IsStale || shared.IsStale,
-            new MetricRowState(
+            BuildRowState(
                 "GPU utilization",
                 utilization.Value,
                 label,
                 utilization.Status,
                 retained,
-                BuildRowAccessibleName(label, "GPU utilization", utilization.Value, utilization.Status)),
-            new MetricRowState(
+                BuildRowAccessibleName(label, "GPU utilization", utilization.Value, utilization.Status),
+                utilization),
+            BuildRowState(
                 "Dedicated GPU memory",
                 dedicated.Detail,
                 label,
                 dedicated.Status,
                 string.Empty,
-                BuildRowAccessibleName(label, "Dedicated GPU memory", dedicated.Detail, dedicated.Status)),
-            new MetricRowState(
+                BuildRowAccessibleName(label, "Dedicated GPU memory", dedicated.Detail, dedicated.Status),
+                dedicated),
+            BuildRowState(
                 "Shared GPU memory",
                 shared.Detail,
                 label,
                 shared.Status,
                 string.Empty,
-                BuildRowAccessibleName(label, "Shared GPU memory", shared.Detail, shared.Status)));
+                BuildRowAccessibleName(label, "Shared GPU memory", shared.Detail, shared.Status),
+                shared));
     }
 
     private static GpuMetricDescription DescribeUtilization(
@@ -82,7 +85,16 @@ internal static class GpuMetricsPresenter
                 var freshStatus = sample.IsSaturated
                     ? $"Utilization saturated; observed {FormatClock(sample.ObservedAt)}"
                     : $"Utilization observed {FormatClock(sample.ObservedAt)}";
-                return new GpuMetricDescription(freshValue, string.Empty, freshStatus, HasCurrent: true, IsStale: false);
+                return new GpuMetricDescription(
+                    freshValue,
+                    string.Empty,
+                    freshStatus,
+                    HasCurrent: true,
+                    IsStale: false,
+                    MeterPercent: MetricPercentage.Normalize(sample.Percent),
+                    VisualState: sample.IsSaturated ? MetricVisualState.Saturated : MetricVisualState.Current,
+                    ObservedAt: sample.ObservedAt,
+                    IsRetained: false);
             }
 
             return new GpuMetricDescription(
@@ -90,7 +102,11 @@ internal static class GpuMetricsPresenter
                 string.Empty,
                 $"Utilization stale; last {FormatClock(sample.ObservedAt)}",
                 HasCurrent: false,
-                IsStale: true);
+                IsStale: true,
+                MeterPercent: null,
+                VisualState: MetricVisualState.Stale,
+                ObservedAt: sample.ObservedAt,
+                IsRetained: true);
         }
 
         if (reading.Availability == GpuMetricAvailability.WarmingUp)
@@ -100,7 +116,11 @@ internal static class GpuMetricsPresenter
                 string.Empty,
                 "Waiting for the first GPU baseline.",
                 HasCurrent: false,
-                IsStale: reading.Retained is not null);
+                IsStale: reading.Retained is not null,
+                MeterPercent: null,
+                VisualState: MetricVisualState.WarmingUp,
+                ObservedAt: reading.Retained?.ObservedAt,
+                IsRetained: reading.Retained is not null);
         }
 
         var reason = DescribeGpuReason(reading.Reason);
@@ -109,7 +129,16 @@ internal static class GpuMetricsPresenter
         var retained = reading.Retained is null
             ? reason
             : $"{reason} Last sample {FormatClock(reading.Retained.ObservedAt)}.";
-        return new GpuMetricDescription(value, string.Empty, retained, HasCurrent: false, IsStale: reading.Retained is not null);
+        return new GpuMetricDescription(
+            value,
+            string.Empty,
+            retained,
+            HasCurrent: false,
+            IsStale: reading.Retained is not null,
+            MeterPercent: null,
+            VisualState: unsupported ? MetricVisualState.Unsupported : MetricVisualState.Unavailable,
+            ObservedAt: reading.Retained?.ObservedAt,
+            IsRetained: reading.Retained is not null);
     }
 
     private static GpuMetricDescription DescribeDedicated(
@@ -125,7 +154,19 @@ internal static class GpuMetricsPresenter
             var status = fresh
                 ? $"Dedicated observed {FormatClock(sample.ObservedAt)}"
                 : $"Dedicated stale; last {FormatClock(sample.ObservedAt)}";
-            return new GpuMetricDescription(string.Empty, detail, status, fresh, !fresh);
+            var meterPercent = fresh && sample.CapacityBytes > 0 && sample.UsedPercent is double percent
+                ? MetricPercentage.Normalize(percent)
+                : null;
+            return new GpuMetricDescription(
+                string.Empty,
+                detail,
+                status,
+                fresh,
+                !fresh,
+                MeterPercent: meterPercent,
+                VisualState: fresh ? MetricVisualState.Current : MetricVisualState.Stale,
+                ObservedAt: sample.ObservedAt,
+                IsRetained: !fresh);
         }
 
         return DescribeUnavailableMemory(
@@ -149,7 +190,16 @@ internal static class GpuMetricsPresenter
             var status = fresh
                 ? $"Shared observed {FormatClock(sample.ObservedAt)}"
                 : $"Shared stale; last {FormatClock(sample.ObservedAt)}";
-            return new GpuMetricDescription(string.Empty, detail, status, fresh, !fresh);
+            return new GpuMetricDescription(
+                string.Empty,
+                detail,
+                status,
+                fresh,
+                !fresh,
+                MeterPercent: null,
+                VisualState: fresh ? MetricVisualState.Current : MetricVisualState.Stale,
+                ObservedAt: sample.ObservedAt,
+                IsRetained: !fresh);
         }
 
         return DescribeUnavailableMemory(
@@ -168,6 +218,9 @@ internal static class GpuMetricsPresenter
         DateTimeOffset? retainedAt)
     {
         var reasonText = DescribeGpuReason(reason);
+        var visualState = availability == GpuMetricAvailability.Unsupported
+            ? MetricVisualState.Unsupported
+            : MetricVisualState.Unavailable;
         if (retainedDetail is not null && retainedAt is not null)
         {
             return new GpuMetricDescription(
@@ -175,7 +228,11 @@ internal static class GpuMetricsPresenter
                 retainedDetail + " (stale)",
                 $"{name} unavailable: {reasonText} Last sample {FormatClock(retainedAt.Value)}.",
                 HasCurrent: false,
-                IsStale: true);
+                IsStale: true,
+                MeterPercent: null,
+                VisualState: visualState,
+                ObservedAt: retainedAt,
+                IsRetained: true);
         }
 
         var value = availability == GpuMetricAvailability.Unsupported ? "Unsupported" : "Unavailable";
@@ -184,8 +241,28 @@ internal static class GpuMetricsPresenter
             $"{name} {value.ToLowerInvariant()}",
             $"{name} unavailable: {reasonText}",
             HasCurrent: false,
-            IsStale: false);
+            IsStale: false,
+            MeterPercent: null,
+            VisualState: visualState,
+            ObservedAt: null,
+            IsRetained: false);
     }
+
+    private static MetricRowState BuildRowState(
+        string label,
+        string value,
+        string detail,
+        string status,
+        string retained,
+        string accessibleName,
+        GpuMetricDescription description) =>
+        new(label, value, detail, status, retained, accessibleName)
+        {
+            MeterPercent = description.MeterPercent,
+            VisualState = description.VisualState,
+            ObservedAt = description.ObservedAt,
+            IsRetained = description.IsRetained,
+        };
 
     private static bool IsFresh(DateTimeOffset observedAt, DateTimeOffset now, TimeSpan expiry) =>
         now - observedAt < expiry;
@@ -378,5 +455,9 @@ internal static class GpuMetricsPresenter
         string Detail,
         string Status,
         bool HasCurrent,
-        bool IsStale);
+        bool IsStale,
+        double? MeterPercent,
+        MetricVisualState VisualState,
+        DateTimeOffset? ObservedAt,
+        bool IsRetained);
 }

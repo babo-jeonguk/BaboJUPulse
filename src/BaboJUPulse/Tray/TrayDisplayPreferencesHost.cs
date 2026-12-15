@@ -1,3 +1,4 @@
+using System.Windows;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation;
@@ -27,12 +28,14 @@ internal sealed class TrayDisplayPreferencesHost : IDisposable
         TrayPopup popup,
         TrayPopupViewModel viewModel,
         AccountManager accountManager,
-        Action<string> showMessage)
+        Action<string> showMessage,
+        Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(popup);
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(showMessage);
+        ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _popup = popup;
         _lifetimeToken = _operations.LifetimeToken;
@@ -42,7 +45,8 @@ internal sealed class TrayDisplayPreferencesHost : IDisposable
             viewModel,
             accountManager.LoadAccountOrderSnapshotAsync,
             showMessage,
-            _session);
+            _session,
+            attachDialogTheme);
         _popup.SettingsRequested += OnSettingsRequested;
     }
 

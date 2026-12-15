@@ -7,36 +7,40 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
-  <ScrollViewer VerticalScrollBarVisibility="Auto"
+        Style="{StaticResource PulseWindow}">
+  <Window.Resources>
+    <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}" />
+  </Window.Resources>
+  <ScrollViewer Style="{StaticResource PulseScrollViewer}"
+                VerticalScrollBarVisibility="Auto"
                 HorizontalScrollBarVisibility="Disabled">
-    <Border Padding="18">
-    <StackPanel>
-      <TextBlock Text="Account alias"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-      <TextBlock Margin="0,4,0,8"
-                 Text="The alias is only a label. It does not change the provider binding or read quota."
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
-      <TextBox x:Name="AliasTextBox"
-               Padding="4"
-               MaxLength="80"
-               VerticalContentAlignment="Center" />
-      <StackPanel Orientation="Horizontal"
-                  HorizontalAlignment="Right"
-                  Margin="0,16,0,0">
-        <Button Content="Cancel"
-                Padding="14,4"
-                Margin="0,0,8,0"
-                IsCancel="True"
-                Click="OnCancelClick" />
-        <Button Content="Save"
-                Padding="14,4"
-                IsDefault="True"
-                Click="OnSaveClick" />
+    <Border Padding="20">
+      <StackPanel>
+        <TextBlock Text="Account alias" Style="{StaticResource PulseTitleText}" />
+        <TextBlock Margin="0,4,0,0"
+                   Text="The alias is only a label. It does not change the provider binding or read quota."
+                   Style="{StaticResource PulseCaptionText}" />
+        <TextBox x:Name="AliasTextBox"
+                 Style="{StaticResource PulseTextBox}"
+                 MaxLength="80"
+                 Margin="0,12,0,0"
+                 AutomationProperties.Name="Account alias" />
+
+        <Border Style="{StaticResource PulseDivider}" Margin="0,16,0,0" />
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,12,0,0">
+          <Button Style="{StaticResource PulseStandardButton}"
+                  Content="Cancel"
+                  Margin="0,0,8,0"
+                  IsCancel="True"
+                  Click="OnCancelClick" />
+          <Button Style="{StaticResource PulsePrimaryButton}"
+                  Content="Save"
+                  IsDefault="True"
+                  Click="OnSaveClick" />
+        </StackPanel>
       </StackPanel>
-    </StackPanel>
     </Border>
   </ScrollViewer>
 </Window>

@@ -7,42 +7,48 @@
         ResizeMode="NoResize"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource {x:Static SystemColors.WindowBrushKey}}">
-  <ScrollViewer VerticalScrollBarVisibility="Auto"
+        Style="{StaticResource PulseWindow}">
+  <Window.Resources>
+    <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}" />
+  </Window.Resources>
+  <ScrollViewer Style="{StaticResource PulseScrollViewer}"
+                VerticalScrollBarVisibility="Auto"
                 HorizontalScrollBarVisibility="Disabled">
-    <Border Padding="18">
-    <StackPanel>
-      <TextBlock Text="Choose a provider"
-                 FontSize="16"
-                 FontWeight="SemiBold"
-                 Foreground="{DynamicResource {x:Static SystemColors.WindowTextBrushKey}}" />
-      <TextBlock Margin="0,6,0,0"
-                 Text="Claude Code, Codex, and OpenCode Go can have multiple accounts with distinct local contexts. Antigravity allows one account in this release because the CLI documents one shared local sign-in and settings file. Providers that reached their limit are not listed."
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
-      <ComboBox x:Name="ProviderComboBox"
-                Margin="0,14,0,0"
-                Padding="6,4"
-                DisplayMemberPath="DisplayName"
-                SelectedIndex="0" />
-      <TextBlock Margin="0,6,0,0"
-                 Text="{Binding SelectedItem.Detail, ElementName=ProviderComboBox}"
-                 TextWrapping="Wrap"
-                 Foreground="{DynamicResource {x:Static SystemColors.GrayTextBrushKey}}" />
-      <StackPanel Orientation="Horizontal"
-                  HorizontalAlignment="Right"
-                  Margin="0,18,0,0">
-        <Button Content="Cancel"
-                Padding="14,4"
-                Margin="0,0,8,0"
-                IsCancel="True"
-                Click="OnCancelClick" />
-        <Button Content="Continue"
-                Padding="14,4"
-                IsDefault="True"
-                Click="OnContinueClick" />
+    <Border Padding="20">
+      <StackPanel>
+        <TextBlock Text="Choose a provider" Style="{StaticResource PulseTitleText}" />
+        <TextBlock Text="Claude Code, Codex, and OpenCode Go can have multiple accounts with distinct local contexts. Antigravity allows one account in this release because the CLI documents one shared local sign-in and settings file. Providers that reached their limit are not listed."
+                   Style="{StaticResource PulseCaptionText}"
+                   Margin="0,4,0,0" />
+
+        <Border Style="{StaticResource PulseCard}" Padding="12" Margin="0,16,0,0">
+          <StackPanel>
+            <ComboBox x:Name="ProviderComboBox"
+                      Style="{StaticResource PulseComboBox}"
+                      DisplayMemberPath="DisplayName"
+                      SelectedIndex="0"
+                      AutomationProperties.Name="Provider" />
+            <TextBlock Margin="0,8,0,0"
+                       Text="{Binding SelectedItem.Detail, ElementName=ProviderComboBox}"
+                       Style="{StaticResource PulseCaptionText}" />
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource PulseDivider}" Margin="0,16,0,0" />
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,12,0,0">
+          <Button Style="{StaticResource PulseStandardButton}"
+                  Content="Cancel"
+                  Margin="0,0,8,0"
+                  IsCancel="True"
+                  Click="OnCancelClick" />
+          <Button Style="{StaticResource PulsePrimaryButton}"
+                  Content="Continue"
+                  IsDefault="True"
+                  Click="OnContinueClick" />
+        </StackPanel>
       </StackPanel>
-    </StackPanel>
     </Border>
   </ScrollViewer>
 </Window>

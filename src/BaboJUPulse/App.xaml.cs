@@ -22,6 +22,7 @@ public partial class App : System.Windows.Application, IDisposable
     private TrayUiUpdater? _uiUpdater;
     private TrayNotificationFeed? _notificationFeed;
     private SystemMetricsHost? _metricsHost;
+    private readonly ApplicationThemeRuntime _themeRuntime = new();
     private AccountUiController? _accountUiController;
     private Task<bool>? _shutdownTask;
     private volatile bool _isShuttingDown;
@@ -55,6 +56,7 @@ public partial class App : System.Windows.Application, IDisposable
         if (disposing)
         {
             _isShuttingDown = true;
+            DisposeTheme();
             _uiUpdater?.Stop();
             _uiUpdater = null;
             _notificationFeed?.Dispose();
@@ -72,35 +74,55 @@ public partial class App : System.Windows.Application, IDisposable
         _disposed = true;
     }
 
+    private void CreateAccountUiController(
+        TrayPopup popup,
+        TrayPopupViewModel viewModel,
+        out string accountFailureMessage,
+        out bool alreadyRunning)
+    {
+        _accountUiController = AccountUiControllerFactory.TryCreate(
+            _timeProvider,
+            (accountId, state, isEnabled) => _uiUpdater?.PublishQuota(accountId, state, isEnabled),
+            preferences => _notificationFeed?.ApplyPreferences(preferences),
+            _themeRuntime.AttachDialog,
+            popup,
+            viewModel,
+            Dispatcher,
+            out accountFailureMessage,
+            out alreadyRunning);
+    }
+
     private void Start()
     {
-        _viewModel = new TrayPopupViewModel(_timeProvider, FreshnessExpiry, GpuFreshnessExpiry);
-        _popup = new TrayPopup
+        _themeRuntime.Initialize();
+
+        var viewModel = new TrayPopupViewModel(_timeProvider, FreshnessExpiry, GpuFreshnessExpiry);
+        _viewModel = viewModel;
+        var popup = new TrayPopup
         {
-            DataContext = _viewModel,
+            DataContext = viewModel,
         };
+        _popup = popup;
+        _themeRuntime.AttachPopup(popup);
 
         // Take the application-lifetime collection owner before exposing the tray or
         // starting sampling. A confirmed second instance must not create a duplicate
         // tray or monitoring host; an access or storage failure keeps the ordinary
         // tray-first failure presentation.
-        _accountUiController = AccountUiControllerFactory.TryCreate(
-            _timeProvider,
-            (accountId, state, isEnabled) => _uiUpdater?.PublishQuota(accountId, state, isEnabled),
-            preferences => _notificationFeed?.ApplyPreferences(preferences),
-            _popup,
-            _viewModel,
-            Dispatcher,
+        CreateAccountUiController(
+            popup,
+            viewModel,
             out var accountFailureMessage,
             out var alreadyRunning);
         if (alreadyRunning)
         {
             _isShuttingDown = true;
+            DisposeTheme();
             Shutdown(0);
             return;
         }
 
-        _trayIcon = new TrayIconHost(OpenPopup, ExitApplication);
+        _trayIcon = new TrayIconHost(OpenPopup, ExitApplication, NotifySystemThemeChanged);
         _notificationFeed = TrayNotificationFeed.Create(_trayIcon, _timeProvider);
         _uiUpdater = new TrayUiUpdater(
             _viewModel,
@@ -121,6 +143,10 @@ public partial class App : System.Windows.Application, IDisposable
         SessionEnding += OnSessionEnding;
         LoadAccounts();
     }
+
+    private void NotifySystemThemeChanged() => _themeRuntime.NotifySystemThemeChanged();
+
+    private void DisposeTheme() => _themeRuntime.Dispose();
 
     private void StartSampling()
     {
@@ -225,6 +251,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void FailStartup()
     {
+        DisposeTheme();
         AppStartup.ShowStartupFailure();
         Shutdown(1);
     }

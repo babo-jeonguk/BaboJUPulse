@@ -333,6 +333,10 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         CpuRetained = FormatRetainedCpu(reading.Retained);
         _cpuHasCurrent = false;
         _cpuIsStale = false;
+        double? meterPercent = null;
+        var visualState = MetricVisualState.Unavailable;
+        var observedAt = reading.Retained?.ObservedAt;
+        var isRetained = reading.Retained is not null;
         switch (reading.Availability)
         {
             case CpuUtilizationAvailability.Available when reading.Current is not null:
@@ -346,6 +350,10 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
                     CpuAccessibleName = string.Create(
                         CultureInfo.CurrentCulture,
                         $"CPU utilization {current.Percent:0.0} percent, observed {current.ObservedAt.ToLocalTime():HH:mm:ss}");
+                    meterPercent = MetricPercentage.Normalize(current.Percent);
+                    visualState = MetricVisualState.Current;
+                    observedAt = current.ObservedAt;
+                    isRetained = false;
                 }
                 else
                 {
@@ -356,6 +364,9 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
                     CpuAccessibleName = string.Create(
                         CultureInfo.CurrentCulture,
                         $"CPU utilization stale, last sample {current.Percent:0.0} percent at {current.ObservedAt.ToLocalTime():HH:mm:ss}");
+                    visualState = MetricVisualState.Stale;
+                    observedAt = current.ObservedAt;
+                    isRetained = true;
                 }
 
                 break;
@@ -363,21 +374,25 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
                 CpuValue = "Warming up";
                 CpuStatus = "Waiting for the first CPU baseline.";
                 CpuAccessibleName = "CPU utilization warming up, waiting for the first baseline";
+                visualState = MetricVisualState.WarmingUp;
                 break;
             case CpuUtilizationAvailability.UnsupportedAggregateCoverage:
                 CpuValue = "Unavailable";
                 CpuStatus = "System-wide CPU coverage is unavailable.";
                 CpuAccessibleName = "CPU utilization unavailable, system-wide coverage unavailable";
+                visualState = MetricVisualState.Unsupported;
                 break;
             case CpuUtilizationAvailability.Failed:
                 CpuValue = "Unavailable";
                 CpuStatus = "CPU read failed.";
                 CpuAccessibleName = "CPU utilization unavailable, read failed";
+                visualState = MetricVisualState.Unavailable;
                 break;
             default:
                 CpuValue = "Unavailable";
                 CpuStatus = "CPU state is unavailable.";
                 CpuAccessibleName = "CPU utilization unavailable";
+                visualState = MetricVisualState.Unavailable;
                 break;
         }
 
@@ -387,7 +402,13 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
             string.Empty,
             CpuStatus,
             CpuRetained,
-            CpuAccessibleName));
+            CpuAccessibleName)
+        {
+            MeterPercent = meterPercent,
+            VisualState = visualState,
+            ObservedAt = observedAt,
+            IsRetained = isRetained,
+        });
     }
 
     private void ApplyRam()
@@ -401,6 +422,10 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         RamRetained = FormatRetainedRam(reading.Retained);
         _ramHasCurrent = false;
         _ramIsStale = false;
+        double? meterPercent = null;
+        var visualState = MetricVisualState.Unavailable;
+        var observedAt = reading.Retained?.ObservedAt;
+        var isRetained = reading.Retained is not null;
         if (reading.Availability == RamUsageAvailability.Available && reading.Current is not null)
         {
             var current = reading.Current;
@@ -416,6 +441,12 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
                 RamAccessibleName = string.Create(
                     CultureInfo.CurrentCulture,
                     $"RAM usage {current.UsedPercent:0.0} percent, {current.UsedBytes / Gibibyte:0.0} of {current.TotalBytes / Gibibyte:0.0} GiB used, observed {current.ObservedAt.ToLocalTime():HH:mm:ss}");
+                meterPercent = current.TotalBytes > 0
+                    ? MetricPercentage.Normalize(current.UsedPercent)
+                    : null;
+                visualState = MetricVisualState.Current;
+                observedAt = current.ObservedAt;
+                isRetained = false;
             }
             else
             {
@@ -427,6 +458,9 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
                 RamAccessibleName = string.Create(
                     CultureInfo.CurrentCulture,
                     $"RAM usage stale, last sample {current.UsedBytes / Gibibyte:0.0} of {current.TotalBytes / Gibibyte:0.0} GiB at {current.ObservedAt.ToLocalTime():HH:mm:ss}");
+                visualState = MetricVisualState.Stale;
+                observedAt = current.ObservedAt;
+                isRetained = true;
             }
         }
         else
@@ -435,6 +469,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
             RamDetail = "Physical memory";
             RamStatus = "RAM read failed.";
             RamAccessibleName = "RAM usage unavailable, read failed";
+            visualState = MetricVisualState.Unavailable;
         }
 
         Metrics.UpdateRam(new MetricRowState(
@@ -443,7 +478,13 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
             RamDetail,
             RamStatus,
             RamRetained,
-            RamAccessibleName));
+            RamAccessibleName)
+        {
+            MeterPercent = meterPercent,
+            VisualState = visualState,
+            ObservedAt = observedAt,
+            IsRetained = isRetained,
+        });
     }
 
     private void ApplyGpu()

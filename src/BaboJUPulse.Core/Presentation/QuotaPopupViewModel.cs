@@ -35,6 +35,11 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     private bool _canReplaceKey;
     private bool _hasNotice;
     private bool _hasContext;
+    private PresentationTone _statusTone = PresentationTone.Stale;
+    private bool _hasHistoricalWindows;
+    private bool _hasBankedResets;
+    private bool _requiresManualRefreshConfirmation;
+    private bool _isLocalCapture;
 
     public QuotaPopupViewModel(TimeProvider? timeProvider = null)
     {
@@ -88,7 +93,15 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     public string ObservationText
     {
         get => _observationText;
-        private set => SetField(ref _observationText, value);
+        private set
+        {
+            var hadValue = HasObservation;
+            SetField(ref _observationText, value);
+            if (hadValue != HasObservation)
+            {
+                RaisePropertyChanged(nameof(HasObservation));
+            }
+        }
     }
 
     public string BankedResetsText
@@ -100,14 +113,74 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     public string WindowsSummaryText
     {
         get => _windowsSummaryText;
-        private set => SetField(ref _windowsSummaryText, value);
+        private set
+        {
+            var hadValue = HasWindowsSummary;
+            SetField(ref _windowsSummaryText, value);
+            if (hadValue != HasWindowsSummary)
+            {
+                RaisePropertyChanged(nameof(HasWindowsSummary));
+            }
+        }
     }
 
     public string SourceText
     {
         get => _sourceText;
-        private set => SetField(ref _sourceText, value);
+        private set
+        {
+            var hadValue = HasSource;
+            SetField(ref _sourceText, value);
+            if (hadValue != HasSource)
+            {
+                RaisePropertyChanged(nameof(HasSource));
+            }
+        }
     }
+
+    public bool HasObservation => !string.IsNullOrEmpty(ObservationText);
+
+    public bool HasWindowsSummary => !string.IsNullOrEmpty(WindowsSummaryText);
+
+    public bool HasSource => !string.IsNullOrEmpty(SourceText);
+
+    public PresentationTone StatusTone
+    {
+        get => _statusTone;
+        private set => SetField(ref _statusTone, value);
+    }
+
+    public bool HasHistoricalWindows
+    {
+        get => _hasHistoricalWindows;
+        private set => SetField(ref _hasHistoricalWindows, value);
+    }
+
+    public bool HasBankedResets
+    {
+        get => _hasBankedResets;
+        private set => SetField(ref _hasBankedResets, value);
+    }
+
+    public bool RequiresManualRefreshConfirmation
+    {
+        get => _requiresManualRefreshConfirmation;
+        private set => SetFieldWithUnverifiedDependent(
+            ref _requiresManualRefreshConfirmation,
+            value,
+            nameof(RequiresManualRefreshConfirmation));
+    }
+
+    public bool IsLocalCapture
+    {
+        get => _isLocalCapture;
+        private set => SetFieldWithUnverifiedDependent(
+            ref _isLocalCapture,
+            value,
+            nameof(IsLocalCapture));
+    }
+
+    public bool HasUnverifiedContext => IsLocalCapture || RequiresManualRefreshConfirmation;
 
     public string AccessibleName
     {
@@ -194,9 +267,12 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
 
         var now = _timeProvider.GetUtcNow();
         var observation = state.Observation;
+        var allowCurrentMeters = QuotaPresentationPolicy.CanShowCurrentMeters(state, isEnabled);
         var windows = observation is null
             ? NoWindows
-            : observation.Windows.Select(window => QuotaWindowView.From(window, now)).ToArray();
+            : observation.Windows
+                .Select(window => QuotaWindowView.From(window, now, allowCurrentMeters))
+                .ToArray();
         var isLocalCapture = state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
         var isManual = state.RequiresManualRefreshConfirmation;
 
@@ -216,6 +292,11 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                 ? "Unverified local capture context; not a verified subscription identity. Backend source time is unavailable."
                 : string.Empty;
         HasContext = isLocalCapture || isManual;
+        IsLocalCapture = isLocalCapture;
+        RequiresManualRefreshConfirmation = isManual;
+        HasHistoricalWindows = windows.Count > 0 && !allowCurrentMeters;
+        HasBankedResets = observation?.BankedResets is not null;
+        StatusTone = QuotaPresentationPolicy.GetAccountStatusTone(state, isEnabled);
         LastSyncText = observation is null
             ? "Never received"
             : FormatLastReceipt(observation);
@@ -267,6 +348,11 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         Plan = string.Empty;
         ContextText = string.Empty;
         HasContext = false;
+        IsLocalCapture = false;
+        RequiresManualRefreshConfirmation = false;
+        HasHistoricalWindows = false;
+        HasBankedResets = false;
+        StatusTone = PresentationTone.Stale;
         StatusText = "Quota monitoring is off.";
         LastSyncText = string.Empty;
         ObservationText = string.Empty;
@@ -520,6 +606,18 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         return string.Join(". ", parts);
     }
 
+    private void SetFieldWithUnverifiedDependent(ref bool field, bool value, string propertyName)
+    {
+        if (field == value)
+        {
+            return;
+        }
+
+        field = value;
+        RaisePropertyChanged(propertyName);
+        RaisePropertyChanged(nameof(HasUnverifiedContext));
+    }
+
     private void SetField<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
@@ -528,6 +626,9 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         }
 
         field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        RaisePropertyChanged(propertyName);
     }
+
+    private void RaisePropertyChanged(string? propertyName) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Threading;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
@@ -17,6 +18,7 @@ internal sealed class AccountUiController : IDisposable
     private readonly ProviderEnrollmentFlow _enrollmentFlow;
     private readonly AccountOperationFeedback _feedback;
     private readonly TraySecondarySettingsHost _secondarySettings;
+    private readonly Action<Window> _attachDialogTheme;
     private readonly TrayPopup _popup;
     private readonly TrayPopupViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
@@ -28,18 +30,21 @@ internal sealed class AccountUiController : IDisposable
     internal AccountUiController(
         AccountManager accountManager,
         TraySecondarySettingsHost secondarySettings,
+        Action<Window> attachDialogTheme,
         TrayPopup popup,
         TrayPopupViewModel viewModel,
         Dispatcher dispatcher)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(secondarySettings);
+        ArgumentNullException.ThrowIfNull(attachDialogTheme);
         ArgumentNullException.ThrowIfNull(popup);
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(dispatcher);
 
         _accountManager = accountManager;
         _secondarySettings = secondarySettings;
+        _attachDialogTheme = attachDialogTheme;
         _popup = popup;
         _viewModel = viewModel;
         _dispatcher = dispatcher;
@@ -137,7 +142,7 @@ internal sealed class AccountUiController : IDisposable
     private static AccountOperationFeedback CreateFeedback(TrayPopup owner) => new(owner);
 
     private ProviderEnrollmentFlow CreateEnrollmentFlow(TrayPopup popup) =>
-        new(_accountManager, popup, _feedback.RunAsync, ShowMessage);
+        new(_accountManager, popup, _feedback.RunAsync, ShowMessage, _attachDialogTheme);
 
     private async Task ReleaseAccountManagerAfterAsync(Task completion)
     {
@@ -166,6 +171,7 @@ internal sealed class AccountUiController : IDisposable
             ShowMessage,
             ShowAccountCollectionNotice,
             _enrollmentFlow,
+            _attachDialogTheme,
             _lifetime.Token).ConfigureAwait(true);
 
     private async void OnRebindAccountRequested(object? sender, EventArgs e)
@@ -202,6 +208,7 @@ internal sealed class AccountUiController : IDisposable
         {
             Owner = _popup,
         };
+        _attachDialogTheme(dialog);
         if (dialog.ShowDialog() != true)
         {
             return;
@@ -263,6 +270,7 @@ internal sealed class AccountUiController : IDisposable
             {
                 Owner = _popup,
             };
+            _attachDialogTheme(dialog);
             if (dialog.ShowDialog() != true)
             {
                 return;

@@ -139,4 +139,13 @@ public readonly record struct MetricRowState(
     string Detail,
     string Status,
     string Retained,
-    string AccessibleName);
+    string AccessibleName)
+{
+    public double? MeterPercent { get; init; }
+
+    public MetricVisualState VisualState { get; init; } = MetricVisualState.Starting;
+
+    public DateTimeOffset? ObservedAt { get; init; }
+
+    public bool IsRetained { get; init; }
+}

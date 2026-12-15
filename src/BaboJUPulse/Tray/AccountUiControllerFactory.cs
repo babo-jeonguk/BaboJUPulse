@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.IO;
+using System.Windows;
 using System.Windows.Threading;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
@@ -21,6 +22,7 @@ internal static class AccountUiControllerFactory
         TimeProvider timeProvider,
         Action<QuotaAccountId, QuotaAccountState?, bool> publish,
         Action<NotificationPreferences> notificationPreferencesApplied,
+        Action<Window> attachDialogTheme,
         TrayPopup popup,
         TrayPopupViewModel viewModel,
         Dispatcher dispatcher,
@@ -33,8 +35,6 @@ internal static class AccountUiControllerFactory
         TraySecondarySettingsHost? secondarySettings = null;
         try
         {
-            ArgumentNullException.ThrowIfNull(notificationPreferencesApplied);
-
             void ShowMessage(string message) =>
                 _ = dispatcher.InvokeAsync(() => viewModel.ShowQuotaNotice(message));
 
@@ -50,10 +50,12 @@ internal static class AccountUiControllerFactory
                 viewModel,
                 accountManager,
                 ShowMessage,
-                notificationPreferencesApplied);
+                notificationPreferencesApplied,
+                attachDialogTheme);
             var controller = new AccountUiController(
                 accountManager,
                 secondarySettings,
+                attachDialogTheme,
                 popup,
                 viewModel,
                 dispatcher);
@@ -73,12 +75,7 @@ internal static class AccountUiControllerFactory
             failureMessage = exception.Message;
             return null;
         }
-        catch (Exception exception) when (
-            exception is IOException or
-            UnauthorizedAccessException or
-            InvalidOperationException or
-            ArgumentException or
-            Win32Exception)
+        catch (Exception exception) when (IsExpectedStartupFailure(exception))
         {
             failureMessage = "Quota monitoring is unavailable on this system.";
             return null;
@@ -90,4 +87,11 @@ internal static class AccountUiControllerFactory
             ownership?.Dispose();
         }
     }
+
+    private static bool IsExpectedStartupFailure(Exception exception) =>
+        exception is IOException or
+            UnauthorizedAccessException or
+            InvalidOperationException or
+            ArgumentException or
+            Win32Exception;
 }

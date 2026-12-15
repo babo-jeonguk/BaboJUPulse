@@ -11,7 +11,7 @@ namespace BaboJUPulse.Core.Presentation;
 /// </summary>
 public sealed record QuotaWindowView
 {
-    private QuotaWindowView(QuotaWindow window, DateTimeOffset now)
+    private QuotaWindowView(QuotaWindow window, DateTimeOffset now, bool allowCurrentMeter)
     {
         Key = window.Key;
         Label = window.Label ?? window.Key;
@@ -31,6 +31,13 @@ public sealed record QuotaWindowView
             ? string.Create(CultureInfo.CurrentCulture, $"{FormatDuration(duration)} window")
             : string.Empty;
         AccessibleName = BuildAccessibleName(window, IsExpired);
+        IsHistorical = !allowCurrentMeter;
+        MeterPercent = ComputeMeterPercent(window, allowCurrentMeter, IsExpired);
+        Tone = ComputeTone(IsExpired, IsHistorical, MeterPercent);
+        MeterStatusText = ComputeMeterStatusText(IsExpired, IsHistorical, MeterPercent);
+        MeterAccessibleName = MeterPercent is double meterRemaining
+            ? string.Create(CultureInfo.CurrentCulture, $"{Label}, {meterRemaining:0.#}% remaining")
+            : string.Empty;
     }
 
     public string Key { get; }
@@ -53,10 +60,97 @@ public sealed record QuotaWindowView
 
     public bool IsExpired { get; }
 
-    public static QuotaWindowView From(QuotaWindow window, DateTimeOffset now)
+    public double? MeterPercent { get; }
+
+    public bool HasMeter => MeterPercent.HasValue;
+
+    public bool IsHistorical { get; }
+
+    public PresentationTone Tone { get; }
+
+    public string MeterStatusText { get; }
+
+    public bool HasMeterStatus => !string.IsNullOrEmpty(MeterStatusText);
+
+    public string MeterAccessibleName { get; }
+
+    public static QuotaWindowView From(QuotaWindow window, DateTimeOffset now) =>
+        From(window, now, allowCurrentMeter: true);
+
+    internal static QuotaWindowView From(QuotaWindow window, DateTimeOffset now, bool allowCurrentMeter)
     {
         ArgumentNullException.ThrowIfNull(window);
-        return new QuotaWindowView(window, now);
+        return new QuotaWindowView(window, now, allowCurrentMeter);
+    }
+
+    private static double? ComputeMeterPercent(QuotaWindow window, bool allowCurrentMeter, bool isExpired)
+    {
+        if (!allowCurrentMeter || isExpired || window.ValueKind != QuotaWindowValueKind.Percent)
+        {
+            return null;
+        }
+
+        return window.Direction switch
+        {
+            QuotaWindowDirection.Consumed when window.TryGetDerivedRemainingPercent(out var derived) =>
+                MetricPercentage.Normalize((double)derived),
+            QuotaWindowDirection.Remaining =>
+                MetricPercentage.Normalize((double)window.Value),
+            _ => null,
+        };
+    }
+
+    private static PresentationTone ComputeTone(bool isExpired, bool isHistorical, double? meterPercent)
+    {
+        if (isExpired || isHistorical)
+        {
+            return PresentationTone.Stale;
+        }
+
+        if (meterPercent is double remaining)
+        {
+            if (remaining <= 0d)
+            {
+                return PresentationTone.Critical;
+            }
+
+            if (remaining <= 10d)
+            {
+                return PresentationTone.Caution;
+            }
+
+            return PresentationTone.Healthy;
+        }
+
+        return PresentationTone.Normal;
+    }
+
+    private static string ComputeMeterStatusText(bool isExpired, bool isHistorical, double? meterPercent)
+    {
+        if (isExpired)
+        {
+            return "Expired";
+        }
+
+        if (isHistorical)
+        {
+            return "Historical";
+        }
+
+        if (meterPercent is double remaining)
+        {
+            if (remaining <= 0d)
+            {
+                return "Exhausted";
+            }
+
+            if (remaining <= 10d)
+            {
+                return "Low remaining";
+            }
+        }
+
+        return string.Empty;
     }
 
     private static string FormatValue(QuotaWindow window)

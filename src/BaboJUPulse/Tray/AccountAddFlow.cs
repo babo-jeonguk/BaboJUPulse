@@ -17,6 +17,7 @@ internal static class AccountAddFlow
         Action<string> showMessage,
         Action<string> showAccountCollectionNotice,
         ProviderEnrollmentFlow enrollmentFlow,
+        Action<Window> attachDialogTheme,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
@@ -24,6 +25,7 @@ internal static class AccountAddFlow
         ArgumentNullException.ThrowIfNull(showMessage);
         ArgumentNullException.ThrowIfNull(showAccountCollectionNotice);
         ArgumentNullException.ThrowIfNull(enrollmentFlow);
+        ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         IReadOnlyList<AccountProviderChoice> providers;
         try
@@ -66,6 +68,7 @@ internal static class AccountAddFlow
         {
             Owner = owner,
         };
+        attachDialogTheme(dialog);
         if (dialog.ShowDialog() != true || dialog.SelectedProvider is not { } provider)
         {
             return;

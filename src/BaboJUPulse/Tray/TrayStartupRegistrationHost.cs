@@ -1,3 +1,4 @@
+using System.Windows;
 using BaboJUPulse.Core.Startup;
 using BaboJUPulse.Infrastructure;
 
@@ -17,14 +18,17 @@ internal sealed class TrayStartupRegistrationHost : IDisposable
     private readonly StartupRegistrationOperationHost _operations;
     private readonly StartupRegistrationSession _session;
     private readonly string? _currentExecutableFailureMessage;
+    private readonly Action<Window> _attachDialogTheme;
     private int _stopRequested;
     private bool _disposed;
 
-    internal TrayStartupRegistrationHost(TrayPopup popup)
+    internal TrayStartupRegistrationHost(TrayPopup popup, Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(popup);
+        ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _popup = popup;
+        _attachDialogTheme = attachDialogTheme;
         var currentCommand = StartupRegistrationCommand.Create(Environment.ProcessPath);
         _currentExecutableFailureMessage = currentCommand.Command is null
             ? StartupRegistrationMessages.DescribeCommandFailure(currentCommand.Failure)
@@ -99,6 +103,7 @@ internal sealed class TrayStartupRegistrationHost : IDisposable
             {
                 Owner = _popup,
             };
+            _attachDialogTheme(dialog);
             _ = dialog.ShowDialog();
         }
         finally

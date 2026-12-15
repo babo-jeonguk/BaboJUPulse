@@ -14,6 +14,8 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     private string _providerName = string.Empty;
     private string _statusText = "Waiting";
     private string _accessibleName = "Account";
+    private PresentationTone _statusTone = PresentationTone.Normal;
+    private bool _hasUnverifiedContext;
     private bool _showDisambiguator;
 
     public AccountListItemViewModel(QuotaAccountId accountId) => AccountId = accountId;
@@ -52,12 +54,26 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         private set => SetField(ref _accessibleName, value);
     }
 
+    public PresentationTone StatusTone
+    {
+        get => _statusTone;
+        private set => SetField(ref _statusTone, value);
+    }
+
+    public bool HasUnverifiedContext
+    {
+        get => _hasUnverifiedContext;
+        private set => SetField(ref _hasUnverifiedContext, value);
+    }
+
     public void Update(QuotaAccountState state, bool isEnabled)
     {
         ArgumentNullException.ThrowIfNull(state);
         Alias = state.Account.Alias;
         ProviderName = ProviderDisplayName.Format(state.Account.ProviderId);
-        StatusText = FormatStatus(state, isEnabled);
+        StatusText = QuotaPresentationPolicy.FormatCompactAccountStatus(state, isEnabled);
+        StatusTone = QuotaPresentationPolicy.GetAccountStatusTone(state, isEnabled);
+        HasUnverifiedContext = QuotaPresentationPolicy.HasUnverifiedContext(state);
         RefreshDisplayAlias();
     }
 
@@ -80,53 +96,9 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         AccessibleName = $"{ProviderName}. {DisplayAlias}. {StatusText}";
     }
 
-    private static string FormatStatus(QuotaAccountState state, bool isEnabled)
+    private void SetField<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {
-        if (!isEnabled &&
-            state.Failure is null &&
-            state.Status is not (
-                QuotaRefreshStatus.BindingUnavailable or
-                QuotaRefreshStatus.ActivationDeferred or
-                QuotaRefreshStatus.ContextUnavailable))
-        {
-            return "Disabled";
-        }
-
-        if (state.IsStale)
-        {
-            return "Stale";
-        }
-
-        return state.Status switch
-        {
-            QuotaRefreshStatus.NotChecked => "Not checked",
-            QuotaRefreshStatus.Waiting or QuotaRefreshStatus.WaitingForData =>
-                state.RequiresManualRefreshConfirmation ? "Not checked" : "Waiting",
-            QuotaRefreshStatus.Refreshing => "Refreshing",
-            QuotaRefreshStatus.Ready => state.RequiresManualRefreshConfirmation ? "Current (unverified)" : "Current",
-            QuotaRefreshStatus.Stale => "Stale",
-            QuotaRefreshStatus.Conflict => "Conflict",
-            QuotaRefreshStatus.AuthRequired => "Sign-in required",
-            QuotaRefreshStatus.PermissionDenied => "Permission denied",
-            QuotaRefreshStatus.Unsupported => "Unsupported",
-            QuotaRefreshStatus.TransientFailure => "Retrying",
-            QuotaRefreshStatus.Malformed => "Malformed",
-            QuotaRefreshStatus.AccountMismatch => "Account mismatch",
-            QuotaRefreshStatus.IdentityUnavailable => "Identity unavailable",
-            QuotaRefreshStatus.BindingUnavailable => "Binding unavailable",
-            QuotaRefreshStatus.ActivationDeferred => "Deferred",
-            QuotaRefreshStatus.Deferred => "Paused",
-            QuotaRefreshStatus.ContextUnavailable => "Context unavailable",
-            QuotaRefreshStatus.NoSubscriptionQuota => "No subscription quota",
-            QuotaRefreshStatus.ProviderError => "Provider error",
-            QuotaRefreshStatus.PreflightRejected => "Close sessions",
-            _ => "Unavailable",
-        };
-    }
-
-    private void SetField(ref string field, string value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
-    {
-        if (string.Equals(field, value, StringComparison.Ordinal))
+        if (EqualityComparer<T>.Default.Equals(field, value))
         {
             return;
         }

@@ -12,10 +12,16 @@ internal static class DialogWorkArea
 {
     private const double UnboundedDesiredHeight = 1_000_000;
 
+    internal static WindowThemeHelper? ThemeHelper { get; set; }
+
     internal static void Attach(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        window.SourceInitialized += (_, _) => Clamp(window);
+        window.SourceInitialized += (_, _) =>
+        {
+            Clamp(window);
+            ThemeHelper?.Attach(window, isFlyout: false);
+        };
         window.Loaded += (_, _) => Clamp(window);
         window.DpiChanged += (_, _) => Clamp(window);
     }

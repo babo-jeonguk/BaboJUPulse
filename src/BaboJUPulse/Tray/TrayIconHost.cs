@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
@@ -21,6 +22,7 @@ internal sealed class TrayIconHost : IDisposable
     private readonly ContextMenu _menu;
     private readonly Action _open;
     private readonly Action _exit;
+    private readonly Action? _onThemeChanged;
     private readonly uint _taskbarCreatedMessage;
     private readonly IconHandle _largeIcon;
     private readonly IconHandle _smallIcon;
@@ -31,13 +33,14 @@ internal sealed class TrayIconHost : IDisposable
     private int _recoveryAttempts;
     private bool _disposed;
 
-    public TrayIconHost(Action open, Action exit)
+    public TrayIconHost(Action open, Action exit, Action? onThemeChanged = null)
     {
         ArgumentNullException.ThrowIfNull(open);
         ArgumentNullException.ThrowIfNull(exit);
 
         _open = open;
         _exit = exit;
+        _onThemeChanged = onThemeChanged;
         _taskbarCreatedMessage = NativeMethods.RegisterWindowMessage("TaskbarCreated");
         _source = CreateCallbackWindow();
         _source.AddHook(WindowProcedure);
@@ -148,15 +151,29 @@ internal sealed class TrayIconHost : IDisposable
 
     private ContextMenu CreateMenu()
     {
+        var resources = Application.Current?.Resources;
         var menu = new ContextMenu { Placement = PlacementMode.MousePoint };
+        ApplyStyle(menu, resources, "PulseContextMenu");
         var openItem = new MenuItem { Header = "Open BaboJUPulse" };
+        ApplyStyle(openItem, resources, "PulseMenuItem");
         openItem.Click += (_, _) => _open();
+        var separator = new Separator();
+        ApplyStyle(separator, resources, "PulseSeparator");
         var exitItem = new MenuItem { Header = "Exit" };
+        ApplyStyle(exitItem, resources, "PulseMenuItem");
         exitItem.Click += (_, _) => _exit();
         menu.Items.Add(openItem);
-        menu.Items.Add(new Separator());
+        menu.Items.Add(separator);
         menu.Items.Add(exitItem);
         return menu;
+    }
+
+    private static void ApplyStyle(FrameworkElement element, ResourceDictionary? resources, string key)
+    {
+        if (resources is not null && resources.Contains(key) && resources[key] is Style style)
+        {
+            element.Style = style;
+        }
     }
 
     private static (IconHandle Large, IconHandle Small) LoadIconHandles()
@@ -283,6 +300,12 @@ internal sealed class TrayIconHost : IDisposable
 
     private IntPtr WindowProcedure(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        if (message is NativeMethods.WindowMessageSettingChange or NativeMethods.WindowMessageThemeChanged)
+        {
+            _onThemeChanged?.Invoke();
+            return IntPtr.Zero;
+        }
+
         if (_taskbarCreatedMessage != 0 && message == (int)_taskbarCreatedMessage)
         {
             _iconAdded = false;

@@ -23,6 +23,8 @@ public partial class App : System.Windows.Application, IDisposable
     private TrayNotificationFeed? _notificationFeed;
     private SystemMetricsHost? _metricsHost;
     private AccountUiController? _accountUiController;
+    private SystemThemeMonitor? _themeMonitor;
+    private WindowThemeHelper? _windowThemeHelper;
     private Task<bool>? _shutdownTask;
     private volatile bool _isShuttingDown;
     private bool _disposed;
@@ -55,6 +57,7 @@ public partial class App : System.Windows.Application, IDisposable
         if (disposing)
         {
             _isShuttingDown = true;
+            DisposeTheme();
             _uiUpdater?.Stop();
             _uiUpdater = null;
             _notificationFeed?.Dispose();
@@ -74,11 +77,14 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void Start()
     {
+        InitializeTheme();
+
         _viewModel = new TrayPopupViewModel(_timeProvider, FreshnessExpiry, GpuFreshnessExpiry);
         _popup = new TrayPopup
         {
             DataContext = _viewModel,
         };
+        AttachPopupTheme();
 
         // Take the application-lifetime collection owner before exposing the tray or
         // starting sampling. A confirmed second instance must not create a duplicate
@@ -96,11 +102,12 @@ public partial class App : System.Windows.Application, IDisposable
         if (alreadyRunning)
         {
             _isShuttingDown = true;
+            DisposeTheme();
             Shutdown(0);
             return;
         }
 
-        _trayIcon = new TrayIconHost(OpenPopup, ExitApplication);
+        _trayIcon = new TrayIconHost(OpenPopup, ExitApplication, NotifySystemThemeChanged);
         _notificationFeed = TrayNotificationFeed.Create(_trayIcon, _timeProvider);
         _uiUpdater = new TrayUiUpdater(
             _viewModel,
@@ -120,6 +127,36 @@ public partial class App : System.Windows.Application, IDisposable
         StartSampling();
         SessionEnding += OnSessionEnding;
         LoadAccounts();
+    }
+
+    private void InitializeTheme()
+    {
+        var monitor = new SystemThemeMonitor();
+        _themeMonitor = monitor;
+        var helper = new WindowThemeHelper(monitor);
+        _windowThemeHelper = helper;
+        helper.RegisterDialogHost();
+        monitor.Initialize();
+    }
+
+    private void AttachPopupTheme()
+    {
+        if (_popup is null || _windowThemeHelper is null)
+        {
+            return;
+        }
+
+        _popup.ThemeHelper = _windowThemeHelper;
+    }
+
+    private void NotifySystemThemeChanged() => _themeMonitor?.NotifySystemThemeChanged();
+
+    private void DisposeTheme()
+    {
+        _windowThemeHelper?.Dispose();
+        _windowThemeHelper = null;
+        _themeMonitor?.Dispose();
+        _themeMonitor = null;
     }
 
     private void StartSampling()
@@ -225,6 +262,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void FailStartup()
     {
+        DisposeTheme();
         AppStartup.ShowStartupFailure();
         Shutdown(1);
     }

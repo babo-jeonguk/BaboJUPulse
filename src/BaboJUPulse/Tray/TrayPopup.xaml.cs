@@ -18,6 +18,8 @@ public partial class TrayPopup : Window
     private bool _canDismissOnDeactivate;
     private DispatcherTimer? _activationTimer;
 
+    internal WindowThemeHelper? ThemeHelper { get; set; }
+
     public TrayPopup()
     {
         InitializeComponent();
@@ -102,6 +104,8 @@ public partial class TrayPopup : Window
                 NativeMethods.WindowLongExtendedStyle,
                 (int)toolWindowStyle);
         }
+
+        ThemeHelper?.Attach(this, isFlyout: true);
     }
 
     private void OnDpiChanged(object sender, System.Windows.DpiChangedEventArgs e)

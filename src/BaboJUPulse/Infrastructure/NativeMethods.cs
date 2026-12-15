@@ -35,6 +35,14 @@ internal static partial class NativeMethods
     internal const int WindowMessageLeftButtonUp = 0x0202;
     internal const int WindowMessageRightButtonUp = 0x0205;
     internal const int WindowMessageContextMenu = 0x007B;
+    internal const int WindowMessageSettingChange = 0x001A;
+    internal const int WindowMessageThemeChanged = 0x031A;
+    internal const uint DwmAttributeUseImmersiveDarkMode = 20;
+    internal const uint DwmAttributeWindowCornerPreference = 33;
+    internal const uint DwmAttributeBorderColor = 34;
+    internal const uint DwmWindowCornerDefault = 0;
+    internal const uint DwmWindowCornerRound = 2;
+    internal const uint DwmColorDefault = 0xFFFFFFFF;
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -104,6 +112,9 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool DestroyIcon(IntPtr icon);
+
+    [LibraryImport("dwmapi.dll")]
+    internal static partial int DwmSetWindowAttribute(nint hwnd, uint attribute, in uint value, uint size);
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct NativeFileTime

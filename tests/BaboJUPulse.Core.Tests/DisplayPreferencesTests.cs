@@ -458,6 +458,9 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         var load = await _store.LoadAsync(CancellationToken.None);
 
         Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
+        Assert.True(load.RequiresRecovery);
+        Assert.Equal(DisplayPreferences.Default.Metrics, load.Preferences.Metrics);
+        Assert.Empty(load.Preferences.AccountOrder);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 
@@ -476,6 +479,8 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
         Assert.True(load.RequiresRecovery);
         Assert.NotNull(load.RecoveryMessage);
+        Assert.Equal(DisplayPreferences.Default.Metrics, load.Preferences.Metrics);
+        Assert.Empty(load.Preferences.AccountOrder);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 
@@ -490,6 +495,8 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
 
         Assert.Equal(DisplayPreferencesLoadStatus.UnsupportedVersion, load.Status);
         Assert.True(load.RequiresRecovery);
+        Assert.Equal(DisplayPreferences.Default.Metrics, load.Preferences.Metrics);
+        Assert.Empty(load.Preferences.AccountOrder);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 
@@ -544,6 +551,9 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         var load = await _store.LoadAsync(CancellationToken.None);
 
         Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
+        Assert.True(load.RequiresRecovery);
+        Assert.Equal(DisplayPreferences.Default.Metrics, load.Preferences.Metrics);
+        Assert.Empty(load.Preferences.AccountOrder);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 

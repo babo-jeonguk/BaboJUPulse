@@ -59,6 +59,84 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task ExpectedReadFailureIsCachedAndLaterNonDefaultReadKeepsAppliedDefaults()
+    {
+        var nonDefault = CreateCustomPreferences(Guid.Parse("00000000-0000-0000-0000-000000000001"));
+        await SavePreferencesAsync(nonDefault);
+        using var fileSystem = CreateFailingReadFileSystem();
+        using var host = CreateHost(fileSystem);
+        var session = new DisplayPreferencesSessionController(host);
+
+        var failed = await session.LoadAsync(CancellationToken.None);
+        fileSystem.FailReads = false;
+        var retried = await session.LoadAsync(CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesLoadStatus.Invalid, failed.Status);
+        Assert.Equal(DisplayPreferencesLoadStatus.Invalid, retried.Status);
+        Assert.Equal(DisplayPreferences.Default, retried.Preferences);
+        Assert.Equal(DisplayPreferences.Default, session.Applied);
+        Assert.Equal(1, fileSystem.MainReadCount);
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        Assert.Equal(DisplayPreferences.Default, session.Applied);
+        session.EndSettings();
+    }
+
+    [Fact]
+    public async Task ConcurrentWaitersShareOneNormalizedExpectedReadFailure()
+    {
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalPreferenceFileSystem.Instance)
+        {
+            BlockReads = true,
+            FailReads = true,
+        };
+        using var host = CreateHost(fileSystem);
+        var session = new DisplayPreferencesSessionController(host);
+
+        var first = session.LoadAsync(CancellationToken.None);
+        await fileSystem.EnteredRead;
+        var second = session.LoadAsync(CancellationToken.None);
+        fileSystem.ReleaseRead();
+
+        var firstResult = await first;
+        var secondResult = await second;
+
+        Assert.Equal(DisplayPreferencesLoadStatus.Invalid, firstResult.Status);
+        Assert.Equal(DisplayPreferencesLoadStatus.Invalid, secondResult.Status);
+        Assert.Equal(DisplayPreferences.Default, firstResult.Preferences);
+        Assert.Equal(DisplayPreferences.Default, secondResult.Preferences);
+        Assert.Equal(1, fileSystem.MainReadCount);
+        Assert.Equal(DisplayPreferences.Default, session.Applied);
+    }
+
+    [Fact]
+    public async Task InterveningCommitSurvivesCachedExpectedReadFailure()
+    {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        using var fileSystem = CreateFailingReadFileSystem();
+        using var host = CreateHost(fileSystem);
+        var session = new DisplayPreferencesSessionController(host);
+        var failed = await session.LoadAsync(CancellationToken.None);
+        fileSystem.FailReads = false;
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        var accounts = Accounts(first, second);
+        var draft = new DisplayPreferencesDraft(DisplayPreferences.Default, accounts);
+        Assert.True(draft.MoveAccountUp(second));
+        var commit = await session.CommitAsync(
+            draft,
+            new AccountOrderSnapshot(accounts, IsAuthoritative: true),
+            CancellationToken.None);
+        session.EndSettings();
+        var reloaded = await session.LoadAsync(CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesLoadStatus.Invalid, failed.Status);
+        Assert.Equal(DisplayPreferencesCommitOutcome.Applied, commit.Outcome);
+        Assert.Equal(DisplayPreferencesLoadStatus.Invalid, reloaded.Status);
+        Assert.Equal(DisplayPreferences.Default, reloaded.Preferences);
+        Assert.Equal([second, first], session.Applied.AccountOrder);
+    }
+
+    [Fact]
     public async Task StartupLoadAndSettingsRequestShareOneOperation()
     {
         using var fileSystem = CreateBlockedReadFileSystem();

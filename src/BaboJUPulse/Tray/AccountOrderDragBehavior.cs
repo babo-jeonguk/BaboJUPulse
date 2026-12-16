@@ -131,8 +131,10 @@ internal sealed class AccountOrderDragController
             return;
         }
 
-        BeginDragAttempt(grip, entry.AccountId, e.GetPosition(grip));
-        e.Handled = true;
+        if (BeginDragAttempt(grip, entry.AccountId, e.GetPosition(grip)))
+        {
+            e.Handled = true;
+        }
     }
 
     private void OnPreviewMouseMove(object sender, MouseEventArgs e)
@@ -192,17 +194,23 @@ internal sealed class AccountOrderDragController
         }
     }
 
-    private void BeginDragAttempt(FrameworkElement source, Guid entryId, Point startPoint)
+    private bool BeginDragAttempt(FrameworkElement source, Guid entryId, Point startPoint)
     {
         if (_detached || Mouse.LeftButton != MouseButtonState.Pressed)
         {
-            return;
+            return false;
         }
 
         _pendingSource = source;
         _pendingEntryId = entryId;
         _pendingStartPoint = startPoint;
-        _ = source.CaptureMouse();
+        if (source.CaptureMouse())
+        {
+            return true;
+        }
+
+        ClearPendingAttempt();
+        return false;
     }
 
     private void ContinueDragAttempt(MouseEventArgs e)

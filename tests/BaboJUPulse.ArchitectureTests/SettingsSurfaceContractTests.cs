@@ -79,12 +79,25 @@ public sealed class SettingsSurfaceContractTests
             interaction,
             StringComparison.Ordinal);
         Assert.Contains("FocusAccountRow(entry.AccountId);", interaction, StringComparison.Ordinal);
-        Assert.True(
-            interaction.IndexOf("var up = SettingsVisualTree.FindDescendant<Button>(row, \"MoveUpButton\");", StringComparison.Ordinal) <
-            interaction.IndexOf("var down = SettingsVisualTree.FindDescendant<Button>(row, \"MoveDownButton\");", StringComparison.Ordinal));
-        Assert.True(
-            interaction.IndexOf("var down = SettingsVisualTree.FindDescendant<Button>(row, \"MoveDownButton\");", StringComparison.Ordinal) <
-            interaction.IndexOf("return row.Focus();", StringComparison.Ordinal));
+        var focusInitial = MethodBody(interaction, "FocusInitialControl");
+        Assert.Contains("if (up is { IsEnabled: true })", focusInitial, StringComparison.Ordinal);
+        Assert.Contains("if (down is { IsEnabled: true })", focusInitial, StringComparison.Ordinal);
+        AssertOrdered(
+            focusInitial,
+            "var up = SettingsVisualTree.FindDescendant<Button>(row, \"MoveUpButton\");",
+            "var down = SettingsVisualTree.FindDescendant<Button>(row, \"MoveDownButton\");");
+        AssertOrdered(
+            focusInitial,
+            "var down = SettingsVisualTree.FindDescendant<Button>(row, \"MoveDownButton\");",
+            "return row.Focus();");
+        var focusControl = MethodBody(interaction, "FocusAccountControl");
+        Assert.Contains("if (primary is { IsEnabled: true })", focusControl, StringComparison.Ordinal);
+        Assert.Contains("if (secondary is { IsEnabled: true })", focusControl, StringComparison.Ordinal);
+        var listClick = MethodBody(interaction, "OnListClick");
+        Assert.Contains("MoveUpButton", listClick, StringComparison.Ordinal);
+        Assert.Contains("MoveDownButton", listClick, StringComparison.Ordinal);
+        Assert.Contains("_ = MoveFromButton(button, \"up\");", listClick, StringComparison.Ordinal);
+        Assert.Contains("_ = MoveFromButton(button, \"down\");", listClick, StringComparison.Ordinal);
         Assert.DoesNotContain("MoveUpButton\") ??", interaction, StringComparison.Ordinal);
 
         var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
@@ -108,7 +121,7 @@ public sealed class SettingsSurfaceContractTests
             "dialog.LostMouseCapture += OnLostMouseCapture;",
             drag,
             StringComparison.Ordinal);
-        Assert.Contains("_ = source.CaptureMouse();", drag, StringComparison.Ordinal);
+        Assert.Contains("if (source.CaptureMouse())", drag, StringComparison.Ordinal);
         Assert.Contains("source.ReleaseMouseCapture();", drag, StringComparison.Ordinal);
         Assert.Contains(
             "if (source is not null && source.IsMouseCaptured)",
@@ -116,20 +129,26 @@ public sealed class SettingsSurfaceContractTests
             StringComparison.Ordinal);
         Assert.Contains("if (_pendingSource is null)", drag, StringComparison.Ordinal);
 
+        var beginDrag = MethodBody(drag, "BeginDragAttempt");
+        Assert.Contains("ClearPendingAttempt();", beginDrag, StringComparison.Ordinal);
+        Assert.Contains("return false;", beginDrag, StringComparison.Ordinal);
         var mouseDown = MethodBody(drag, "OnPreviewMouseLeftButtonDown");
-        Assert.True(
-            mouseDown.IndexOf("ClearPendingAttempt();", StringComparison.Ordinal) <
-            mouseDown.IndexOf("FindAncestor<Border>(source)", StringComparison.Ordinal));
+        AssertOrdered(
+            mouseDown,
+            "ClearPendingAttempt();",
+            "FindAncestor<Border>(source)");
         var move = MethodBody(drag, "OnPreviewMouseMove");
         Assert.Contains("ClearPendingAttempt();", move, StringComparison.Ordinal);
+        Assert.Contains("if (_pendingSource is null)", move, StringComparison.Ordinal);
         var up = MethodBody(drag, "OnPreviewMouseLeftButtonUp");
         Assert.Contains("ClearPendingAttempt();", up, StringComparison.Ordinal);
         var lost = MethodBody(drag, "OnLostMouseCapture");
         Assert.Contains("ClearPendingAttempt();", lost, StringComparison.Ordinal);
         var continueDrag = MethodBody(drag, "ContinueDragAttempt");
-        Assert.True(
-            continueDrag.IndexOf("ClearPendingAttempt();", StringComparison.Ordinal) <
-            continueDrag.IndexOf("DragDrop.DoDragDrop(source", StringComparison.Ordinal));
+        AssertOrdered(
+            continueDrag,
+            "ClearPendingAttempt();",
+            "DragDrop.DoDragDrop(source");
         Assert.Contains("ClearDragState();", continueDrag, StringComparison.Ordinal);
     }
 
@@ -189,18 +208,44 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("_draft.Startup.RequestRepair()", controllers, StringComparison.Ordinal);
 
         var coordinator = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/SettingsApplyCoordinator.cs");
-        var preflight = coordinator.IndexOf("var preflight = ConfirmStartupIfReady(", StringComparison.Ordinal);
-        var accountWrite = coordinator.IndexOf("var earlyResult = await ApplyAccountAsync(", StringComparison.Ordinal);
-        var startupWrite = coordinator.IndexOf("var earlyResult = await _startupApply.ApplyAsync(", StringComparison.Ordinal);
-        Assert.True(preflight >= 0);
-        Assert.True(accountWrite > preflight);
-        Assert.True(startupWrite > accountWrite);
-        Assert.Contains("_startupApply.Confirm(startupPlan)", coordinator, StringComparison.Ordinal);
+        var core = MethodBody(coordinator, "ApplyCoreAsync");
+        AssertOrdered(
+            core,
+            "var preflight = ConfirmStartupIfReady(",
+            "var earlyResult = await ApplyAccountAsync(");
+        AssertOrdered(
+            core,
+            "var earlyResult = await ApplyAccountAsync(",
+            "var earlyResult = await ApplyNotificationsAsync(");
+        AssertOrdered(
+            core,
+            "var earlyResult = await ApplyNotificationsAsync(",
+            "var earlyResult = await _startupApply.ApplyAsync(");
+        var preflight = MethodBody(coordinator, "ConfirmStartupIfReady");
+        Assert.Contains(
+            "if (!_startupApply.Confirm(startupPlan))",
+            preflight,
+            StringComparison.Ordinal);
+        Assert.Contains("SettingsApplyOutcome.Declined", preflight, StringComparison.Ordinal);
+        Assert.DoesNotContain("ApplyAccountAsync", preflight, StringComparison.Ordinal);
+        Assert.DoesNotContain("ApplyNotificationsAsync", preflight, StringComparison.Ordinal);
+        Assert.DoesNotContain("_startupApply.ApplyAsync", preflight, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(coordinator, "_startupApply.Confirm("));
 
         var prompt = TrackedFiles.ReadText("src/BaboJUPulse/Tray/StartupConfirmationPrompt.cs");
         Assert.Contains("MessageBoxButton.YesNo", prompt, StringComparison.Ordinal);
         Assert.Contains("MessageBoxResult.No", prompt, StringComparison.Ordinal);
         Assert.Contains("StartupConfirmationMessages.For(request)", prompt, StringComparison.Ordinal);
+        Assert.Contains("== MessageBoxResult.Yes", prompt, StringComparison.Ordinal);
+
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        Assert.Contains("_dialog.RootGrid.IsEnabled = false;", view, StringComparison.Ordinal);
+        var runCoordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
+        var onApply = MethodBody(runCoordinator, "OnApplyRequested");
+        AssertOrdered(
+            onApply,
+            "!dialog.TryBeginBusy()",
+            "var result = await _applyCoordinator");
     }
 
     [Fact]
@@ -229,7 +274,7 @@ public sealed class SettingsSurfaceContractTests
             StringComparison.Ordinal);
         Assert.Contains("ClearFailedLoad(load);", notificationSession, StringComparison.Ordinal);
 
-        var gate = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CoordinatorWorkGate.cs");
+        var gate = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/CoordinatorWorkGate.cs");
         Assert.Contains(
             "var deadline = grace > TimeSpan.Zero ? Task.Delay(grace) : Task.CompletedTask;",
             gate,
@@ -238,11 +283,13 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("StartCancellation();", gate, StringComparison.Ordinal);
         Assert.Contains("_lifetime.CancelAsync()", gate, StringComparison.Ordinal);
         Assert.DoesNotContain("await _lifetime.CancelAsync()", gate, StringComparison.Ordinal);
+        Assert.DoesNotContain("if (!cancellation.IsCompleted)", gate, StringComparison.Ordinal);
         Assert.Contains("OnCancellationCompleted", gate, StringComparison.Ordinal);
+        Assert.Contains("ExecuteSynchronously", gate, StringComparison.Ordinal);
         var stop = MethodBody(gate, "StopAsync");
-        Assert.True(
-            stop.IndexOf("requestClose();", StringComparison.Ordinal) <
-            stop.IndexOf("StartCancellation();", StringComparison.Ordinal));
+        AssertOrdered(stop, "try", "requestClose();");
+        AssertOrdered(stop, "requestClose();", "finally");
+        AssertOrdered(stop, "finally", "StartCancellation();");
         Assert.Contains(".WhenAny(drained, deadline)", stop, StringComparison.Ordinal);
     }
 
@@ -334,11 +381,9 @@ public sealed class SettingsSurfaceContractTests
     }
 
     private static string? NearestThresholdDataContext(XElement element) =>
-        element.Ancestors()
+        element.AncestorsAndSelf()
             .Select(ancestor => ancestor.Attribute("DataContext")?.Value)
-            .FirstOrDefault(value =>
-                !string.IsNullOrEmpty(value) &&
-                value.StartsWith("{Binding Notifications.", StringComparison.Ordinal));
+            .FirstOrDefault(value => !string.IsNullOrEmpty(value));
 
     private static void AssertToggleBinding(
         XDocument document,
@@ -355,6 +400,17 @@ public sealed class SettingsSurfaceContractTests
     private static string? Named(XElement element) =>
         element.Attribute(XName.Get("Name", XamlNamespace))?.Value;
 
+    private static void AssertOrdered(string scope, string first, string second)
+    {
+        var firstIndex = scope.IndexOf(first, StringComparison.Ordinal);
+        var secondIndex = scope.IndexOf(second, StringComparison.Ordinal);
+        Assert.True(firstIndex >= 0, $"Expected to find first operand: {first}");
+        Assert.True(secondIndex >= 0, $"Expected to find second operand: {second}");
+        Assert.True(
+            firstIndex < secondIndex,
+            $"Expected '{first}' before '{second}', but found {firstIndex} and {secondIndex}.");
+    }
+
     private static string MethodBody(string source, string methodName)
     {
         var start = source.IndexOf($"{methodName}(", StringComparison.Ordinal);
@@ -362,8 +418,10 @@ public sealed class SettingsSurfaceContractTests
         {
             var lineStart = source.LastIndexOf('\n', start) + 1;
             var prefix = source[lineStart..start];
-            if (prefix.Contains("void ", StringComparison.Ordinal) ||
-                prefix.Contains("Task", StringComparison.Ordinal))
+            if (prefix.Contains("private ", StringComparison.Ordinal) ||
+                prefix.Contains("internal ", StringComparison.Ordinal) ||
+                prefix.Contains("public ", StringComparison.Ordinal) ||
+                prefix.Contains("protected ", StringComparison.Ordinal))
             {
                 break;
             }

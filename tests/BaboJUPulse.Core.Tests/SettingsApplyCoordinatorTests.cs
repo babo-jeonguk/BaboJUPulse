@@ -523,9 +523,16 @@ internal static class CoordinatorAssertions
     {
         Assert.Equal(SettingsApplyOutcome.Declined, result.Outcome);
         environment.AssertConfirmations(StartupConfirmationRequest.RemoveStale);
+        Assert.Equal(["write", "replace"], environment.DisplayOperations);
+        Assert.Equal(["write", "replace"], environment.NotificationOperations);
+        Assert.Equal(1, environment.DisplayReplaceCount);
+        Assert.Equal(1, environment.NotificationReplaceCount);
+        Assert.Equal(0, environment.StartupWriteCount);
         Assert.Equal(0, environment.DisplayDeleteCount);
         Assert.Equal(0, environment.NotificationDeleteCount);
         Assert.Equal(0, environment.StartupDeleteCount);
+        Assert.Equal(0, environment.AppliedOrderCount);
+        Assert.Equal(0, environment.AppliedNotificationCount);
         Assert.Equal(CoordinatorEnvironment.StaleCommand, environment.StartupValue);
         Assert.True(draft.IsDirty);
     }
@@ -654,6 +661,8 @@ internal static class CoordinatorAssertions
         Assert.Equal(0, environment.StartupWriteCount);
         Assert.Equal(0, environment.StartupDeleteCount);
         Assert.Empty(environment.ConfirmRequests);
+        Assert.Equal(DisplayPreferences.Default, environment.AppliedDisplay);
+        Assert.Equal(NotificationPreferences.Default, environment.AppliedNotification);
     }
 
     internal static void AssertShutdownCanceled(
@@ -667,6 +676,8 @@ internal static class CoordinatorAssertions
         Assert.Equal(0, environment.StartupWriteCount);
         Assert.Null(environment.StartupValue);
         Assert.Equal(StartupDraftIntent.Enable, draft.Startup.Intent);
+        Assert.Equal(DisplayPreferences.Default, environment.AppliedDisplay);
+        Assert.Equal(NotificationPreferences.Default, environment.AppliedNotification);
     }
 }
 

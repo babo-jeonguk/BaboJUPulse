@@ -166,21 +166,19 @@ public sealed class DisplayPreferencesSessionController
     private async Task<DisplayPreferencesLoadResult> AwaitLoadAsync(CancellationToken cancellationToken)
     {
         var load = GetOrStartLoad(cancellationToken);
+        var completed = false;
         DisplayPreferencesLoadResult result;
         try
         {
             result = await load.ConfigureAwait(false);
+            completed = true;
         }
-        catch (OperationCanceledException)
+        finally
         {
-            ClearFailedLoad(load);
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            result = new DisplayPreferencesLoadResult(
-                DisplayPreferences.Default,
-                DisplayPreferencesLoadStatus.Invalid);
+            if (!completed)
+            {
+                ClearFailedLoad(load);
+            }
         }
 
         RecordLoadOnce(result.Preferences);
@@ -198,10 +196,28 @@ public sealed class DisplayPreferencesSessionController
 
             if (_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted)
             {
-                _loadTask = _operations.LoadAsync(cancellationToken);
+                _loadTask = LoadWithFallbackAsync(cancellationToken);
             }
 
             return _loadTask;
+        }
+    }
+
+    private async Task<DisplayPreferencesLoadResult> LoadWithFallbackAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _operations.LoadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedStorageFailure(exception))
+        {
+            return new DisplayPreferencesLoadResult(
+                DisplayPreferences.Default,
+                DisplayPreferencesLoadStatus.Invalid);
         }
     }
 

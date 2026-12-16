@@ -159,21 +159,19 @@ public sealed class NotificationPreferencesSession
     private async Task<NotificationPreferencesLoadResult> AwaitLoadAsync(CancellationToken cancellationToken)
     {
         var load = GetOrStartLoad(cancellationToken);
+        var completed = false;
         NotificationPreferencesLoadResult result;
         try
         {
             result = await load.ConfigureAwait(false);
+            completed = true;
         }
-        catch (OperationCanceledException)
+        finally
         {
-            ClearFailedLoad(load);
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            result = new NotificationPreferencesLoadResult(
-                NotificationPreferences.Default,
-                NotificationPreferencesLoadStatus.Invalid);
+            if (!completed)
+            {
+                ClearFailedLoad(load);
+            }
         }
 
         RecordLoadOnce(result.Preferences);
@@ -191,10 +189,28 @@ public sealed class NotificationPreferencesSession
 
             if (_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted)
             {
-                _loadTask = _operations.LoadAsync(cancellationToken);
+                _loadTask = LoadWithFallbackAsync(cancellationToken);
             }
 
             return _loadTask;
+        }
+    }
+
+    private async Task<NotificationPreferencesLoadResult> LoadWithFallbackAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _operations.LoadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedStorageFailure(exception))
+        {
+            return new NotificationPreferencesLoadResult(
+                NotificationPreferences.Default,
+                NotificationPreferencesLoadStatus.Invalid);
         }
     }
 

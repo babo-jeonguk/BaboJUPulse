@@ -71,12 +71,18 @@ public sealed class SettingsApplyStartupPlanTests
         var draft = CoordinatorStaging.StageAllRepair(environment);
         environment.BlockSnapshotLoads();
         var apply = environment.ApplyAsync(draft);
-        await environment.SnapshotLoadEntered;
+        try
+        {
+            await environment.SnapshotLoadEntered.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.True(draft.Startup.SetEnabled(false));
+            Assert.Equal(StartupDraftIntent.RemoveStale, draft.Startup.Intent);
+        }
+        finally
+        {
+            environment.ReleaseSnapshotLoad();
+        }
 
-        Assert.True(draft.Startup.SetEnabled(false));
-        Assert.Equal(StartupDraftIntent.RemoveStale, draft.Startup.Intent);
-        environment.ReleaseSnapshotLoad();
-        var result = await apply;
+        var result = await apply.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(SettingsApplyOutcome.Failed, result.Outcome);
         Assert.False(result.AccountApplied);
@@ -133,17 +139,22 @@ public sealed class SettingsApplyStartupPlanTests
         var draft = CoordinatorStaging.StageAll(environment);
         environment.BlockSnapshotLoads();
         var first = environment.ApplyAsync(draft);
-        await environment.SnapshotLoadEntered;
+        try
+        {
+            await environment.SnapshotLoadEntered.WaitAsync(TimeSpan.FromSeconds(5));
+            var second = await environment.ApplyAsync(draft).WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.Equal(SettingsApplyOutcome.Canceled, second.Outcome);
+            Assert.False(second.AccountApplied);
+            Assert.False(second.NotificationApplied);
+            Assert.False(second.StartupApplied);
+            Assert.Null(second.Announcement);
+        }
+        finally
+        {
+            environment.ReleaseSnapshotLoad();
+        }
 
-        var second = await environment.ApplyAsync(draft);
-
-        Assert.Equal(SettingsApplyOutcome.Canceled, second.Outcome);
-        Assert.False(second.AccountApplied);
-        Assert.False(second.NotificationApplied);
-        Assert.False(second.StartupApplied);
-        Assert.Null(second.Announcement);
-        environment.ReleaseSnapshotLoad();
-        var result = await first;
+        var result = await first.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal(SettingsApplyOutcome.Applied, result.Outcome);
         Assert.Equal(1, environment.SnapshotLoads);
@@ -166,10 +177,17 @@ public sealed class SettingsApplyShutdownTests
         environment.BlockDisplayReplace();
         using var cancellation = new CancellationTokenSource();
         var apply = Task.Run(() => environment.ApplyAsync(draft, cancellation.Token));
-        await environment.EnteredDisplayReplace;
-        await cancellation.CancelAsync();
-        environment.ReleaseDisplayReplace();
-        var result = await apply;
+        await environment.EnteredDisplayReplace.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            await cancellation.CancelAsync();
+        }
+        finally
+        {
+            environment.ReleaseDisplayReplace();
+        }
+
+        var result = await apply.WaitAsync(TimeSpan.FromSeconds(5));
 
         SettingsApplyShutdownAssertions.AssertCanceledDisplayLate(environment, draft, result);
     }
@@ -181,10 +199,17 @@ public sealed class SettingsApplyShutdownTests
         var draft = CoordinatorStaging.StageAll(environment);
         environment.BlockNotificationReplace();
         var apply = Task.Run(() => environment.ApplyAsync(draft));
-        await environment.EnteredNotificationReplace;
-        environment.StopNotificationSession();
-        environment.ReleaseNotificationReplace();
-        var result = await apply;
+        await environment.EnteredNotificationReplace.WaitAsync(TimeSpan.FromSeconds(5));
+        try
+        {
+            environment.StopNotificationSession();
+        }
+        finally
+        {
+            environment.ReleaseNotificationReplace();
+        }
+
+        var result = await apply.WaitAsync(TimeSpan.FromSeconds(5));
 
         SettingsApplyShutdownAssertions.AssertStoppedNotificationLate(environment, draft, result);
     }
@@ -280,6 +305,7 @@ internal static class SettingsApplyShutdownAssertions
         Assert.True(draft.IsStartupSectionPending);
         Assert.Equal(0, environment.StartupWriteCount);
         Assert.Equal(0, environment.StartupDeleteCount);
+        Assert.Equal(NotificationPreferences.Default, environment.AppliedNotification);
     }
 
     internal static void AssertObserverStop(
@@ -299,6 +325,7 @@ internal static class SettingsApplyShutdownAssertions
         Assert.False(draft.IsAccountSectionPending);
         Assert.True(draft.IsNotificationSectionPending);
         Assert.True(draft.IsStartupSectionPending);
+        Assert.Equal(NotificationPreferences.Default, environment.AppliedNotification);
     }
 
     internal static void AssertObserverCancellation(
@@ -424,11 +451,71 @@ public sealed class SettingsApplyRecoveryTests
         Assert.False(draft.IsDirty);
     }
 
+    [Fact]
+    public async Task ResetThenCancelLeavesRecoveringFilesUnchangedAndApplyIsNoOp()
+    {
+        using var environment = await CoordinatorEnvironment.CreateAsync(
+            rawDisplayJson: InvalidDisplayJson,
+            rawNotificationJson: InvalidNotificationJson);
+        var beforeDisplay = environment.PersistedDisplayText;
+        var beforeNotification = environment.PersistedNotificationText;
+        var draft = environment.CreateDraft();
+
+        draft.ResetToDefaults();
+        Assert.True(draft.IsDirty);
+        draft.RevertToApplied();
+        Assert.False(draft.IsDirty);
+        Assert.True(draft.DisplayRecoveryPending);
+        Assert.True(draft.NotificationRecoveryPending);
+        var result = await environment.ApplyAsync(draft);
+
+        Assert.Equal(SettingsApplyOutcome.NoChanges, result.Outcome);
+        Assert.Equal(0, environment.DisplayWriteAttempts);
+        Assert.Equal(0, environment.NotificationWriteAttempts);
+        Assert.Equal(0, environment.DisplayDeleteCount);
+        Assert.Equal(0, environment.NotificationDeleteCount);
+        Assert.Equal(beforeDisplay, environment.PersistedDisplayText);
+        Assert.Equal(beforeNotification, environment.PersistedNotificationText);
+        Assert.True(draft.DisplayRecoveryPending);
+        Assert.True(draft.NotificationRecoveryPending);
+    }
+
+    [Fact]
+    public async Task NotificationEditReplacesOnlyNotificationRecoveryFile()
+    {
+        using var environment = await CoordinatorEnvironment.CreateAsync(
+            rawDisplayJson: InvalidDisplayJson,
+            rawNotificationJson: InvalidNotificationJson);
+        var beforeDisplay = environment.PersistedDisplayText;
+        var draft = environment.CreateDraft();
+        Assert.True(draft.Notifications.SetNotificationsEnabled(true));
+
+        var result = await environment.ApplyAsync(draft);
+
+        Assert.Equal(SettingsApplyOutcome.Applied, result.Outcome);
+        Assert.False(result.AccountApplied);
+        Assert.True(result.NotificationApplied);
+        Assert.False(result.StartupApplied);
+        Assert.Equal(0, environment.DisplayWriteAttempts);
+        Assert.Equal(0, environment.DisplayDeleteCount);
+        Assert.Equal(beforeDisplay, environment.PersistedDisplayText);
+        Assert.Equal(["write", "replace"], environment.NotificationOperations);
+        Assert.Equal(1, environment.NotificationReplaceCount);
+        Assert.NotEqual(
+            InvalidNotificationJson,
+            environment.PersistedNotificationText);
+        Assert.True(draft.DisplayRecoveryPending);
+        Assert.False(draft.NotificationRecoveryPending);
+        Assert.True(environment.AppliedNotification.IsEnabled);
+        Assert.Equal(0, environment.AppliedOrderCount);
+        Assert.Equal(1, environment.AppliedNotificationCount);
+    }
+
     private const string InvalidDisplayJson =
         """{"version":1,"metrics":[],"accountOrder":[]}""";
 
     private const string UnsupportedDisplayJson =
-        """{"version":2,"metrics":[],"accountOrder":[]}""";
+        """{"version":2,"metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[]}""";
 
     private const string InvalidNotificationJson =
         """{"version":"1","enabled":false,"resourceAlertsEnabled":false,"quotaAlertsEnabled":false,"resourceHighPercent":90,"resourceClearPercent":85,"quotaLowRemainingPercent":10,"quotaClearRemainingPercent":15}""";

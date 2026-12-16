@@ -1,4 +1,4 @@
-namespace BaboJUPulse.Tray;
+namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
 /// Tracks coordinator admission, bounded shutdown waiting, actual work completion, and
@@ -73,10 +73,16 @@ internal sealed class CoordinatorWorkGate : IDisposable
             TrySignalDrainedLocked();
         }
 
-        requestClose();
-        if (startCancellation)
+        try
         {
-            StartCancellation();
+            requestClose();
+        }
+        finally
+        {
+            if (startCancellation)
+            {
+                StartCancellation();
+            }
         }
 
         var drained = Completion;
@@ -152,22 +158,19 @@ internal sealed class CoordinatorWorkGate : IDisposable
             TrySignalDrainedLocked();
         }
 
-        if (!cancellation.IsCompleted)
-        {
-            _ = cancellation.ContinueWith(
-                static (task, state) =>
+        _ = cancellation.ContinueWith(
+            static (task, state) =>
+            {
+                _ = task.Exception;
+                if (state is CoordinatorWorkGate owner)
                 {
-                    _ = task.Exception;
-                    if (state is CoordinatorWorkGate owner)
-                    {
-                        owner.OnCancellationCompleted();
-                    }
-                },
-                this,
-                CancellationToken.None,
-                TaskContinuationOptions.ExecuteSynchronously,
-                TaskScheduler.Default);
-        }
+                    owner.OnCancellationCompleted();
+                }
+            },
+            this,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     private void OnCancellationCompleted()

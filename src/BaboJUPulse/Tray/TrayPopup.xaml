@@ -3,8 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:BaboJUPulse.Tray"
         Title="BaboJUPulse"
-        Width="420"
-        Height="720"
+        Width="324"
+        SizeToContent="Height"
+        MaxHeight="520"
         WindowStyle="None"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -15,6 +16,7 @@
     <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
     <local:InverseBooleanToVisibilityConverter x:Key="InverseBooleanToVisibilityConverter" />
     <local:NonEmptyStringToVisibilityConverter x:Key="NonEmptyStringToVisibilityConverter" />
+    <local:ArcGeometryConverter x:Key="ArcGeometryConverter" />
     <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}" />
   </Window.Resources>
 
@@ -32,22 +34,20 @@
               Background="{DynamicResource Brush.Surface.Layer}"
               BorderBrush="{DynamicResource Brush.Border.Hairline}"
               BorderThickness="0,0,0,1"
-              Padding="16,12">
+              Padding="12,9">
         <Grid>
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
-          <StackPanel Grid.Column="0">
-            <TextBlock Text="BaboJUPulse" Style="{StaticResource PulseTitleText}" />
-            <TextBlock Text="System metrics and quota"
-                       Style="{StaticResource PulseCaptionText}"
-                       Margin="0,2,0,0" />
-          </StackPanel>
+          <TextBlock Grid.Column="0"
+                     Text="BaboJUPulse"
+                     Style="{StaticResource PulseSectionText}"
+                     VerticalAlignment="Center" />
           <StackPanel Grid.Column="1"
                       Orientation="Horizontal"
-                      VerticalAlignment="Top"
-                      Margin="12,0,0,0">
+                      VerticalAlignment="Center"
+                      Margin="8,0,0,0">
             <Button Style="{StaticResource PulseIconButton}"
                     Click="OnSettingsClick"
                     ToolTip="Display and account settings"
@@ -90,12 +90,12 @@
 
       <ScrollViewer Grid.Row="1"
                     Style="{StaticResource PulseScrollViewer}"
-                    Padding="16,12"
+                    Padding="12,10"
                     VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
           <Border Style="{StaticResource PulseCallout}"
-                  Margin="0,0,0,12"
+                  Margin="0,0,0,8"
                   Visibility="{Binding HasPreferencesNotice, Converter={StaticResource BooleanToVisibilityConverter}}">
             <Grid>
               <Grid.ColumnDefinitions>
@@ -115,195 +115,139 @@
           </Border>
 
           <TextBlock Text="System" Style="{StaticResource PulseSectionText}" />
-          <Border Style="{StaticResource PulseCard}" Margin="0,8,0,0">
-            <StackPanel>
-              <ItemsControl ItemsSource="{Binding Metrics.VisibleMetrics}" Margin="0,-10,0,0">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <StackPanel>
-                      <Border Style="{StaticResource PulseDivider}"
-                              Margin="0,10,0,0"
-                              Visibility="{Binding ShowTopSeparator, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                      <Grid Margin="0,10,0,0"
-                            AutomationProperties.Name="{Binding AccessibleName}"
-                            ToolTip="{Binding Status}">
-                        <Grid.RowDefinitions>
-                          <RowDefinition Height="Auto" />
-                          <RowDefinition Height="Auto" />
-                          <RowDefinition Height="Auto" />
-                          <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid Grid.Row="0">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                          </Grid.ColumnDefinitions>
-                          <Grid Grid.Column="0">
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="Auto" />
-                              <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Path Grid.Column="0"
-                                  Stroke="{DynamicResource Brush.Text.Secondary}"
-                                  VerticalAlignment="Top"
-                                  Margin="0,3,8,0">
-                              <Path.Style>
-                                <Style TargetType="{x:Type Path}" BasedOn="{StaticResource PulseIconPath}">
-                                  <Style.Triggers>
-                                    <DataTrigger Binding="{Binding Id}" Value="CpuUtilization">
-                                      <Setter Property="Data" Value="{StaticResource Icon.CPU}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Id}" Value="RamUsage">
-                                      <Setter Property="Data" Value="{StaticResource Icon.RAM}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Id}" Value="GpuUtilization">
-                                      <Setter Property="Data" Value="{StaticResource Icon.GPU}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Id}" Value="GpuDedicatedMemory">
-                                      <Setter Property="Data" Value="{StaticResource Icon.GPU}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding Id}" Value="GpuSharedMemory">
-                                      <Setter Property="Data" Value="{StaticResource Icon.GPU}" />
-                                    </DataTrigger>
-                                  </Style.Triggers>
-                                </Style>
-                              </Path.Style>
-                            </Path>
-                            <StackPanel Grid.Column="1">
-                              <TextBlock Text="{Binding Label}" Style="{StaticResource PulseLabelText}" />
-                              <TextBlock Text="{Binding Detail}"
-                                         Style="{StaticResource PulseCaptionText}"
-                                         Margin="0,1,0,0"
-                                         Visibility="{Binding HasDetail, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                            </StackPanel>
-                          </Grid>
-                          <TextBlock Grid.Column="1"
-                                     Text="{Binding Value}"
-                                     Style="{StaticResource PulseValueText}"
-                                     TextAlignment="Right"
-                                     VerticalAlignment="Top"
-                                     Margin="12,0,0,0"
-                                     AutomationProperties.Name="{Binding AccessibleName}" />
-                        </Grid>
-
-                        <ContentControl Grid.Row="1" Content="{Binding}" Margin="0,6,0,0">
-                          <ContentControl.Style>
-                            <Style TargetType="{x:Type ContentControl}">
-                              <Setter Property="ContentTemplate" Value="{x:Null}" />
-                              <Setter Property="Visibility" Value="Collapsed" />
-                              <Style.Triggers>
-                                <DataTrigger Binding="{Binding HasMeter}" Value="True">
-                                  <Setter Property="Visibility" Value="Visible" />
-                                  <Setter Property="ContentTemplate">
-                                    <Setter.Value>
-                                      <DataTemplate>
-                                        <ProgressBar Minimum="0"
-                                                     Maximum="100"
-                                                     Value="{Binding MeterPercent, Mode=OneWay}"
-                                                     AutomationProperties.Name="{Binding AccessibleName}">
-                                          <ProgressBar.Style>
-                                            <Style TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource PulseMetricMeter}">
-                                              <Style.Triggers>
-                                                <DataTrigger Binding="{Binding Tone}" Value="Normal">
-                                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Fill}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Tone}" Value="Healthy">
-                                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Tone}" Value="Caution">
-                                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Fill}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Tone}" Value="Critical">
-                                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Fill}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding Tone}" Value="Stale">
-                                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Stale.Fill}" />
-                                                </DataTrigger>
-                                              </Style.Triggers>
-                                            </Style>
-                                          </ProgressBar.Style>
-                                        </ProgressBar>
-                                      </DataTemplate>
-                                    </Setter.Value>
-                                  </Setter>
-                                </DataTrigger>
-                              </Style.Triggers>
-                            </Style>
-                          </ContentControl.Style>
-                        </ContentControl>
-
-                        <Border Grid.Row="2"
-                                HorizontalAlignment="Left"
-                                Margin="0,6,0,0"
-                                Visibility="{Binding ShowInlineStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
-                          <Border.Style>
-                            <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PulseStatusPill}">
-                              <Setter Property="BorderThickness" Value="1" />
-                              <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
-                              <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Normal.Fill}" />
-                              <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
-                              <Style.Triggers>
-                                <DataTrigger Binding="{Binding Tone}" Value="Normal">
-                                  <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
-                                  <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Normal.Fill}" />
-                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Tone}" Value="Healthy">
-                                  <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
-                                  <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
-                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Tone}" Value="Caution">
-                                  <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
-                                  <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Caution.Fill}" />
-                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Tone}" Value="Critical">
-                                  <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
-                                  <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Critical.Fill}" />
-                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Tone}" Value="Stale">
-                                  <Setter Property="Background" Value="{DynamicResource Brush.Status.Stale.Background}" />
-                                  <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Stale.Fill}" />
-                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Stale.Foreground}" />
-                                </DataTrigger>
-                              </Style.Triggers>
-                            </Style>
-                          </Border.Style>
-                          <TextBlock Text="{Binding Status}" />
-                        </Border>
-
-                        <TextBlock Grid.Row="3"
-                                   Text="{Binding Retained}"
-                                   Style="{StaticResource PulseCaptionText}"
-                                   Margin="0,4,0,0"
-                                   Visibility="{Binding HasRetained, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                      </Grid>
+          <ItemsControl ItemsSource="{Binding Metrics.VisibleMetrics}" Margin="-3,5,-3,0">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="2" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border Style="{StaticResource PulseCard}"
+                        Margin="3"
+                        Padding="6,6,6,4"
+                        ToolTip="{Binding TooltipText}"
+                        AutomationProperties.Name="{Binding AccessibleName}">
+                  <Grid Width="88"
+                        Height="72"
+                        HorizontalAlignment="Center"
+                        ClipToBounds="True">
+                    <Canvas Width="88"
+                            Height="88"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top">
+                      <Path Data="M 12.82,62 A 36,36 0 1 1 75.18,62"
+                            Stroke="{DynamicResource Brush.Meter.Track}"
+                            StrokeThickness="6.5"
+                            StrokeStartLineCap="Round"
+                            StrokeEndLineCap="Round"
+                            StrokeLineJoin="Round"
+                            Fill="Transparent" />
+                      <ContentControl Content="{Binding}"
+                                      HorizontalContentAlignment="Left"
+                                      VerticalContentAlignment="Top">
+                        <ContentControl.Style>
+                          <Style TargetType="{x:Type ContentControl}">
+                            <Setter Property="ContentTemplate" Value="{x:Null}" />
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding HasMeter}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Setter Property="ContentTemplate">
+                                  <Setter.Value>
+                                    <DataTemplate>
+                                      <Path Data="{Binding MeterPercent, Converter={StaticResource ArcGeometryConverter}}"
+                                            StrokeThickness="6.5"
+                                            StrokeStartLineCap="Round"
+                                            StrokeEndLineCap="Round"
+                                            StrokeLineJoin="Round"
+                                            Fill="Transparent">
+                                        <Path.Style>
+                                          <Style TargetType="{x:Type Path}">
+                                            <Setter Property="Stroke" Value="{DynamicResource Brush.Status.Normal.Fill}" />
+                                            <Style.Triggers>
+                                              <DataTrigger Binding="{Binding Tone}" Value="Normal">
+                                                <Setter Property="Stroke" Value="{DynamicResource Brush.Status.Normal.Fill}" />
+                                              </DataTrigger>
+                                              <DataTrigger Binding="{Binding Tone}" Value="Healthy">
+                                                <Setter Property="Stroke" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
+                                              </DataTrigger>
+                                              <DataTrigger Binding="{Binding Tone}" Value="Caution">
+                                                <Setter Property="Stroke" Value="{DynamicResource Brush.Status.Caution.Fill}" />
+                                              </DataTrigger>
+                                              <DataTrigger Binding="{Binding Tone}" Value="Critical">
+                                                <Setter Property="Stroke" Value="{DynamicResource Brush.Status.Critical.Fill}" />
+                                              </DataTrigger>
+                                              <DataTrigger Binding="{Binding Tone}" Value="Stale">
+                                                <Setter Property="Stroke" Value="{DynamicResource Brush.Status.Stale.Fill}" />
+                                              </DataTrigger>
+                                            </Style.Triggers>
+                                          </Style>
+                                        </Path.Style>
+                                      </Path>
+                                    </DataTemplate>
+                                  </Setter.Value>
+                                </Setter>
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </ContentControl.Style>
+                      </ContentControl>
+                    </Canvas>
+                    <StackPanel HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Margin="0,4,0,0">
+                      <TextBlock Text="{Binding CompactValue}"
+                                 TextAlignment="Center">
+                        <TextBlock.Style>
+                          <Style TargetType="{x:Type TextBlock}">
+                            <Setter Property="FontSize" Value="17" />
+                            <Setter Property="FontWeight" Value="Bold" />
+                            <Setter Property="TextWrapping" Value="NoWrap" />
+                            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding HasMeter}" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding Tone}" Value="Stale">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                      <TextBlock Text="{Binding ShortLabel}"
+                                 FontSize="10"
+                                 FontWeight="SemiBold"
+                                 TextAlignment="Center"
+                                 TextWrapping="NoWrap"
+                                 Foreground="{DynamicResource Brush.Text.Secondary}" />
                     </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Text="{Binding Metrics.EmptyMetricsMessage}"
-                         Style="{StaticResource PulseCaptionText}"
-                         Margin="0,8,0,0"
-                         Visibility="{Binding Metrics.HasVisibleMetrics, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
-            </StackPanel>
-          </Border>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Text="{Binding Metrics.EmptyMetricsMessage}"
+                     Style="{StaticResource PulseCaptionText}"
+                     Margin="0,8,0,0"
+                     Visibility="{Binding Metrics.HasVisibleMetrics, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
 
-          <StackPanel Margin="0,16,0,0">
+          <StackPanel Margin="0,12,0,0">
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <TextBlock Grid.Column="0"
-                         Text="Accounts"
+                         Text="Accounts &amp; Quota"
                          Style="{StaticResource PulseSectionText}"
                          VerticalAlignment="Center" />
               <Button Grid.Column="1"
                       Style="{StaticResource PulseStandardButton}"
-                      Padding="10,4"
+                      MinHeight="26"
+                      Padding="8,3"
                       Click="OnAddAccountClick"
                       AutomationProperties.Name="Add account">
                 <StackPanel Orientation="Horizontal">
@@ -311,7 +255,7 @@
                         Style="{StaticResource PulseIconPath}"
                         Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
                         VerticalAlignment="Center"
-                        Margin="0,0,6,0" />
+                        Margin="0,0,5,0" />
                   <TextBlock Text="Add account"
                              VerticalAlignment="Center"
                              Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
@@ -375,426 +319,488 @@
                      AutomationProperties.Name="Configured accounts">
               <ListBox.ItemTemplate>
                 <DataTemplate>
-                  <Grid AutomationProperties.Name="{Binding AccessibleName}">
+                  <Grid MinHeight="36"
+                        ToolTip="{Binding TooltipText}"
+                        AutomationProperties.Name="{Binding AccessibleName}">
                     <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="102" />
                       <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding ProviderName}"
-                                 TextTrimming="CharacterEllipsis"
-                                 TextWrapping="NoWrap">
-                        <TextBlock.Style>
-                          <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
-                            <Setter Property="Foreground"
-                                    Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" />
-                          </Style>
-                        </TextBlock.Style>
-                      </TextBlock>
+
+                    <StackPanel Grid.Column="0"
+                                VerticalAlignment="Center"
+                                Margin="0,0,6,0">
+                      <Grid>
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{Binding CompactProviderName}"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap">
+                          <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}">
+                              <Setter Property="FontSize" Value="12" />
+                              <Setter Property="FontWeight" Value="SemiBold" />
+                              <Setter Property="Foreground"
+                                      Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" />
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Grid.Column="1"
+                                   Text="Off"
+                                   Margin="4,0,0,0"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}"
+                                   TextWrapping="NoWrap">
+                          <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}">
+                              <Setter Property="Visibility" Value="Collapsed" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsDisabled}" Value="True">
+                                  <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Grid.Column="1"
+                                   Text="Stale"
+                                   Margin="4,0,0,0"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource Brush.Text.Secondary}"
+                                   TextWrapping="NoWrap">
+                          <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}">
+                              <Setter Property="Visibility" Value="Collapsed" />
+                              <Style.Triggers>
+                                <MultiDataTrigger>
+                                  <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding StatusTone}" Value="Stale" />
+                                    <Condition Binding="{Binding IsDisabled}" Value="False" />
+                                  </MultiDataTrigger.Conditions>
+                                  <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                      </Grid>
                       <TextBlock Text="{Binding DisplayAlias}"
                                  ToolTip="{Binding DisplayAlias}"
                                  TextTrimming="CharacterEllipsis"
                                  TextWrapping="NoWrap">
                         <TextBlock.Style>
-                          <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseLabelText}">
+                          <Style TargetType="{x:Type TextBlock}">
+                            <Setter Property="FontSize" Value="10" />
                             <Setter Property="Foreground"
                                     Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" />
                           </Style>
                         </TextBlock.Style>
                       </TextBlock>
                     </StackPanel>
-                    <Border Grid.Column="1"
-                            VerticalAlignment="Center"
-                            Margin="8,0,0,0"
-                            BorderThickness="1">
-                      <Border.Style>
-                        <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PulseStatusPill}">
-                          <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
-                          <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Normal.Fill}" />
-                          <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding StatusTone}" Value="Normal">
-                              <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
-                              <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Normal.Fill}" />
-                              <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding StatusTone}" Value="Healthy">
-                              <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
-                              <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
-                              <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding StatusTone}" Value="Caution">
-                              <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
-                              <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Caution.Fill}" />
-                              <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding StatusTone}" Value="Critical">
-                              <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
-                              <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Critical.Fill}" />
-                              <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding StatusTone}" Value="Stale">
-                              <Setter Property="Background" Value="{DynamicResource Brush.Status.Stale.Background}" />
-                              <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Stale.Fill}" />
-                              <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Stale.Foreground}" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </Border.Style>
-                      <TextBlock Text="{Binding StatusText}" TextWrapping="NoWrap" />
-                    </Border>
-                  </Grid>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
 
-            <Border Style="{StaticResource PulseCard}"
-                    Margin="0,12,0,0"
-                    Visibility="{Binding Quota.IsConfigured, Converter={StaticResource BooleanToVisibilityConverter}}"
-                    AutomationProperties.Name="{Binding Quota.AccessibleName}">
-              <StackPanel>
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <StackPanel Grid.Column="0">
-                    <TextBlock Text="{Binding Quota.ProviderName}" Style="{StaticResource PulseCaptionText}" />
-                    <TextBlock Text="{Binding Quota.Alias}"
-                               Style="{StaticResource PulseSectionText}"
-                               Margin="0,1,0,0" />
-                    <TextBlock Text="{Binding Quota.Plan}"
-                               Style="{StaticResource PulseCaptionText}"
-                               Margin="0,1,0,0" />
-                  </StackPanel>
-                  <StackPanel Grid.Column="1"
-                              Orientation="Horizontal"
-                              VerticalAlignment="Top"
-                              Margin="10,0,0,0">
-                    <Button Style="{StaticResource PulsePrimaryButton}"
-                            Padding="10,4"
-                            Click="OnRefreshQuotaClick"
-                            IsEnabled="{Binding Quota.CanRefresh}"
-                            AutomationProperties.Name="Refresh quota">
-                      <StackPanel Orientation="Horizontal">
-                        <Path Data="{StaticResource Icon.Refresh}"
-                              Style="{StaticResource PulseIconPath}"
-                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
-                              VerticalAlignment="Center"
-                              Margin="0,0,6,0" />
-                        <TextBlock Text="Refresh"
-                                   VerticalAlignment="Center"
-                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                      </StackPanel>
-                    </Button>
-                    <ToggleButton x:Name="MoreActionsToggle"
-                                  Style="{StaticResource PulseIconToggleButton}"
-                                  Margin="6,0,0,0"
-                                  ToolTip="Account actions"
-                                  AutomationProperties.Name="More account actions">
-                      <Path Data="{StaticResource Icon.More}"
-                            Style="{StaticResource PulseMoreIconPath}"
-                            Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type ToggleButton}}}" />
-                    </ToggleButton>
-                  </StackPanel>
-                </Grid>
+                    <Grid Grid.Column="1">
+                      <Grid>
+                        <Grid.Style>
+                          <Style TargetType="{x:Type Grid}">
+                            <Setter Property="Visibility" Value="Visible" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </Grid.Style>
 
-                <Border Background="{DynamicResource Brush.Surface.Layer}"
-                        BorderBrush="{DynamicResource Brush.Border.Hairline}"
-                        BorderThickness="1"
-                        CornerRadius="{StaticResource Radius.Control}"
-                        Padding="8"
-                        Margin="0,10,0,0"
-                        Visibility="{Binding IsChecked, ElementName=MoreActionsToggle, Converter={StaticResource BooleanToVisibilityConverter}}">
-                  <WrapPanel>
-                    <Button Content="Disable"
-                            Style="{StaticResource PulseStandardButton}"
-                            Margin="0,0,6,6"
-                            Padding="10,4"
-                            Click="OnDisableAccountClick"
-                            Visibility="{Binding Quota.IsEnabled, Converter={StaticResource BooleanToVisibilityConverter}}"
-                            AutomationProperties.Name="Disable quota monitoring" />
-                    <Button Content="Enable"
-                            Style="{StaticResource PulseStandardButton}"
-                            Margin="0,0,6,6"
-                            Padding="10,4"
-                            Click="OnEnableAccountClick"
-                            Visibility="{Binding Quota.IsEnabled, Converter={StaticResource InverseBooleanToVisibilityConverter}}"
-                            AutomationProperties.Name="Enable quota monitoring" />
-                    <Button Content="Rebind"
-                            Style="{StaticResource PulseStandardButton}"
-                            Margin="0,0,6,6"
-                            Padding="10,4"
-                            Click="OnRebindAccountClick"
-                            Visibility="{Binding Quota.CanRebind, Converter={StaticResource BooleanToVisibilityConverter}}"
-                            AutomationProperties.Name="Rebind account" />
-                    <Button Content="Replace key"
-                            Style="{StaticResource PulseStandardButton}"
-                            Margin="0,0,6,6"
-                            Padding="10,4"
-                            Click="OnReplaceKeyClick"
-                            Visibility="{Binding Quota.CanReplaceKey, Converter={StaticResource BooleanToVisibilityConverter}}"
-                            AutomationProperties.Name="Replace account key" />
-                    <Button Content="Rename"
-                            Style="{StaticResource PulseStandardButton}"
-                            Margin="0,0,6,6"
-                            Padding="10,4"
-                            Click="OnRenameAccountClick"
-                            AutomationProperties.Name="Rename account alias" />
-                    <Button Content="Remove"
-                            Style="{StaticResource PulseDangerButton}"
-                            Margin="0,0,6,6"
-                            Padding="10,4"
-                            Click="OnRemoveAccountClick"
-                            AutomationProperties.Name="Remove account" />
-                  </WrapPanel>
-                </Border>
+                        <Grid VerticalAlignment="Center">
+                          <Grid.Style>
+                            <Style TargetType="{x:Type Grid}">
+                              <Setter Property="Visibility" Value="Collapsed" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowTwinMeters}" Value="True">
+                                  <Setter Property="Visibility" Value="Visible" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Grid.Style>
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="56" />
+                          </Grid.ColumnDefinitions>
 
-                <Border Margin="0,10,0,0"
-                        Visibility="{Binding Quota.HasContext, Converter={StaticResource BooleanToVisibilityConverter}}">
-                  <Border.Style>
-                    <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PulseCallout}">
-                      <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
-                      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Caution.Fill}" />
-                      <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
-                    </Style>
-                  </Border.Style>
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Path Grid.Column="0"
-                          Data="{StaticResource Icon.Warning}"
-                          Style="{StaticResource PulseIconPath}"
-                          VerticalAlignment="Top"
-                          Margin="0,2,8,0" />
-                    <TextBlock Grid.Column="1"
-                               Text="{Binding Quota.ContextText}"
-                               FontSize="{StaticResource FontSize.Body}"
-                               LineHeight="{StaticResource LineHeight.Body}"
-                               TextWrapping="Wrap" />
-                  </Grid>
-                </Border>
-
-                <Border Margin="0,10,0,0">
-                  <Border.Style>
-                    <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PulseCallout}">
-                      <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
-                      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Normal.Fill}" />
-                      <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
-                      <Style.Triggers>
-                        <DataTrigger Binding="{Binding Quota.StatusTone}" Value="Healthy">
-                          <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
-                          <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
-                          <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Quota.StatusTone}" Value="Caution">
-                          <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
-                          <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Caution.Fill}" />
-                          <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Quota.StatusTone}" Value="Critical">
-                          <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
-                          <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Critical.Fill}" />
-                          <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
-                        </DataTrigger>
-                        <DataTrigger Binding="{Binding Quota.StatusTone}" Value="Stale">
-                          <Setter Property="Background" Value="{DynamicResource Brush.Status.Stale.Background}" />
-                          <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Stale.Fill}" />
-                          <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Stale.Foreground}" />
-                        </DataTrigger>
-                      </Style.Triggers>
-                    </Style>
-                  </Border.Style>
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Path Grid.Column="0"
-                          VerticalAlignment="Top"
-                          Margin="0,2,8,0">
-                      <Path.Style>
-                        <Style TargetType="{x:Type Path}" BasedOn="{StaticResource PulseIconPath}">
-                          <Setter Property="Data" Value="{StaticResource Icon.Info}" />
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding Quota.StatusTone}" Value="Caution">
-                              <Setter Property="Data" Value="{StaticResource Icon.Warning}" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding Quota.StatusTone}" Value="Critical">
-                              <Setter Property="Data" Value="{StaticResource Icon.Error}" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </Path.Style>
-                    </Path>
-                    <TextBlock Grid.Column="1"
-                               Text="{Binding Quota.StatusText}"
-                               FontSize="{StaticResource FontSize.Body}"
-                               LineHeight="{StaticResource LineHeight.Body}"
-                               TextWrapping="Wrap" />
-                  </Grid>
-                </Border>
-
-                <ItemsControl ItemsSource="{Binding Quota.Windows}" Margin="0,8,0,0">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Border Background="{DynamicResource Brush.Surface.Layer}"
-                              BorderBrush="{DynamicResource Brush.Border.Hairline}"
-                              BorderThickness="1"
-                              CornerRadius="{StaticResource Radius.Control}"
-                              Padding="10,8"
-                              Margin="0,6,0,0"
-                              AutomationProperties.Name="{Binding AccessibleName}">
-                        <StackPanel>
-                          <Grid>
-                            <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="*" />
-                              <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column="0">
-                              <TextBlock Text="{Binding Label}" Style="{StaticResource PulseLabelText}" />
-                              <Border Margin="0,4,0,0"
-                                      HorizontalAlignment="Left"
+                          <StackPanel Grid.Column="0"
+                                      VerticalAlignment="Center"
+                                      Margin="0,0,8,0">
+                            <Grid Height="5">
+                              <Border Height="5"
+                                      Background="{DynamicResource Brush.Meter.Track}"
+                                      BorderBrush="{DynamicResource Brush.Border.Hairline}"
                                       BorderThickness="1"
-                                      Visibility="{Binding HasMeterStatus, Converter={StaticResource BooleanToVisibilityConverter}}">
+                                      CornerRadius="{StaticResource Radius.Meter}"
+                                      SnapsToDevicePixels="True">
                                 <Border.Style>
-                                  <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PulseStatusPill}">
-                                    <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
-                                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Normal.Fill}" />
-                                    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
+                                  <Style TargetType="{x:Type Border}">
+                                    <Setter Property="Visibility" Value="Visible" />
                                     <Style.Triggers>
-                                      <DataTrigger Binding="{Binding Tone}" Value="Normal">
-                                        <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Normal.Fill}" />
-                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
-                                      </DataTrigger>
-                                      <DataTrigger Binding="{Binding Tone}" Value="Healthy">
-                                        <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
-                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
-                                      </DataTrigger>
-                                      <DataTrigger Binding="{Binding Tone}" Value="Caution">
-                                        <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Caution.Fill}" />
-                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
-                                      </DataTrigger>
-                                      <DataTrigger Binding="{Binding Tone}" Value="Critical">
-                                        <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Critical.Fill}" />
-                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
-                                      </DataTrigger>
-                                      <DataTrigger Binding="{Binding Tone}" Value="Stale">
-                                        <Setter Property="Background" Value="{DynamicResource Brush.Status.Stale.Background}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Stale.Fill}" />
-                                        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Stale.Foreground}" />
+                                      <DataTrigger Binding="{Binding HasPrimaryMeter}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
                                       </DataTrigger>
                                     </Style.Triggers>
                                   </Style>
                                 </Border.Style>
-                                <TextBlock Text="{Binding MeterStatusText}" TextWrapping="NoWrap" />
                               </Border>
-                            </StackPanel>
-                            <StackPanel Grid.Column="1"
-                                        Margin="10,0,0,0"
-                                        HorizontalAlignment="Right">
-                              <TextBlock Text="{Binding ValueText}"
-                                         Style="{StaticResource PulseQuotaValueText}"
-                                         TextAlignment="Right" />
-                              <TextBlock Text="{Binding RemainingText}"
-                                         Style="{StaticResource PulseCaptionText}"
-                                         TextAlignment="Right"
-                                         Margin="0,1,0,0"
-                                         Visibility="{Binding RemainingText, Converter={StaticResource NonEmptyStringToVisibilityConverter}}" />
-                            </StackPanel>
-                          </Grid>
+                              <ContentControl Content="{Binding}"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center">
+                                <ContentControl.Style>
+                                  <Style TargetType="{x:Type ContentControl}">
+                                    <Setter Property="ContentTemplate" Value="{x:Null}" />
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                      <DataTrigger Binding="{Binding HasPrimaryMeter}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Setter Property="ContentTemplate">
+                                          <Setter.Value>
+                                            <DataTemplate>
+                                              <ProgressBar Minimum="0"
+                                                           Maximum="100"
+                                                           Value="{Binding PrimaryUsedPercent, Mode=OneWay}"
+                                                           AutomationProperties.Name="{Binding AccessibleName}">
+                                                <ProgressBar.Style>
+                                                  <Style TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource PulseTwinTrackMeter}">
+                                                    <Style.Triggers>
+                                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Normal">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Fill}" />
+                                                      </DataTrigger>
+                                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Healthy">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
+                                                      </DataTrigger>
+                                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Caution">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Fill}" />
+                                                      </DataTrigger>
+                                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Critical">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Fill}" />
+                                                      </DataTrigger>
+                                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Stale">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Stale.Fill}" />
+                                                      </DataTrigger>
+                                                    </Style.Triggers>
+                                                  </Style>
+                                                </ProgressBar.Style>
+                                              </ProgressBar>
+                                            </DataTemplate>
+                                          </Setter.Value>
+                                        </Setter>
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </ContentControl.Style>
+                              </ContentControl>
+                            </Grid>
 
-                          <ContentControl Content="{Binding}" Margin="0,6,0,0">
-                            <ContentControl.Style>
-                              <Style TargetType="{x:Type ContentControl}">
-                                <Setter Property="ContentTemplate" Value="{x:Null}" />
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                  <DataTrigger Binding="{Binding HasMeter}" Value="True">
+                            <Grid Height="5" Margin="0,3,0,0">
+                              <Border Height="5"
+                                      Background="{DynamicResource Brush.Meter.Track}"
+                                      BorderBrush="{DynamicResource Brush.Border.Hairline}"
+                                      BorderThickness="1"
+                                      CornerRadius="{StaticResource Radius.Meter}"
+                                      SnapsToDevicePixels="True">
+                                <Border.Style>
+                                  <Style TargetType="{x:Type Border}">
                                     <Setter Property="Visibility" Value="Visible" />
-                                    <Setter Property="ContentTemplate">
-                                      <Setter.Value>
-                                        <DataTemplate>
-                                          <ProgressBar Minimum="0"
-                                                       Maximum="100"
-                                                       Value="{Binding MeterPercent, Mode=OneWay}"
-                                                       AutomationProperties.Name="{Binding MeterAccessibleName}">
-                                            <ProgressBar.Style>
-                                              <Style TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource PulseQuotaMeter}">
-                                                <Style.Triggers>
-                                                  <DataTrigger Binding="{Binding Tone}" Value="Healthy">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
-                                                  </DataTrigger>
-                                                  <DataTrigger Binding="{Binding Tone}" Value="Caution">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Fill}" />
-                                                  </DataTrigger>
-                                                  <DataTrigger Binding="{Binding Tone}" Value="Critical">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Fill}" />
-                                                  </DataTrigger>
-                                                  <DataTrigger Binding="{Binding Tone}" Value="Normal">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Fill}" />
-                                                  </DataTrigger>
-                                                  <DataTrigger Binding="{Binding Tone}" Value="Stale">
-                                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Stale.Fill}" />
-                                                  </DataTrigger>
-                                                </Style.Triggers>
-                                              </Style>
-                                            </ProgressBar.Style>
-                                          </ProgressBar>
-                                        </DataTemplate>
-                                      </Setter.Value>
-                                    </Setter>
-                                  </DataTrigger>
-                                </Style.Triggers>
-                              </Style>
-                            </ContentControl.Style>
-                          </ContentControl>
-
-                          <StackPanel Margin="0,6,0,0">
-                            <TextBlock Text="{Binding ResetText}" Style="{StaticResource PulseCaptionText}" />
-                            <TextBlock Text="{Binding DurationText}"
-                                       Style="{StaticResource PulseCaptionText}"
-                                       Margin="0,1,0,0"
-                                       Visibility="{Binding DurationText, Converter={StaticResource NonEmptyStringToVisibilityConverter}}" />
+                                    <Style.Triggers>
+                                      <DataTrigger Binding="{Binding HasSecondaryMeter}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </Border.Style>
+                              </Border>
+                              <ContentControl Content="{Binding}"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center">
+                                <ContentControl.Style>
+                                  <Style TargetType="{x:Type ContentControl}">
+                                    <Setter Property="ContentTemplate" Value="{x:Null}" />
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                      <DataTrigger Binding="{Binding HasSecondaryMeter}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                        <Setter Property="ContentTemplate">
+                                          <Setter.Value>
+                                            <DataTemplate>
+                                              <ProgressBar Minimum="0"
+                                                           Maximum="100"
+                                                           Value="{Binding SecondaryUsedPercent, Mode=OneWay}"
+                                                           AutomationProperties.Name="{Binding AccessibleName}">
+                                                <ProgressBar.Style>
+                                                  <Style TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource PulseTwinTrackMeter}">
+                                                    <Style.Triggers>
+                                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Normal">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Fill}" />
+                                                      </DataTrigger>
+                                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Healthy">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
+                                                      </DataTrigger>
+                                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Caution">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Fill}" />
+                                                      </DataTrigger>
+                                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Critical">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Fill}" />
+                                                      </DataTrigger>
+                                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Stale">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Stale.Fill}" />
+                                                      </DataTrigger>
+                                                    </Style.Triggers>
+                                                  </Style>
+                                                </ProgressBar.Style>
+                                              </ProgressBar>
+                                            </DataTemplate>
+                                          </Setter.Value>
+                                        </Setter>
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </ContentControl.Style>
+                              </ContentControl>
+                            </Grid>
                           </StackPanel>
-                        </StackPanel>
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
 
-                <TextBlock Text="{Binding Quota.WindowsSummaryText}"
-                           Style="{StaticResource PulseCaptionText}"
-                           Margin="0,6,0,0"
-                           Visibility="{Binding Quota.HasWindowsSummary, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                          <StackPanel Grid.Column="1"
+                                      VerticalAlignment="Center">
+                            <Grid>
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                              </Grid.ColumnDefinitions>
+                              <TextBlock Grid.Column="0"
+                                         Text="{Binding PrimaryWindowLabel}"
+                                         FontSize="10"
+                                         Foreground="{DynamicResource Brush.Text.Secondary}"
+                                         TextWrapping="NoWrap"
+                                         VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1"
+                                         Text="{Binding PrimaryPercentText}"
+                                         Margin="4,0,0,0"
+                                         FontSize="11"
+                                         FontWeight="SemiBold"
+                                         TextAlignment="Right"
+                                         TextWrapping="NoWrap"
+                                         Typography.NumeralAlignment="Tabular"
+                                         VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                  <Style TargetType="{x:Type TextBlock}">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                                    <Style.Triggers>
+                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Normal">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Healthy">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Caution">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Critical">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding PrimaryTone}" Value="Stale">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Stale.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding HasPrimaryMeter}" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                            </Grid>
+                            <Grid Margin="0,3,0,0">
+                              <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                              </Grid.ColumnDefinitions>
+                              <TextBlock Grid.Column="0"
+                                         Text="{Binding SecondaryWindowLabel}"
+                                         FontSize="10"
+                                         Foreground="{DynamicResource Brush.Text.Secondary}"
+                                         TextWrapping="NoWrap"
+                                         VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1"
+                                         Text="{Binding SecondaryPercentText}"
+                                         Margin="4,0,0,0"
+                                         FontSize="11"
+                                         FontWeight="SemiBold"
+                                         TextAlignment="Right"
+                                         TextWrapping="NoWrap"
+                                         Typography.NumeralAlignment="Tabular"
+                                         VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                  <Style TargetType="{x:Type TextBlock}">
+                                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                                    <Style.Triggers>
+                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Normal">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Healthy">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Caution">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Critical">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding SecondaryTone}" Value="Stale">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Stale.Fill}" />
+                                      </DataTrigger>
+                                      <DataTrigger Binding="{Binding HasSecondaryMeter}" Value="False">
+                                        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                                      </DataTrigger>
+                                    </Style.Triggers>
+                                  </Style>
+                                </TextBlock.Style>
+                              </TextBlock>
+                            </Grid>
+                          </StackPanel>
+                        </Grid>
 
-                <Border BorderThickness="0,1,0,0"
-                        BorderBrush="{DynamicResource Brush.Border.Hairline}"
-                        Margin="0,10,0,0"
-                        Padding="0,8,0,0">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Quota.LastSyncText}" Style="{StaticResource PulseCaptionText}" />
-                    <TextBlock Text="{Binding Quota.ObservationText}"
-                               Style="{StaticResource PulseCaptionText}"
-                               Margin="0,1,0,0"
-                               Visibility="{Binding Quota.HasObservation, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                    <TextBlock Text="{Binding Quota.BankedResetsText}"
-                               Style="{StaticResource PulseCaptionText}"
-                               Margin="0,1,0,0" />
-                    <TextBlock Text="{Binding Quota.SourceText}"
-                               Style="{StaticResource PulseCaptionText}"
-                               Margin="0,1,0,0"
-                               Visibility="{Binding Quota.HasSource, Converter={StaticResource BooleanToVisibilityConverter}}" />
-                  </StackPanel>
-                </Border>
-              </StackPanel>
-            </Border>
+                        <TextBlock Text="{Binding StatusText}"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center"
+                                   FontSize="11"
+                                   TextTrimming="CharacterEllipsis"
+                                   TextWrapping="NoWrap">
+                          <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}">
+                              <Setter Property="Visibility" Value="Visible" />
+                              <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowTwinMeters}" Value="True">
+                                  <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusTone}" Value="Normal">
+                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Fill}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusTone}" Value="Healthy">
+                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusTone}" Value="Caution">
+                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Fill}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusTone}" Value="Critical">
+                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Fill}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding StatusTone}" Value="Stale">
+                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Stale.Fill}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                      </Grid>
+
+                      <StackPanel Orientation="Horizontal"
+                                  HorizontalAlignment="Right"
+                                  VerticalAlignment="Center">
+                        <StackPanel.Style>
+                          <Style TargetType="{x:Type StackPanel}">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </StackPanel.Style>
+                        <Button Style="{StaticResource PulseRowActionButton}"
+                                Tag="{Binding}"
+                                IsEnabled="{Binding CanRefresh}"
+                                Click="OnRefreshQuotaClick"
+                                ToolTip="Refresh quota"
+                                AutomationProperties.Name="Refresh quota">
+                          <Path Data="{StaticResource Icon.Refresh}"
+                                Style="{StaticResource PulseIconPath}"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                        </Button>
+                        <Button Style="{StaticResource PulseRowActionButton}"
+                                Margin="2,0,0,0"
+                                Tag="{Binding}"
+                                Click="OnRenameAccountClick"
+                                ToolTip="Rename account"
+                                AutomationProperties.Name="Rename account alias">
+                          <Path Data="{StaticResource Icon.Rename}"
+                                Style="{StaticResource PulseIconPath}"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                        </Button>
+                        <Button Style="{StaticResource PulseRowActionButton}"
+                                Margin="2,0,0,0"
+                                Tag="{Binding}"
+                                Visibility="{Binding IsEnabled, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                Click="OnDisableAccountClick"
+                                ToolTip="Disable monitoring"
+                                AutomationProperties.Name="Disable quota monitoring">
+                          <Path Data="{StaticResource Icon.Startup}"
+                                Style="{StaticResource PulseIconPath}"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                        </Button>
+                        <Button Style="{StaticResource PulseRowActionButton}"
+                                Margin="2,0,0,0"
+                                Tag="{Binding}"
+                                Visibility="{Binding IsDisabled, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                Click="OnEnableAccountClick"
+                                ToolTip="Enable monitoring"
+                                AutomationProperties.Name="Enable quota monitoring">
+                          <Path Data="{StaticResource Icon.Enable}"
+                                Style="{StaticResource PulseIconPath}"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                        </Button>
+                        <Button Style="{StaticResource PulseRowActionButton}"
+                                Margin="2,0,0,0"
+                                Tag="{Binding}"
+                                Visibility="{Binding CanRebind, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                Click="OnRebindAccountClick"
+                                ToolTip="Rebind account"
+                                AutomationProperties.Name="Rebind account">
+                          <Path Data="{StaticResource Icon.Key}"
+                                Style="{StaticResource PulseIconPath}"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                        </Button>
+                        <Button Style="{StaticResource PulseRowActionButton}"
+                                Margin="2,0,0,0"
+                                Tag="{Binding}"
+                                Visibility="{Binding CanReplaceKey, Converter={StaticResource BooleanToVisibilityConverter}}"
+                                Click="OnReplaceKeyClick"
+                                ToolTip="Replace account key"
+                                AutomationProperties.Name="Replace account key">
+                          <Path Data="{StaticResource Icon.Key}"
+                                Style="{StaticResource PulseIconPath}"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                        </Button>
+                        <Button Style="{StaticResource PulseRowDangerActionButton}"
+                                Margin="2,0,0,0"
+                                Tag="{Binding}"
+                                Click="OnRemoveAccountClick"
+                                ToolTip="Remove account"
+                                AutomationProperties.Name="Remove account">
+                          <Path Data="{StaticResource Icon.Remove}"
+                                Style="{StaticResource PulseIconPath}"
+                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
           </StackPanel>
         </StackPanel>
       </ScrollViewer>
@@ -803,22 +809,11 @@
               Background="{DynamicResource Brush.Surface.Layer}"
               BorderBrush="{DynamicResource Brush.Border.Hairline}"
               BorderThickness="0,1,0,0"
-              Padding="16,8">
-        <Grid>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-          </Grid.ColumnDefinitions>
-          <TextBlock Grid.Column="0"
-                     Text="CPU/RAM ~1 s · GPU ~2 s · Quota varies"
-                     Style="{StaticResource PulseCaptionText}"
-                     VerticalAlignment="Center" />
-          <TextBlock Grid.Column="1"
-                     Text="Esc to close"
-                     Style="{StaticResource PulseCaptionText}"
-                     Margin="8,0,0,0"
-                     VerticalAlignment="Center" />
-        </Grid>
+              Padding="12,6">
+        <TextBlock Text="Esc to close"
+                   Style="{StaticResource PulseCaptionText}"
+                   HorizontalAlignment="Right"
+                   VerticalAlignment="Center" />
       </Border>
     </Grid>
   </Border>

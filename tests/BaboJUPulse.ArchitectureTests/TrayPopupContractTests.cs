@@ -3,34 +3,45 @@ using System.Xml.Linq;
 namespace BaboJUPulse.ArchitectureTests;
 
 /// <summary>
-/// Source-contract checks for the Tray Popup shell. The WPF application assembly cannot
-/// run in the portable test process, so these protect the semantic theme usage, meter
-/// instantiation rules, notice placement, accessible names, and code-behind behavior
-/// that later slices and reviews depend on.
+/// Source-contract checks for the compact Tray Popup shell. The WPF application assembly
+/// cannot run in the portable test process, so these protect the semantic theme usage,
+/// arc and meter instantiation rules, notice placement, accessible names, and code-behind
+/// routing behavior that later slices and reviews depend on.
 /// </summary>
 [Trait("Category", "RepositoryPolicy")]
 public sealed class TrayPopupContractTests
 {
     private const string XamlPath = "src/BaboJUPulse/Tray/TrayPopup.xaml";
     private const string CodePath = "src/BaboJUPulse/Tray/TrayPopup.xaml.cs";
+    private const string ControllerPath = "src/BaboJUPulse/Tray/AccountUiController.cs";
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     [Fact]
-    public void PopupUsesSemanticWindowAndDynamicThemeBrushes()
+    public void PopupUsesSemanticCompactWindowAndDynamicThemeBrushes()
     {
         var text = TrackedFiles.ReadText(XamlPath);
 
         Assert.Contains("Style=\"{StaticResource PulseWindow}\"", text, StringComparison.Ordinal);
-        Assert.Contains("Width=\"420\"", text, StringComparison.Ordinal);
-        Assert.Contains("Height=\"720\"", text, StringComparison.Ordinal);
+        Assert.Contains("Width=\"324\"", text, StringComparison.Ordinal);
+        Assert.Contains("SizeToContent=\"Height\"", text, StringComparison.Ordinal);
+        Assert.Contains("MaxHeight=\"520\"", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Width=\"420\"", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Height=\"720\"", text, StringComparison.Ordinal);
         Assert.Contains("WindowStyle=\"None\"", text, StringComparison.Ordinal);
         Assert.Contains("ResizeMode=\"NoResize\"", text, StringComparison.Ordinal);
         Assert.Contains("ShowInTaskbar=\"False\"", text, StringComparison.Ordinal);
         Assert.Contains("WindowStartupLocation=\"Manual\"", text, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.Name=\"BaboJUPulse Tray Popup\"", text, StringComparison.Ordinal);
         Assert.Contains("DynamicResource Brush.", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("StaticResource Brush.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("SystemColors.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("AllowsTransparency", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Opacity", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("MoreActionsToggle", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Quota.IsConfigured", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("GpuSharedMemory", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("used / total", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Refresh all", text, StringComparison.Ordinal);
 
         var window = LoadXaml().Root;
         Assert.NotNull(window);
@@ -39,7 +50,75 @@ public sealed class TrayPopupContractTests
     }
 
     [Fact]
-    public void ProgressBarsAreOnlyInstantiatedInsideHasMeterTemplates()
+    public void GaugeTilesUseTwoColumnArcLayoutAndReadout()
+    {
+        var document = LoadXaml();
+        var gaugeItems = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "ItemsControl"
+                && element.Attribute("ItemsSource")?.Value == "{Binding Metrics.VisibleMetrics}");
+        var panel = gaugeItems.Descendants()
+            .Single(element => element.Name.LocalName == "UniformGrid");
+        Assert.Equal("2", panel.Attribute("Columns")?.Value);
+
+        var staticTrack = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Path"
+                && element.Attribute("Data")?.Value == "M 12.82,62 A 36,36 0 1 1 75.18,62");
+        Assert.Equal(
+            "{DynamicResource Brush.Meter.Track}",
+            staticTrack.Attribute("Stroke")?.Value);
+        Assert.Equal("6.5", staticTrack.Attribute("StrokeThickness")?.Value);
+        Assert.Equal("Round", staticTrack.Attribute("StrokeStartLineCap")?.Value);
+        Assert.Equal("Round", staticTrack.Attribute("StrokeEndLineCap")?.Value);
+
+        Assert.Contains(
+            document.Descendants(),
+            element => element.Name.LocalName == "TextBlock"
+                && element.Attribute("Text")?.Value == "{Binding CompactValue}");
+        Assert.Contains(
+            document.Descendants(),
+            element => element.Name.LocalName == "TextBlock"
+                && element.Attribute("Text")?.Value == "{Binding ShortLabel}");
+        Assert.Contains(
+            document.Descendants(),
+            element => element.Name.LocalName == "TextBlock"
+                && element.Attribute("Text")?.Value == "{Binding Metrics.EmptyMetricsMessage}");
+    }
+
+    [Fact]
+    public void DynamicArcIsOnlyInstantiatedInsideHasMeterTemplateAndUsesToneColors()
+    {
+        var document = LoadXaml();
+        var arcPath = document.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Path"
+                && element.Attribute("Data")?.Value.Contains(
+                    "ArcGeometryConverter",
+                    StringComparison.Ordinal) == true);
+        var template = arcPath.Ancestors().FirstOrDefault(ancestor => ancestor.Name.LocalName == "DataTemplate");
+        Assert.NotNull(template);
+        var trigger = arcPath.Ancestors().FirstOrDefault(ancestor => ancestor.Name.LocalName == "DataTrigger");
+        Assert.NotNull(trigger);
+        Assert.Equal("{Binding HasMeter}", trigger.Attribute("Binding")?.Value);
+        Assert.Equal("True", trigger.Attribute("Value")?.Value);
+        Assert.Contains("MeterPercent", arcPath.Attribute("Data")?.Value, StringComparison.Ordinal);
+        Assert.Equal("6.5", arcPath.Attribute("StrokeThickness")?.Value);
+        Assert.Equal("Round", arcPath.Attribute("StrokeStartLineCap")?.Value);
+        Assert.Equal("Round", arcPath.Attribute("StrokeEndLineCap")?.Value);
+
+        var tones = arcPath.Descendants()
+            .Where(element => element.Name.LocalName == "DataTrigger")
+            .Select(element => element.Attribute("Value")?.Value)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var tone in new[] { "Normal", "Caution", "Critical", "Stale" })
+        {
+            Assert.Contains(tone, tones);
+        }
+    }
+
+    [Fact]
+    public void ProgressBarsAreOnlyInstantiatedInsideHasPrimaryOrSecondaryMeterTemplates()
     {
         var document = LoadXaml();
         var progressBars = document.Descendants()
@@ -55,41 +134,82 @@ public sealed class TrayPopupContractTests
             var trigger = progressBar.Ancestors()
                 .FirstOrDefault(ancestor => ancestor.Name.LocalName == "DataTrigger");
             Assert.NotNull(trigger);
-            Assert.Equal("{Binding HasMeter}", trigger.Attribute("Binding")?.Value);
+            var binding = trigger.Attribute("Binding")?.Value;
+            Assert.True(
+                binding is "{Binding HasPrimaryMeter}" or "{Binding HasSecondaryMeter}",
+                $"ProgressBar trigger must guard a present meter, but was {binding}.");
             Assert.Equal("True", trigger.Attribute("Value")?.Value);
 
             var value = progressBar.Attribute("Value")?.Value;
             Assert.NotNull(value);
-            Assert.Contains("MeterPercent", value, StringComparison.Ordinal);
+            Assert.True(
+                value.Contains("PrimaryUsedPercent", StringComparison.Ordinal)
+                || value.Contains("SecondaryUsedPercent", StringComparison.Ordinal));
             Assert.Contains("Mode=OneWay", value, StringComparison.Ordinal);
+
+            var style = progressBar.Descendants()
+                .Single(element => element.Name.LocalName == "Style");
+            Assert.Contains(
+                "PulseTwinTrackMeter",
+                style.Attribute("BasedOn")?.Value ?? string.Empty,
+                StringComparison.Ordinal);
         }
 
-        var xaml = TrackedFiles.ReadText(XamlPath);
-        Assert.DoesNotContain("Opacity", xaml, StringComparison.Ordinal);
+        Assert.Contains(
+            document.Descendants(),
+            element => element.Name.LocalName == "DataTrigger"
+                && element.Attribute("Binding")?.Value == "{Binding ShowTwinMeters}"
+                && element.Attribute("Value")?.Value == "True");
+        Assert.Contains(
+            document.Descendants(),
+            element => element.Name.LocalName == "TextBlock"
+                && element.Attribute("Text")?.Value == "{Binding StatusText}");
+        Assert.Contains(
+            document.Descendants(),
+            element => element.Name.LocalName == "TextBlock"
+                && element.Attribute("Text")?.Value == "{Binding PrimaryPercentText}");
+        Assert.Contains(
+            document.Descendants(),
+            element => element.Name.LocalName == "TextBlock"
+                && element.Attribute("Text")?.Value == "{Binding SecondaryPercentText}");
     }
 
     [Fact]
-    public void CollectionAndActionNoticesRemainOutsideConfiguredQuotaCard()
+    public void NoticesRemainOutsideIndividualAccountRows()
     {
         var document = LoadXaml();
-        var configuredCard = document.Descendants()
-            .Single(element => element.Attributes()
-                .Any(attribute => attribute.Value.Contains("Quota.IsConfigured", StringComparison.Ordinal)));
+        var accountList = document.Descendants()
+            .Single(element => element.Name.LocalName == "ListBox");
 
+        var preferencesNotice = document.Descendants()
+            .Single(element => element.Attribute("Text")?.Value == "{Binding PreferencesNotice}");
         var collectionNotice = document.Descendants()
             .Single(element => element.Attribute("Text")?.Value == "{Binding AccountCollectionNoticeText}");
         var actionNotice = document.Descendants()
             .Single(element => element.Attribute("Text")?.Value == "{Binding Quota.NoticeText}");
 
-        Assert.DoesNotContain(collectionNotice, configuredCard.Descendants());
-        Assert.DoesNotContain(actionNotice, configuredCard.Descendants());
+        Assert.DoesNotContain(preferencesNotice, accountList.Descendants());
+        Assert.DoesNotContain(collectionNotice, accountList.Descendants());
+        Assert.DoesNotContain(actionNotice, accountList.Descendants());
 
         var collectionNoticeContainer = collectionNotice.Ancestors()
             .First(ancestor => ancestor.Name.LocalName == "Border");
         var actionNoticeContainer = actionNotice.Ancestors()
             .First(ancestor => ancestor.Name.LocalName == "Border");
-        Assert.Contains("HasAccountCollectionNotice", collectionNoticeContainer.Attribute("Visibility")?.Value, StringComparison.Ordinal);
-        Assert.Contains("Quota.HasNotice", actionNoticeContainer.Attribute("Visibility")?.Value, StringComparison.Ordinal);
+        Assert.Contains(
+            "HasAccountCollectionNotice",
+            collectionNoticeContainer.Attribute("Visibility")?.Value,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Quota.HasNotice",
+            actionNoticeContainer.Attribute("Visibility")?.Value,
+            StringComparison.Ordinal);
+
+        var accountTemplate = accountList.Descendants()
+            .First(element => element.Name.LocalName == "DataTemplate");
+        Assert.DoesNotContain(
+            new[] { preferencesNotice, collectionNotice, actionNotice },
+            notice => accountTemplate.Descendants().Contains(notice));
     }
 
     [Fact]
@@ -111,19 +231,20 @@ public sealed class TrayPopupContractTests
                      "Open startup settings",
                      "Close BaboJUPulse",
                      "Add account",
+                     "Configured accounts",
                      "Refresh quota",
+                     "Rename account alias",
                      "Disable quota monitoring",
                      "Enable quota monitoring",
                      "Rebind account",
                      "Replace account key",
-                     "Rename account alias",
                      "Remove account",
-                     "More account actions",
-                     "Configured accounts",
                  })
         {
             Assert.Contains(expected, accessibleNames);
         }
+
+        Assert.DoesNotContain("More account actions", accessibleNames);
 
         var clickHandlers = elements
             .Select(element => element.Attribute("Click")?.Value)
@@ -138,11 +259,11 @@ public sealed class TrayPopupContractTests
                      "OnCloseClick",
                      "OnAddAccountClick",
                      "OnRefreshQuotaClick",
+                     "OnRenameAccountClick",
                      "OnDisableAccountClick",
                      "OnEnableAccountClick",
                      "OnRebindAccountClick",
                      "OnReplaceKeyClick",
-                     "OnRenameAccountClick",
                      "OnRemoveAccountClick",
                  })
         {
@@ -154,17 +275,53 @@ public sealed class TrayPopupContractTests
             .Where(value => !string.IsNullOrEmpty(value))
             .ToHashSet(StringComparer.Ordinal);
         Assert.Contains("CloseButton", namedElements);
-        Assert.Contains("MoreActionsToggle", namedElements);
+        Assert.DoesNotContain("MoreActionsToggle", namedElements);
 
         var toolTips = elements
             .Select(element => element.Attribute("ToolTip")?.Value)
             .Where(value => !string.IsNullOrEmpty(value))
             .ToHashSet(StringComparer.Ordinal);
-        Assert.Contains("Display and account settings", toolTips);
-        Assert.Contains("Notification settings", toolTips);
-        Assert.Contains("Startup settings", toolTips);
-        Assert.Contains("Close", toolTips);
-        Assert.Contains("Account actions", toolTips);
+        foreach (var expected in new[]
+                 {
+                     "Display and account settings",
+                     "Notification settings",
+                     "Startup settings",
+                     "Close",
+                     "Refresh quota",
+                     "Rename account",
+                     "Disable monitoring",
+                     "Enable monitoring",
+                     "Rebind account",
+                     "Replace account key",
+                     "Remove account",
+                 })
+        {
+            Assert.Contains(expected, toolTips);
+        }
+
+        var actionNames = new[]
+        {
+            "Refresh quota",
+            "Rename account alias",
+            "Disable quota monitoring",
+            "Enable quota monitoring",
+            "Rebind account",
+            "Replace account key",
+            "Remove account",
+        };
+        foreach (var actionName in actionNames)
+        {
+            var button = elements.Single(element =>
+                element.Name.LocalName == "Button"
+                && element.Attribute("AutomationProperties.Name")?.Value == actionName);
+            Assert.Equal("{Binding}", button.Attribute("Tag")?.Value);
+        }
+
+        Assert.Contains(
+            elements,
+            element => element.Name.LocalName == "Button"
+                && element.Attribute("Style")?.Value == "{StaticResource PulseRowDangerActionButton}"
+                && element.Attribute("AutomationProperties.Name")?.Value == "Remove account");
     }
 
     [Fact]
@@ -178,6 +335,10 @@ public sealed class TrayPopupContractTests
         Assert.Equal(
             "{StaticResource PulseListBoxItem}",
             accountList.Attribute("ItemContainerStyle")?.Value);
+        Assert.Equal("{Binding AccountList.Items}", accountList.Attribute("ItemsSource")?.Value);
+        Assert.Equal(
+            "{Binding AccountList.SelectedAccount, Mode=TwoWay}",
+            accountList.Attribute("SelectedItem")?.Value);
         Assert.Equal("36", accountList.Attribute("MinHeight")?.Value);
         Assert.Null(accountList.Attribute("MaxHeight"));
         Assert.Null(accountList.Attribute("ScrollViewer.VerticalScrollBarVisibility"));
@@ -189,54 +350,112 @@ public sealed class TrayPopupContractTests
         var scrollViewer = Assert.Single(scrollViewers);
         Assert.Equal("Auto", scrollViewer.Attribute("VerticalScrollBarVisibility")?.Value);
         Assert.Equal("Disabled", scrollViewer.Attribute("HorizontalScrollBarVisibility")?.Value);
+
+        var accountTemplate = accountList.Descendants()
+            .First(element => element.Name.LocalName == "DataTemplate");
+        var row = accountTemplate.Elements().First();
+        Assert.Equal("Grid", row.Name.LocalName);
+        Assert.Equal("36", row.Attribute("MinHeight")?.Value);
+        Assert.Equal("{Binding TooltipText}", row.Attribute("ToolTip")?.Value);
+        Assert.Equal("{Binding AccessibleName}", row.Attribute("AutomationProperties.Name")?.Value);
+
+        var xaml = TrackedFiles.ReadText(XamlPath);
+        Assert.Contains("IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}", xaml, StringComparison.Ordinal);
+        Assert.Contains("IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Opacity", xaml, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void PopupCodeUses420By720DesiredSizeAndClosesMoreActionsSafely()
+    public void PopupCodeUsesCompactSizeRoutesAccountActionsByQuotaAccountIdAndUnsubscribesOnClosed()
     {
         var source = TrackedFiles.ReadText(CodePath);
         var compact = Compact(source);
 
-        Assert.Contains("privateconstdoubleDesiredWidth=420;", compact, StringComparison.Ordinal);
-        Assert.Contains("privateconstdoubleDesiredHeight=720;", compact, StringComparison.Ordinal);
+        Assert.Contains("privateconstdoubleDesiredWidth=324;", compact, StringComparison.Ordinal);
+        Assert.Contains("privateconstdoubleMaximumHeight=520;", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("MoreActionsToggle", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("CloseMoreActions", compact, StringComparison.Ordinal);
+
+        var positionBody = MethodBody(compact, "PositionNearCursor");
+        Assert.Contains("UpdateLayout();", positionBody, StringComparison.Ordinal);
+        Assert.Contains("Measure(newSize(DesiredWidth,MaximumHeight));", positionBody, StringComparison.Ordinal);
+        Assert.Contains(
+            "Math.Min(MaximumHeight,Math.Max(220,DesiredSize.Height))",
+            positionBody,
+            StringComparison.Ordinal);
+        Assert.Contains("TrayPopupPositioner.Calculate(DesiredWidth,targetHeight)", positionBody, StringComparison.Ordinal);
+        Assert.Contains("Width=bounds.Width;", positionBody, StringComparison.Ordinal);
+        Assert.Contains("MaxHeight=bounds.Height;", positionBody, StringComparison.Ordinal);
+        Assert.Contains("Left=bounds.Left;", positionBody, StringComparison.Ordinal);
+        Assert.Contains("Top=bounds.Top;", positionBody, StringComparison.Ordinal);
 
         var keyHandler = MethodBody(compact, "OnPreviewKeyDown");
-        var escapeGuard = keyHandler.IndexOf("MoreActionsToggle.IsChecked==true", StringComparison.Ordinal);
-        var closeMore = keyHandler.IndexOf("MoreActionsToggle.IsChecked=false", StringComparison.Ordinal);
-        var focusMore = keyHandler.IndexOf("MoreActionsToggle.Focus()", StringComparison.Ordinal);
-        var hidePopup = keyHandler.IndexOf("HidePopup()", StringComparison.Ordinal);
-        Assert.True(escapeGuard >= 0, "Escape must check whether the more-actions strip is open.");
-        Assert.True(closeMore > escapeGuard, "Escape must close the more-actions strip.");
-        Assert.True(focusMore > closeMore, "Escape must return focus to the more-actions toggle.");
-        Assert.True(hidePopup > focusMore, "Escape must only hide the popup after closing the strip.");
+        Assert.Contains("HidePopup();", keyHandler, StringComparison.Ordinal);
         Assert.Contains("e.Handled=true;", keyHandler, StringComparison.Ordinal);
 
         var hideBody = MethodBody(compact, "HidePopup");
-        Assert.Contains("CloseMoreActions();", hideBody, StringComparison.Ordinal);
+        Assert.Contains("Hide();", hideBody, StringComparison.Ordinal);
 
-        foreach (var handler in new[]
+        foreach (var eventName in new[]
                  {
-                     "OnDisableAccountClick",
-                     "OnEnableAccountClick",
-                     "OnRebindAccountClick",
-                     "OnReplaceKeyClick",
-                     "OnRenameAccountClick",
-                     "OnRemoveAccountClick",
+                     "RefreshQuotaRequested",
+                     "DisableAccountRequested",
+                     "EnableAccountRequested",
+                     "RebindAccountRequested",
+                     "ReplaceKeyRequested",
+                     "RenameAccountRequested",
+                     "RemoveAccountRequested",
                  })
         {
-            Assert.Contains("CloseMoreActions();", MethodBody(compact, handler), StringComparison.Ordinal);
+            Assert.Contains(
+                $"EventHandler<AccountActionEventArgs>?{eventName};",
+                compact,
+                StringComparison.Ordinal);
+            Assert.Contains($"On{eventName[..^"Requested".Length]}Click", compact, StringComparison.Ordinal);
         }
 
-        var accountListHandler = MethodBody(compact, "OnAccountListPropertyChanged");
-        Assert.Contains("nameof(AccountListViewModel.SelectedAccount)", accountListHandler, StringComparison.Ordinal);
-        Assert.Contains("CloseMoreActions();", accountListHandler, StringComparison.Ordinal);
+        var raiseBody = MethodBody(compact, "RaiseAccountAction");
+        Assert.Contains("senderisFrameworkElement{Tag:AccountListItemViewModelrow}", raiseBody, StringComparison.Ordinal);
+        Assert.Contains("_viewModel.AccountList.SelectedAccount=row;", raiseBody, StringComparison.Ordinal);
+        Assert.Contains("newAccountActionEventArgs(row.AccountId)", raiseBody, StringComparison.Ordinal);
+
+        Assert.Contains("publicsealedclassAccountActionEventArgs(QuotaAccountIdaccountId):EventArgs", compact, StringComparison.Ordinal);
+        Assert.Contains("publicQuotaAccountIdAccountId{get;}=accountId;", compact, StringComparison.Ordinal);
 
         Assert.Contains("DataContextChanged+=OnDataContextChanged;", compact, StringComparison.Ordinal);
         Assert.Contains("Closed+=OnClosed;", compact, StringComparison.Ordinal);
-        Assert.Contains("AccountList.PropertyChanged+=OnAccountListPropertyChanged;", compact, StringComparison.Ordinal);
-        Assert.Contains("AccountList.PropertyChanged-=OnAccountListPropertyChanged;", compact, StringComparison.Ordinal);
         Assert.Contains("DataContextChanged-=OnDataContextChanged;", compact, StringComparison.Ordinal);
         Assert.Contains("Closed-=OnClosed;", compact, StringComparison.Ordinal);
+        Assert.Contains("DetachViewModel();", MethodBody(compact, "OnClosed"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AccountControllerRoutesEveryAccountActionByEventQuotaAccountId()
+    {
+        var source = TrackedFiles.ReadText(ControllerPath);
+        var compact = Compact(source);
+
+        Assert.Contains(
+            "_viewModel.AccountList.Items.FirstOrDefault(item=>item.AccountId==e.AccountId)",
+            compact,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("SelectedAccount()", compact, StringComparison.Ordinal);
+        Assert.Contains("AntigravityManualRefreshDialog", compact, StringComparison.Ordinal);
+
+        foreach (var handler in new[]
+                 {
+                     "OnRefreshQuotaRequested",
+                     "OnDisableAccountRequested",
+                     "OnEnableAccountRequested",
+                     "OnRebindAccountRequested",
+                     "OnReplaceKeyRequested",
+                     "OnRenameAccountRequested",
+                     "OnRemoveAccountRequested",
+                 })
+        {
+            var signature = $"{handler}(object?sender,AccountActionEventArgse)";
+            Assert.Contains(signature, compact, StringComparison.Ordinal);
+        }
     }
 
     private static XDocument LoadXaml() =>

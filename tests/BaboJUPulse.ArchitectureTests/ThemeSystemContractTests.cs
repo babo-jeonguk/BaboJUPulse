@@ -71,6 +71,8 @@ public sealed class ThemeSystemContractTests
         "PulsePrimaryButton",
         "PulseDangerButton",
         "PulseIconButton",
+        "PulseRowActionButton",
+        "PulseRowDangerActionButton",
         "PulseTextBox",
         "PulsePasswordBox",
         "PulseCheckBox",
@@ -82,6 +84,7 @@ public sealed class ThemeSystemContractTests
         "PulseScrollBar",
         "PulseMetricMeter",
         "PulseQuotaMeter",
+        "PulseTwinTrackMeter",
         "PulseContextMenu",
         "PulseMenuItem",
         "PulseSeparator",
@@ -104,6 +107,10 @@ public sealed class ThemeSystemContractTests
         "Icon.CPU",
         "Icon.RAM",
         "Icon.GPU",
+        "Icon.Rename",
+        "Icon.Key",
+        "Icon.Remove",
+        "Icon.Enable",
     ];
 
     [Fact]

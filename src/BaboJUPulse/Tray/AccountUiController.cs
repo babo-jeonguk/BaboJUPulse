@@ -8,20 +8,17 @@ using BaboJUPulse.Core.Quotas;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Hosts the account dialogs and user intent for the tray popup. Every action captures
-/// the selected **QuotaAccountId** before it awaits, so a later selection change can
-/// never redirect the operation to another **Account**.
+/// Hosts the account dialogs and user intent for the tray popup. Every action resolves
+/// the target **QuotaAccountId** from the invoked row before it awaits, so a later
+/// selection change can never redirect the operation to another **Account**.
 /// </summary>
 internal sealed class AccountUiController : IDisposable
 {
     private readonly AccountManager _accountManager;
-    private readonly ProviderEnrollmentFlow _enrollmentFlow;
-    private readonly AccountOperationFeedback _feedback;
     private readonly TraySecondarySettingsHost _secondarySettings;
-    private readonly Action<Window> _attachDialogTheme;
-    private readonly TrayPopup _popup;
     private readonly TrayPopupViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
+    private readonly AccountActionHost _actions;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly object _lifetimeGate = new();
     private bool _stopped;
@@ -44,21 +41,23 @@ internal sealed class AccountUiController : IDisposable
 
         _accountManager = accountManager;
         _secondarySettings = secondarySettings;
-        _attachDialogTheme = attachDialogTheme;
-        _popup = popup;
         _viewModel = viewModel;
         _dispatcher = dispatcher;
-        _feedback = CreateFeedback(popup);
-        _enrollmentFlow = CreateEnrollmentFlow(popup);
+        _actions = new AccountActionHost(
+            accountManager,
+            popup,
+            attachDialogTheme,
+            ShowMessage,
+            ShowAccountCollectionNotice);
 
-        _popup.AddAccountRequested += OnAddAccountRequested;
-        _popup.RefreshQuotaRequested += OnRefreshQuotaRequested;
-        _popup.DisableAccountRequested += OnDisableAccountRequested;
-        _popup.EnableAccountRequested += OnEnableAccountRequested;
-        _popup.RebindAccountRequested += OnRebindAccountRequested;
-        _popup.ReplaceKeyRequested += OnReplaceKeyRequested;
-        _popup.RenameAccountRequested += OnRenameAccountRequested;
-        _popup.RemoveAccountRequested += OnRemoveAccountRequested;
+        popup.AddAccountRequested += OnAddAccountRequested;
+        popup.RefreshQuotaRequested += OnRefreshQuotaRequested;
+        popup.DisableAccountRequested += OnDisableAccountRequested;
+        popup.EnableAccountRequested += OnEnableAccountRequested;
+        popup.RebindAccountRequested += OnRebindAccountRequested;
+        popup.ReplaceKeyRequested += OnReplaceKeyRequested;
+        popup.RenameAccountRequested += OnRenameAccountRequested;
+        popup.RemoveAccountRequested += OnRemoveAccountRequested;
     }
 
     internal async Task LoadAsync(CancellationToken cancellationToken)
@@ -139,11 +138,6 @@ internal sealed class AccountUiController : IDisposable
         }
     }
 
-    private static AccountOperationFeedback CreateFeedback(TrayPopup owner) => new(owner);
-
-    private ProviderEnrollmentFlow CreateEnrollmentFlow(TrayPopup popup) =>
-        new(_accountManager, popup, _feedback.RunAsync, ShowMessage, _attachDialogTheme);
-
     private async Task ReleaseAccountManagerAfterAsync(Task completion)
     {
         await completion.ConfigureAwait(false);
@@ -165,46 +159,136 @@ internal sealed class AccountUiController : IDisposable
     }
 
     private async void OnAddAccountRequested(object? sender, EventArgs e) =>
+        await _actions.AddAccountAsync(_lifetime.Token).ConfigureAwait(true);
+
+    private async void OnRebindAccountRequested(object? sender, AccountActionEventArgs e)
+    {
+        if (AccountFor(e) is { } account)
+        {
+            await _actions.RebindAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnReplaceKeyRequested(object? sender, AccountActionEventArgs e)
+    {
+        if (AccountFor(e) is { } account)
+        {
+            await _actions.ReplaceKeyAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnRenameAccountRequested(object? sender, AccountActionEventArgs e)
+    {
+        if (AccountFor(e) is { } account)
+        {
+            await _actions.RenameAsync(account.AccountId, account.Alias, _lifetime.Token).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnDisableAccountRequested(object? sender, AccountActionEventArgs e)
+    {
+        if (AccountFor(e) is { } account)
+        {
+            await _actions.DisableAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnEnableAccountRequested(object? sender, AccountActionEventArgs e)
+    {
+        if (AccountFor(e) is { } account)
+        {
+            await _actions.EnableAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnRemoveAccountRequested(object? sender, AccountActionEventArgs e)
+    {
+        if (AccountFor(e) is { } account)
+        {
+            await _actions.RemoveAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+        }
+    }
+
+    private async void OnRefreshQuotaRequested(object? sender, AccountActionEventArgs e)
+    {
+        if (AccountFor(e) is { } account)
+        {
+            await _actions.RefreshAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+        }
+    }
+
+    private AccountListItemViewModel? AccountFor(AccountActionEventArgs e) =>
+        _viewModel.AccountList.Items.FirstOrDefault(item => item.AccountId == e.AccountId);
+}
+
+/// <summary>
+/// Runs account dialogs and manager operations for the tray popup. The caller resolves
+/// the target <see cref="QuotaAccountId"/> from the clicked row before entering here.
+/// </summary>
+internal sealed class AccountActionHost
+{
+    private readonly AccountManager _accountManager;
+    private readonly ProviderEnrollmentFlow _enrollmentFlow;
+    private readonly AccountOperationFeedback _feedback;
+    private readonly TrayPopup _popup;
+    private readonly Action<string> _showMessage;
+    private readonly Action<string> _showAccountCollectionNotice;
+    private readonly Action<Window> _attachDialogTheme;
+
+    internal AccountActionHost(
+        AccountManager accountManager,
+        TrayPopup popup,
+        Action<Window> attachDialogTheme,
+        Action<string> showMessage,
+        Action<string> showAccountCollectionNotice)
+    {
+        _accountManager = accountManager;
+        _popup = popup;
+        _attachDialogTheme = attachDialogTheme;
+        _showMessage = showMessage;
+        _showAccountCollectionNotice = showAccountCollectionNotice;
+        _feedback = new AccountOperationFeedback(popup);
+        _enrollmentFlow = new ProviderEnrollmentFlow(
+            accountManager,
+            popup,
+            _feedback.RunAsync,
+            showMessage,
+            attachDialogTheme);
+    }
+
+    internal async Task AddAccountAsync(CancellationToken cancellationToken) =>
         await AccountAddFlow.AddAccountAsync(
             _accountManager,
             _popup,
-            ShowMessage,
-            ShowAccountCollectionNotice,
+            _showMessage,
+            _showAccountCollectionNotice,
             _enrollmentFlow,
             _attachDialogTheme,
-            _lifetime.Token).ConfigureAwait(true);
+            cancellationToken).ConfigureAwait(true);
 
-    private async void OnRebindAccountRequested(object? sender, EventArgs e)
+    internal async Task RebindAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
     {
-        if (SelectedAccount() is not { } account ||
-            _accountManager.GetConfiguration(account.AccountId) is not { } configuration)
+        if (_accountManager.GetConfiguration(accountId) is not { } configuration)
         {
             return;
         }
 
-        await _enrollmentFlow.RebindAsync(account.AccountId, configuration, _lifetime.Token);
+        await _enrollmentFlow.RebindAsync(accountId, configuration, cancellationToken).ConfigureAwait(true);
     }
 
-    private async void OnReplaceKeyRequested(object? sender, EventArgs e)
+    internal async Task ReplaceKeyAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
     {
-        if (SelectedAccount() is not { } account ||
-            _accountManager.GetConfiguration(account.AccountId) is not { } configuration)
+        if (_accountManager.GetConfiguration(accountId) is not { } configuration)
         {
             return;
         }
 
-        await _enrollmentFlow.ReplaceKeyAsync(account.AccountId, configuration, _lifetime.Token);
+        await _enrollmentFlow.ReplaceKeyAsync(accountId, configuration, cancellationToken).ConfigureAwait(true);
     }
 
-    private async void OnRenameAccountRequested(object? sender, EventArgs e)
+    internal async Task RenameAsync(QuotaAccountId accountId, string alias, CancellationToken cancellationToken)
     {
-        if (SelectedAccount() is not { } account)
-        {
-            return;
-        }
-
-        var accountId = account.AccountId;
-        var dialog = new AccountAliasDialog(account.Alias)
+        var dialog = new AccountAliasDialog(alias)
         {
             Owner = _popup,
         };
@@ -215,55 +299,31 @@ internal sealed class AccountUiController : IDisposable
         }
 
         await _feedback.RunAsync(
-            () => _accountManager.UpdateAliasAsync(accountId, dialog.Alias, _lifetime.Token));
+            () => _accountManager.UpdateAliasAsync(accountId, dialog.Alias, cancellationToken));
     }
 
-    private async void OnDisableAccountRequested(object? sender, EventArgs e)
+    internal async Task DisableAsync(QuotaAccountId accountId, CancellationToken cancellationToken) =>
+        await _feedback.RunAsync(
+            () => _accountManager.DisableAsync(accountId, cancellationToken)).ConfigureAwait(true);
+
+    internal async Task EnableAsync(QuotaAccountId accountId, CancellationToken cancellationToken) =>
+        await _feedback.RunAsync(
+            () => _accountManager.EnableAsync(accountId, cancellationToken)).ConfigureAwait(true);
+
+    internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
     {
-        if (SelectedAccount() is not { } account)
-        {
-            return;
-        }
-
-        var accountId = account.AccountId;
-        await _feedback.RunAsync(() => _accountManager.DisableAsync(accountId, _lifetime.Token));
-    }
-
-    private async void OnEnableAccountRequested(object? sender, EventArgs e)
-    {
-        if (SelectedAccount() is not { } account)
-        {
-            return;
-        }
-
-        var accountId = account.AccountId;
-        await _feedback.RunAsync(() => _accountManager.EnableAsync(accountId, _lifetime.Token));
-    }
-
-    private async void OnRemoveAccountRequested(object? sender, EventArgs e)
-    {
-        if (SelectedAccount() is not { } account)
-        {
-            return;
-        }
-
-        var accountId = account.AccountId;
         if (!AccountRemovalPrompt.Confirm(_popup))
         {
             return;
         }
 
-        await _feedback.RunAsync(() => _accountManager.RemoveAsync(accountId, _lifetime.Token));
+        await _feedback.RunAsync(
+            () => _accountManager.RemoveAsync(accountId, cancellationToken)).ConfigureAwait(true);
     }
 
-    private async void OnRefreshQuotaRequested(object? sender, EventArgs e)
+    internal async Task RefreshAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
     {
-        if (SelectedAccount() is not { } account)
-        {
-            return;
-        }
-
-        var state = _accountManager.GetCurrentState(account.AccountId);
+        var state = _accountManager.GetCurrentState(accountId);
         if (state?.RequiresManualRefreshConfirmation == true)
         {
             var dialog = new AntigravityManualRefreshDialog
@@ -276,24 +336,17 @@ internal sealed class AccountUiController : IDisposable
                 return;
             }
 
-            var confirmation = _accountManager.Refresh
-                .CreateManualRefreshConfirmation(account.AccountId);
+            var confirmation = _accountManager.Refresh.CreateManualRefreshConfirmation(accountId);
             if (confirmation is null ||
-                !_accountManager.Refresh.TryRequestManualRefresh(
-                    account.AccountId,
-                    confirmation))
+                !_accountManager.Refresh.TryRequestManualRefresh(accountId, confirmation))
             {
-                ShowMessage(
+                _showMessage(
                     "Refresh is not available yet. Wait for the current read or the minimum refresh age, then try again.");
             }
 
             return;
         }
 
-        _accountManager.Refresh.TryRequestRefresh(
-            account.AccountId,
-            QuotaRefreshTrigger.Manual);
+        _accountManager.Refresh.TryRequestRefresh(accountId, QuotaRefreshTrigger.Manual);
     }
-
-    private AccountListItemViewModel? SelectedAccount() => _viewModel.AccountList.SelectedAccount;
 }

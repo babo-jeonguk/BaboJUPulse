@@ -240,6 +240,32 @@
     </Style.Triggers>
   </Style>
 
+  <Style x:Key="PulseRowActionButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseIconButton}">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="MinWidth" Value="24" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style x:Key="PulseRowDangerActionButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseRowActionButton}">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
   <Style x:Key="PulseIconToggleButton" TargetType="{x:Type ToggleButton}">
     <Setter Property="FontFamily" Value="{StaticResource Font.UI}" />
     <Setter Property="FontSize" Value="{StaticResource FontSize.Label}" />
@@ -1019,6 +1045,10 @@
 
   <Style x:Key="PulseQuotaMeter" TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource PulseMetricMeter}">
     <Setter Property="Height" Value="6" />
+  </Style>
+
+  <Style x:Key="PulseTwinTrackMeter" TargetType="{x:Type ProgressBar}" BasedOn="{StaticResource PulseMetricMeter}">
+    <Setter Property="Height" Value="5" />
   </Style>
 
   <Style x:Key="PulseContextMenu" TargetType="{x:Type ContextMenu}">

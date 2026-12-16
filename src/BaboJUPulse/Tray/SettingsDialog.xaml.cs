@@ -1,0 +1,45 @@
+using System.Windows;
+using BaboJUPulse.Core.Presentation;
+
+namespace BaboJUPulse.Tray;
+
+/// <summary>
+/// The unified Settings window shell. It binds to one draft and forwards Apply and
+/// lifecycle requests to its view composition, never writing preferences directly.
+/// </summary>
+public partial class SettingsDialog : Window
+{
+    private readonly SettingsDialogView _view;
+
+    internal SettingsDialog(
+        SettingsDraft draft,
+        Action<IReadOnlyList<Guid>> previewAccountOrder,
+        Action restoreAccountOrderPreview)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(previewAccountOrder);
+        ArgumentNullException.ThrowIfNull(restoreAccountOrderPreview);
+
+        InitializeComponent();
+        DataContext = draft;
+        DialogWorkArea.Attach(this);
+        _view = new SettingsDialogView(
+            this,
+            draft,
+            previewAccountOrder,
+            restoreAccountOrderPreview);
+    }
+
+    internal event EventHandler? ApplyRequested;
+
+    internal bool TryBeginBusy() => _view.TryBeginBusy();
+
+    internal void EndBusy(string? announcement) => _view.EndBusy(announcement);
+
+    internal void CloseForShutdown() => _view.CloseForShutdown();
+
+    internal void Announce(string? message) => _view.Announce(message);
+
+    internal void RaiseApplyRequested() =>
+        ApplyRequested?.Invoke(this, EventArgs.Empty);
+}

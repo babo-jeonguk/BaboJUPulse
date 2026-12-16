@@ -14,9 +14,7 @@ public sealed class DialogVisualContractTests
 
     private static readonly string[] DialogNames =
     [
-        "DisplayPreferencesDialog",
-        "NotificationPreferencesDialog",
-        "StartupRegistrationDialog",
+        "SettingsDialog",
         "ProviderChooserDialog",
         "CodexAccountDialog",
         "OpenCodeGoAccountDialog",
@@ -28,7 +26,6 @@ public sealed class DialogVisualContractTests
 
     private static readonly string[] ErrorDialogNames =
     [
-        "NotificationPreferencesDialog",
         "CodexAccountDialog",
         "OpenCodeGoAccountDialog",
         "ClaudeCodeAccountDialog",
@@ -38,35 +35,33 @@ public sealed class DialogVisualContractTests
 
     private static readonly Dictionary<string, string[]> RequiredNamedControls = new(StringComparer.Ordinal)
     {
-        ["DisplayPreferencesDialog"] =
+        ["SettingsDialog"] =
         [
-            "NoticeTextBlock",
+            "CloseButton",
+            "AccountErrorIcon",
             "AccountOrderList",
-        ],
-        ["NotificationPreferencesDialog"] =
-        [
-            "NoticeTextBlock",
-            "EnabledCheckBox",
-            "ResourceCheckBox",
+            "AccountOrderScroll",
+            "NotificationErrorIcon",
+            "NotificationsMasterToggle",
+            "ResourceAlertsToggle",
+            "QuotaAlertsToggle",
             "ResourceHighTextBox",
+            "ResourceHighSlider",
             "ResourceClearTextBox",
-            "QuotaCheckBox",
+            "ResourceClearSlider",
             "QuotaLowTextBox",
+            "QuotaLowSlider",
             "QuotaClearTextBox",
-            "ErrorTextBlock",
-            "ApplyButton",
+            "QuotaClearSlider",
+            "StartupErrorIcon",
+            "StartupWarningIcon",
+            "StartupRepairButton",
+            "StartupToggle",
             "ResetButton",
+            "DirtyIndicator",
             "CancelButton",
-        ],
-        ["StartupRegistrationDialog"] =
-        [
-            "StatusTextBlock",
-            "DetailTextBlock",
-            "ResultTextBlock",
-            "EnableButton",
-            "DisableButton",
-            "RepairButton",
-            "RemoveButton",
+            "ApplyButton",
+            "LiveRegion",
         ],
         ["ProviderChooserDialog"] = ["ProviderComboBox"],
         ["CodexAccountDialog"] =
@@ -195,9 +190,7 @@ public sealed class DialogVisualContractTests
                      "AccountUiController",
                      "AccountAddFlow",
                      "ProviderEnrollmentFlow",
-                     "DisplayPreferencesCoordinator",
-                     "TrayNotificationPreferencesHost",
-                     "TrayStartupRegistrationHost",
+                     "SettingsDialogRunCoordinator",
                  })
         {
             var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{hostName}.cs");
@@ -233,6 +226,199 @@ public sealed class DialogVisualContractTests
                 Assert.Contains(expected, names);
             }
         }
+    }
+
+    [Fact]
+    public void UnifiedSettingsIsTheOnlyCenterScreenDialogAndHasTheApprovedFixedSize()
+    {
+        Assert.Equal(8, DialogNames.Length);
+        var settings = LoadDialogXaml("SettingsDialog");
+        var window = settings.Root;
+        Assert.NotNull(window);
+        Assert.Equal("CenterScreen", window.Attribute("WindowStartupLocation")?.Value);
+        Assert.Equal("940", window.Attribute("Width")?.Value);
+        Assert.Equal("462", window.Attribute("Height")?.Value);
+        Assert.Equal("None", window.Attribute("WindowStyle")?.Value);
+        Assert.Equal("NoResize", window.Attribute("ResizeMode")?.Value);
+        Assert.Equal("False", window.Attribute("ShowInTaskbar")?.Value);
+        Assert.Equal("Settings", window.Attribute("Title")?.Value);
+
+        var centerScreenCount = DialogNames
+            .Select(ReadDialogXaml)
+            .Count(xaml => xaml.Contains("WindowStartupLocation=\"CenterScreen\"", StringComparison.Ordinal));
+        Assert.Equal(1, centerScreenCount);
+        foreach (var dialogName in DialogNames.Where(name => name != "SettingsDialog"))
+        {
+            Assert.Contains(
+                "WindowStartupLocation=\"CenterOwner\"",
+                ReadDialogXaml(dialogName),
+                StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void UnifiedSettingsProvidesFourSynchronizedThresholdPairs()
+    {
+        var elements = LoadDialogXaml("SettingsDialog").Descendants().ToList();
+        var textBoxes = elements.Where(IsThresholdTextBox).ToArray();
+        var sliders = elements.Where(IsThresholdSlider).ToArray();
+
+        Assert.Equal(4, textBoxes.Length);
+        Assert.Equal(4, sliders.Length);
+        Assert.Equal(4, elements.Count(IsSwitch));
+        foreach (var textBox in textBoxes)
+        {
+            AssertThresholdTextBox(textBox);
+        }
+
+        foreach (var slider in sliders)
+        {
+            AssertThresholdSlider(slider);
+        }
+
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        Assert.Contains("box.TextChanged +=", interaction, StringComparison.Ordinal);
+        Assert.Contains("box.LostKeyboardFocus +=", interaction, StringComparison.Ordinal);
+        Assert.Contains("slider.ValueChanged +=", interaction, StringComparison.Ordinal);
+        Assert.Contains("TryNormalizeFocused", interaction, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnifiedSettingsProvidesTogglesGripArrowsAndRepair()
+    {
+        var elements = LoadDialogXaml("SettingsDialog").Descendants().ToList();
+        var names = elements
+            .Select(Named)
+            .Where(name => !string.IsNullOrEmpty(name))
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Contains("AccountDragGrip", names);
+        Assert.Contains("MoveUpButton", names);
+        Assert.Contains("MoveDownButton", names);
+        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs");
+        Assert.Contains("PreviewMouseLeftButtonDown +=", dragSource, StringComparison.Ordinal);
+        Assert.Contains("PreviewMouseMove +=", dragSource, StringComparison.Ordinal);
+        Assert.Contains("DragOver +=", dragSource, StringComparison.Ordinal);
+        Assert.Contains("Drop +=", dragSource, StringComparison.Ordinal);
+        Assert.Contains("OnPreviewMouseLeftButtonDown", dragSource, StringComparison.Ordinal);
+        Assert.Contains(
+            elements,
+            element => element.Name.LocalName == "Button"
+                && element.Attribute("Content")?.Value == "Repair"
+                && element.Attribute("AutomationProperties.Name")?.Value == "Repair startup registration");
+        Assert.Contains(
+            "StartupRepairButton.Click += OnStartupRepairClick",
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs"),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            elements,
+            element => element.Name.LocalName == "TextBlock"
+                && element.Attribute("Text")?.Value == "Start with Windows");
+        Assert.Contains(
+            elements,
+            element => element.Name.LocalName == "TextBlock"
+                && element.Attribute("Text")?.Value == "Launch automatically at sign-in");
+    }
+
+    [Fact]
+    public void AccountOrderDragBehaviorUsesTypedPayloadInsertionLineAndEdgeScroll()
+    {
+        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs");
+        Assert.Contains("DragDrop.DoDragDrop", dragSource, StringComparison.Ordinal);
+        Assert.Contains("DataObject(DragFormat", dragSource, StringComparison.Ordinal);
+        Assert.Contains("AdornerLayer", dragSource, StringComparison.Ordinal);
+        Assert.Contains("SystemParameters.MinimumHorizontalDragDistance", dragSource, StringComparison.Ordinal);
+        Assert.Contains("ScrollToVerticalOffset", dragSource, StringComparison.Ordinal);
+        Assert.Contains(
+            "AccountOrderDragController",
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs"),
+            StringComparison.Ordinal);
+    }
+
+    private static void AssertThresholdTextBox(XElement textBox)
+    {
+        Assert.Contains("RawText", textBox.Attribute("Text")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains("Mode=OneWay", textBox.Attribute("Text")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains(
+            "HelpText",
+            textBox.Attribute("AutomationProperties.HelpText")?.Value ?? string.Empty,
+            StringComparison.Ordinal);
+    }
+
+    private static void AssertThresholdSlider(XElement slider)
+    {
+        Assert.Contains("Minimum", slider.Attribute("Minimum")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains("Maximum", slider.Attribute("Maximum")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains("SliderValue", slider.Attribute("Value")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains("Mode=OneWay", slider.Attribute("Value")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal("1", slider.Attribute("TickFrequency")?.Value);
+        Assert.Equal("True", slider.Attribute("IsSnapToTickEnabled")?.Value);
+        Assert.Contains(
+            "HelpText",
+            slider.Attribute("AutomationProperties.HelpText")?.Value ?? string.Empty,
+            StringComparison.Ordinal);
+    }
+
+    private static bool IsThresholdTextBox(XElement element) =>
+        element.Name.LocalName == "TextBox" &&
+        (element.Attribute("Style")?.Value.Contains("SettingsThresholdTextBox", StringComparison.Ordinal) ?? false);
+
+    private static bool IsThresholdSlider(XElement element) =>
+        element.Name.LocalName == "Slider" &&
+        (element.Attribute("Style")?.Value.Contains("SettingsSliderStyle", StringComparison.Ordinal) ?? false);
+
+    private static bool IsSwitch(XElement element) =>
+        element.Name.LocalName == "ToggleButton" &&
+        (element.Attribute("Style")?.Value.Contains("SettingsSwitchStyle", StringComparison.Ordinal) ?? false);
+
+    [Fact]
+    public void UnifiedSettingsHasNoDisplaySectionVisibleProseOrCallouts()
+    {
+        var xaml = ReadDialogXaml("SettingsDialog");
+        Assert.DoesNotContain("Display", xaml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("PulseCallout", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("PulseErrorCallout", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("TextWrapping=\"Wrap\"", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("All metrics are hidden", xaml, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("metric visibility", xaml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("AutomationProperties.LiveSetting=\"Polite\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.HelpText", xaml, StringComparison.Ordinal);
+        Assert.Contains("ToolTip=", xaml, StringComparison.Ordinal);
+        Assert.Contains("Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"", xaml, StringComparison.Ordinal);
+
+        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml");
+        Assert.DoesNotContain("StaticResource Brush.", styles, StringComparison.Ordinal);
+        Assert.DoesNotContain("SystemColors.", styles, StringComparison.Ordinal);
+        Assert.Contains("SettingsSwitchStyle", styles, StringComparison.Ordinal);
+        Assert.Contains("SettingsSliderStyle", styles, StringComparison.Ordinal);
+        Assert.Contains("SettingsThresholdTextBox", styles, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TraySecondarySettingsHostIsTheSingleSubscriberForAllThreePopupEntries()
+    {
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs");
+        var popup = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TrayPopup.xaml.cs");
+        foreach (var eventName in new[]
+                 {
+                     "SettingsRequested",
+                     "NotificationSettingsRequested",
+                     "StartupRequested",
+                 })
+        {
+            Assert.Contains($"{eventName} +=", source, StringComparison.Ordinal);
+            Assert.Contains($"{eventName} -=", source, StringComparison.Ordinal);
+            Assert.Contains($"{eventName}?.Invoke", popup, StringComparison.Ordinal);
+        }
+
+        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
+        Assert.Contains("Owner = _popup", coordinator, StringComparison.Ordinal);
+        Assert.Contains("CenterScreen", ReadDialogXaml("SettingsDialog"), StringComparison.Ordinal);
+        Assert.Contains("AccountOrderPreview", coordinator, StringComparison.Ordinal);
+        Assert.Contains(
+            "MessageBoxResult.No",
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/StartupConfirmationPrompt.cs"),
+            StringComparison.Ordinal);
     }
 
     private static XDocument LoadDialogXaml(string dialogName) =>

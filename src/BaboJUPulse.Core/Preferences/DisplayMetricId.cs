@@ -70,9 +70,6 @@ public static class DisplayMetricIds
         }
     }
 
-    public static bool IsHeadline(DisplayMetricId metric) =>
-        metric is DisplayMetricId.CpuUtilization or DisplayMetricId.GpuUtilization or DisplayMetricId.RamUsage;
-
     public static string FormatLabel(DisplayMetricId metric) => metric switch
     {
         DisplayMetricId.CpuUtilization => "CPU utilization",

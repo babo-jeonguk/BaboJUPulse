@@ -1,0 +1,174 @@
+using BaboJUPulse.Core.Notifications;
+using BaboJUPulse.Core.Preferences;
+using BaboJUPulse.Core.Presentation;
+
+namespace BaboJUPulse.Tray;
+
+internal sealed record SettingsRecoveryState(
+    bool DisplayRecoveryPending,
+    string? DisplayRecoveryMessage,
+    bool NotificationRecoveryPending,
+    string? NotificationRecoveryMessage);
+
+/// <summary>
+/// Shares the display and notification initial loads and their one-time UI publication.
+/// Invalid or unsupported documents keep their recovery flag and original bytes until an
+/// explicit successful Apply changes them.
+/// </summary>
+internal sealed class SettingsInitialLoadCoordinator
+{
+    private readonly TrayPopupViewModel _viewModel;
+    private readonly DisplayPreferencesSessionController _displaySession;
+    private readonly NotificationPreferencesSession _notificationSession;
+    private readonly Action<NotificationPreferences> _notificationPreferencesApplied;
+    private readonly Action<string> _showMessage;
+    private readonly CoordinatorWorkGate _workGate;
+    private readonly object _gate = new();
+    private Task? _loadTask;
+    private bool _displayRecoveryPending;
+    private string? _displayRecoveryMessage;
+    private bool _notificationRecoveryPending;
+    private string? _notificationRecoveryMessage;
+
+    internal SettingsInitialLoadCoordinator(
+        SettingsCoordinatorContext context,
+        CoordinatorWorkGate workGate)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(workGate);
+
+        _viewModel = context.ViewModel;
+        _displaySession = context.DisplaySession;
+        _notificationSession = context.NotificationSession;
+        _notificationPreferencesApplied = context.NotificationPreferencesApplied;
+        _showMessage = context.ShowMessage;
+        _workGate = workGate;
+    }
+
+    internal async Task EnsureLoadedAsync(CancellationToken cancellationToken)
+    {
+        Task load;
+        lock (_gate)
+        {
+            if (_workGate.IsStopping)
+            {
+                throw new OperationCanceledException("Settings have stopped.");
+            }
+
+            load = _loadTask ??= LoadCoreAsync(cancellationToken);
+        }
+
+        await load.ConfigureAwait(true);
+    }
+
+    internal SettingsRecoveryState CaptureRecoveryState()
+    {
+        lock (_gate)
+        {
+            return new SettingsRecoveryState(
+                _displayRecoveryPending,
+                _displayRecoveryMessage,
+                _notificationRecoveryPending,
+                _notificationRecoveryMessage);
+        }
+    }
+
+    internal void PublishAccountOrder(IReadOnlyList<Guid> accountOrder)
+    {
+        ArgumentNullException.ThrowIfNull(accountOrder);
+        lock (_gate)
+        {
+            _displayRecoveryPending = false;
+            _displayRecoveryMessage = null;
+        }
+
+        _viewModel.AccountList.ApplyAccountOrder(accountOrder);
+        _viewModel.ShowPreferencesNotice(null);
+    }
+
+    internal void PublishNotificationPreferences(NotificationPreferences preferences)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        lock (_gate)
+        {
+            _notificationRecoveryPending = false;
+            _notificationRecoveryMessage = null;
+        }
+
+        _notificationPreferencesApplied(preferences);
+    }
+
+    private async Task LoadCoreAsync(CancellationToken cancellationToken)
+    {
+        await LoadDisplayAsync(cancellationToken).ConfigureAwait(true);
+        await LoadNotificationsAsync(cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task LoadDisplayAsync(CancellationToken cancellationToken)
+    {
+        DisplayPreferencesLoadResult load;
+        try
+        {
+            load = await _displaySession.LoadAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (TrayFailure.IsExpectedStorageFailure(exception))
+        {
+            load = new DisplayPreferencesLoadResult(
+                DisplayPreferences.Default,
+                DisplayPreferencesLoadStatus.Invalid);
+        }
+
+        if (!_displaySession.IsAccepting || _workGate.IsStopping)
+        {
+            return;
+        }
+
+        _viewModel.AccountList.ApplyAccountOrder(load.Preferences.AccountOrder);
+        _viewModel.ShowPreferencesNotice(load.RecoveryMessage);
+        lock (_gate)
+        {
+            _displayRecoveryPending = load.RequiresRecovery;
+            _displayRecoveryMessage = load.RecoveryMessage;
+        }
+    }
+
+    private async Task LoadNotificationsAsync(CancellationToken cancellationToken)
+    {
+        NotificationPreferencesLoadResult load;
+        try
+        {
+            load = await _notificationSession.LoadAsync(cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (TrayFailure.IsExpectedStorageFailure(exception))
+        {
+            load = new NotificationPreferencesLoadResult(
+                NotificationPreferences.Default,
+                NotificationPreferencesLoadStatus.Invalid);
+        }
+
+        if (!_notificationSession.IsAccepting || _workGate.IsStopping)
+        {
+            return;
+        }
+
+        _notificationPreferencesApplied(load.Preferences);
+        lock (_gate)
+        {
+            _notificationRecoveryPending = !string.IsNullOrWhiteSpace(load.RecoveryMessage);
+            _notificationRecoveryMessage = load.RecoveryMessage;
+        }
+
+        if (!string.IsNullOrWhiteSpace(load.RecoveryMessage))
+        {
+            _showMessage(load.RecoveryMessage);
+        }
+    }
+}

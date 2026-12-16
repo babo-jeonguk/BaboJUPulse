@@ -30,6 +30,7 @@ public partial class TrayPopup : Window
         Closing += OnClosing;
         Closed += OnClosed;
         DpiChanged += OnDpiChanged;
+        SizeChanged += OnSizeChanged;
         DataContextChanged += OnDataContextChanged;
     }
 
@@ -67,6 +68,8 @@ public partial class TrayPopup : Window
         _wasActivated = false;
         _canDismissOnDeactivate = false;
         Show();
+        UpdateLayout();
+        PositionNearCursor();
         Activate();
         CloseButton.Focus();
         StartActivationGuard();
@@ -85,7 +88,7 @@ public partial class TrayPopup : Window
         ThemeHelper?.Attach(this, isFlyout: true);
     }
 
-    private void OnDpiChanged(object sender, System.Windows.DpiChangedEventArgs e)
+    private void OnDpiChanged(object sender, EventArgs e)
     {
         if (IsVisible)
         {
@@ -133,6 +136,7 @@ public partial class TrayPopup : Window
     {
         DetachViewModel();
         DataContextChanged -= OnDataContextChanged;
+        SizeChanged -= OnSizeChanged;
         Closed -= OnClosed;
         _activationTimer?.Stop();
         if (_activationTimer is not null)
@@ -236,14 +240,34 @@ public partial class TrayPopup : Window
         }
     }
 
+    private void OnSizeChanged(object sender, EventArgs e)
+    {
+        if (IsVisible)
+        {
+            PositionNearCursor();
+        }
+    }
+
     private void PositionNearCursor()
     {
-        UpdateLayout();
-        Measure(new Size(DesiredWidth, MaximumHeight));
-        var targetHeight = Math.Min(MaximumHeight, Math.Max(220, DesiredSize.Height));
-        var bounds = TrayPopupPositioner.Calculate(DesiredWidth, targetHeight);
-        Width = bounds.Width;
-        MaxHeight = bounds.Height;
+        var maxBounds = TrayPopupPositioner.Calculate(DesiredWidth, MaximumHeight);
+        Width = maxBounds.Width;
+        MaxHeight = maxBounds.Height;
+
+        double effectiveHeight;
+        if (ActualHeight > 0)
+        {
+            effectiveHeight = ActualHeight;
+        }
+        else
+        {
+            UpdateLayout();
+            Measure(new Size(maxBounds.Width, maxBounds.Height));
+            effectiveHeight = Math.Min(maxBounds.Height, Math.Max(220, DesiredSize.Height));
+        }
+
+        effectiveHeight = Math.Min(maxBounds.Height, Math.Max(220, effectiveHeight));
+        var bounds = TrayPopupPositioner.Calculate(maxBounds.Width, effectiveHeight);
         Left = bounds.Left;
         Top = bounds.Top;
     }

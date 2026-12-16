@@ -144,6 +144,10 @@
                             StrokeLineJoin="Round"
                             Fill="Transparent" />
                       <ContentControl Content="{Binding}"
+                                      Width="88"
+                                      Height="88"
+                                      Canvas.Left="0"
+                                      Canvas.Top="0"
                                       HorizontalContentAlignment="Left"
                                       VerticalContentAlignment="Top">
                         <ContentControl.Style>
@@ -157,6 +161,10 @@
                                   <Setter.Value>
                                     <DataTemplate>
                                       <Path Data="{Binding MeterPercent, Converter={StaticResource ArcGeometryConverter}}"
+                                            Width="88"
+                                            Height="88"
+                                            Canvas.Left="0"
+                                            Canvas.Top="0"
                                             StrokeThickness="6.5"
                                             StrokeStartLineCap="Round"
                                             StrokeEndLineCap="Round"
@@ -320,6 +328,7 @@
               <ListBox.ItemTemplate>
                 <DataTemplate>
                   <Grid MinHeight="36"
+                        Background="Transparent"
                         ToolTip="{Binding TooltipText}"
                         AutomationProperties.Name="{Binding AccessibleName}">
                     <Grid.ColumnDefinitions>
@@ -388,7 +397,6 @@
                         </TextBlock>
                       </Grid>
                       <TextBlock Text="{Binding DisplayAlias}"
-                                 ToolTip="{Binding DisplayAlias}"
                                  TextTrimming="CharacterEllipsis"
                                  TextWrapping="NoWrap">
                         <TextBlock.Style>

@@ -106,6 +106,17 @@ public sealed class TrayPopupContractTests
         Assert.Equal("6.5", arcPath.Attribute("StrokeThickness")?.Value);
         Assert.Equal("Round", arcPath.Attribute("StrokeStartLineCap")?.Value);
         Assert.Equal("Round", arcPath.Attribute("StrokeEndLineCap")?.Value);
+        Assert.Equal("88", arcPath.Attribute("Width")?.Value);
+        Assert.Equal("88", arcPath.Attribute("Height")?.Value);
+        Assert.Equal("0", arcPath.Attribute("Canvas.Left")?.Value);
+        Assert.Equal("0", arcPath.Attribute("Canvas.Top")?.Value);
+
+        var arcContent = arcPath.Ancestors()
+            .First(ancestor => ancestor.Name.LocalName == "ContentControl");
+        Assert.Equal("88", arcContent.Attribute("Width")?.Value);
+        Assert.Equal("88", arcContent.Attribute("Height")?.Value);
+        Assert.Equal("0", arcContent.Attribute("Canvas.Left")?.Value);
+        Assert.Equal("0", arcContent.Attribute("Canvas.Top")?.Value);
 
         var tones = arcPath.Descendants()
             .Where(element => element.Name.LocalName == "DataTrigger")
@@ -356,10 +367,12 @@ public sealed class TrayPopupContractTests
         var row = accountTemplate.Elements().First();
         Assert.Equal("Grid", row.Name.LocalName);
         Assert.Equal("36", row.Attribute("MinHeight")?.Value);
+        Assert.Equal("Transparent", row.Attribute("Background")?.Value);
         Assert.Equal("{Binding TooltipText}", row.Attribute("ToolTip")?.Value);
         Assert.Equal("{Binding AccessibleName}", row.Attribute("AutomationProperties.Name")?.Value);
 
         var xaml = TrackedFiles.ReadText(XamlPath);
+        Assert.DoesNotContain("ToolTip=\"{Binding DisplayAlias}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}", xaml, StringComparison.Ordinal);
         Assert.Contains("IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Opacity", xaml, StringComparison.Ordinal);
@@ -377,17 +390,42 @@ public sealed class TrayPopupContractTests
         Assert.DoesNotContain("CloseMoreActions", compact, StringComparison.Ordinal);
 
         var positionBody = MethodBody(compact, "PositionNearCursor");
-        Assert.Contains("UpdateLayout();", positionBody, StringComparison.Ordinal);
-        Assert.Contains("Measure(newSize(DesiredWidth,MaximumHeight));", positionBody, StringComparison.Ordinal);
         Assert.Contains(
-            "Math.Min(MaximumHeight,Math.Max(220,DesiredSize.Height))",
+            "maxBounds=TrayPopupPositioner.Calculate(DesiredWidth,MaximumHeight);",
             positionBody,
             StringComparison.Ordinal);
-        Assert.Contains("TrayPopupPositioner.Calculate(DesiredWidth,targetHeight)", positionBody, StringComparison.Ordinal);
-        Assert.Contains("Width=bounds.Width;", positionBody, StringComparison.Ordinal);
-        Assert.Contains("MaxHeight=bounds.Height;", positionBody, StringComparison.Ordinal);
+        Assert.Contains("Width=maxBounds.Width;", positionBody, StringComparison.Ordinal);
+        Assert.Contains("MaxHeight=maxBounds.Height;", positionBody, StringComparison.Ordinal);
+        Assert.Contains("ActualHeight>0", positionBody, StringComparison.Ordinal);
+        Assert.Contains("Measure(newSize(maxBounds.Width,maxBounds.Height));", positionBody, StringComparison.Ordinal);
+        Assert.Contains(
+            "Math.Min(maxBounds.Height,Math.Max(220,DesiredSize.Height))",
+            positionBody,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Math.Min(maxBounds.Height,Math.Max(220,effectiveHeight))",
+            positionBody,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "TrayPopupPositioner.Calculate(maxBounds.Width,effectiveHeight)",
+            positionBody,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("MaxHeight=bounds.Height;", positionBody, StringComparison.Ordinal);
         Assert.Contains("Left=bounds.Left;", positionBody, StringComparison.Ordinal);
         Assert.Contains("Top=bounds.Top;", positionBody, StringComparison.Ordinal);
+
+        var showBody = MethodBody(compact, "ShowNearCursor");
+        var firstPosition = showBody.IndexOf("PositionNearCursor();", StringComparison.Ordinal);
+        var showIndex = showBody.IndexOf("Show();", StringComparison.Ordinal);
+        var updateLayout = showBody.IndexOf("UpdateLayout();", StringComparison.Ordinal);
+        var secondPosition = showBody.IndexOf(
+            "PositionNearCursor();",
+            firstPosition + "PositionNearCursor();".Length,
+            StringComparison.Ordinal);
+        Assert.True(firstPosition >= 0, "ShowNearCursor must position before showing.");
+        Assert.True(showIndex > firstPosition, "ShowNearCursor must show after initial positioning.");
+        Assert.True(updateLayout > showIndex, "ShowNearCursor must update layout after showing.");
+        Assert.True(secondPosition > updateLayout, "ShowNearCursor must reposition after the first layout pass.");
 
         var keyHandler = MethodBody(compact, "OnPreviewKeyDown");
         Assert.Contains("HidePopup();", keyHandler, StringComparison.Ordinal);
@@ -423,10 +461,16 @@ public sealed class TrayPopupContractTests
         Assert.Contains("publicQuotaAccountIdAccountId{get;}=accountId;", compact, StringComparison.Ordinal);
 
         Assert.Contains("DataContextChanged+=OnDataContextChanged;", compact, StringComparison.Ordinal);
+        Assert.Contains("SizeChanged+=OnSizeChanged;", compact, StringComparison.Ordinal);
         Assert.Contains("Closed+=OnClosed;", compact, StringComparison.Ordinal);
         Assert.Contains("DataContextChanged-=OnDataContextChanged;", compact, StringComparison.Ordinal);
+        Assert.Contains("SizeChanged-=OnSizeChanged;", compact, StringComparison.Ordinal);
         Assert.Contains("Closed-=OnClosed;", compact, StringComparison.Ordinal);
+        var sizeChangedBody = MethodBody(compact, "OnSizeChanged");
+        Assert.Contains("IsVisible", sizeChangedBody, StringComparison.Ordinal);
+        Assert.Contains("PositionNearCursor();", sizeChangedBody, StringComparison.Ordinal);
         Assert.Contains("DetachViewModel();", MethodBody(compact, "OnClosed"), StringComparison.Ordinal);
+        Assert.Contains("SizeChanged-=OnSizeChanged;", MethodBody(compact, "OnClosed"), StringComparison.Ordinal);
     }
 
     [Fact]

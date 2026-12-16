@@ -242,7 +242,7 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
         var draft = new DisplayPreferencesDraft(
             DisplayPreferences.Default with { AccountOrder = [first, second] },
             accounts);
-        Assert.True(draft.MoveAccountUp(1));
+        Assert.True(draft.MoveAccountUp(second));
         var result = await session.CommitAsync(
             draft,
             new AccountOrderSnapshot(accounts, IsAuthoritative: true),
@@ -272,7 +272,7 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
         var draft = new DisplayPreferencesDraft(
             DisplayPreferences.Default with { AccountOrder = [first, second] },
             accounts);
-        Assert.True(draft.MoveAccountUp(1));
+        Assert.True(draft.MoveAccountUp(second));
         var snapshot = new AccountOrderSnapshot(accounts, IsAuthoritative: true);
 
         var result = await session.CommitAsync(draft, snapshot, CancellationToken.None);

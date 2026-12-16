@@ -98,8 +98,8 @@ public sealed class DisplayPreferencesTests
         };
         var draft = new DisplayPreferencesDraft(applied, Accounts(first, second));
 
-        Assert.True(draft.MoveAccountUp(1));
-        Assert.False(draft.MoveAccountUp(0));
+        Assert.True(draft.MoveAccountUp(second));
+        Assert.False(draft.MoveAccountUp(second));
 
         var built = draft.Build(applied.AccountOrder, Accounts(first, second), true);
 
@@ -107,6 +107,75 @@ public sealed class DisplayPreferencesTests
         Assert.Equal([second, first], built.AccountOrder);
         Assert.Equal([first, second], applied.AccountOrder);
         Assert.False(applied.Metrics[0].Visible);
+    }
+
+    [Fact]
+    public void MoveAccountUsesRemovalAdjustedSlotsAndRejectsInvalidOrNoOpBeforeClearingReset()
+    {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var third = Guid.Parse("00000000-0000-0000-0000-000000000003");
+        var draft = new DisplayPreferencesDraft(
+            DisplayPreferences.Default with { AccountOrder = [first, second, third] },
+            Accounts(first, second, third));
+        draft.ResetToDefaults(Accounts(first, second, third));
+        Assert.Equal([first, second, third], draft.AccountOrderIds);
+
+        Assert.False(draft.MoveAccount(Guid.NewGuid(), 0));
+        Assert.False(draft.MoveAccount(first, -1));
+        Assert.False(draft.MoveAccount(first, 4));
+        Assert.False(draft.MoveAccount(first, 0));
+        Assert.False(draft.MoveAccount(first, 1));
+        Assert.True(draft.ResetRequested);
+
+        Assert.True(draft.MoveAccount(first, 3));
+        Assert.Equal([second, third, first], draft.AccountOrderIds);
+        Assert.False(draft.ResetRequested);
+
+        Assert.True(draft.MoveAccount(first, 0));
+        Assert.Equal([first, second, third], draft.AccountOrderIds);
+        Assert.False(draft.MoveAccount(first, 1));
+    }
+
+    [Fact]
+    public void AccountOrderDraftIsDirtyOnlyForReconciledVisibleOrderResetOrExplicitReset()
+    {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var applied = DisplayPreferences.Default with { AccountOrder = [first, second] };
+        var draft = new DisplayPreferencesDraft(applied, Accounts(first, second));
+
+        Assert.False(draft.IsDirty);
+        Assert.True(draft.MoveAccountUp(second));
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.MoveAccountUp(first));
+        Assert.False(draft.IsDirty);
+
+        draft.ResetToDefaults(Accounts(first, second));
+        Assert.True(draft.ResetRequested);
+        Assert.True(draft.IsDirty);
+
+        draft.ResetToApplied(applied, Accounts(first, second));
+        Assert.False(draft.ResetRequested);
+        Assert.False(draft.IsDirty);
+    }
+
+    [Fact]
+    public void AccountOrderEntryCarriesSafeRecoverableAndDisabledBadges()
+    {
+        var id = Guid.Parse("11111111-0000-0000-0000-000000000001");
+        var disabled = new AccountOrderEntry(id, "Codex", "Studio", Enabled: false);
+        var recoverable = new AccountOrderEntry(id, "Codex", "Archive", Enabled: false, IsRecoverable: true);
+
+        Assert.Equal("Off", disabled.StatusTag);
+        Assert.True(disabled.HasStatusTag);
+        Assert.Equal("Recoverable", recoverable.StatusTag);
+        Assert.Contains("recoverable", recoverable.AccessibleName, StringComparison.Ordinal);
+        Assert.Contains("recoverable", recoverable.TooltipText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("pending", recoverable.TooltipText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("\\", recoverable.TooltipText, StringComparison.Ordinal);
+        Assert.Contains("Codex", disabled.TooltipText, StringComparison.Ordinal);
+        Assert.Contains("Studio", disabled.TooltipText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -168,14 +237,14 @@ public sealed class DisplayPreferencesTests
         draft.ResetToDefaults(Accounts(first, second));
         Assert.True(draft.ResetRequested);
 
-        Assert.True(draft.MoveAccountDown(0));
+        Assert.True(draft.MoveAccountDown(first));
         Assert.False(draft.ResetRequested);
         var built = draft.Build([second, first], Accounts(first, second), true);
         Assert.Equal([second, first], built.AccountOrder);
 
         draft.ResetToDefaults(Accounts(first, second));
         Assert.True(draft.ResetRequested);
-        Assert.False(draft.MoveAccountUp(0));
+        Assert.False(draft.MoveAccountUp(first));
         Assert.True(draft.ResetRequested);
     }
 
@@ -211,7 +280,7 @@ public sealed class DisplayPreferencesTests
             AccountOrder = [second, first],
         };
         var draft = new DisplayPreferencesDraft(applied, Accounts(first, second));
-        Assert.True(draft.MoveAccountDown(0));
+        Assert.True(draft.MoveAccountDown(second));
 
         draft.ResetToDefaults(Accounts(first, second));
 

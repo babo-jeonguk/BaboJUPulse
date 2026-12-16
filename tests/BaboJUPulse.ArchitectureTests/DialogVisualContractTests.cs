@@ -41,7 +41,6 @@ public sealed class DialogVisualContractTests
         ["DisplayPreferencesDialog"] =
         [
             "NoticeTextBlock",
-            "MetricsList",
             "AccountOrderList",
         ],
         ["NotificationPreferencesDialog"] =

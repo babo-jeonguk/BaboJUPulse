@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using BaboJUPulse.Core.Preferences;
 
 namespace BaboJUPulse.Core.Presentation;
@@ -34,13 +35,35 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
     public string Label
     {
         get => _label;
-        private set => SetField(ref _label, value);
+        private set
+        {
+            if (SetField(ref _label, value))
+            {
+                RaisePropertyChanged(nameof(TooltipText));
+            }
+        }
     }
+
+    public string ShortLabel => Id switch
+    {
+        DisplayMetricId.CpuUtilization => "CPU",
+        DisplayMetricId.RamUsage => "RAM",
+        DisplayMetricId.GpuUtilization => "GPU",
+        DisplayMetricId.GpuDedicatedMemory => "GPU DED",
+        _ => Label,
+    };
 
     public string Value
     {
         get => _value;
-        private set => SetField(ref _value, value);
+        private set
+        {
+            if (SetField(ref _value, value))
+            {
+                RaisePropertyChanged(nameof(CompactValue));
+                RaisePropertyChanged(nameof(TooltipText));
+            }
+        }
     }
 
     public string Detail
@@ -50,7 +73,8 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _detail, value))
             {
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasDetail)));
+                RaisePropertyChanged(nameof(HasDetail));
+                RaisePropertyChanged(nameof(TooltipText));
             }
         }
     }
@@ -62,8 +86,9 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _status, value))
             {
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasStatus)));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowInlineStatus)));
+                RaisePropertyChanged(nameof(HasStatus));
+                RaisePropertyChanged(nameof(ShowInlineStatus));
+                RaisePropertyChanged(nameof(TooltipText));
             }
         }
     }
@@ -75,7 +100,8 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _retained, value))
             {
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasRetained)));
+                RaisePropertyChanged(nameof(HasRetained));
+                RaisePropertyChanged(nameof(TooltipText));
             }
         }
     }
@@ -105,7 +131,10 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _meterPercent, value))
             {
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasMeter)));
+                RaisePropertyChanged(nameof(HasMeter));
+                RaisePropertyChanged(nameof(CompactValue));
+                RaisePropertyChanged(nameof(Tone));
+                RaisePropertyChanged(nameof(TooltipText));
             }
         }
     }
@@ -119,8 +148,10 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
         {
             if (SetField(ref _visualState, value))
             {
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Tone)));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ShowInlineStatus)));
+                RaisePropertyChanged(nameof(Tone));
+                RaisePropertyChanged(nameof(ShowInlineStatus));
+                RaisePropertyChanged(nameof(CompactValue));
+                RaisePropertyChanged(nameof(TooltipText));
             }
         }
     }
@@ -139,10 +170,50 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
 
     public PresentationTone Tone => VisualState switch
     {
-        MetricVisualState.Saturated or MetricVisualState.Unsupported or MetricVisualState.Unavailable => PresentationTone.Caution,
+        MetricVisualState.Current when MeterPercent is double percent => UsageColorScale.GetTone(percent),
+        MetricVisualState.Saturated => PresentationTone.Critical,
         MetricVisualState.Stale => PresentationTone.Stale,
+        MetricVisualState.Unsupported or MetricVisualState.Unavailable => PresentationTone.Caution,
         _ => PresentationTone.Normal,
     };
+
+    public string CompactValue => VisualState switch
+    {
+        MetricVisualState.Current when MeterPercent is double percent =>
+            string.Create(CultureInfo.CurrentCulture, $"{Math.Round(percent):0}%"),
+        MetricVisualState.Saturated => "100%",
+        MetricVisualState.Stale => "Stale",
+        MetricVisualState.WarmingUp or MetricVisualState.Starting => "Warming",
+        MetricVisualState.Unsupported or MetricVisualState.Unavailable => "N/A",
+        _ => Value,
+    };
+
+    public string TooltipText
+    {
+        get
+        {
+            var lines = new List<string>(5)
+            {
+                $"{Label}: {Value}",
+            };
+            if (HasDetail)
+            {
+                lines.Add(Detail);
+            }
+
+            if (HasStatus)
+            {
+                lines.Add(Status);
+            }
+
+            if (HasRetained)
+            {
+                lines.Add(Retained);
+            }
+
+            return string.Join("\n", lines);
+        }
+    }
 
     public bool ShowInlineStatus => HasStatus && VisualState != MetricVisualState.Current;
 
@@ -209,6 +280,9 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
         return true;
     }
+
+    private void RaisePropertyChanged(string propertyName) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     private bool SetField(ref DateTimeOffset? field, DateTimeOffset? value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {

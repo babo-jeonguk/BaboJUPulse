@@ -14,6 +14,10 @@
   <Geometry x:Key="Icon.CPU">M3.5,3.5 H12.5 V12.5 H3.5 Z M6,6 H10 V10 H6 Z M6,1.5 V3.5 M10,1.5 V3.5 M6,12.5 V14.5 M10,12.5 V14.5 M1.5,6 H3.5 M1.5,10 H3.5 M12.5,6 H14.5 M12.5,10 H14.5</Geometry>
   <Geometry x:Key="Icon.RAM">M1.5,4 H14.5 V11 H1.5 Z M4,6 V9 M8,6 V9 M12,6 V9 M4,11 V13 M7,11 V13 M10,11 V13 M13,11 V13</Geometry>
   <Geometry x:Key="Icon.GPU">M1.5,3.5 H14.5 V11.5 H1.5 Z M10,7.5 A2.5,2.5 0 1 1 5,7.5 A2.5,2.5 0 1 1 10,7.5 Z M4,11.5 V13.5 H11 V11.5 M12,6 V9</Geometry>
+  <Geometry x:Key="Icon.Rename">M2.5,13.5 L3.2,10.6 L10.8,3 L13,5.2 L5.4,12.8 Z M9.8,4 L12,6.2</Geometry>
+  <Geometry x:Key="Icon.Key">M7.7,8 A2.7,2.7 0 1 1 2.3,8 A2.7,2.7 0 1 1 7.7,8 Z M7.7,8 H14 M11,8 V10.5 M13.5,8 V10</Geometry>
+  <Geometry x:Key="Icon.Remove">M3.5,4.5 H12.5 M6.5,4.5 V3 H9.5 V4.5 M4.5,4.5 L5.2,13.5 H10.8 L11.5,4.5 M6.8,7 V11 M9.2,7 V11</Geometry>
+  <Geometry x:Key="Icon.Enable">M5.5,3.5 L12.5,8 L5.5,12.5 Z</Geometry>
 
   <Style x:Key="PulseIconPath" TargetType="{x:Type Path}">
     <Setter Property="Width" Value="16" />

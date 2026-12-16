@@ -94,7 +94,7 @@ public sealed class DisplayPreferencesTests
 
         var built = draft.Build(applied.AccountOrder, Accounts(first, second), true);
 
-        Assert.Equal(DisplayMetricId.GpuUtilization, built.Metrics[0].Id);
+        Assert.Equal(DisplayMetricId.RamUsage, built.Metrics[0].Id);
         Assert.Equal(DisplayMetricId.CpuUtilization, built.Metrics[1].Id);
         Assert.Equal([second, first], built.AccountOrder);
         Assert.Equal(DisplayMetricId.CpuUtilization, applied.Metrics[0].Id);
@@ -109,8 +109,8 @@ public sealed class DisplayPreferencesTests
         {
             Metrics =
             [
-                new DisplayMetricPreference(DisplayMetricId.CpuUtilization, Visible: true),
                 new DisplayMetricPreference(DisplayMetricId.RamUsage, Visible: true),
+                new DisplayMetricPreference(DisplayMetricId.CpuUtilization, Visible: true),
                 .. DisplayMetricIds.DefaultOrder
                     .Where(metric => metric is not (DisplayMetricId.CpuUtilization or DisplayMetricId.RamUsage))
                     .Select(metric => new DisplayMetricPreference(metric, Visible: true)),
@@ -261,7 +261,6 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
             [
                 new DisplayMetricPreference(DisplayMetricId.RamUsage, Visible: true),
                 new DisplayMetricPreference(DisplayMetricId.CpuUtilization, Visible: false),
-                new DisplayMetricPreference(DisplayMetricId.GpuSharedMemory, Visible: true),
                 new DisplayMetricPreference(DisplayMetricId.GpuDedicatedMemory, Visible: false),
                 new DisplayMetricPreference(DisplayMetricId.GpuUtilization, Visible: true),
             ],
@@ -320,6 +319,29 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
 
         Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
         Assert.True(new FileInfo(_store.FilePath).Length > DisplayPreferencesStore.MaximumFileBytes);
+    }
+
+    [Fact]
+    public async Task LegacyFiveMetricFileLoadsAsNormalizedFourMetricsWithoutRecovery()
+    {
+        const string json = """
+            {"version":1,"metrics":[{"id":"ramUsage","visible":true},{"id":"cpuUtilization","visible":false},{"id":"gpuSharedMemory","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":false}],"accountOrder":[]}
+            """;
+        await File.WriteAllTextAsync(_store.FilePath, json);
+
+        var load = await _store.LoadAsync(CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesLoadStatus.Valid, load.Status);
+        Assert.False(load.RequiresRecovery);
+        Assert.Null(load.RecoveryMessage);
+        Assert.Equal(
+            [
+                new DisplayMetricPreference(DisplayMetricId.RamUsage, Visible: true),
+                new DisplayMetricPreference(DisplayMetricId.CpuUtilization, Visible: false),
+                new DisplayMetricPreference(DisplayMetricId.GpuUtilization, Visible: true),
+                new DisplayMetricPreference(DisplayMetricId.GpuDedicatedMemory, Visible: false),
+            ],
+            load.Preferences.Metrics);
     }
 
     [Theory]

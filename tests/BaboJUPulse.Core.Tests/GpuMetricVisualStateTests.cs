@@ -12,7 +12,7 @@ public sealed class GpuMetricVisualStateTests
     private static readonly TimeSpan GpuExpiry = TimeSpan.FromSeconds(6);
 
     [Fact]
-    public void FreshGpuReadingsExposeMetersAndSharedHasNoMeter()
+    public void FreshGpuReadingsExposeMetersAndExcludeSharedRow()
     {
         var time = new ManualTimeProvider(Start);
         var viewModel = CreateViewModel(time);
@@ -33,16 +33,15 @@ public sealed class GpuMetricVisualStateTests
         var dedicated = Row(viewModel, DisplayMetricId.GpuDedicatedMemory);
         AssertMeter(dedicated, 12.5d);
         Assert.Equal(MetricVisualState.Current, dedicated.VisualState);
+        Assert.Equal("12.5%", dedicated.Value);
+        Assert.Contains("Dedicated 128.0 MiB / 1.0 GiB (12.5%)", dedicated.Detail, StringComparison.Ordinal);
         Assert.Equal(Start, dedicated.ObservedAt);
         Assert.False(dedicated.IsRetained);
 
-        var shared = Row(viewModel, DisplayMetricId.GpuSharedMemory);
-        Assert.False(shared.HasMeter);
-        Assert.Null(shared.MeterPercent);
-        Assert.Equal(MetricVisualState.Current, shared.VisualState);
-        Assert.Equal(PresentationTone.Normal, shared.Tone);
-        Assert.Equal(Start, shared.ObservedAt);
-        Assert.False(shared.IsRetained);
+        Assert.Equal(4, viewModel.Metrics.VisibleMetrics.Count);
+        Assert.DoesNotContain(
+            viewModel.Metrics.VisibleMetrics,
+            metric => metric.Id == DisplayMetricId.GpuSharedMemory);
     }
 
     [Fact]
@@ -77,13 +76,7 @@ public sealed class GpuMetricVisualStateTests
         Assert.True(dedicated.IsRetained);
         Assert.Equal(retainedAt, dedicated.ObservedAt);
         Assert.True(dedicated.ShowInlineStatus);
-
-        var shared = Row(viewModel, DisplayMetricId.GpuSharedMemory);
-        Assert.Equal(MetricVisualState.Unavailable, shared.VisualState);
-        Assert.Equal(PresentationTone.Caution, shared.Tone);
-        Assert.False(shared.HasMeter);
-        Assert.False(shared.IsRetained);
-        Assert.Null(shared.ObservedAt);
+        Assert.Equal("Unsupported", dedicated.Value);
 
         viewModel.UpdateGpu(GpuTestSupport.GpuUnsupported(GpuUnavailableReason.NoHardwareAdapter));
         Assert.Equal(MetricVisualState.Unsupported, utilization.VisualState);
@@ -91,8 +84,7 @@ public sealed class GpuMetricVisualStateTests
         Assert.Null(utilization.ObservedAt);
         Assert.Equal(MetricVisualState.Unsupported, dedicated.VisualState);
         Assert.False(dedicated.IsRetained);
-        Assert.Equal(MetricVisualState.Unsupported, shared.VisualState);
-        Assert.False(shared.IsRetained);
+        Assert.Equal("Unsupported", dedicated.Value);
     }
 
     [Fact]
@@ -101,7 +93,6 @@ public sealed class GpuMetricVisualStateTests
         var time = new ManualTimeProvider(Start);
         var viewModel = CreateViewModel(time);
         var dedicated = Row(viewModel, DisplayMetricId.GpuDedicatedMemory);
-        var shared = Row(viewModel, DisplayMetricId.GpuSharedMemory);
 
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(
             10,
@@ -110,8 +101,8 @@ public sealed class GpuMetricVisualStateTests
             sharedUsed: 512 * GpuTestSupport.Mebibyte));
         AssertMeter(dedicated, 12.5d);
         Assert.Equal(MetricVisualState.Current, dedicated.VisualState);
+        Assert.Equal("12.5%", dedicated.Value);
         Assert.False(dedicated.IsRetained);
-        Assert.False(shared.HasMeter);
 
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(
             10,
@@ -121,8 +112,8 @@ public sealed class GpuMetricVisualStateTests
         Assert.False(dedicated.HasMeter);
         Assert.Null(dedicated.MeterPercent);
         Assert.Equal(MetricVisualState.Current, dedicated.VisualState);
+        Assert.Equal("Capacity unknown", dedicated.Value);
         Assert.Equal(Start, dedicated.ObservedAt);
-        Assert.False(shared.HasMeter);
 
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(
             10,
@@ -132,6 +123,7 @@ public sealed class GpuMetricVisualStateTests
         Assert.False(dedicated.HasMeter);
         Assert.Null(dedicated.MeterPercent);
         Assert.Equal(MetricVisualState.Current, dedicated.VisualState);
+        Assert.Equal("Unavailable", dedicated.Value);
     }
 
     [Fact]
@@ -156,7 +148,8 @@ public sealed class GpuMetricVisualStateTests
         var utilization = Row(viewModel, DisplayMetricId.GpuUtilization);
         AssertMeter(utilization, 100d);
         Assert.Equal(MetricVisualState.Saturated, utilization.VisualState);
-        Assert.Equal(PresentationTone.Caution, utilization.Tone);
+        Assert.Equal(PresentationTone.Critical, utilization.Tone);
+        Assert.Equal("100%", utilization.CompactValue);
         Assert.True(utilization.ShowInlineStatus);
         Assert.Equal(Start, utilization.ObservedAt);
         Assert.False(utilization.IsRetained);
@@ -167,18 +160,11 @@ public sealed class GpuMetricVisualStateTests
         Assert.Null(dedicated.MeterPercent);
         Assert.Equal(MetricVisualState.Stale, dedicated.VisualState);
         Assert.Equal(PresentationTone.Stale, dedicated.Tone);
+        Assert.Equal("Stale", dedicated.Value);
+        Assert.Equal("Stale", dedicated.CompactValue);
         Assert.True(dedicated.ShowInlineStatus);
         Assert.Equal(staleAt, dedicated.ObservedAt);
         Assert.True(dedicated.IsRetained);
-
-        var shared = Row(viewModel, DisplayMetricId.GpuSharedMemory);
-        Assert.False(shared.HasMeter);
-        Assert.Null(shared.MeterPercent);
-        Assert.Equal(MetricVisualState.Current, shared.VisualState);
-        Assert.Equal(PresentationTone.Normal, shared.Tone);
-        Assert.False(shared.ShowInlineStatus);
-        Assert.Equal(Start, shared.ObservedAt);
-        Assert.False(shared.IsRetained);
     }
 
     [Fact]
@@ -214,23 +200,16 @@ public sealed class GpuMetricVisualStateTests
 
         var dedicated = Row(viewModel, DisplayMetricId.GpuDedicatedMemory);
         Assert.Equal("Dedicated GPU memory", dedicated.Label);
-        Assert.Equal("Dedicated 128.0 MiB / 1.0 GiB (12.5%)", dedicated.Value);
-        Assert.Equal("Intel UHD Graphics", dedicated.Detail);
+        Assert.Equal("12.5%", dedicated.Value);
+        Assert.Equal(
+            "Intel UHD Graphics\nDedicated 128.0 MiB / 1.0 GiB (12.5%)",
+            dedicated.Detail);
         Assert.Equal($"Dedicated observed {clock}", dedicated.Status);
         Assert.Empty(dedicated.Retained);
         Assert.Equal(
             $"Intel UHD Graphics. Dedicated GPU memory. Dedicated 128.0 MiB / 1.0 GiB (12.5%). Dedicated observed {clock}",
             dedicated.AccessibleName);
-
-        var shared = Row(viewModel, DisplayMetricId.GpuSharedMemory);
-        Assert.Equal("Shared GPU memory", shared.Label);
-        Assert.Equal("Shared 512.0 MiB", shared.Value);
-        Assert.Equal("Intel UHD Graphics", shared.Detail);
-        Assert.Equal($"Shared observed {clock}", shared.Status);
-        Assert.Empty(shared.Retained);
-        Assert.Equal(
-            $"Intel UHD Graphics. Shared GPU memory. Shared 512.0 MiB. Shared observed {clock}",
-            shared.AccessibleName);
+        Assert.Contains("Shared 512.0 MiB", viewModel.GpuDetail, StringComparison.Ordinal);
     }
 
     private static TrayPopupViewModel CreateViewModel(ManualTimeProvider time) =>

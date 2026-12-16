@@ -63,6 +63,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         _timeProvider = timeProvider;
         _freshnessExpiry = freshnessExpiry;
         Quota = new QuotaPopupViewModel(timeProvider);
+        AccountList = new AccountListViewModel(timeProvider);
         AccountList.PropertyChanged += OnAccountListPropertyChanged;
     }
 
@@ -70,7 +71,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
     public QuotaPopupViewModel Quota { get; }
 
-    public AccountListViewModel AccountList { get; } = new();
+    public AccountListViewModel AccountList { get; }
 
     public MetricPresentationViewModel Metrics { get; } = new();
 
@@ -509,8 +510,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         GpuAccessibleName = presentation.AccessibleName;
         Metrics.UpdateGpu(
             presentation.UtilizationRow,
-            presentation.DedicatedRow,
-            presentation.SharedRow);
+            presentation.DedicatedRow);
     }
 
     private bool IsFresh(DateTimeOffset observedAt, TimeSpan expiry)

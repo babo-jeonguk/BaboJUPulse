@@ -71,6 +71,8 @@ public sealed class ThemeSystemContractTests
         "PulsePrimaryButton",
         "PulseDangerButton",
         "PulseIconButton",
+        "PulseRowActionButton",
+        "PulseRowDangerActionButton",
         "PulseTextBox",
         "PulsePasswordBox",
         "PulseCheckBox",
@@ -82,6 +84,7 @@ public sealed class ThemeSystemContractTests
         "PulseScrollBar",
         "PulseMetricMeter",
         "PulseQuotaMeter",
+        "PulseTwinTrackMeter",
         "PulseContextMenu",
         "PulseMenuItem",
         "PulseSeparator",
@@ -104,6 +107,10 @@ public sealed class ThemeSystemContractTests
         "Icon.CPU",
         "Icon.RAM",
         "Icon.GPU",
+        "Icon.Rename",
+        "Icon.Key",
+        "Icon.Remove",
+        "Icon.Enable",
     ];
 
     [Fact]
@@ -325,6 +332,34 @@ public sealed class ThemeSystemContractTests
         var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
         Assert.DoesNotContain("ThemeHelper", workArea, StringComparison.Ordinal);
         Assert.DoesNotContain("static WindowThemeHelper", workArea, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SystemThemeMonitorReplacesTopLevelPaletteAndReadsInitialThemeSynchronously()
+    {
+        var monitor = Compact(
+            TrackedFiles.ReadText("src/BaboJUPulse/Infrastructure/SystemThemeMonitor.cs"));
+
+        Assert.Contains(
+            "varinitialTheme=ReadThemeFromRegistry();ApplyTheme(initialTheme);",
+            monitor,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "dictionaries[paletteIndex]=palette;",
+            monitor,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "dictionaries.Insert(0,palette);",
+            monitor,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "dictionary.MergedDictionaries[0]=",
+            monitor,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "dictionary.MergedDictionaries.Clear()",
+            monitor,
+            StringComparison.Ordinal);
     }
 
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";

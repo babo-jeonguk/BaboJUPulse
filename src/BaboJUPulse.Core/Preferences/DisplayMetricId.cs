@@ -1,7 +1,7 @@
 namespace BaboJUPulse.Core.Preferences;
 
 /// <summary>
-/// Stable identifiers for the five supported display metrics. The identifier is not a
+/// Stable identifiers for the supported display metrics. The identifier is not a
 /// label, index, or localized string, so visibility and ordering survive presentation
 /// changes.
 /// </summary>
@@ -28,10 +28,9 @@ public static class DisplayMetricIds
     private static readonly DisplayMetricId[] DefaultOrderValue =
     [
         DisplayMetricId.CpuUtilization,
+        DisplayMetricId.RamUsage,
         DisplayMetricId.GpuUtilization,
         DisplayMetricId.GpuDedicatedMemory,
-        DisplayMetricId.GpuSharedMemory,
-        DisplayMetricId.RamUsage,
     ];
 
     public static IReadOnlyList<DisplayMetricId> DefaultOrder => DefaultOrderValue;

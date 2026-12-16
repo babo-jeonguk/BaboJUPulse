@@ -58,8 +58,8 @@ internal sealed class SystemThemeMonitor : IDisposable
             return;
         }
 
-        ApplyTheme(_currentTheme == AppVisualTheme.HighContrast ? AppVisualTheme.Light : _currentTheme);
-        RequestThemeRead();
+        var initialTheme = ReadThemeFromRegistry();
+        ApplyTheme(initialTheme);
     }
 
     internal void NotifySystemThemeChanged()
@@ -146,22 +146,34 @@ internal sealed class SystemThemeMonitor : IDisposable
         return new Uri($"/BaboJUPulse;component/Themes/{name}", UriKind.Relative);
     }
 
-    private static bool IsThemeColorsDictionary(ResourceDictionary dictionary)
-    {
-        if (dictionary.Source is { } source
-            && source.OriginalString.EndsWith("ThemeColors.xaml", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
+    private static readonly string[] PaletteDictionaryNames =
+    [
+        "ThemeColors.xaml",
+        "LightTheme.xaml",
+        "DarkTheme.xaml",
+        "HighContrastTheme.xaml",
+    ];
 
-        if (dictionary.MergedDictionaries.Count != 1)
+    private static bool IsPaletteSource(string? source)
+    {
+        if (source is null)
         {
             return false;
         }
 
-        var childSource = dictionary.MergedDictionaries[0].Source;
-        return childSource is not null
-            && childSource.OriginalString.EndsWith("LightTheme.xaml", StringComparison.OrdinalIgnoreCase);
+        return PaletteDictionaryNames.Any(name =>
+            source.EndsWith(name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsThemePaletteDictionary(ResourceDictionary dictionary)
+    {
+        if (IsPaletteSource(dictionary.Source?.OriginalString))
+        {
+            return true;
+        }
+
+        return dictionary.MergedDictionaries.Count == 1
+            && IsPaletteSource(dictionary.MergedDictionaries[0].Source?.OriginalString);
     }
 
     private static void ReplacePalette(AppVisualTheme theme)
@@ -172,25 +184,25 @@ internal sealed class SystemThemeMonitor : IDisposable
             return;
         }
 
-        foreach (var dictionary in application.Resources.MergedDictionaries)
+        var dictionaries = application.Resources.MergedDictionaries;
+        var paletteIndex = -1;
+        for (var index = 0; index < dictionaries.Count; index++)
         {
-            if (!IsThemeColorsDictionary(dictionary))
+            if (IsThemePaletteDictionary(dictionaries[index]))
             {
-                continue;
+                paletteIndex = index;
+                break;
             }
+        }
 
-            var palette = new ResourceDictionary { Source = ThemeUri(theme) };
-            if (dictionary.MergedDictionaries.Count == 1)
-            {
-                dictionary.MergedDictionaries[0] = palette;
-            }
-            else
-            {
-                dictionary.MergedDictionaries.Clear();
-                dictionary.MergedDictionaries.Add(palette);
-            }
-
-            return;
+        var palette = new ResourceDictionary { Source = ThemeUri(theme) };
+        if (paletteIndex >= 0)
+        {
+            dictionaries[paletteIndex] = palette;
+        }
+        else
+        {
+            dictionaries.Insert(0, palette);
         }
     }
 

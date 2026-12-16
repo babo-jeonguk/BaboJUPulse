@@ -1,17 +1,17 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Threading;
 using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Tray;
 
 public partial class TrayPopup : Window
 {
-    private const double DesiredWidth = 420;
-    private const double DesiredHeight = 720;
+    private const double DesiredWidth = 324;
+    private const double MaximumHeight = 520;
 
     private bool _isExitRequested;
     private bool _wasActivated;
@@ -30,6 +30,7 @@ public partial class TrayPopup : Window
         Closing += OnClosing;
         Closed += OnClosed;
         DpiChanged += OnDpiChanged;
+        SizeChanged += OnSizeChanged;
         DataContextChanged += OnDataContextChanged;
     }
 
@@ -41,19 +42,19 @@ public partial class TrayPopup : Window
 
     public event EventHandler? NotificationSettingsRequested;
 
-    public event EventHandler? RefreshQuotaRequested;
+    public event EventHandler<AccountActionEventArgs>? RefreshQuotaRequested;
 
-    public event EventHandler? DisableAccountRequested;
+    public event EventHandler<AccountActionEventArgs>? DisableAccountRequested;
 
-    public event EventHandler? EnableAccountRequested;
+    public event EventHandler<AccountActionEventArgs>? EnableAccountRequested;
 
-    public event EventHandler? RebindAccountRequested;
+    public event EventHandler<AccountActionEventArgs>? RebindAccountRequested;
 
-    public event EventHandler? ReplaceKeyRequested;
+    public event EventHandler<AccountActionEventArgs>? ReplaceKeyRequested;
 
-    public event EventHandler? RenameAccountRequested;
+    public event EventHandler<AccountActionEventArgs>? RenameAccountRequested;
 
-    public event EventHandler? RemoveAccountRequested;
+    public event EventHandler<AccountActionEventArgs>? RemoveAccountRequested;
 
     public void ShowNearCursor()
     {
@@ -67,6 +68,8 @@ public partial class TrayPopup : Window
         _wasActivated = false;
         _canDismissOnDeactivate = false;
         Show();
+        UpdateLayout();
+        PositionNearCursor();
         Activate();
         CloseButton.Focus();
         StartActivationGuard();
@@ -81,37 +84,11 @@ public partial class TrayPopup : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-
-        var handle = new WindowInteropHelper(this).Handle;
-        if (handle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        var currentStyle = IntPtr.Size == 8
-            ? NativeMethods.GetWindowLongPtr(handle, NativeMethods.WindowLongExtendedStyle).ToInt64()
-            : NativeMethods.GetWindowLong32(handle, NativeMethods.WindowLongExtendedStyle);
-
-        var toolWindowStyle = currentStyle | NativeMethods.WindowStyleExtendedToolWindow;
-        if (IntPtr.Size == 8)
-        {
-            _ = NativeMethods.SetWindowLongPtr(
-                handle,
-                NativeMethods.WindowLongExtendedStyle,
-                new IntPtr(toolWindowStyle));
-        }
-        else
-        {
-            _ = NativeMethods.SetWindowLong32(
-                handle,
-                NativeMethods.WindowLongExtendedStyle,
-                (int)toolWindowStyle);
-        }
-
+        TrayPopupWindowStyle.ApplyToolWindow(this);
         ThemeHelper?.Attach(this, isFlyout: true);
     }
 
-    private void OnDpiChanged(object sender, System.Windows.DpiChangedEventArgs e)
+    private void OnDpiChanged(object sender, EventArgs e)
     {
         if (IsVisible)
         {
@@ -139,14 +116,6 @@ public partial class TrayPopup : Window
             return;
         }
 
-        if (MoreActionsToggle.IsChecked == true)
-        {
-            MoreActionsToggle.IsChecked = false;
-            MoreActionsToggle.Focus();
-            e.Handled = true;
-            return;
-        }
-
         HidePopup();
         e.Handled = true;
     }
@@ -167,6 +136,7 @@ public partial class TrayPopup : Window
     {
         DetachViewModel();
         DataContextChanged -= OnDataContextChanged;
+        SizeChanged -= OnSizeChanged;
         Closed -= OnClosed;
         _activationTimer?.Stop();
         if (_activationTimer is not null)
@@ -185,30 +155,9 @@ public partial class TrayPopup : Window
         }
     }
 
-    private void AttachViewModel(TrayPopupViewModel viewModel)
-    {
-        _viewModel = viewModel;
-        viewModel.AccountList.PropertyChanged += OnAccountListPropertyChanged;
-    }
+    private void AttachViewModel(TrayPopupViewModel viewModel) => _viewModel = viewModel;
 
-    private void DetachViewModel()
-    {
-        if (_viewModel is null)
-        {
-            return;
-        }
-
-        _viewModel.AccountList.PropertyChanged -= OnAccountListPropertyChanged;
-        _viewModel = null;
-    }
-
-    private void OnAccountListPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (string.Equals(e.PropertyName, nameof(AccountListViewModel.SelectedAccount), StringComparison.Ordinal))
-        {
-            CloseMoreActions();
-        }
-    }
+    private void DetachViewModel() => _viewModel = null;
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => HidePopup();
 
@@ -225,49 +174,41 @@ public partial class TrayPopup : Window
         NotificationSettingsRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnRefreshQuotaClick(object sender, RoutedEventArgs e) =>
-        RefreshQuotaRequested?.Invoke(this, EventArgs.Empty);
+        RaiseAccountAction(sender, RefreshQuotaRequested);
 
-    private void OnDisableAccountClick(object sender, RoutedEventArgs e)
+    private void OnDisableAccountClick(object sender, RoutedEventArgs e) =>
+        RaiseAccountAction(sender, DisableAccountRequested);
+
+    private void OnEnableAccountClick(object sender, RoutedEventArgs e) =>
+        RaiseAccountAction(sender, EnableAccountRequested);
+
+    private void OnRebindAccountClick(object sender, RoutedEventArgs e) =>
+        RaiseAccountAction(sender, RebindAccountRequested);
+
+    private void OnReplaceKeyClick(object sender, RoutedEventArgs e) =>
+        RaiseAccountAction(sender, ReplaceKeyRequested);
+
+    private void OnRenameAccountClick(object sender, RoutedEventArgs e) =>
+        RaiseAccountAction(sender, RenameAccountRequested);
+
+    private void OnRemoveAccountClick(object sender, RoutedEventArgs e) =>
+        RaiseAccountAction(sender, RemoveAccountRequested);
+
+    private void RaiseAccountAction(object sender, EventHandler<AccountActionEventArgs>? handler)
     {
-        CloseMoreActions();
-        DisableAccountRequested?.Invoke(this, EventArgs.Empty);
-    }
+        if (sender is FrameworkElement { Tag: AccountListItemViewModel row })
+        {
+            if (_viewModel is not null)
+            {
+                _viewModel.AccountList.SelectedAccount = row;
+            }
 
-    private void OnEnableAccountClick(object sender, RoutedEventArgs e)
-    {
-        CloseMoreActions();
-        EnableAccountRequested?.Invoke(this, EventArgs.Empty);
+            handler?.Invoke(this, new AccountActionEventArgs(row.AccountId));
+        }
     }
-
-    private void OnRebindAccountClick(object sender, RoutedEventArgs e)
-    {
-        CloseMoreActions();
-        RebindAccountRequested?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void OnReplaceKeyClick(object sender, RoutedEventArgs e)
-    {
-        CloseMoreActions();
-        ReplaceKeyRequested?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void OnRenameAccountClick(object sender, RoutedEventArgs e)
-    {
-        CloseMoreActions();
-        RenameAccountRequested?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void OnRemoveAccountClick(object sender, RoutedEventArgs e)
-    {
-        CloseMoreActions();
-        RemoveAccountRequested?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void CloseMoreActions() => MoreActionsToggle.IsChecked = false;
 
     private void HidePopup()
     {
-        CloseMoreActions();
         _wasActivated = false;
         _canDismissOnDeactivate = false;
         _activationTimer?.Stop();
@@ -278,7 +219,7 @@ public partial class TrayPopup : Window
     {
         if (_activationTimer is null)
         {
-            _activationTimer = new DispatcherTimer(DispatcherPriority.Normal)
+            _activationTimer = new DispatcherTimer()
             {
                 Interval = TimeSpan.FromMilliseconds(400),
             };
@@ -299,12 +240,75 @@ public partial class TrayPopup : Window
         }
     }
 
+    private void OnSizeChanged(object sender, EventArgs e)
+    {
+        if (IsVisible)
+        {
+            PositionNearCursor();
+        }
+    }
+
     private void PositionNearCursor()
     {
-        var bounds = TrayPopupPositioner.Calculate(DesiredWidth, DesiredHeight);
-        Width = bounds.Width;
-        Height = bounds.Height;
+        var maxBounds = TrayPopupPositioner.Calculate(DesiredWidth, MaximumHeight);
+        Width = maxBounds.Width;
+        MaxHeight = maxBounds.Height;
+
+        double effectiveHeight;
+        if (ActualHeight > 0)
+        {
+            effectiveHeight = ActualHeight;
+        }
+        else
+        {
+            UpdateLayout();
+            Measure(new Size(maxBounds.Width, maxBounds.Height));
+            effectiveHeight = Math.Min(maxBounds.Height, Math.Max(220, DesiredSize.Height));
+        }
+
+        effectiveHeight = Math.Min(maxBounds.Height, Math.Max(220, effectiveHeight));
+        var bounds = TrayPopupPositioner.Calculate(maxBounds.Width, effectiveHeight);
         Left = bounds.Left;
         Top = bounds.Top;
+    }
+}
+
+/// <summary>
+/// Carries the local QuotaAccountId of the row whose quick action was invoked.
+/// </summary>
+public sealed class AccountActionEventArgs(QuotaAccountId accountId) : EventArgs
+{
+    public QuotaAccountId AccountId { get; } = accountId;
+}
+
+internal static class TrayPopupWindowStyle
+{
+    internal static void ApplyToolWindow(Window window)
+    {
+        var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var currentStyle = IntPtr.Size == 8
+            ? NativeMethods.GetWindowLongPtr(handle, NativeMethods.WindowLongExtendedStyle).ToInt64()
+            : NativeMethods.GetWindowLong32(handle, NativeMethods.WindowLongExtendedStyle);
+
+        var toolWindowStyle = currentStyle | NativeMethods.WindowStyleExtendedToolWindow;
+        if (IntPtr.Size == 8)
+        {
+            _ = NativeMethods.SetWindowLongPtr(
+                handle,
+                NativeMethods.WindowLongExtendedStyle,
+                new IntPtr(toolWindowStyle));
+        }
+        else
+        {
+            _ = NativeMethods.SetWindowLong32(
+                handle,
+                NativeMethods.WindowLongExtendedStyle,
+                (int)toolWindowStyle);
+        }
     }
 }

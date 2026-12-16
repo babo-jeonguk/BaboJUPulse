@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text.Json;
 
@@ -126,40 +127,67 @@ internal static class DisplayPreferencesValidator
     private static bool TryParseMetrics(JsonElement element, out IReadOnlyList<DisplayMetricPreference> metrics)
     {
         metrics = [];
-        if (element.ValueKind != JsonValueKind.Array ||
-            element.GetArrayLength() != DisplayMetricIds.DefaultOrder.Count)
+        if (element.ValueKind != JsonValueKind.Array)
         {
             return false;
         }
 
-        var parsed = new List<DisplayMetricPreference>(DisplayMetricIds.DefaultOrder.Count);
+        var count = element.GetArrayLength();
+        var currentCount = DisplayMetricIds.DefaultOrder.Count;
+        var isLegacy = count == currentCount + 1;
+        if (count != currentCount && !isLegacy)
+        {
+            return false;
+        }
+
+        var parsed = new List<DisplayMetricPreference>(currentCount);
         var seen = new HashSet<DisplayMetricId>();
         foreach (var item in element.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.Object ||
-                !TryReadProperties(item, MetricPropertyNames, out var properties) ||
-                properties.Count != MetricPropertyNames.Count)
+            if (!TryParseMetricPreference(item, seen, out var preference))
             {
                 return false;
             }
 
-            if (properties["id"].ValueKind != JsonValueKind.String ||
-                !DisplayMetricIds.TryParse(properties["id"].GetString(), out var metric) ||
-                !seen.Add(metric) ||
-                properties["visible"].ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+            if (preference.Id != DisplayMetricId.GpuSharedMemory)
             {
-                return false;
+                parsed.Add(preference);
             }
-
-            parsed.Add(new DisplayMetricPreference(metric, properties["visible"].GetBoolean()));
         }
 
-        if (seen.Count != DisplayMetricIds.DefaultOrder.Count)
+        if (isLegacy != seen.Contains(DisplayMetricId.GpuSharedMemory) ||
+            parsed.Count != currentCount ||
+            !DisplayMetricIds.DefaultOrder.All(seen.Contains))
         {
             return false;
         }
 
         metrics = parsed;
+        return true;
+    }
+
+    private static bool TryParseMetricPreference(
+        JsonElement item,
+        HashSet<DisplayMetricId> seen,
+        [NotNullWhen(true)] out DisplayMetricPreference? preference)
+    {
+        preference = null;
+        if (item.ValueKind != JsonValueKind.Object ||
+            !TryReadProperties(item, MetricPropertyNames, out var properties) ||
+            properties.Count != MetricPropertyNames.Count)
+        {
+            return false;
+        }
+
+        if (properties["id"].ValueKind != JsonValueKind.String ||
+            !DisplayMetricIds.TryParse(properties["id"].GetString(), out var metric) ||
+            !seen.Add(metric) ||
+            properties["visible"].ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+        {
+            return false;
+        }
+
+        preference = new DisplayMetricPreference(metric, properties["visible"].GetBoolean());
         return true;
     }
 

@@ -1,0 +1,262 @@
+using BaboJUPulse.Core.Notifications;
+using BaboJUPulse.Core.Preferences;
+using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Startup;
+
+namespace BaboJUPulse.Core.Tests;
+
+public sealed class SettingsDraftTests
+{
+    private static readonly Guid First = Guid.Parse("00000000-0000-0000-0000-000000000001");
+    private static readonly Guid Second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+
+    private static readonly DisplayPreferences Display = DisplayPreferences.Default with
+    {
+        AccountOrder = [First, Second],
+    };
+
+    private static readonly NotificationPreferences Notifications = new(
+        isEnabled: true,
+        resourceAlertsEnabled: true,
+        quotaAlertsEnabled: true,
+        resourceHighPercent: 80,
+        resourceClearPercent: 70,
+        quotaLowRemainingPercent: 20,
+        quotaClearRemainingPercent: 30);
+
+    [Fact]
+    public void AccountLoadFailureDisablesOnlyTheAccountSection()
+    {
+        var draft = CreateDraft(accountSnapshot: null, accountSnapshotSpecified: true);
+
+        Assert.False(draft.AccountSectionAvailable);
+        Assert.Empty(draft.AccountOrder);
+        Assert.False(draft.MoveAccountUp(First));
+        Assert.False(draft.IsAccountSectionPending);
+        Assert.False(draft.IsDirty);
+        Assert.True(draft.IsValid);
+        Assert.Contains("could not be read", draft.AccountSectionHelpText, StringComparison.OrdinalIgnoreCase);
+
+        Assert.True(draft.Notifications.SetNotificationsEnabled(false));
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.IsNotificationSectionPending);
+        draft.ResetToDefaults();
+        Assert.True(draft.Notifications.ResetRequested);
+        Assert.True(draft.IsDirty);
+        draft.RevertToApplied();
+        Assert.False(draft.IsDirty);
+    }
+
+    [Fact]
+    public void DirtyTracksAccountSequenceNotificationValuesInvalidTextRecoveryAndStartupIntent()
+    {
+        var draft = CreateDraft(
+            displayRecoveryPending: true,
+            notificationRecoveryPending: true,
+            startupState: new StartupRegistrationSnapshot(StartupRegistrationStatus.Absent));
+        Assert.False(draft.Startup.IsToggleOn);
+
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.IsAccountSectionPending);
+        Assert.True(draft.IsNotificationSectionPending);
+        Assert.False(draft.IsStartupSectionPending);
+
+        draft.RevertToApplied();
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.DisplayRecoveryPending);
+        Assert.True(draft.NotificationRecoveryPending);
+
+        draft.AcceptDisplayApplied(
+            Display,
+            [Second, First],
+            new AccountOrderSnapshot(Accounts(), IsAuthoritative: true));
+        draft.Notifications.AcceptApplied(Notifications);
+        Assert.False(draft.IsDirty);
+        Assert.False(draft.DisplayRecoveryPending);
+        Assert.False(draft.NotificationRecoveryPending);
+        Assert.Equal([Second, First], draft.AccountOrderIds);
+
+        Assert.True(draft.MoveAccountUp(First));
+        Assert.True(draft.IsDirty);
+        Assert.False(draft.MoveAccountUp(First));
+        Assert.True(draft.IsDirty);
+        draft.RevertToApplied();
+        Assert.False(draft.IsDirty);
+
+        draft.Notifications.SetThresholdText(NotificationThresholdKind.ResourceHigh, "70");
+        draft.Notifications.SetThresholdText(NotificationThresholdKind.ResourceClear, "70");
+        Assert.False(draft.IsValid);
+        Assert.False(draft.CanApply);
+        Assert.Equal("Fix invalid thresholds to apply.", draft.ApplyTooltip);
+        Assert.True(draft.IsDirty);
+        draft.RevertToApplied();
+        Assert.True(draft.IsValid);
+        Assert.True(draft.CanApply);
+
+        Assert.True(draft.Startup.SetEnabled(true));
+        Assert.True(draft.IsStartupSectionPending);
+        Assert.True(draft.IsDirty);
+        Assert.Equal(StartupDraftIntent.Enable, draft.Startup.Intent);
+        draft.RevertToApplied();
+        Assert.False(draft.IsStartupSectionPending);
+        Assert.False(draft.IsDirty);
+    }
+
+    [Fact]
+    public void ResetStagesDefaultsForEverySectionAndEligibleStartupOff()
+    {
+        var registered = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Registered,
+                "\"C:\\Apps\\BaboJUPulse\\BaboJUPulse.exe\""));
+        registered.Notifications.SetNotificationsEnabled(true);
+        registered.Notifications.SetThresholdText(NotificationThresholdKind.ResourceHigh, "75");
+        registered.MoveAccountUp(Second);
+
+        registered.ResetToDefaults();
+
+        Assert.True(registered.AccountResetRequested);
+        Assert.Equal([First, Second], registered.AccountOrderIds);
+        Assert.True(registered.Notifications.ResetRequested);
+        Assert.False(registered.Notifications.IsEnabled);
+        Assert.False(registered.Notifications.ResourceAlertsEnabled);
+        Assert.False(registered.Notifications.QuotaAlertsEnabled);
+        Assert.Equal("90", registered.Notifications.ResourceHigh.RawText);
+        Assert.Equal("85", registered.Notifications.ResourceClear.RawText);
+        Assert.Equal("10", registered.Notifications.QuotaLow.RawText);
+        Assert.Equal("15", registered.Notifications.QuotaClear.RawText);
+        Assert.Equal(StartupDraftIntent.Disable, registered.Startup.Intent);
+        Assert.False(registered.Startup.IsToggleOn);
+        Assert.True(registered.IsDirty);
+
+        var stale = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Stale,
+                "\"C:\\Old\\BaboJUPulse.exe\""));
+        stale.ResetToDefaults();
+        Assert.Equal(StartupDraftIntent.RemoveStale, stale.Startup.Intent);
+        Assert.Equal(StartupConfirmationRequest.RemoveStale, stale.Startup.ConfirmationRequest);
+
+        var absent = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(StartupRegistrationStatus.Absent));
+        absent.ResetToDefaults();
+        Assert.Equal(StartupDraftIntent.None, absent.Startup.Intent);
+        Assert.False(absent.Startup.IsToggleOn);
+
+        var conflicting = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Conflicting,
+                "\"C:\\Old\\BaboJUPulse.exe\""));
+        conflicting.ResetToDefaults();
+        Assert.Equal(StartupDraftIntent.None, conflicting.Startup.Intent);
+        Assert.False(conflicting.Startup.IsToggleOn);
+        Assert.Equal(StartupRegistrationStatus.Conflicting, conflicting.Startup.Status);
+
+        var unavailable = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Unavailable,
+                Failure: StartupRegistrationFailure.AccessDenied));
+        unavailable.ResetToDefaults();
+        Assert.Equal(StartupDraftIntent.None, unavailable.Startup.Intent);
+        Assert.Equal(StartupRegistrationStatus.Unavailable, unavailable.Startup.Status);
+    }
+
+    [Fact]
+    public void RevertRestoresLastAppliedBaselinesAndClearsSectionErrors()
+    {
+        var draft = CreateDraft();
+        draft.MoveAccountUp(Second);
+        Assert.True(draft.Notifications.SetNotificationsEnabled(false));
+        draft.Notifications.SetThresholdText(NotificationThresholdKind.QuotaLow, "25");
+        Assert.True(draft.Startup.SetEnabled(false));
+        Assert.Equal(StartupDraftIntent.Disable, draft.Startup.Intent);
+        draft.SetSectionError(SettingsSection.Account, "Account error.");
+        draft.SetSectionError(SettingsSection.Notifications, "Notification error.");
+        draft.SetSectionError(SettingsSection.Startup, "Startup error.");
+        Assert.True(draft.HasAccountSectionError);
+        Assert.True(draft.HasNotificationSectionError);
+        Assert.True(draft.HasStartupSectionError);
+
+        draft.RevertToApplied();
+
+        Assert.Equal([First, Second], draft.AccountOrderIds);
+        Assert.False(draft.AccountResetRequested);
+        Assert.True(draft.Notifications.IsEnabled);
+        Assert.False(draft.Notifications.ResetRequested);
+        Assert.Equal("20", draft.Notifications.QuotaLow.RawText);
+        Assert.Equal(StartupDraftIntent.None, draft.Startup.Intent);
+        Assert.True(draft.Startup.IsToggleOn);
+        Assert.False(draft.HasAccountSectionError);
+        Assert.False(draft.HasNotificationSectionError);
+        Assert.False(draft.HasStartupSectionError);
+        Assert.False(draft.IsDirty);
+    }
+
+    [Fact]
+    public void NotificationsPropertyChangesRaiseDraftDirtyAndValidationNotifications()
+    {
+        var draft = CreateDraft();
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        draft.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+            {
+                changed.Add(args.PropertyName);
+            }
+        };
+
+        draft.Notifications.SetThresholdText(NotificationThresholdKind.ResourceHigh, "120");
+        draft.Notifications.SetThresholdText(NotificationThresholdKind.ResourceHigh, "70");
+
+        Assert.Contains(nameof(SettingsDraft.IsDirty), changed);
+        Assert.Contains(nameof(SettingsDraft.IsValid), changed);
+        Assert.Contains(nameof(SettingsDraft.CanApply), changed);
+        Assert.Contains(nameof(SettingsDraft.ApplyTooltip), changed);
+    }
+
+    [Fact]
+    public void StartupRegistrationMessagesDoNotLeakRawRegistryContent()
+    {
+        const string raw = "\"C:\\Old\\BaboJUPulse.exe\"";
+        var draft = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(StartupRegistrationStatus.Stale, raw));
+
+        Assert.DoesNotContain("C:\\Old", draft.Startup.TooltipText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("C:\\Old", draft.Startup.WarningTooltip, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("C:\\Old", draft.Startup.HelpText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static SettingsDraft CreateDraft(
+        AccountOrderSnapshot? accountSnapshot = null,
+        bool accountSnapshotSpecified = false,
+        DisplayPreferences? display = null,
+        NotificationPreferences? notifications = null,
+        StartupRegistrationSnapshot? startupState = null,
+        bool canRegisterCurrentExecutable = true,
+        bool displayRecoveryPending = false,
+        bool notificationRecoveryPending = false)
+    {
+        var snapshot = accountSnapshotSpecified
+            ? accountSnapshot
+            : new AccountOrderSnapshot(Accounts(), IsAuthoritative: true);
+        return new SettingsDraft(
+            display ?? Display,
+            snapshot,
+            notifications ?? Notifications,
+            startupState ?? new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Registered,
+                "\"C:\\Apps\\BaboJUPulse\\BaboJUPulse.exe\""),
+            canRegisterCurrentExecutable,
+            currentExecutableFailureMessage: null,
+            displayRecoveryPending,
+            notificationRecoveryPending,
+            displayRecoveryPending ? "Saved account order preferences could not be read." : null,
+            notificationRecoveryPending ? "Saved notification preferences could not be read." : null);
+    }
+
+    private static AccountOrderEntry[] Accounts() =>
+    [
+        new AccountOrderEntry(First, "Codex", "first", Enabled: true),
+        new AccountOrderEntry(Second, "Codex", "second", Enabled: true),
+    ];
+}

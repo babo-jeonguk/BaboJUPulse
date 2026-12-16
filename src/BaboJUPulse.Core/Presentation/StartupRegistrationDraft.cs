@@ -152,6 +152,8 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
             ? "Repair is staged. Apply to confirm."
             : "Repair the app-owned startup registration for this Windows user.";
 
+    public string ExecutableFailureText => FailureMessage;
+
     public bool SetEnabled(bool enabled)
     {
         if (!IsToggleEnabled)
@@ -260,6 +262,7 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
         Raise(nameof(HelpText));
         Raise(nameof(WarningTooltip));
         Raise(nameof(RepairTooltip));
+        Raise(nameof(ExecutableFailureText));
     }
 
     private void Raise(string propertyName) =>

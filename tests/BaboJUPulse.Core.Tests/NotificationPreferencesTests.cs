@@ -86,6 +86,24 @@ public sealed class NotificationPreferencesTests
                 "\"resourceHighPercent\": 90",
                 "\"resourceHighPercent\": 101",
                 StringComparison.Ordinal)).Status);
+        Assert.Equal(
+            NotificationPreferencesParseStatus.Invalid,
+            NotificationPreferencesValidator.Parse(valid.Replace(
+                "\"version\": 1",
+                "\"version\": \"1\"",
+                StringComparison.Ordinal)).Status);
+        Assert.Equal(
+            NotificationPreferencesParseStatus.Invalid,
+            NotificationPreferencesValidator.Parse(valid.Replace(
+                "\"resourceHighPercent\": 90",
+                "\"resourceHighPercent\": \"90\"",
+                StringComparison.Ordinal)).Status);
+        Assert.Equal(
+            NotificationPreferencesParseStatus.Invalid,
+            NotificationPreferencesValidator.Parse(valid.Replace(
+                "\"enabled\": false",
+                "\"enabled\": \"false\"",
+                StringComparison.Ordinal)).Status);
     }
 
     [Fact]

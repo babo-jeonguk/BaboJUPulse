@@ -75,7 +75,8 @@ internal static class NotificationPreferencesValidator
             return NotificationPreferencesParseResult.Invalid;
         }
 
-        if (!properties["version"].TryGetInt32(out var version))
+        if (properties["version"].ValueKind != JsonValueKind.Number ||
+            !properties["version"].TryGetInt32(out var version))
         {
             return NotificationPreferencesParseResult.Invalid;
         }
@@ -90,10 +91,10 @@ internal static class NotificationPreferencesValidator
         if (!TryReadBoolean(properties["enabled"], out var isEnabled) ||
             !TryReadBoolean(properties["resourceAlertsEnabled"], out var resourceAlertsEnabled) ||
             !TryReadBoolean(properties["quotaAlertsEnabled"], out var quotaAlertsEnabled) ||
-            !properties["resourceHighPercent"].TryGetInt32(out var resourceHighPercent) ||
-            !properties["resourceClearPercent"].TryGetInt32(out var resourceClearPercent) ||
-            !properties["quotaLowRemainingPercent"].TryGetInt32(out var quotaLowRemainingPercent) ||
-            !properties["quotaClearRemainingPercent"].TryGetInt32(out var quotaClearRemainingPercent))
+            !TryReadInteger(properties["resourceHighPercent"], out var resourceHighPercent) ||
+            !TryReadInteger(properties["resourceClearPercent"], out var resourceClearPercent) ||
+            !TryReadInteger(properties["quotaLowRemainingPercent"], out var quotaLowRemainingPercent) ||
+            !TryReadInteger(properties["quotaClearRemainingPercent"], out var quotaClearRemainingPercent))
         {
             return NotificationPreferencesParseResult.Invalid;
         }
@@ -114,6 +115,12 @@ internal static class NotificationPreferencesValidator
         return new NotificationPreferencesParseResult(
             NotificationPreferencesParseStatus.Valid,
             preferences);
+    }
+
+    private static bool TryReadInteger(JsonElement element, out int value)
+    {
+        value = 0;
+        return element.ValueKind == JsonValueKind.Number && element.TryGetInt32(out value);
     }
 
     private static bool TryReadBoolean(JsonElement element, out bool value)

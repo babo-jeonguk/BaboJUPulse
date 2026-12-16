@@ -11,7 +11,7 @@ public sealed class DisplayPreferencesPresentationTests
     private static readonly TimeSpan Expiry = TimeSpan.FromSeconds(3);
 
     [Fact]
-    public void DefaultMetricsAreAllVisibleInTheSupportedOrderAndTooltipKeepsLegacyOrder()
+    public void FixedMetricsArePresentInTheSupportedOrderAndTooltipUsesHeadlineOrder()
     {
         var viewModel = CreateViewModel();
         viewModel.UpdateCpu(Cpu(7.5));
@@ -25,8 +25,18 @@ public sealed class DisplayPreferencesPresentationTests
         Assert.Equal(
             DisplayMetricIds.DefaultOrder,
             viewModel.Metrics.VisibleMetrics.Select(metric => metric.Id));
+        Assert.Equal(
+            [
+                DisplayMetricId.CpuUtilization,
+                DisplayMetricId.RamUsage,
+                DisplayMetricId.GpuUtilization,
+                DisplayMetricId.GpuDedicatedMemory,
+            ],
+            viewModel.Metrics.VisibleMetrics.Select(metric => metric.Id));
         Assert.False(viewModel.Metrics.VisibleMetrics[0].ShowTopSeparator);
         Assert.All(viewModel.Metrics.VisibleMetrics.Skip(1), metric => Assert.True(metric.ShowTopSeparator));
+        Assert.True(viewModel.Metrics.HasVisibleMetrics);
+        Assert.Empty(viewModel.Metrics.EmptyMetricsMessage);
         Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU 38.2%", viewModel.TrayText);
 
         var dedicated = viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == DisplayMetricId.GpuDedicatedMemory);
@@ -37,78 +47,51 @@ public sealed class DisplayPreferencesPresentationTests
     }
 
     [Fact]
-    public void CommittedPreferencesReorderRowsAndRespectTooltipVisibility()
+    public void HistoricalHiddenAndReorderedPreferencesRemainParseableButNeverChangeTheFixedPresentation()
     {
+        const string json = """
+            {"version":1,"metrics":[{"id":"ramUsage","visible":true},{"id":"cpuUtilization","visible":false},{"id":"gpuSharedMemory","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":false}],"accountOrder":[]}
+            """;
+
+        var parsed = DisplayPreferencesValidator.Parse(json);
+
+        Assert.Equal(DisplayPreferencesParseStatus.Valid, parsed.Status);
+        Assert.Equal(DisplayMetricId.RamUsage, parsed.Preferences.Metrics[0].Id);
+        Assert.False(parsed.Preferences.Metrics.Single(metric => metric.Id == DisplayMetricId.CpuUtilization).Visible);
         var viewModel = CreateViewModel();
-        viewModel.UpdateCpu(Cpu(7.5));
-        viewModel.UpdateRam(Ram(4, 16));
-        viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(38.2));
-        var preferences = Preferences(
-            (DisplayMetricId.GpuUtilization, true),
-            (DisplayMetricId.RamUsage, true),
-            (DisplayMetricId.CpuUtilization, false),
-            (DisplayMetricId.GpuDedicatedMemory, false));
-
-        viewModel.ApplyDisplayPreferences(preferences, useLegacyTooltipOrder: false);
-
         Assert.Equal(
-            [
-                DisplayMetricId.GpuUtilization,
-                DisplayMetricId.RamUsage,
-            ],
+            DisplayMetricIds.DefaultOrder,
             viewModel.Metrics.VisibleMetrics.Select(metric => metric.Id));
-        Assert.False(viewModel.Metrics.VisibleMetrics[0].ShowTopSeparator);
-        Assert.True(viewModel.Metrics.VisibleMetrics[1].ShowTopSeparator);
-        Assert.Equal("BaboJUPulse  GPU 38.2%  RAM 25.0%", viewModel.TrayText);
-        Assert.DoesNotContain("CPU", viewModel.TrayText, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void HiddenMetricKeepsSamplingAndAgingNormally()
+    public void FixedMetricsAgeNormallyWithoutVisibilityOrReorderState()
     {
         var time = new ManualTimeProvider(Start);
         var viewModel = new TrayPopupViewModel(time, Expiry);
-        viewModel.ApplyDisplayPreferences(
-            Preferences(
-                (DisplayMetricId.CpuUtilization, false),
-                (DisplayMetricId.RamUsage, true),
-                (DisplayMetricId.GpuUtilization, true),
-                (DisplayMetricId.GpuDedicatedMemory, true)),
-            useLegacyTooltipOrder: false);
 
         viewModel.UpdateCpu(Cpu(7.5));
+        viewModel.UpdateRam(Ram(4, 16));
         time.Advance(Expiry);
         viewModel.RefreshFreshness();
-        viewModel.ApplyDisplayPreferences(
-            Preferences(
-                (DisplayMetricId.CpuUtilization, true),
-                (DisplayMetricId.RamUsage, true),
-                (DisplayMetricId.GpuUtilization, true),
-                (DisplayMetricId.GpuDedicatedMemory, true)),
-            useLegacyTooltipOrder: false);
 
         var cpu = viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == DisplayMetricId.CpuUtilization);
         Assert.Equal("Stale", cpu.Value);
         Assert.Contains("Last sample 7.5%", cpu.Retained, StringComparison.Ordinal);
-        Assert.Equal("BaboJUPulse  CPU Stale  RAM n/a  GPU n/a", viewModel.TrayText);
+        Assert.Equal(4, viewModel.Metrics.VisibleMetrics.Count);
+        Assert.Equal("BaboJUPulse  CPU Stale  RAM Stale  GPU n/a", viewModel.TrayText);
     }
 
     [Fact]
-    public void AllMetricsHiddenShowsAClearEmptyStateAndAValidApplicationLabel()
+    public void UnavailableReadingsKeepAllFourFixedRows()
     {
         var viewModel = CreateViewModel();
-        viewModel.ApplyDisplayPreferences(
-            Preferences(
-                (DisplayMetricId.CpuUtilization, false),
-                (DisplayMetricId.RamUsage, false),
-                (DisplayMetricId.GpuUtilization, false),
-                (DisplayMetricId.GpuDedicatedMemory, false)),
-            useLegacyTooltipOrder: false);
+        viewModel.RefreshFreshness();
 
-        Assert.False(viewModel.Metrics.HasVisibleMetrics);
-        Assert.Empty(viewModel.Metrics.VisibleMetrics);
-        Assert.Contains("All metrics are hidden", viewModel.Metrics.EmptyMetricsMessage, StringComparison.Ordinal);
-        Assert.Equal("BaboJUPulse", viewModel.TrayText);
+        Assert.Equal(4, viewModel.Metrics.VisibleMetrics.Count);
+        Assert.True(viewModel.Metrics.HasVisibleMetrics);
+        Assert.Empty(viewModel.Metrics.EmptyMetricsMessage);
+        Assert.Equal("BaboJUPulse  CPU n/a  RAM n/a  GPU n/a", viewModel.TrayText);
     }
 
     [Fact]
@@ -146,17 +129,12 @@ public sealed class DisplayPreferencesPresentationTests
     }
 
     [Fact]
-    public void AccountOrderOnlyPreferencesKeepTheLegacyTooltipOrder()
+    public void AccountOrderOnlyPreferencesKeepTheFixedTooltipOrder()
     {
         var viewModel = CreateViewModel();
         viewModel.UpdateCpu(Cpu(7.5));
         viewModel.UpdateRam(Ram(4, 16));
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(38.2));
-        var preferences = DisplayPreferences.Default with { AccountOrder = [Guid.NewGuid()] };
-
-        viewModel.ApplyDisplayPreferences(
-            preferences,
-            useLegacyTooltipOrder: preferences.HasDefaultMetricPresentation);
 
         Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU 38.2%", viewModel.TrayText);
     }
@@ -188,14 +166,6 @@ public sealed class DisplayPreferencesPresentationTests
 
     private static TrayPopupViewModel CreateViewModel() =>
         new(new ManualTimeProvider(Start), Expiry);
-
-    private static DisplayPreferences Preferences(
-        params (DisplayMetricId Id, bool Visible)[] metrics) =>
-        new()
-        {
-            Metrics = metrics.Select(metric => new DisplayMetricPreference(metric.Id, metric.Visible)).ToArray(),
-            AccountOrder = [],
-        };
 
     private static CpuUtilizationReading Cpu(double percent) =>
         CpuUtilizationReading.Available(new CpuUtilizationSample(percent, Start));

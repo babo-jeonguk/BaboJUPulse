@@ -26,22 +26,6 @@ public sealed record DisplayPreferences
     public required IReadOnlyList<Guid> AccountOrder { get; init; }
 
     public static DisplayPreferences Default => DefaultValue;
-
-    public bool IsVisible(DisplayMetricId metric) =>
-        Metrics.FirstOrDefault(preference => preference.Id == metric)?.Visible ?? false;
-
-    /// <summary>
-    /// True when the metric layout is exactly the built-in default. Saving only an
-    /// account order therefore keeps the original tooltip headline order.
-    /// </summary>
-    public bool HasDefaultMetricPresentation =>
-        Metrics.Count == DisplayMetricIds.DefaultOrder.Count &&
-        Metrics
-            .Select((metric, index) => metric.Id == DisplayMetricIds.DefaultOrder[index] && metric.Visible)
-            .All(isDefault => isDefault);
-
-    public IReadOnlyList<DisplayMetricId> VisibleMetricOrder =>
-        Metrics.Where(preference => preference.Visible).Select(preference => preference.Id).ToArray();
 }
 
 public enum DisplayPreferencesLoadStatus
@@ -66,9 +50,9 @@ public sealed record DisplayPreferencesLoadResult(
     public string? RecoveryMessage => Status switch
     {
         DisplayPreferencesLoadStatus.Invalid =>
-            "Saved display preferences could not be read. Defaults are in use and the original file was preserved. Open Settings to reset the preferences.",
+            "Saved account order preferences could not be read. Defaults are in use and the original file was preserved. Open Settings to reset the preferences.",
         DisplayPreferencesLoadStatus.UnsupportedVersion =>
-            "Saved display preferences use an unsupported version. Defaults are in use and the original file was preserved. Open Settings to reset the preferences.",
+            "Saved account order preferences use an unsupported version. Defaults are in use and the original file was preserved. Open Settings to reset the preferences.",
         _ => null,
     };
 }

@@ -113,10 +113,11 @@ public sealed class DisplayPreferencesSessionController
             applied.AccountOrder,
             snapshot.Accounts,
             snapshot.IsAuthoritative);
+        var deleteOnReset = draft.ResetRequested && snapshot.IsAuthoritative;
         DisplayPreferencesStoreResult result;
         try
         {
-            result = draft.ResetRequested
+            result = deleteOnReset
                 ? await _operations.ResetAsync(cancellationToken).ConfigureAwait(false)
                 : await _operations.SaveAsync(built, cancellationToken).ConfigureAwait(false);
         }
@@ -135,13 +136,13 @@ public sealed class DisplayPreferencesSessionController
             return Current(DisplayPreferencesCommitOutcome.Retry);
         }
 
-        if (draft.ResetRequested)
+        if (deleteOnReset)
         {
             var defaultOrder = AccountOrderReconciler.Reconcile(
                 [],
                 [],
                 snapshot.Accounts.Select(account => account.AccountId).ToArray(),
-                snapshot.IsAuthoritative);
+                configuredAccountsAuthoritative: true);
             return SetApplied(
                 DisplayPreferences.Default,
                 defaultOrder,

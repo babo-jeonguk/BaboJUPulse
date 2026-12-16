@@ -1,60 +1,36 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using BaboJUPulse.Core.Preferences;
 
 namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
-/// The ordered metric rows and the headline token order for the **Tray Icon** tooltip.
-/// Visibility and order are presentation state only; a hidden row keeps receiving its
-/// latest reading so freshness continues to age exactly like a visible row.
+/// The fixed metric rows and the headline token order for the **Tray Icon** tooltip.
+/// Presentation keeps the four supported metrics in one permanent order; preferences
+/// no longer control visibility or ordering.
 /// </summary>
-public sealed class MetricPresentationViewModel : INotifyPropertyChanged
+public sealed class MetricPresentationViewModel
 {
     private readonly Dictionary<DisplayMetricId, MetricRowViewModel> _rows;
-    private DisplayPreferences _preferences = DisplayPreferences.Default;
-    private bool _useLegacyTooltipOrder = true;
-    private bool _hasVisibleMetrics = true;
 
     public MetricPresentationViewModel()
     {
         _rows = DisplayMetricIds.DefaultOrder.ToDictionary(
             metric => metric,
             metric => new MetricRowViewModel(metric));
-        ApplyMetricLayout();
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public ObservableCollection<MetricRowViewModel> VisibleMetrics { get; } = [];
-
-    public bool HasVisibleMetrics
-    {
-        get => _hasVisibleMetrics;
-        private set
+        for (var index = 0; index < DisplayMetricIds.DefaultOrder.Count; index++)
         {
-            if (_hasVisibleMetrics == value)
-            {
-                return;
-            }
-
-            _hasVisibleMetrics = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasVisibleMetrics)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EmptyMetricsMessage)));
+            var row = _rows[DisplayMetricIds.DefaultOrder[index]];
+            row.SetShowTopSeparator(index > 0);
+            VisibleMetrics.Add(row);
         }
     }
 
+    public ObservableCollection<MetricRowViewModel> VisibleMetrics { get; } = [];
+
+    public bool HasVisibleMetrics => VisibleMetrics.Count > 0;
+
     public string EmptyMetricsMessage =>
-        _hasVisibleMetrics ? string.Empty : "All metrics are hidden. Open Settings to choose visible metrics.";
-
-    public void ApplyDisplayPreferences(DisplayPreferences preferences, bool useLegacyTooltipOrder)
-    {
-        ArgumentNullException.ThrowIfNull(preferences);
-
-        _preferences = preferences;
-        _useLegacyTooltipOrder = useLegacyTooltipOrder;
-        ApplyMetricLayout();
-    }
+        VisibleMetrics.Count > 0 ? string.Empty : "No metrics are available.";
 
     public void UpdateCpu(MetricRowState state) => _rows[DisplayMetricId.CpuUtilization].Update(state);
 
@@ -77,58 +53,11 @@ public sealed class MetricPresentationViewModel : INotifyPropertyChanged
         bool gpuHasCurrent,
         bool gpuIsStale)
     {
-        var order = _useLegacyTooltipOrder
-            ? new[]
-            {
-                DisplayMetricId.CpuUtilization,
-                DisplayMetricId.RamUsage,
-                DisplayMetricId.GpuUtilization,
-            }
-            : _preferences.Metrics
-                .Select(preference => preference.Id)
-                .Where(DisplayMetricIds.IsHeadline)
-                .ToArray();
-
-        var parts = new List<string>(order.Length + 1) { "BaboJUPulse" };
-        foreach (var metric in order)
-        {
-            if (!_preferences.IsVisible(metric))
-            {
-                continue;
-            }
-
-            parts.Add(metric switch
-            {
-                DisplayMetricId.CpuUtilization =>
-                    cpuHasCurrent ? $"CPU {cpuValue}" : cpuIsStale ? "CPU Stale" : "CPU n/a",
-                DisplayMetricId.RamUsage =>
-                    ramHasCurrent ? $"RAM {ramValue}" : ramIsStale ? "RAM Stale" : "RAM n/a",
-                DisplayMetricId.GpuUtilization =>
-                    gpuHasCurrent ? $"GPU {gpuValue}" : gpuIsStale ? "GPU Stale" : "GPU n/a",
-                _ => string.Empty,
-            });
-        }
-
-        return string.Join("  ", parts.Where(part => !string.IsNullOrEmpty(part)));
-    }
-
-    private void ApplyMetricLayout()
-    {
-        VisibleMetrics.Clear();
-        var index = 0;
-        foreach (var preference in _preferences.Metrics)
-        {
-            if (!preference.Visible || !_rows.TryGetValue(preference.Id, out var row))
-            {
-                continue;
-            }
-
-            row.SetShowTopSeparator(index > 0);
-            VisibleMetrics.Add(row);
-            index++;
-        }
-
-        HasVisibleMetrics = VisibleMetrics.Count > 0;
+        var parts = new List<string>(VisibleMetrics.Count + 1) { "BaboJUPulse" };
+        parts.Add(cpuHasCurrent ? $"CPU {cpuValue}" : cpuIsStale ? "CPU Stale" : "CPU n/a");
+        parts.Add(ramHasCurrent ? $"RAM {ramValue}" : ramIsStale ? "RAM Stale" : "RAM n/a");
+        parts.Add(gpuHasCurrent ? $"GPU {gpuValue}" : gpuIsStale ? "GPU Stale" : "GPU n/a");
+        return string.Join("  ", parts);
     }
 }
 

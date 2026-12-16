@@ -6,14 +6,14 @@ namespace BaboJUPulse.Core.Tests;
 public sealed class DisplayPreferencesTests
 {
     [Fact]
-    public void DefaultPreferencesUseTheSupportedOrderAndVisibleMetrics()
+    public void DefaultPreferencesUseTheFourFixedMetricsAndEmptyAccountOrder()
     {
         var preferences = DisplayPreferences.Default;
 
         Assert.Equal(DisplayMetricIds.DefaultOrder, preferences.Metrics.Select(metric => metric.Id));
         Assert.All(preferences.Metrics, metric => Assert.True(metric.Visible));
+        Assert.Equal(4, preferences.Metrics.Count);
         Assert.Empty(preferences.AccountOrder);
-        Assert.True(preferences.IsVisible(DisplayMetricId.CpuUtilization));
     }
 
     [Fact]
@@ -81,44 +81,63 @@ public sealed class DisplayPreferencesTests
     }
 
     [Fact]
-    public void DraftReordersVisibleMetricsAndAccountsWithoutChangingTheAppliedPreferences()
+    public void DraftReordersAccountsAndAlwaysBuildsTheFixedMetricLayout()
     {
         var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
         var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
-        var applied = DisplayPreferences.Default with { AccountOrder = [first, second] };
+        var applied = DisplayPreferences.Default with
+        {
+            Metrics =
+            [
+                new DisplayMetricPreference(DisplayMetricId.RamUsage, Visible: false),
+                new DisplayMetricPreference(DisplayMetricId.CpuUtilization, Visible: true),
+                new DisplayMetricPreference(DisplayMetricId.GpuUtilization, Visible: true),
+                new DisplayMetricPreference(DisplayMetricId.GpuDedicatedMemory, Visible: true),
+            ],
+            AccountOrder = [first, second],
+        };
         var draft = new DisplayPreferencesDraft(applied, Accounts(first, second));
 
-        Assert.True(draft.MoveMetricDown(0));
         Assert.True(draft.MoveAccountUp(1));
         Assert.False(draft.MoveAccountUp(0));
 
         var built = draft.Build(applied.AccountOrder, Accounts(first, second), true);
 
-        Assert.Equal(DisplayMetricId.RamUsage, built.Metrics[0].Id);
-        Assert.Equal(DisplayMetricId.CpuUtilization, built.Metrics[1].Id);
+        Assert.Equal(DisplayPreferences.Default.Metrics, built.Metrics);
         Assert.Equal([second, first], built.AccountOrder);
-        Assert.Equal(DisplayMetricId.CpuUtilization, applied.Metrics[0].Id);
         Assert.Equal([first, second], applied.AccountOrder);
+        Assert.False(applied.Metrics[0].Visible);
     }
 
     [Fact]
-    public void DefaultMetricPresentationIsRecognizedEvenWhenAccountOrderIsSaved()
+    public void HiddenAndReorderedMetricPreferencesRemainStrictlySerializableForCompatibility()
     {
-        var preferences = DisplayPreferences.Default with { AccountOrder = [Guid.NewGuid()] };
-        var custom = DisplayPreferences.Default with
-        {
-            Metrics =
-            [
-                new DisplayMetricPreference(DisplayMetricId.RamUsage, Visible: true),
-                new DisplayMetricPreference(DisplayMetricId.CpuUtilization, Visible: true),
-                .. DisplayMetricIds.DefaultOrder
-                    .Where(metric => metric is not (DisplayMetricId.CpuUtilization or DisplayMetricId.RamUsage))
-                    .Select(metric => new DisplayMetricPreference(metric, Visible: true)),
-            ],
-        };
+        const string json = """
+            {"version":1,"metrics":[{"id":"gpuDedicatedMemory","visible":false},{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true}],"accountOrder":["00000000-0000-0000-0000-000000000001"]}
+            """;
 
-        Assert.True(preferences.HasDefaultMetricPresentation);
-        Assert.False(custom.HasDefaultMetricPresentation);
+        var parsed = DisplayPreferencesValidator.Parse(json);
+
+        Assert.Equal(DisplayPreferencesParseStatus.Valid, parsed.Status);
+        Assert.Equal(DisplayMetricId.GpuDedicatedMemory, parsed.Preferences.Metrics[0].Id);
+        Assert.False(parsed.Preferences.Metrics[0].Visible);
+        var roundTripped = DisplayPreferencesValidator.Parse(
+            DisplayPreferencesValidator.Serialize(parsed.Preferences)).Preferences;
+        Assert.Equal(parsed.Preferences.Metrics, roundTripped.Metrics);
+        Assert.Equal(parsed.Preferences.AccountOrder, roundTripped.AccountOrder);
+    }
+
+    [Theory]
+    [InlineData("""{"version":"1","metrics":[],"accountOrder":[]}""")]
+    [InlineData("""{"version":true,"metrics":[],"accountOrder":[]}""")]
+    [InlineData("""{"version":null,"metrics":[],"accountOrder":[]}""")]
+    [InlineData("""{"version":{},"metrics":[],"accountOrder":[]}""")]
+    [InlineData("""{"version":1.5,"metrics":[],"accountOrder":[]}""")]
+    public void MalformedVersionValuesAreInvalidWithoutThrowing(string json)
+    {
+        var parsed = DisplayPreferencesValidator.Parse(json);
+
+        Assert.Equal(DisplayPreferencesParseStatus.Invalid, parsed.Status);
     }
 
     [Fact]
@@ -138,23 +157,26 @@ public sealed class DisplayPreferencesTests
     }
 
     [Fact]
-    public void DraftResetThenEditCommitsTheEditedDraftInsteadOfDeletingIt()
+    public void DraftResetThenAccountMoveCommitsTheEditedDraftInsteadOfDeletingIt()
     {
         var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var draft = new DisplayPreferencesDraft(DisplayPreferences.Default, Accounts(first));
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var draft = new DisplayPreferencesDraft(
+            DisplayPreferences.Default with { AccountOrder = [second, first] },
+            Accounts(first, second));
 
-        draft.ResetToDefaults(Accounts(first));
+        draft.ResetToDefaults(Accounts(first, second));
         Assert.True(draft.ResetRequested);
 
-        draft.Metrics[0].Visible = false;
+        Assert.True(draft.MoveAccountDown(0));
         Assert.False(draft.ResetRequested);
-        var built = draft.Build([], Accounts(first), true);
-        Assert.False(built.IsVisible(DisplayMetricId.CpuUtilization));
+        var built = draft.Build([second, first], Accounts(first, second), true);
+        Assert.Equal([second, first], built.AccountOrder);
 
-        draft.ResetToDefaults(Accounts(first));
+        draft.ResetToDefaults(Accounts(first, second));
         Assert.True(draft.ResetRequested);
-        Assert.True(draft.MoveMetricDown(0));
-        Assert.False(draft.ResetRequested);
+        Assert.False(draft.MoveAccountUp(0));
+        Assert.True(draft.ResetRequested);
     }
 
     [Fact]
@@ -173,9 +195,10 @@ public sealed class DisplayPreferencesTests
     }
 
     [Fact]
-    public void DraftResetRestoresDefaultsAndMarksTheExplicitReset()
+    public void DraftResetRestoresDefaultAccountOrderAndFixedMetrics()
     {
         var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
         var applied = DisplayPreferences.Default with
         {
             Metrics =
@@ -185,18 +208,18 @@ public sealed class DisplayPreferencesTests
                     .Where(metric => metric != DisplayMetricId.RamUsage)
                     .Select(metric => new DisplayMetricPreference(metric, Visible: true)),
             ],
-            AccountOrder = [first],
+            AccountOrder = [second, first],
         };
-        var draft = new DisplayPreferencesDraft(applied, Accounts(first));
-        draft.Metrics[0].Visible = false;
+        var draft = new DisplayPreferencesDraft(applied, Accounts(first, second));
+        Assert.True(draft.MoveAccountDown(0));
 
-        draft.ResetToDefaults(Accounts(first));
+        draft.ResetToDefaults(Accounts(first, second));
 
         Assert.True(draft.ResetRequested);
-        Assert.Equal(DisplayMetricIds.DefaultOrder, draft.Metrics.Select(metric => metric.Id));
-        Assert.All(draft.Metrics, metric => Assert.True(metric.Visible));
-        var built = draft.Build(applied.AccountOrder, Accounts(first), true);
-        Assert.Equal(DisplayMetricIds.DefaultOrder, built.Metrics.Select(metric => metric.Id));
+        Assert.Equal([first, second], draft.AccountOrder.Select(account => account.AccountId));
+        var built = draft.Build(applied.AccountOrder, Accounts(first, second), true);
+        Assert.Equal(DisplayPreferences.Default.Metrics, built.Metrics);
+        Assert.Equal([first, second], built.AccountOrder);
     }
 
     [Fact]
@@ -277,6 +300,63 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
     }
 
+    [Fact]
+    public async Task HiddenAndReorderedValidityFileLoadsWithoutRewritingOriginalBytes()
+    {
+        const string json = """
+            {"version":1,"metrics":[{"id":"ramUsage","visible":false},{"id":"cpuUtilization","visible":true},{"id":"gpuSharedMemory","visible":true},{"id":"gpuUtilization","visible":false},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":["00000000-0000-0000-0000-000000000001"]}
+            """;
+        await File.WriteAllTextAsync(_store.FilePath, json);
+
+        var load = await _store.LoadAsync(CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesLoadStatus.Valid, load.Status);
+        Assert.False(load.RequiresRecovery);
+        Assert.Equal(json, await File.ReadAllTextAsync(_store.FilePath));
+        Assert.Equal(
+            Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            Assert.Single(load.Preferences.AccountOrder));
+    }
+
+    [Fact]
+    public async Task AccountOrderSaveRewritesTheFixedMetricLayout()
+    {
+        var accountId = Guid.NewGuid();
+        var draft = new DisplayPreferencesDraft(
+            DisplayPreferences.Default with
+            {
+                Metrics =
+                [
+                    new DisplayMetricPreference(DisplayMetricId.RamUsage, Visible: false),
+                    new DisplayMetricPreference(DisplayMetricId.CpuUtilization, Visible: true),
+                    new DisplayMetricPreference(DisplayMetricId.GpuUtilization, Visible: true),
+                    new DisplayMetricPreference(DisplayMetricId.GpuDedicatedMemory, Visible: true),
+                ],
+            },
+            [new AccountOrderEntry(accountId, "Codex", "Work", Enabled: true)]);
+
+        var built = draft.Build([], [new AccountOrderEntry(accountId, "Codex", "Work", Enabled: true)], true);
+        var saved = await _store.SaveAsync(built, CancellationToken.None);
+        var load = await _store.LoadAsync(CancellationToken.None);
+
+        Assert.True(saved.IsSuccess);
+        Assert.Equal(DisplayPreferencesLoadStatus.Valid, load.Status);
+        Assert.Equal(DisplayPreferences.Default.Metrics, load.Preferences.Metrics);
+        Assert.Equal([accountId], load.Preferences.AccountOrder);
+    }
+
+    [Fact]
+    public async Task MalformedVersionContentIsInvalidAndPreservesOriginalBytes()
+    {
+        const string json = """{"version":"1","metrics":[],"accountOrder":[]}""";
+        await File.WriteAllTextAsync(_store.FilePath, json);
+
+        var load = await _store.LoadAsync(CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
+        Assert.Equal(json, await File.ReadAllTextAsync(_store.FilePath));
+    }
+
     [Theory]
     [InlineData("{")]
     [InlineData("""{"version":1,"metrics":[],"accountOrder":[]}""")]
@@ -342,6 +422,7 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
                 new DisplayMetricPreference(DisplayMetricId.GpuDedicatedMemory, Visible: false),
             ],
             load.Preferences.Metrics);
+        Assert.Equal(json, await File.ReadAllTextAsync(_store.FilePath));
     }
 
     [Theory]

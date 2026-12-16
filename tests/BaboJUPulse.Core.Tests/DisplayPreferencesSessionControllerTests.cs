@@ -58,13 +58,14 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     [Fact]
     public async Task StartupLoadUpdatesTheAppliedPreferencesUsedByASettingsDraft()
     {
-        var saved = CreateCustomPreferences();
+        var accountId = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var saved = CreateCustomPreferences(accountId);
         await SavePreferencesAsync(saved);
         using var host = CreateHost();
         var session = new DisplayPreferencesSessionController(host);
 
         var load = await session.LoadAsync(CancellationToken.None);
-        var draft = new DisplayPreferencesDraft(session.Applied, []);
+        var draft = new DisplayPreferencesDraft(session.Applied, Accounts(accountId));
 
         AssertLoadedPreferencesBecomeApplied(saved, load, session, draft);
     }
@@ -72,37 +73,72 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     [Fact]
     public async Task ReopeningSettingsAfterCommitKeepsCommittedAppliedPreferences()
     {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
         using var host = CreateHost();
         var session = new DisplayPreferencesSessionController(host);
-        await CommitHiddenCpuAsync(session);
+        await CommitReorderedAccountsAsync(session, first, second);
 
-        Assert.False(session.Applied.IsVisible(DisplayMetricId.CpuUtilization));
-        var draft = await ReopenSettingsAsync(session);
+        Assert.Equal([second, first], session.Applied.AccountOrder);
+        var draft = await ReopenSettingsAsync(session, Accounts(first, second));
 
-        Assert.False(draft.Metrics[0].Visible);
+        Assert.Equal([second, first], draft.AccountOrder.Select(account => account.AccountId));
     }
 
     [Fact]
     public async Task ReopeningSettingsAfterResetKeepsDefaults()
     {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
         using var host = CreateHost();
         var session = new DisplayPreferencesSessionController(host);
-        await CommitHiddenCpuAsync(session);
+        await CommitReorderedAccountsAsync(session, first, second);
 
         Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
-        var draft = new DisplayPreferencesDraft(session.Applied, []);
-        draft.ResetToDefaults([]);
+        var draft = new DisplayPreferencesDraft(session.Applied, Accounts(first, second));
+        draft.ResetToDefaults(Accounts(first, second));
         var commit = await session.CommitAsync(
             draft,
-            new AccountOrderSnapshot([], IsAuthoritative: true),
+            new AccountOrderSnapshot(Accounts(first, second), IsAuthoritative: true),
             CancellationToken.None);
         session.EndSettings();
         Assert.Equal(DisplayPreferencesCommitOutcome.Applied, commit.Outcome);
+        Assert.Equal([first, second], commit.AccountOrder);
+        Assert.False(File.Exists(_filePath));
 
-        var reopened = await ReopenSettingsAsync(session);
+        var reopened = await ReopenSettingsAsync(session, Accounts(first, second));
 
-        Assert.True(session.Applied.HasDefaultMetricPresentation);
-        Assert.All(reopened.Metrics, metric => Assert.True(metric.Visible));
+        Assert.Equal(DisplayPreferences.Default, session.Applied);
+        Assert.Equal([first, second], reopened.AccountOrder.Select(account => account.AccountId));
+    }
+
+    [Fact]
+    public async Task NonAuthoritativeResetPreservesUnknownAccountsWithAReconciledSave()
+    {
+        var unknown = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var current = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        await SavePreferencesAsync(
+            DisplayPreferences.Default with { AccountOrder = [unknown, current] });
+        using var host = CreateHost();
+        var session = new DisplayPreferencesSessionController(host);
+        _ = await session.LoadAsync(CancellationToken.None);
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        var draft = new DisplayPreferencesDraft(session.Applied, Accounts(current));
+        draft.ResetToDefaults(Accounts(current));
+
+        var commit = await session.CommitAsync(
+            draft,
+            new AccountOrderSnapshot(Accounts(current), IsAuthoritative: false),
+            CancellationToken.None);
+        session.EndSettings();
+        var loaded = await new DisplayPreferencesStore(_filePath).LoadAsync(CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesCommitOutcome.Applied, commit.Outcome);
+        Assert.True(File.Exists(_filePath));
+        Assert.Equal(DisplayPreferencesLoadStatus.Valid, loaded.Status);
+        Assert.Equal([unknown, current], commit.AccountOrder);
+        Assert.Equal([unknown, current], loaded.Preferences.AccountOrder);
+        Assert.Equal(DisplayPreferences.Default.Metrics, loaded.Preferences.Metrics);
     }
 
     [Fact]
@@ -196,14 +232,20 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
         session.EndSettings();
     }
 
-    private static async Task CommitHiddenCpuAsync(DisplayPreferencesSessionController session)
+    private static async Task CommitReorderedAccountsAsync(
+        DisplayPreferencesSessionController session,
+        Guid first,
+        Guid second)
     {
         Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
-        var draft = new DisplayPreferencesDraft(session.Applied, []);
-        draft.Metrics[0].Visible = false;
+        var accounts = Accounts(first, second);
+        var draft = new DisplayPreferencesDraft(
+            DisplayPreferences.Default with { AccountOrder = [first, second] },
+            accounts);
+        Assert.True(draft.MoveAccountUp(1));
         var result = await session.CommitAsync(
             draft,
-            new AccountOrderSnapshot([], IsAuthoritative: true),
+            new AccountOrderSnapshot(accounts, IsAuthoritative: true),
             CancellationToken.None);
         session.EndSettings();
 
@@ -211,10 +253,11 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     }
 
     private static async Task<DisplayPreferencesDraft> ReopenSettingsAsync(
-        DisplayPreferencesSessionController session)
+        DisplayPreferencesSessionController session,
+        IReadOnlyList<AccountOrderEntry> accounts)
     {
         Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
-        var draft = new DisplayPreferencesDraft(session.Applied, []);
+        var draft = new DisplayPreferencesDraft(session.Applied, accounts);
         session.EndSettings();
         return draft;
     }
@@ -222,16 +265,21 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     private static async Task AssertRetryKeepsAppliedStateAndDraftAsync(
         DisplayPreferencesSessionController session)
     {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var accounts = Accounts(first, second);
         Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
-        var draft = new DisplayPreferencesDraft(session.Applied, []);
-        draft.Metrics[0].Visible = false;
-        var snapshot = new AccountOrderSnapshot([], IsAuthoritative: true);
+        var draft = new DisplayPreferencesDraft(
+            DisplayPreferences.Default with { AccountOrder = [first, second] },
+            accounts);
+        Assert.True(draft.MoveAccountUp(1));
+        var snapshot = new AccountOrderSnapshot(accounts, IsAuthoritative: true);
 
         var result = await session.CommitAsync(draft, snapshot, CancellationToken.None);
 
         Assert.Equal(DisplayPreferencesCommitOutcome.Retry, result.Outcome);
-        Assert.True(session.Applied.IsVisible(DisplayMetricId.CpuUtilization));
-        Assert.False(draft.Metrics[0].Visible);
+        Assert.Equal(DisplayPreferences.Default, session.Applied);
+        Assert.Equal([second, first], draft.AccountOrder.Select(account => account.AccountId));
         session.EndSettings();
     }
 
@@ -244,15 +292,15 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
         Assert.Equal(saved.Metrics, session.Applied.Metrics);
         Assert.Equal(load.Preferences, session.Applied);
         Assert.Equal(
+            saved.AccountOrder,
+            draft.AccountOrder.Select(account => account.AccountId));
+        Assert.Equal(
             [DisplayMetricId.RamUsage, DisplayMetricId.CpuUtilization],
-            draft.Metrics.Take(2).Select(metric => metric.Id));
-        Assert.False(draft.Metrics[1].Visible);
+            session.Applied.Metrics.Take(2).Select(metric => metric.Id));
     }
 
-    private static DisplayPreferences CreateCustomPreferences()
-    {
-        var accountId = Guid.NewGuid();
-        return new DisplayPreferences
+    private static DisplayPreferences CreateCustomPreferences(Guid accountId) =>
+        new()
         {
             Metrics =
             [
@@ -264,7 +312,15 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
             ],
             AccountOrder = [accountId],
         };
-    }
+
+    private static AccountOrderEntry[] Accounts(params Guid[] accountIds) =>
+        accountIds
+            .Select((accountId, index) => new AccountOrderEntry(
+                accountId,
+                "codex",
+                $"account-{index}",
+                Enabled: true))
+            .ToArray();
 
     private static DisplayPreferencesGatedFileSystem CreateBlockedReadFileSystem() =>
         new(PhysicalPreferenceFileSystem.Instance)

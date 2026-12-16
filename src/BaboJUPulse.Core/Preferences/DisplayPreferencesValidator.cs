@@ -79,7 +79,8 @@ internal static class DisplayPreferencesValidator
             return DisplayPreferencesParseResult.Invalid;
         }
 
-        if (!properties["version"].TryGetInt32(out var version))
+        if (properties["version"].ValueKind != JsonValueKind.Number ||
+            !properties["version"].TryGetInt32(out var version))
         {
             return DisplayPreferencesParseResult.Invalid;
         }

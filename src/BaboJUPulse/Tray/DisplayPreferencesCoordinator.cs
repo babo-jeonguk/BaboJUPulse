@@ -66,7 +66,6 @@ internal sealed class DisplayPreferencesCoordinator
             return;
         }
 
-        Apply(load.Preferences, useLegacyTooltipOrder: load.Preferences.HasDefaultMetricPresentation);
         _viewModel.AccountList.ApplyAccountOrder(load.Preferences.AccountOrder);
         _viewModel.ShowPreferencesNotice(load.RecoveryMessage);
     }
@@ -140,7 +139,6 @@ internal sealed class DisplayPreferencesCoordinator
                 continue;
             }
 
-            Apply(commit.Preferences, useLegacyTooltipOrder: commit.Preferences.HasDefaultMetricPresentation);
             _viewModel.AccountList.ApplyAccountOrder(commit.AccountOrder);
             _viewModel.ShowPreferencesNotice(null);
             return;
@@ -167,9 +165,6 @@ internal sealed class DisplayPreferencesCoordinator
             return null;
         }
     }
-
-    private void Apply(DisplayPreferences preferences, bool useLegacyTooltipOrder) =>
-        _viewModel.ApplyDisplayPreferences(preferences, useLegacyTooltipOrder);
 
     private void ShowSaveFailure() =>
         MessageBox.Show(

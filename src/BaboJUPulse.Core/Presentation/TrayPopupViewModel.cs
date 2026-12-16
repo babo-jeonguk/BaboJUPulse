@@ -232,18 +232,6 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         UpdateTrayText();
     }
 
-    /// <summary>
-    /// Applies committed visibility and order. Hidden metrics keep their existing readings
-    /// and continue to age; this method never starts, stops, or alters sampling.
-    /// </summary>
-    public void ApplyDisplayPreferences(
-        BaboJUPulse.Core.Preferences.DisplayPreferences preferences,
-        bool useLegacyTooltipOrder)
-    {
-        Metrics.ApplyDisplayPreferences(preferences, useLegacyTooltipOrder);
-        UpdateTrayText();
-    }
-
     public void UpdateQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
         var hadAccounts = AccountList.Items.Count > 0;

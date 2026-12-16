@@ -152,9 +152,7 @@ public sealed class DisplayPreferencesDraft
 
         return new DisplayPreferences
         {
-            Metrics = Metrics
-                .Select(metric => new DisplayMetricPreference(metric.Id, metric.Visible))
-                .ToArray(),
+            Metrics = DisplayPreferences.Default.Metrics,
             AccountOrder = AccountOrderReconciler.Reconcile(
                 AccountOrder.Select(account => account.AccountId).ToArray(),
                 preservedOrder,

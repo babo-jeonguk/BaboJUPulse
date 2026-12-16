@@ -327,6 +327,34 @@ public sealed class ThemeSystemContractTests
         Assert.DoesNotContain("static WindowThemeHelper", workArea, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SystemThemeMonitorReplacesTopLevelPaletteAndReadsInitialThemeSynchronously()
+    {
+        var monitor = Compact(
+            TrackedFiles.ReadText("src/BaboJUPulse/Infrastructure/SystemThemeMonitor.cs"));
+
+        Assert.Contains(
+            "varinitialTheme=ReadThemeFromRegistry();ApplyTheme(initialTheme);",
+            monitor,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "dictionaries[paletteIndex]=palette;",
+            monitor,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "dictionaries.Insert(0,palette);",
+            monitor,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "dictionary.MergedDictionaries[0]=",
+            monitor,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "dictionary.MergedDictionaries.Clear()",
+            monitor,
+            StringComparison.Ordinal);
+    }
+
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     private static XElement FindStyle(XDocument document, string key) =>

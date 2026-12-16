@@ -93,6 +93,7 @@ public sealed class SettingsSurfaceContractTests
         var focusControl = MethodBody(interaction, "FocusAccountControl");
         Assert.Contains("if (primary is { IsEnabled: true })", focusControl, StringComparison.Ordinal);
         Assert.Contains("if (secondary is { IsEnabled: true })", focusControl, StringComparison.Ordinal);
+        ActionDispatchContractSyntax.AssertActionDispatchAndEnabledFocus(interaction);
         var listClick = MethodBody(interaction, "OnListClick");
         Assert.Contains("MoveUpButton", listClick, StringComparison.Ordinal);
         Assert.Contains("MoveDownButton", listClick, StringComparison.Ordinal);
@@ -208,6 +209,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("_draft.Startup.RequestRepair()", controllers, StringComparison.Ordinal);
 
         var coordinator = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/SettingsApplyCoordinator.cs");
+        SettingsContractSyntax.AssertDeclinedPreflightGatesAllWrites(coordinator);
         var core = MethodBody(coordinator, "ApplyCoreAsync");
         AssertOrdered(
             core,
@@ -233,10 +235,8 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal(1, CountOccurrences(coordinator, "_startupApply.Confirm("));
 
         var prompt = TrackedFiles.ReadText("src/BaboJUPulse/Tray/StartupConfirmationPrompt.cs");
-        Assert.Contains("MessageBoxButton.YesNo", prompt, StringComparison.Ordinal);
-        Assert.Contains("MessageBoxResult.No", prompt, StringComparison.Ordinal);
+        PromptContractSyntax.AssertPromptDecisionMatchesMessageBoxCall(prompt);
         Assert.Contains("StartupConfirmationMessages.For(request)", prompt, StringComparison.Ordinal);
-        Assert.Contains("== MessageBoxResult.Yes", prompt, StringComparison.Ordinal);
 
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
         Assert.Contains("_dialog.RootGrid.IsEnabled = false;", view, StringComparison.Ordinal);
@@ -286,11 +286,17 @@ public sealed class SettingsSurfaceContractTests
         Assert.DoesNotContain("if (!cancellation.IsCompleted)", gate, StringComparison.Ordinal);
         Assert.Contains("OnCancellationCompleted", gate, StringComparison.Ordinal);
         Assert.Contains("ExecuteSynchronously", gate, StringComparison.Ordinal);
+        Assert.DoesNotContain("_lifetime.Cancel()", gate, StringComparison.Ordinal);
         var stop = MethodBody(gate, "StopAsync");
         AssertOrdered(stop, "try", "requestClose();");
         AssertOrdered(stop, "requestClose();", "finally");
         AssertOrdered(stop, "finally", "StartCancellation();");
         Assert.Contains(".WhenAny(drained, deadline)", stop, StringComparison.Ordinal);
+        var dispose = MethodBody(gate, "Dispose");
+        Assert.Contains("_cancellationPending = true;", dispose, StringComparison.Ordinal);
+        Assert.DoesNotContain("_cancellationPending = false;", dispose, StringComparison.Ordinal);
+        AssertOrdered(dispose, "StartCancellation();", "finally");
+        Assert.Contains("DisposeResources();", dispose, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -411,46 +417,8 @@ public sealed class SettingsSurfaceContractTests
             $"Expected '{first}' before '{second}', but found {firstIndex} and {secondIndex}.");
     }
 
-    private static string MethodBody(string source, string methodName)
-    {
-        var start = source.IndexOf($"{methodName}(", StringComparison.Ordinal);
-        while (start >= 0)
-        {
-            var lineStart = source.LastIndexOf('\n', start) + 1;
-            var prefix = source[lineStart..start];
-            if (prefix.Contains("private ", StringComparison.Ordinal) ||
-                prefix.Contains("internal ", StringComparison.Ordinal) ||
-                prefix.Contains("public ", StringComparison.Ordinal) ||
-                prefix.Contains("protected ", StringComparison.Ordinal))
-            {
-                break;
-            }
-
-            start = source.IndexOf($"{methodName}(", start + 1, StringComparison.Ordinal);
-        }
-
-        Assert.True(start >= 0, $"Method {methodName} was not found.");
-        var brace = source.IndexOf('{', start);
-        Assert.True(brace >= 0, $"Method {methodName} has no body.");
-        var depth = 0;
-        for (var index = brace; index < source.Length; index++)
-        {
-            if (source[index] == '{')
-            {
-                depth++;
-            }
-            else if (source[index] == '}')
-            {
-                depth--;
-                if (depth == 0)
-                {
-                    return source[brace..(index + 1)];
-                }
-            }
-        }
-
-        throw new InvalidOperationException($"Method {methodName} body was not closed.");
-    }
+    private static string MethodBody(string source, string methodName) =>
+        SettingsContractSyntax.MethodBody(source, methodName);
 
     private static int CountOccurrences(string text, string value)
     {

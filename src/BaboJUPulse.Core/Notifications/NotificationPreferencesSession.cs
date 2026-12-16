@@ -95,9 +95,11 @@ public sealed class NotificationPreferencesSession
     public void EndSettings() => _settingsAdmission.End();
 
     /// <summary>
-    /// Commits one explicit settings result. A reset removes the durable document and
-    /// applies the all-off defaults. A storage failure or cancellation before durable
-    /// commit returns Retry/Canceled with the applied state unchanged.
+    /// Commits one explicit settings result admitted after the initial load has been
+    /// published. A commit before the first load completion returns Canceled without
+    /// writing or changing applied state. A reset removes the durable document and applies
+    /// the all-off defaults. A storage failure or cancellation before durable commit
+    /// returns Retry/Canceled with the applied state unchanged.
     /// </summary>
     public async Task<NotificationPreferencesCommitResult> CommitAsync(
         NotificationPreferences preferences,
@@ -106,9 +108,12 @@ public sealed class NotificationPreferencesSession
     {
         ArgumentNullException.ThrowIfNull(preferences);
 
-        if (!IsAccepting)
+        lock (_gate)
         {
-            return Current(NotificationPreferencesCommitOutcome.Canceled);
+            if (!_accepting || !_loadRecorded)
+            {
+                return CurrentLocked(NotificationPreferencesCommitOutcome.Canceled);
+            }
         }
 
         NotificationPreferencesStoreResult result;

@@ -171,6 +171,37 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task DirectCommitBeforeInitialLoadIsCanceledAndLoadStillPublishesSavedPreferences()
+    {
+        var savedAccount = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var otherAccount = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var saved = CreateCustomPreferences(savedAccount);
+        await SavePreferencesAsync(saved);
+        using var host = CreateHost();
+        var session = new DisplayPreferencesSessionController(host);
+        var accounts = Accounts(savedAccount, otherAccount);
+        var draft = new DisplayPreferencesDraft(DisplayPreferences.Default, accounts);
+        Assert.True(draft.MoveAccountUp(otherAccount));
+
+        var commit = await session.CommitAsync(
+            draft,
+            new AccountOrderSnapshot(accounts, IsAuthoritative: true),
+            CancellationToken.None);
+
+        Assert.Equal(DisplayPreferencesCommitOutcome.Canceled, commit.Outcome);
+        Assert.Equal(DisplayPreferences.Default, session.Applied);
+        var load = await session.LoadAsync(CancellationToken.None);
+        Assert.Equal(DisplayPreferencesLoadStatus.Valid, load.Status);
+        Assert.Equal(saved.Metrics, load.Preferences.Metrics);
+        Assert.Equal(saved.AccountOrder, load.Preferences.AccountOrder);
+        Assert.Equal(saved.Metrics, session.Applied.Metrics);
+        Assert.Equal(saved.AccountOrder, session.Applied.AccountOrder);
+        var persisted = await new DisplayPreferencesStore(_filePath).LoadAsync(CancellationToken.None);
+        Assert.Equal(saved.Metrics, persisted.Preferences.Metrics);
+        Assert.Equal(saved.AccountOrder, persisted.Preferences.AccountOrder);
+    }
+
+    [Fact]
     public async Task ReopeningSettingsAfterCommitKeepsCommittedAppliedPreferences()
     {
         var first = Guid.Parse("00000000-0000-0000-0000-000000000001");

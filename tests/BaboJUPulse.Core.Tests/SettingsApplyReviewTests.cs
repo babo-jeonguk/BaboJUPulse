@@ -177,9 +177,9 @@ public sealed class SettingsApplyShutdownTests
         environment.BlockDisplayReplace();
         using var cancellation = new CancellationTokenSource();
         var apply = Task.Run(() => environment.ApplyAsync(draft, cancellation.Token));
-        await environment.EnteredDisplayReplace.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
+            await environment.EnteredDisplayReplace.WaitAsync(TimeSpan.FromSeconds(5));
             await cancellation.CancelAsync();
         }
         finally
@@ -199,9 +199,9 @@ public sealed class SettingsApplyShutdownTests
         var draft = CoordinatorStaging.StageAll(environment);
         environment.BlockNotificationReplace();
         var apply = Task.Run(() => environment.ApplyAsync(draft));
-        await environment.EnteredNotificationReplace.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
+            await environment.EnteredNotificationReplace.WaitAsync(TimeSpan.FromSeconds(5));
             environment.StopNotificationSession();
         }
         finally
@@ -212,6 +212,84 @@ public sealed class SettingsApplyShutdownTests
         var result = await apply.WaitAsync(TimeSpan.FromSeconds(5));
 
         SettingsApplyShutdownAssertions.AssertStoppedNotificationLate(environment, draft, result);
+    }
+
+    [Fact]
+    public async Task OrdinaryTokenCancellationBeforeCommitLeavesAppliedDisplayAndDraftUnchanged()
+    {
+        using var environment = await CoordinatorEnvironment.CreateAsync();
+        var draft = CoordinatorStaging.StageAll(environment);
+        environment.BlockSnapshotLoads();
+        using var cancellation = new CancellationTokenSource();
+        var apply = environment.ApplyAsync(draft, cancellation.Token);
+        try
+        {
+            await environment.SnapshotLoadEntered.WaitAsync(TimeSpan.FromSeconds(5));
+            await cancellation.CancelAsync();
+        }
+        finally
+        {
+            environment.ReleaseSnapshotLoad();
+        }
+
+        var result = await apply.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(SettingsApplyOutcome.Canceled, result.Outcome);
+        Assert.False(result.AccountApplied);
+        Assert.False(result.NotificationApplied);
+        Assert.False(result.StartupApplied);
+        Assert.Null(result.Announcement);
+        Assert.Equal(DisplayPreferences.Default, environment.AppliedDisplay);
+        Assert.Equal(NotificationPreferences.Default, environment.AppliedNotification);
+        Assert.Equal(0, environment.DisplayWriteAttempts);
+        Assert.Equal(0, environment.NotificationWriteAttempts);
+        Assert.Equal(0, environment.StartupWriteCount);
+        Assert.Equal(0, environment.StartupDeleteCount);
+        Assert.Equal(0, environment.AppliedOrderCount);
+        Assert.Equal(0, environment.AppliedNotificationCount);
+        Assert.Empty(environment.ConfirmRequests);
+        Assert.True(draft.IsAccountSectionPending);
+        Assert.True(draft.IsNotificationSectionPending);
+        Assert.True(draft.IsStartupSectionPending);
+    }
+
+    [Fact]
+    public async Task StoppedDisplayDurableCompletionLeavesAppliedDisplayUnchanged()
+    {
+        using var environment = await CoordinatorEnvironment.CreateAsync();
+        var draft = CoordinatorStaging.StageAll(environment);
+        environment.BlockDisplayReplace();
+        var apply = Task.Run(() => environment.ApplyAsync(draft));
+        try
+        {
+            await environment.EnteredDisplayReplace.WaitAsync(TimeSpan.FromSeconds(5));
+            environment.StopDisplaySession();
+        }
+        finally
+        {
+            environment.ReleaseDisplayReplace();
+        }
+
+        var result = await apply.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(SettingsApplyOutcome.Canceled, result.Outcome);
+        Assert.False(result.AccountApplied);
+        Assert.False(result.NotificationApplied);
+        Assert.False(result.StartupApplied);
+        Assert.Null(result.Announcement);
+        Assert.Equal(["write", "replace"], environment.DisplayOperations);
+        Assert.Equal(1, environment.DisplayReplaceCount);
+        Assert.Equal(DisplayPreferences.Default, environment.AppliedDisplay);
+        Assert.Equal(NotificationPreferences.Default, environment.AppliedNotification);
+        Assert.Equal(0, environment.AppliedOrderCount);
+        Assert.Equal(0, environment.AppliedNotificationCount);
+        Assert.Equal(0, environment.NotificationWriteAttempts);
+        Assert.Equal(0, environment.NotificationWriteCount);
+        Assert.Equal(0, environment.StartupWriteCount);
+        Assert.Equal(0, environment.StartupDeleteCount);
+        Assert.True(draft.IsAccountSectionPending);
+        Assert.True(draft.IsNotificationSectionPending);
+        Assert.True(draft.IsStartupSectionPending);
     }
 
     [Fact]
@@ -271,6 +349,9 @@ internal static class SettingsApplyShutdownAssertions
         Assert.Null(result.Announcement);
         Assert.Equal(["write", "replace"], environment.DisplayOperations);
         Assert.Equal(1, environment.DisplayReplaceCount);
+        Assert.Equal(
+            [CoordinatorEnvironment.Second, CoordinatorEnvironment.First],
+            environment.AppliedDisplay.AccountOrder);
         Assert.Equal(0, environment.AppliedOrderCount);
         Assert.True(draft.IsAccountSectionPending);
         Assert.True(draft.IsNotificationSectionPending);

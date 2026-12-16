@@ -3,8 +3,9 @@ namespace BaboJUPulse.Core.Presentation;
 /// <summary>
 /// Tracks coordinator admission, bounded shutdown waiting, actual work completion, and
 /// one-time lifetime source disposal without blocking a thread. The shutdown deadline
-/// starts at admission, the dialog close request is issued promptly, and cancellation
-/// callbacks are tracked separately from the bounded stop result.
+/// starts at admission, the dialog close request is issued promptly, cancellation has a
+/// single owner shared by Stop and Dispose, and cancellation callbacks are tracked
+/// separately from the bounded stop result.
 /// </summary>
 internal sealed class CoordinatorWorkGate : IDisposable
 {
@@ -15,7 +16,9 @@ internal sealed class CoordinatorWorkGate : IDisposable
     private Task? _cancellationTask;
     private int _activeWork;
     private bool _stopping;
+    private bool _cancellationStarted;
     private bool _cancellationPending;
+    private bool _disposed;
     private int _resourcesDisposed;
 
     internal CancellationToken Token => _lifetime.Token;
@@ -63,9 +66,10 @@ internal sealed class CoordinatorWorkGate : IDisposable
         var startCancellation = false;
         lock (_gate)
         {
-            if (!_stopping)
+            _stopping = true;
+            if (!_cancellationStarted)
             {
-                _stopping = true;
+                _cancellationStarted = true;
                 _cancellationPending = true;
                 startCancellation = true;
             }
@@ -105,57 +109,84 @@ internal sealed class CoordinatorWorkGate : IDisposable
     public void Dispose()
     {
         Task drained;
+        var startCancellation = false;
         lock (_gate)
         {
-            if (_resourcesDisposed != 0)
+            if (_disposed)
             {
                 return;
             }
 
+            _disposed = true;
             _stopping = true;
-            _cancellationPending = false;
+            if (!_cancellationStarted)
+            {
+                _cancellationStarted = true;
+                _cancellationPending = true;
+                startCancellation = true;
+            }
+
             TrySignalDrainedLocked();
             drained = _drained.Task;
         }
 
-        _lifetime.Cancel();
-        if (drained.IsCompleted)
+        try
         {
-            DisposeResources();
-            return;
-        }
-
-        _ = drained.ContinueWith(
-            static (_, state) =>
+            if (startCancellation)
             {
-                if (state is CoordinatorWorkGate owner)
-                {
-                    owner.DisposeResources();
-                }
-            },
-            this,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+                StartCancellation();
+            }
+        }
+        finally
+        {
+            if (drained.IsCompleted)
+            {
+                DisposeResources();
+            }
+            else
+            {
+                _ = drained.ContinueWith(
+                    static (_, state) =>
+                    {
+                        if (state is CoordinatorWorkGate owner)
+                        {
+                            owner.DisposeResources();
+                        }
+                    },
+                    this,
+                    CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
+            }
+        }
     }
 
     private void StartCancellation()
     {
-        Task cancellation;
+        Task cancellation = Task.CompletedTask;
         try
         {
-            cancellation = _lifetime.CancelAsync();
+            try
+            {
+                cancellation = _lifetime.CancelAsync();
+            }
+            catch (ObjectDisposedException)
+            {
+                cancellation = Task.CompletedTask;
+            }
         }
-        catch (ObjectDisposedException)
+        finally
         {
-            cancellation = Task.CompletedTask;
+            PublishCancellation(cancellation);
         }
+    }
 
+    private void PublishCancellation(Task cancellation)
+    {
         lock (_gate)
         {
             _cancellationPending = false;
             _cancellationTask = cancellation;
-            TrySignalDrainedLocked();
         }
 
         _ = cancellation.ContinueWith(
@@ -171,6 +202,11 @@ internal sealed class CoordinatorWorkGate : IDisposable
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
+
+        lock (_gate)
+        {
+            TrySignalDrainedLocked();
+        }
     }
 
     private void OnCancellationCompleted()

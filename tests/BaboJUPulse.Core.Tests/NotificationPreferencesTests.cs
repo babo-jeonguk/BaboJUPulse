@@ -236,6 +236,31 @@ public sealed class NotificationPreferencesTests
     }
 
     [Fact]
+    public async Task DirectCommitBeforeInitialLoadIsCanceledAndLoadStillPublishesSavedPreferences()
+    {
+        var fileSystem = new MemoryNotificationFileSystem();
+        var store = new NotificationPreferencesStore("preferences.json", fileSystem);
+        using var operations = new NotificationPreferencesOperationHost(store);
+        var saved = new NotificationPreferences(true, true, false, 91, 84, 9, 17);
+        Assert.True((await store.SaveAsync(saved, CancellationToken.None)).IsSuccess);
+        var session = new NotificationPreferencesSession(operations);
+
+        var commit = await session.CommitAsync(
+            new NotificationPreferences(false, false, false, 90, 85, 10, 15),
+            resetRequested: false,
+            CancellationToken.None);
+
+        Assert.Equal(NotificationPreferencesCommitOutcome.Canceled, commit.Outcome);
+        Assert.Equal(NotificationPreferences.Default, session.Applied);
+        var load = await session.LoadAsync(CancellationToken.None);
+        Assert.Equal(NotificationPreferencesLoadStatus.Valid, load.Status);
+        Assert.Equal(saved, load.Preferences);
+        Assert.Equal(saved, session.Applied);
+        var persisted = await store.LoadAsync(CancellationToken.None);
+        Assert.Equal(saved, persisted.Preferences);
+    }
+
+    [Fact]
     public async Task CanceledInitialLoadIsEvictedSoALaterSessionLoadSucceeds()
     {
         var fileSystem = new MemoryNotificationFileSystem

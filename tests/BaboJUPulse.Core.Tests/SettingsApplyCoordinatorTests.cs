@@ -495,6 +495,9 @@ internal static class CoordinatorAssertions
         Assert.Equal(0, environment.AppliedNotificationCount);
         Assert.True(draft.IsAccountSectionPending);
         Assert.True(draft.IsNotificationSectionPending);
+        Assert.True(draft.IsStartupSectionPending);
+        Assert.Equal(DisplayPreferences.Default, environment.AppliedDisplay);
+        Assert.Equal(NotificationPreferences.Default, environment.AppliedNotification);
         Assert.Equal(StartupDraftIntent.Repair, draft.Startup.Intent);
         Assert.Equal("Changes were not applied.", result.Announcement);
     }
@@ -534,6 +537,13 @@ internal static class CoordinatorAssertions
         Assert.Equal(0, environment.AppliedOrderCount);
         Assert.Equal(0, environment.AppliedNotificationCount);
         Assert.Equal(CoordinatorEnvironment.StaleCommand, environment.StartupValue);
+        Assert.Equal(
+            [CoordinatorEnvironment.Second, CoordinatorEnvironment.First],
+            environment.AppliedDisplay.AccountOrder);
+        Assert.True(environment.AppliedNotification.IsEnabled);
+        Assert.True(draft.IsAccountSectionPending);
+        Assert.True(draft.IsNotificationSectionPending);
+        Assert.True(draft.IsStartupSectionPending);
         Assert.True(draft.IsDirty);
     }
 

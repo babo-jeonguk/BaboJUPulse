@@ -91,7 +91,9 @@ public sealed class DisplayPreferencesSessionController
     public void EndSettings() => _settingsAdmission.End();
 
     /// <summary>
-    /// Commits one draft. A storage failure or cancellation before durable commit returns
+    /// Commits one draft admitted after the initial load has been published. A commit
+    /// before the first load completion returns Canceled without writing or changing
+    /// applied state. A storage failure or cancellation before durable commit returns
     /// Retry/Canceled with the applied state unchanged. A durable commit that finishes
     /// after teardown returns Canceled so the closing UI is not published.
     /// </summary>
@@ -103,9 +105,12 @@ public sealed class DisplayPreferencesSessionController
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        if (!IsAccepting)
+        lock (_gate)
         {
-            return Current(DisplayPreferencesCommitOutcome.Canceled);
+            if (!_accepting || !_loadRecorded)
+            {
+                return CurrentLocked(DisplayPreferencesCommitOutcome.Canceled);
+            }
         }
 
         var applied = Applied;

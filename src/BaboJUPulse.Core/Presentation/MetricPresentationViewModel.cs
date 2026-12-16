@@ -60,11 +60,10 @@ public sealed class MetricPresentationViewModel : INotifyPropertyChanged
 
     public void UpdateRam(MetricRowState state) => _rows[DisplayMetricId.RamUsage].Update(state);
 
-    public void UpdateGpu(MetricRowState utilization, MetricRowState dedicated, MetricRowState shared)
+    public void UpdateGpu(MetricRowState utilization, MetricRowState dedicated)
     {
         _rows[DisplayMetricId.GpuUtilization].Update(utilization);
         _rows[DisplayMetricId.GpuDedicatedMemory].Update(dedicated);
-        _rows[DisplayMetricId.GpuSharedMemory].Update(shared);
     }
 
     public string BuildTrayText(

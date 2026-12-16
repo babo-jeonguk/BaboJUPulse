@@ -9,16 +9,40 @@ namespace BaboJUPulse.Core.Presentation;
 /// </summary>
 public sealed class AccountListItemViewModel : INotifyPropertyChanged
 {
+    private readonly TimeProvider _timeProvider;
     private string _alias = string.Empty;
     private string _displayAlias = string.Empty;
     private string _providerName = string.Empty;
+    private string _compactProviderName = string.Empty;
     private string _statusText = "Waiting";
     private string _accessibleName = "Account";
     private PresentationTone _statusTone = PresentationTone.Normal;
     private bool _hasUnverifiedContext;
     private bool _showDisambiguator;
+    private bool _isEnabled;
+    private bool _isDisabled = true;
+    private bool _canRefresh;
+    private bool _canRebind;
+    private bool _canReplaceKey;
+    private bool _showTwinMeters;
+    private string _primaryWindowLabel = "5h";
+    private double? _primaryUsedPercent;
+    private string _primaryPercentText = "—";
+    private PresentationTone _primaryTone = PresentationTone.Stale;
+    private string _secondaryWindowLabel = "7d";
+    private double? _secondaryUsedPercent;
+    private string _secondaryPercentText = "—";
+    private PresentationTone _secondaryTone = PresentationTone.Stale;
+    private string _plan = string.Empty;
+    private string _contextNote = string.Empty;
+    private string _windowsText = string.Empty;
+    private string _lastSyncText = string.Empty;
 
-    public AccountListItemViewModel(QuotaAccountId accountId) => AccountId = accountId;
+    public AccountListItemViewModel(QuotaAccountId accountId, TimeProvider? timeProvider = null)
+    {
+        AccountId = accountId;
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -40,6 +64,12 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     {
         get => _providerName;
         private set => SetField(ref _providerName, value);
+    }
+
+    public string CompactProviderName
+    {
+        get => _compactProviderName;
+        private set => SetField(ref _compactProviderName, value);
     }
 
     public string StatusText
@@ -66,14 +96,157 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         private set => SetField(ref _hasUnverifiedContext, value);
     }
 
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        private set => SetField(ref _isEnabled, value);
+    }
+
+    public bool IsDisabled
+    {
+        get => _isDisabled;
+        private set => SetField(ref _isDisabled, value);
+    }
+
+    public bool CanRefresh
+    {
+        get => _canRefresh;
+        private set => SetField(ref _canRefresh, value);
+    }
+
+    public bool CanRebind
+    {
+        get => _canRebind;
+        private set => SetField(ref _canRebind, value);
+    }
+
+    public bool CanReplaceKey
+    {
+        get => _canReplaceKey;
+        private set => SetField(ref _canReplaceKey, value);
+    }
+
+    public bool ShowTwinMeters
+    {
+        get => _showTwinMeters;
+        private set => SetField(ref _showTwinMeters, value);
+    }
+
+    public string PrimaryWindowLabel
+    {
+        get => _primaryWindowLabel;
+        private set => SetField(ref _primaryWindowLabel, value);
+    }
+
+    public double? PrimaryUsedPercent
+    {
+        get => _primaryUsedPercent;
+        private set
+        {
+            if (SetField(ref _primaryUsedPercent, value))
+            {
+                RaisePropertyChanged(nameof(HasPrimaryMeter));
+            }
+        }
+    }
+
+    public bool HasPrimaryMeter => PrimaryUsedPercent.HasValue;
+
+    public string PrimaryPercentText
+    {
+        get => _primaryPercentText;
+        private set => SetField(ref _primaryPercentText, value);
+    }
+
+    public PresentationTone PrimaryTone
+    {
+        get => _primaryTone;
+        private set => SetField(ref _primaryTone, value);
+    }
+
+    public string SecondaryWindowLabel
+    {
+        get => _secondaryWindowLabel;
+        private set => SetField(ref _secondaryWindowLabel, value);
+    }
+
+    public double? SecondaryUsedPercent
+    {
+        get => _secondaryUsedPercent;
+        private set
+        {
+            if (SetField(ref _secondaryUsedPercent, value))
+            {
+                RaisePropertyChanged(nameof(HasSecondaryMeter));
+            }
+        }
+    }
+
+    public bool HasSecondaryMeter => SecondaryUsedPercent.HasValue;
+
+    public string SecondaryPercentText
+    {
+        get => _secondaryPercentText;
+        private set => SetField(ref _secondaryPercentText, value);
+    }
+
+    public PresentationTone SecondaryTone
+    {
+        get => _secondaryTone;
+        private set => SetField(ref _secondaryTone, value);
+    }
+
+    public string TooltipText
+    {
+        get
+        {
+            var lines = new List<string>(8);
+            AddTooltipLine(lines, ProviderName);
+            AddTooltipLine(lines, DisplayAlias);
+            if (!string.IsNullOrEmpty(_plan))
+            {
+                lines.Add($"Plan: {_plan}");
+            }
+
+            AddTooltipLine(lines, _contextNote);
+            AddTooltipLine(lines, _windowsText);
+            AddTooltipLine(lines, _lastSyncText);
+            AddTooltipLine(lines, StatusText);
+            return string.Join("\n", lines);
+        }
+    }
+
     public void Update(QuotaAccountState state, bool isEnabled)
     {
         ArgumentNullException.ThrowIfNull(state);
+        var projection = AccountQuotaRowProjector.Project(
+            state,
+            isEnabled,
+            _timeProvider.GetUtcNow());
         Alias = state.Account.Alias;
-        ProviderName = ProviderDisplayName.Format(state.Account.ProviderId);
-        StatusText = QuotaPresentationPolicy.FormatCompactAccountStatus(state, isEnabled);
-        StatusTone = QuotaPresentationPolicy.GetAccountStatusTone(state, isEnabled);
-        HasUnverifiedContext = QuotaPresentationPolicy.HasUnverifiedContext(state);
+        ProviderName = projection.ProviderName;
+        CompactProviderName = projection.CompactProviderName;
+        StatusText = projection.StatusText;
+        StatusTone = projection.StatusTone;
+        HasUnverifiedContext = projection.HasUnverifiedContext;
+        IsEnabled = projection.IsEnabled;
+        IsDisabled = projection.IsDisabled;
+        CanRefresh = projection.CanRefresh;
+        CanRebind = projection.CanRebind;
+        CanReplaceKey = projection.CanReplaceKey;
+        ShowTwinMeters = projection.ShowTwinMeters;
+        PrimaryWindowLabel = projection.Primary.Label;
+        PrimaryUsedPercent = projection.Primary.UsedPercent;
+        PrimaryPercentText = projection.Primary.PercentText;
+        PrimaryTone = projection.Primary.Tone;
+        SecondaryWindowLabel = projection.Secondary.Label;
+        SecondaryUsedPercent = projection.Secondary.UsedPercent;
+        SecondaryPercentText = projection.Secondary.PercentText;
+        SecondaryTone = projection.Secondary.Tone;
+        _plan = projection.Plan;
+        _contextNote = projection.ContextNote;
+        _windowsText = projection.WindowsText;
+        _lastSyncText = projection.LastSyncText;
         RefreshDisplayAlias();
     }
 
@@ -88,22 +261,35 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         RefreshDisplayAlias();
     }
 
+    private static void AddTooltipLine(List<string> lines, string text)
+    {
+        if (!string.IsNullOrEmpty(text))
+        {
+            lines.Add(text);
+        }
+    }
+
     private void RefreshDisplayAlias()
     {
         DisplayAlias = _showDisambiguator
             ? $"{Alias} ({AccountId.Value.ToString("N", System.Globalization.CultureInfo.InvariantCulture)[..6]})"
             : Alias;
         AccessibleName = $"{ProviderName}. {DisplayAlias}. {StatusText}";
+        RaisePropertyChanged(nameof(TooltipText));
     }
 
-    private void SetField<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
+    private bool SetField<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? propertyName = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value))
         {
-            return;
+            return false;
         }
 
         field = value;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        RaisePropertyChanged(propertyName);
+        return true;
     }
+
+    private void RaisePropertyChanged(string? propertyName) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 }

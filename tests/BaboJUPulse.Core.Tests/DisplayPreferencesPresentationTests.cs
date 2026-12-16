@@ -30,11 +30,10 @@ public sealed class DisplayPreferencesPresentationTests
         Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU 38.2%", viewModel.TrayText);
 
         var dedicated = viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == DisplayMetricId.GpuDedicatedMemory);
-        var shared = viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == DisplayMetricId.GpuSharedMemory);
-        Assert.Contains("128.0 MiB", dedicated.Value, StringComparison.Ordinal);
-        Assert.Contains("1.0 GiB", dedicated.Value, StringComparison.Ordinal);
-        Assert.Equal("Intel UHD Graphics", dedicated.Detail);
-        Assert.Contains("512.0 MiB", shared.Value, StringComparison.Ordinal);
+        Assert.Equal("12.5%", dedicated.Value);
+        Assert.Contains("Intel UHD Graphics", dedicated.Detail, StringComparison.Ordinal);
+        Assert.Contains("Dedicated 128.0 MiB / 1.0 GiB (12.5%)", dedicated.Detail, StringComparison.Ordinal);
+        Assert.Equal(4, viewModel.Metrics.VisibleMetrics.Count);
     }
 
     [Fact]
@@ -48,7 +47,6 @@ public sealed class DisplayPreferencesPresentationTests
             (DisplayMetricId.GpuUtilization, true),
             (DisplayMetricId.RamUsage, true),
             (DisplayMetricId.CpuUtilization, false),
-            (DisplayMetricId.GpuSharedMemory, true),
             (DisplayMetricId.GpuDedicatedMemory, false));
 
         viewModel.ApplyDisplayPreferences(preferences, useLegacyTooltipOrder: false);
@@ -57,12 +55,10 @@ public sealed class DisplayPreferencesPresentationTests
             [
                 DisplayMetricId.GpuUtilization,
                 DisplayMetricId.RamUsage,
-                DisplayMetricId.GpuSharedMemory,
             ],
             viewModel.Metrics.VisibleMetrics.Select(metric => metric.Id));
         Assert.False(viewModel.Metrics.VisibleMetrics[0].ShowTopSeparator);
         Assert.True(viewModel.Metrics.VisibleMetrics[1].ShowTopSeparator);
-        Assert.True(viewModel.Metrics.VisibleMetrics[2].ShowTopSeparator);
         Assert.Equal("BaboJUPulse  GPU 38.2%  RAM 25.0%", viewModel.TrayText);
         Assert.DoesNotContain("CPU", viewModel.TrayText, StringComparison.Ordinal);
     }
@@ -75,10 +71,9 @@ public sealed class DisplayPreferencesPresentationTests
         viewModel.ApplyDisplayPreferences(
             Preferences(
                 (DisplayMetricId.CpuUtilization, false),
+                (DisplayMetricId.RamUsage, true),
                 (DisplayMetricId.GpuUtilization, true),
-                (DisplayMetricId.GpuDedicatedMemory, true),
-                (DisplayMetricId.GpuSharedMemory, true),
-                (DisplayMetricId.RamUsage, true)),
+                (DisplayMetricId.GpuDedicatedMemory, true)),
             useLegacyTooltipOrder: false);
 
         viewModel.UpdateCpu(Cpu(7.5));
@@ -87,16 +82,15 @@ public sealed class DisplayPreferencesPresentationTests
         viewModel.ApplyDisplayPreferences(
             Preferences(
                 (DisplayMetricId.CpuUtilization, true),
+                (DisplayMetricId.RamUsage, true),
                 (DisplayMetricId.GpuUtilization, true),
-                (DisplayMetricId.GpuDedicatedMemory, true),
-                (DisplayMetricId.GpuSharedMemory, true),
-                (DisplayMetricId.RamUsage, true)),
+                (DisplayMetricId.GpuDedicatedMemory, true)),
             useLegacyTooltipOrder: false);
 
         var cpu = viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == DisplayMetricId.CpuUtilization);
         Assert.Equal("Stale", cpu.Value);
         Assert.Contains("Last sample 7.5%", cpu.Retained, StringComparison.Ordinal);
-        Assert.Equal("BaboJUPulse  CPU Stale  GPU n/a  RAM n/a", viewModel.TrayText);
+        Assert.Equal("BaboJUPulse  CPU Stale  RAM n/a  GPU n/a", viewModel.TrayText);
     }
 
     [Fact]
@@ -106,10 +100,9 @@ public sealed class DisplayPreferencesPresentationTests
         viewModel.ApplyDisplayPreferences(
             Preferences(
                 (DisplayMetricId.CpuUtilization, false),
+                (DisplayMetricId.RamUsage, false),
                 (DisplayMetricId.GpuUtilization, false),
-                (DisplayMetricId.GpuDedicatedMemory, false),
-                (DisplayMetricId.GpuSharedMemory, false),
-                (DisplayMetricId.RamUsage, false)),
+                (DisplayMetricId.GpuDedicatedMemory, false)),
             useLegacyTooltipOrder: false);
 
         Assert.False(viewModel.Metrics.HasVisibleMetrics);

@@ -16,4 +16,13 @@ public static class ProviderDisplayName
         "opencode-go" => "OpenCode Go",
         _ => providerId.Value,
     };
+
+    public static string FormatCompact(ProviderId providerId) => providerId.Value switch
+    {
+        "antigravity" => "Antigravity",
+        "claude-code" => "Claude Code",
+        "codex" => "Codex",
+        "opencode-go" => "OpenCode Go",
+        _ => providerId.Value,
+    };
 }

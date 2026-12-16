@@ -13,8 +13,7 @@ internal sealed record GpuPresentation(
     bool UtilizationHasCurrent,
     bool IsStale,
     MetricRowState UtilizationRow,
-    MetricRowState DedicatedRow,
-    MetricRowState SharedRow);
+    MetricRowState DedicatedRow);
 
 /// <summary>
 /// Formats one coherent GPU acquisition into the existing combined detail and three
@@ -55,20 +54,12 @@ internal static class GpuMetricsPresenter
                 utilization),
             BuildRowState(
                 "Dedicated GPU memory",
-                dedicated.Detail,
-                label,
+                dedicated.Value,
+                CombineDedicatedRowDetail(label, dedicated.Detail),
                 dedicated.Status,
                 string.Empty,
                 BuildRowAccessibleName(label, "Dedicated GPU memory", dedicated.Detail, dedicated.Status),
-                dedicated),
-            BuildRowState(
-                "Shared GPU memory",
-                shared.Detail,
-                label,
-                shared.Status,
-                string.Empty,
-                BuildRowAccessibleName(label, "Shared GPU memory", shared.Detail, shared.Status),
-                shared));
+                dedicated));
     }
 
     private static GpuMetricDescription DescribeUtilization(
@@ -158,7 +149,7 @@ internal static class GpuMetricsPresenter
                 ? MetricPercentage.Normalize(percent)
                 : null;
             return new GpuMetricDescription(
-                string.Empty,
+                FormatDedicatedRowValue(sample, fresh),
                 detail,
                 status,
                 fresh,
@@ -175,6 +166,23 @@ internal static class GpuMetricsPresenter
             reading.Reason,
             reading.Retained is null ? null : FormatDedicated(reading.Retained),
             reading.Retained?.ObservedAt);
+    }
+
+    private static string FormatDedicatedRowValue(GpuDedicatedMemorySample sample, bool fresh)
+    {
+        if (!fresh)
+        {
+            return "Stale";
+        }
+
+        if (sample.CapacityBytes == 0)
+        {
+            return "Capacity unknown";
+        }
+
+        return sample.UsedPercent is double percent
+            ? FormatPercent(percent)
+            : "Unavailable";
     }
 
     private static GpuMetricDescription DescribeShared(
@@ -218,13 +226,15 @@ internal static class GpuMetricsPresenter
         DateTimeOffset? retainedAt)
     {
         var reasonText = DescribeGpuReason(reason);
-        var visualState = availability == GpuMetricAvailability.Unsupported
+        var unsupported = availability == GpuMetricAvailability.Unsupported;
+        var value = unsupported ? "Unsupported" : "Unavailable";
+        var visualState = unsupported
             ? MetricVisualState.Unsupported
             : MetricVisualState.Unavailable;
         if (retainedDetail is not null && retainedAt is not null)
         {
             return new GpuMetricDescription(
-                string.Empty,
+                value,
                 retainedDetail + " (stale)",
                 $"{name} unavailable: {reasonText} Last sample {FormatClock(retainedAt.Value)}.",
                 HasCurrent: false,
@@ -235,9 +245,8 @@ internal static class GpuMetricsPresenter
                 IsRetained: true);
         }
 
-        var value = availability == GpuMetricAvailability.Unsupported ? "Unsupported" : "Unavailable";
         return new GpuMetricDescription(
-            string.Empty,
+            value,
             $"{name} {value.ToLowerInvariant()}",
             $"{name} unavailable: {reasonText}",
             HasCurrent: false,
@@ -284,6 +293,13 @@ internal static class GpuMetricsPresenter
             _ => "GPU",
         };
     }
+
+    private static string CombineDedicatedRowDetail(string adapter, string detail) =>
+        string.IsNullOrEmpty(detail)
+            ? adapter
+            : string.IsNullOrEmpty(adapter)
+                ? detail
+                : $"{adapter}\n{detail}";
 
     private static string CombineDetail(string dedicated, string shared)
     {

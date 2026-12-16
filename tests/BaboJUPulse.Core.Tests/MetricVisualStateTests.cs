@@ -11,11 +11,10 @@ public sealed class MetricVisualStateTests
     private static readonly TimeSpan Expiry = TimeSpan.FromSeconds(3);
     private static readonly DisplayMetricId[] CustomOrder =
     [
-        DisplayMetricId.GpuSharedMemory,
+        DisplayMetricId.GpuDedicatedMemory,
         DisplayMetricId.CpuUtilization,
         DisplayMetricId.RamUsage,
         DisplayMetricId.GpuUtilization,
-        DisplayMetricId.GpuDedicatedMemory,
     ];
 
     [Fact]
@@ -259,6 +258,8 @@ public sealed class MetricVisualStateTests
         Assert.Contains(nameof(MetricRowViewModel.VisualState), changes);
         Assert.Contains(nameof(MetricRowViewModel.Tone), changes);
         Assert.Contains(nameof(MetricRowViewModel.ShowInlineStatus), changes);
+        Assert.Contains(nameof(MetricRowViewModel.CompactValue), changes);
+        Assert.Contains(nameof(MetricRowViewModel.TooltipText), changes);
         Assert.Contains(nameof(MetricRowViewModel.ObservedAt), changes);
         Assert.Contains(nameof(MetricRowViewModel.IsRetained), changes);
     }
@@ -383,20 +384,18 @@ public sealed class MetricVisualStateTests
         viewModel.ApplyDisplayPreferences(
             Preferences(
                 (DisplayMetricId.CpuUtilization, false),
+                (DisplayMetricId.RamUsage, true),
                 (DisplayMetricId.GpuUtilization, true),
-                (DisplayMetricId.GpuDedicatedMemory, true),
-                (DisplayMetricId.GpuSharedMemory, true),
-                (DisplayMetricId.RamUsage, true)),
+                (DisplayMetricId.GpuDedicatedMemory, true)),
             useLegacyTooltipOrder: false);
 
     private static void ShowInCustomOrder(TrayPopupViewModel viewModel) =>
         viewModel.ApplyDisplayPreferences(
             Preferences(
-                (DisplayMetricId.GpuSharedMemory, true),
+                (DisplayMetricId.GpuDedicatedMemory, true),
                 (DisplayMetricId.CpuUtilization, true),
                 (DisplayMetricId.RamUsage, true),
-                (DisplayMetricId.GpuUtilization, true),
-                (DisplayMetricId.GpuDedicatedMemory, true)),
+                (DisplayMetricId.GpuUtilization, true)),
             useLegacyTooltipOrder: false);
 
     private static DisplayPreferences Preferences(

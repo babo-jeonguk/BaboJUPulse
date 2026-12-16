@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Globalization;
 
 namespace BaboJUPulse.Core.Preferences;
@@ -8,17 +7,55 @@ namespace BaboJUPulse.Core.Preferences;
 /// One configured **Account** available to the settings draft. The local
 /// <see cref="QuotaAccountId"/> is the ordering key; the label is never used to route.
 /// </summary>
-public sealed record AccountOrderEntry(Guid AccountId, string ProviderName, string Alias, bool Enabled)
+public sealed record AccountOrderEntry(
+    Guid AccountId,
+    string ProviderName,
+    string Alias,
+    bool Enabled,
+    bool IsRecoverable = false)
 {
     public string DisplayName =>
         string.Create(
             CultureInfo.CurrentCulture,
-            $"{ProviderName} · {Alias}{(Enabled ? string.Empty : " (disabled)")} ({AccountId.ToString("N", CultureInfo.InvariantCulture)[..6]})");
+            $"{ProviderName} · {Alias}{StatusSuffix} ({ShortId})");
 
     public string AccessibleName =>
         string.Create(
             CultureInfo.CurrentCulture,
-            $"{ProviderName}, {Alias}, {(Enabled ? "enabled" : "disabled")}, account {AccountId.ToString("N", CultureInfo.InvariantCulture)[..6]}");
+            $"{ProviderName}, {Alias}, {(Enabled ? "enabled" : "disabled")}, {(IsRecoverable ? "recoverable, " : string.Empty)}account {ShortId}");
+
+    public string StatusTag => IsRecoverable ? "Recoverable" : Enabled ? string.Empty : "Off";
+
+    public bool HasStatusTag => !string.IsNullOrEmpty(StatusTag);
+
+    public string StatusTooltip => IsRecoverable
+        ? "Recoverable record that can be identified safely; still listed for ordering."
+        : Enabled
+            ? string.Empty
+            : "Monitoring is disabled; this account is still listed for ordering.";
+
+    public string TooltipText
+    {
+        get
+        {
+            var details = new List<string>(3)
+            {
+                $"{ProviderName} · {Alias}",
+                Enabled ? "Enabled" : "Disabled",
+            };
+            if (IsRecoverable)
+            {
+                details.Add("Recoverable record; still listed for ordering.");
+            }
+
+            details.Add($"Local account {ShortId}");
+            return string.Join("\n", details);
+        }
+    }
+
+    private string StatusSuffix => string.IsNullOrEmpty(StatusTag) ? string.Empty : $" ({StatusTag})";
+
+    private string ShortId => AccountId.ToString("N", CultureInfo.InvariantCulture)[..6];
 }
 
 /// <summary>
@@ -31,49 +68,14 @@ public sealed record AccountOrderSnapshot(
     bool IsAuthoritative);
 
 /// <summary>
-/// One metric row in the settings draft.
-/// </summary>
-public sealed class DisplayMetricPreferenceDraft : INotifyPropertyChanged
-{
-    private bool _visible;
-
-    public DisplayMetricPreferenceDraft(DisplayMetricId id, bool visible)
-    {
-        Id = id;
-        _visible = visible;
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public DisplayMetricId Id { get; }
-
-    public string Label => DisplayMetricIds.FormatLabel(Id);
-
-    public bool Visible
-    {
-        get => _visible;
-        set
-        {
-            if (_visible == value)
-            {
-                return;
-            }
-
-            _visible = value;
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Visible)));
-            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(AccessibleName)));
-        }
-    }
-
-    public string AccessibleName => $"{Label}, {(Visible ? "shown" : "hidden")}";
-}
-
-/// <summary>
-/// The uncommitted settings draft. It never changes durable preferences or the applied
-/// view state until the caller saves it successfully. Ordering is by local account ID.
+/// The uncommitted account-order draft. It never changes durable preferences or the
+/// applied view state until the caller saves it successfully. Ordering is by local
+/// account ID and saving always writes the fixed metric layout.
 /// </summary>
 public sealed class DisplayPreferencesDraft
 {
+    private IReadOnlyList<Guid> _baselineVisibleOrder;
+
     public DisplayPreferencesDraft(
         DisplayPreferences preferences,
         IReadOnlyList<AccountOrderEntry> accounts)
@@ -81,65 +83,114 @@ public sealed class DisplayPreferencesDraft
         ArgumentNullException.ThrowIfNull(preferences);
         ArgumentNullException.ThrowIfNull(accounts);
 
-        foreach (var metric in preferences.Metrics)
+        RebuildFrom(preferences, accounts);
+        _baselineVisibleOrder = AccountOrderIds;
+    }
+
+    public ObservableCollection<AccountOrderEntry> AccountOrder { get; } = [];
+
+    public bool ResetRequested { get; private set; }
+
+    public IReadOnlyList<Guid> AccountOrderIds =>
+        AccountOrder.Select(account => account.AccountId).ToArray();
+
+    public bool IsDirty =>
+        ResetRequested ||
+        !AccountOrderIds.SequenceEqual(_baselineVisibleOrder);
+
+    public bool MoveAccount(Guid accountId, int slot)
+    {
+        var from = IndexOf(accountId);
+        if (from < 0 || slot < 0 || slot > AccountOrder.Count)
         {
-            AddMetric(metric.Id, metric.Visible);
+            return false;
         }
 
-        var currentIds = accounts.Select(account => account.AccountId).ToArray();
-        var order = AccountOrderReconciler.Reconcile(
+        var target = slot > from ? slot - 1 : slot;
+        if (target == from)
+        {
+            return false;
+        }
+
+        AccountOrder.Move(from, target);
+        ResetRequested = false;
+        return true;
+    }
+
+    public bool MoveAccountUp(Guid accountId)
+    {
+        var index = IndexOf(accountId);
+        return index > 0 && MoveAccount(accountId, index - 1);
+    }
+
+    public bool MoveAccountDown(Guid accountId)
+    {
+        var index = IndexOf(accountId);
+        return index >= 0 && MoveAccount(accountId, index + 2);
+    }
+
+    public void ResetToDefaults(IReadOnlyList<AccountOrderEntry> accounts)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+
+        AccountOrder.Clear();
+        foreach (var account in accounts
+                     .OrderBy(
+                         account => account.AccountId.ToString("N", CultureInfo.InvariantCulture),
+                         StringComparer.Ordinal)
+                     .GroupBy(account => account.AccountId)
+                     .Select(group => group.First()))
+        {
+            AccountOrder.Add(account);
+        }
+
+        ResetRequested = true;
+    }
+
+    internal static IReadOnlyDictionary<Guid, AccountOrderEntry> IndexUniqueAccounts(
+        IReadOnlyList<AccountOrderEntry> accounts) =>
+        accounts
+            .GroupBy(account => account.AccountId)
+            .ToDictionary(group => group.Key, group => group.First());
+
+    public void ResetToApplied(
+        DisplayPreferences preferences,
+        IReadOnlyList<AccountOrderEntry> accounts)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        ArgumentNullException.ThrowIfNull(accounts);
+
+        RebuildFrom(preferences, accounts);
+        ResetRequested = false;
+        _baselineVisibleOrder = AccountOrderIds;
+    }
+
+    public void AcceptApplied(
+        DisplayPreferences preferences,
+        IReadOnlyList<Guid> accountOrder,
+        IReadOnlyList<AccountOrderEntry> accounts)
+    {
+        ArgumentNullException.ThrowIfNull(preferences);
+        ArgumentNullException.ThrowIfNull(accountOrder);
+        ArgumentNullException.ThrowIfNull(accounts);
+
+        var byId = IndexUniqueAccounts(accounts);
+        var orderedIds = AccountOrderReconciler.Reconcile(
+            accountOrder,
             preferences.AccountOrder,
-            [],
-            currentIds,
+            accounts.Select(account => account.AccountId).ToArray(),
             configuredAccountsAuthoritative: true);
-        var byId = accounts.ToDictionary(account => account.AccountId);
-        foreach (var accountId in order)
+        AccountOrder.Clear();
+        foreach (var accountId in orderedIds)
         {
             if (byId.TryGetValue(accountId, out var entry))
             {
                 AccountOrder.Add(entry);
             }
         }
-    }
 
-    public ObservableCollection<DisplayMetricPreferenceDraft> Metrics { get; } = [];
-
-    public ObservableCollection<AccountOrderEntry> AccountOrder { get; } = [];
-
-    public bool ResetRequested { get; private set; }
-
-    public bool MoveMetricUp(int index) => MoveAndClearReset(Metrics, index, -1);
-
-    public bool MoveMetricDown(int index) => MoveAndClearReset(Metrics, index, 1);
-
-    public bool MoveAccountUp(int index) => MoveAndClearReset(AccountOrder, index, -1);
-
-    public bool MoveAccountDown(int index) => MoveAndClearReset(AccountOrder, index, 1);
-
-    public void ResetToDefaults(IReadOnlyList<AccountOrderEntry> accounts)
-    {
-        ArgumentNullException.ThrowIfNull(accounts);
-
-        foreach (var metric in Metrics)
-        {
-            metric.PropertyChanged -= OnMetricPropertyChanged;
-        }
-
-        Metrics.Clear();
-        foreach (var metric in DisplayMetricIds.DefaultOrder)
-        {
-            AddMetric(metric, visible: true);
-        }
-
-        AccountOrder.Clear();
-        foreach (var account in accounts.OrderBy(
-                     account => account.AccountId.ToString("N", CultureInfo.InvariantCulture),
-                     StringComparer.Ordinal))
-        {
-            AccountOrder.Add(account);
-        }
-
-        ResetRequested = true;
+        ResetRequested = false;
+        _baselineVisibleOrder = AccountOrderIds;
     }
 
     public DisplayPreferences Build(
@@ -152,45 +203,46 @@ public sealed class DisplayPreferencesDraft
 
         return new DisplayPreferences
         {
-            Metrics = Metrics
-                .Select(metric => new DisplayMetricPreference(metric.Id, metric.Visible))
-                .ToArray(),
+            Metrics = DisplayPreferences.Default.Metrics,
             AccountOrder = AccountOrderReconciler.Reconcile(
-                AccountOrder.Select(account => account.AccountId).ToArray(),
+                AccountOrderIds,
                 preservedOrder,
                 currentAccounts.Select(account => account.AccountId).ToArray(),
                 currentAccountsAuthoritative),
         };
     }
 
-    private bool MoveAndClearReset<T>(ObservableCollection<T> items, int index, int offset)
+    private void RebuildFrom(
+        DisplayPreferences preferences,
+        IReadOnlyList<AccountOrderEntry> accounts)
     {
-        var target = index + offset;
-        if (index < 0 || index >= items.Count || target < 0 || target >= items.Count)
+        var currentIds = accounts.Select(account => account.AccountId).ToArray();
+        var order = AccountOrderReconciler.Reconcile(
+            preferences.AccountOrder,
+            [],
+            currentIds,
+            configuredAccountsAuthoritative: true);
+        var byId = IndexUniqueAccounts(accounts);
+        AccountOrder.Clear();
+        foreach (var accountId in order)
         {
-            return false;
+            if (byId.TryGetValue(accountId, out var entry))
+            {
+                AccountOrder.Add(entry);
+            }
         }
-
-        items.Move(index, target);
-        ResetRequested = false;
-        return true;
     }
 
-    private void AddMetric(DisplayMetricId id, bool visible)
+    private int IndexOf(Guid accountId)
     {
-        var metric = new DisplayMetricPreferenceDraft(id, visible);
-        metric.PropertyChanged += OnMetricPropertyChanged;
-        Metrics.Add(metric);
-    }
-
-    private void OnMetricPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (string.Equals(
-                e.PropertyName,
-                nameof(DisplayMetricPreferenceDraft.Visible),
-                StringComparison.Ordinal))
+        for (var index = 0; index < AccountOrder.Count; index++)
         {
-            ResetRequested = false;
+            if (AccountOrder[index].AccountId == accountId)
+            {
+                return index;
+            }
         }
+
+        return -1;
     }
 }

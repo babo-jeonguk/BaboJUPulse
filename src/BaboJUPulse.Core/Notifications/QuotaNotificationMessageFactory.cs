@@ -1,5 +1,4 @@
 using System.Globalization;
-using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Notifications;

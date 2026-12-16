@@ -95,9 +95,11 @@ public sealed class NotificationPreferencesSession
     public void EndSettings() => _settingsAdmission.End();
 
     /// <summary>
-    /// Commits one explicit settings result. A reset removes the durable document and
-    /// applies the all-off defaults. A storage failure or cancellation before durable
-    /// commit returns Retry/Canceled with the applied state unchanged.
+    /// Commits one explicit settings result admitted after the initial load has been
+    /// published. A commit before the first load completion returns Canceled without
+    /// writing or changing applied state. A reset removes the durable document and applies
+    /// the all-off defaults. A storage failure or cancellation before durable commit
+    /// returns Retry/Canceled with the applied state unchanged.
     /// </summary>
     public async Task<NotificationPreferencesCommitResult> CommitAsync(
         NotificationPreferences preferences,
@@ -106,9 +108,12 @@ public sealed class NotificationPreferencesSession
     {
         ArgumentNullException.ThrowIfNull(preferences);
 
-        if (!IsAccepting)
+        lock (_gate)
         {
-            return Current(NotificationPreferencesCommitOutcome.Canceled);
+            if (!_accepting || !_loadRecorded)
+            {
+                return CurrentLocked(NotificationPreferencesCommitOutcome.Canceled);
+            }
         }
 
         NotificationPreferencesStoreResult result;
@@ -159,20 +164,19 @@ public sealed class NotificationPreferencesSession
     private async Task<NotificationPreferencesLoadResult> AwaitLoadAsync(CancellationToken cancellationToken)
     {
         var load = GetOrStartLoad(cancellationToken);
+        var completed = false;
         NotificationPreferencesLoadResult result;
         try
         {
             result = await load.ConfigureAwait(false);
+            completed = true;
         }
-        catch (OperationCanceledException)
+        finally
         {
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            result = new NotificationPreferencesLoadResult(
-                NotificationPreferences.Default,
-                NotificationPreferencesLoadStatus.Invalid);
+            if (!completed)
+            {
+                ClearFailedLoad(load);
+            }
         }
 
         RecordLoadOnce(result.Preferences);
@@ -188,7 +192,41 @@ public sealed class NotificationPreferencesSession
                 throw new OperationCanceledException("Notification preference operations have stopped.");
             }
 
-            return _loadTask ??= _operations.LoadAsync(cancellationToken);
+            if (_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted)
+            {
+                _loadTask = LoadWithFallbackAsync(cancellationToken);
+            }
+
+            return _loadTask;
+        }
+    }
+
+    private async Task<NotificationPreferencesLoadResult> LoadWithFallbackAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _operations.LoadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedStorageFailure(exception))
+        {
+            return new NotificationPreferencesLoadResult(
+                NotificationPreferences.Default,
+                NotificationPreferencesLoadStatus.Invalid);
+        }
+    }
+
+    private void ClearFailedLoad(Task<NotificationPreferencesLoadResult> load)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_loadTask, load) && _accepting)
+            {
+                _loadTask = null;
+            }
         }
     }
 

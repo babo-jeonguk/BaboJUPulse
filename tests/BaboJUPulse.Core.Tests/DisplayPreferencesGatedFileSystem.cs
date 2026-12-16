@@ -34,7 +34,7 @@ internal sealed class DisplayPreferencesGatedFileSystem : IPreferenceFileSystem,
 
     public bool ObserveCancellation { get; init; }
 
-    public bool FailReads { get; init; }
+    public bool FailReads { get; set; }
 
     public bool FailWrites { get; init; }
 

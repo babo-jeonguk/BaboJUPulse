@@ -1,6 +1,4 @@
-using BaboJUPulse.Core.Quotas;
-
-namespace BaboJUPulse.Core.Presentation;
+namespace BaboJUPulse.Core.Quotas;
 
 /// <summary>
 /// The compact provider labels used by the Tray Popup account list. These are display

@@ -91,7 +91,9 @@ public sealed class DisplayPreferencesSessionController
     public void EndSettings() => _settingsAdmission.End();
 
     /// <summary>
-    /// Commits one draft. A storage failure or cancellation before durable commit returns
+    /// Commits one draft admitted after the initial load has been published. A commit
+    /// before the first load completion returns Canceled without writing or changing
+    /// applied state. A storage failure or cancellation before durable commit returns
     /// Retry/Canceled with the applied state unchanged. A durable commit that finishes
     /// after teardown returns Canceled so the closing UI is not published.
     /// </summary>
@@ -103,9 +105,12 @@ public sealed class DisplayPreferencesSessionController
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        if (!IsAccepting)
+        lock (_gate)
         {
-            return Current(DisplayPreferencesCommitOutcome.Canceled);
+            if (!_accepting || !_loadRecorded)
+            {
+                return CurrentLocked(DisplayPreferencesCommitOutcome.Canceled);
+            }
         }
 
         var applied = Applied;
@@ -113,10 +118,11 @@ public sealed class DisplayPreferencesSessionController
             applied.AccountOrder,
             snapshot.Accounts,
             snapshot.IsAuthoritative);
+        var deleteOnReset = draft.ResetRequested && snapshot.IsAuthoritative;
         DisplayPreferencesStoreResult result;
         try
         {
-            result = draft.ResetRequested
+            result = deleteOnReset
                 ? await _operations.ResetAsync(cancellationToken).ConfigureAwait(false)
                 : await _operations.SaveAsync(built, cancellationToken).ConfigureAwait(false);
         }
@@ -135,13 +141,13 @@ public sealed class DisplayPreferencesSessionController
             return Current(DisplayPreferencesCommitOutcome.Retry);
         }
 
-        if (draft.ResetRequested)
+        if (deleteOnReset)
         {
             var defaultOrder = AccountOrderReconciler.Reconcile(
                 [],
                 [],
                 snapshot.Accounts.Select(account => account.AccountId).ToArray(),
-                snapshot.IsAuthoritative);
+                configuredAccountsAuthoritative: true);
             return SetApplied(
                 DisplayPreferences.Default,
                 defaultOrder,
@@ -165,20 +171,19 @@ public sealed class DisplayPreferencesSessionController
     private async Task<DisplayPreferencesLoadResult> AwaitLoadAsync(CancellationToken cancellationToken)
     {
         var load = GetOrStartLoad(cancellationToken);
+        var completed = false;
         DisplayPreferencesLoadResult result;
         try
         {
             result = await load.ConfigureAwait(false);
+            completed = true;
         }
-        catch (OperationCanceledException)
+        finally
         {
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            result = new DisplayPreferencesLoadResult(
-                DisplayPreferences.Default,
-                DisplayPreferencesLoadStatus.Invalid);
+            if (!completed)
+            {
+                ClearFailedLoad(load);
+            }
         }
 
         RecordLoadOnce(result.Preferences);
@@ -194,7 +199,41 @@ public sealed class DisplayPreferencesSessionController
                 throw new OperationCanceledException("Display preference operations have stopped.");
             }
 
-            return _loadTask ??= _operations.LoadAsync(cancellationToken);
+            if (_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted)
+            {
+                _loadTask = LoadWithFallbackAsync(cancellationToken);
+            }
+
+            return _loadTask;
+        }
+    }
+
+    private async Task<DisplayPreferencesLoadResult> LoadWithFallbackAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _operations.LoadAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception) when (IsExpectedStorageFailure(exception))
+        {
+            return new DisplayPreferencesLoadResult(
+                DisplayPreferences.Default,
+                DisplayPreferencesLoadStatus.Invalid);
+        }
+    }
+
+    private void ClearFailedLoad(Task<DisplayPreferencesLoadResult> load)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_loadTask, load) && _accepting)
+            {
+                _loadTask = null;
+            }
         }
     }
 

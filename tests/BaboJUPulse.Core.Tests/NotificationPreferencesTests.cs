@@ -86,6 +86,24 @@ public sealed class NotificationPreferencesTests
                 "\"resourceHighPercent\": 90",
                 "\"resourceHighPercent\": 101",
                 StringComparison.Ordinal)).Status);
+        Assert.Equal(
+            NotificationPreferencesParseStatus.Invalid,
+            NotificationPreferencesValidator.Parse(valid.Replace(
+                "\"version\": 1",
+                "\"version\": \"1\"",
+                StringComparison.Ordinal)).Status);
+        Assert.Equal(
+            NotificationPreferencesParseStatus.Invalid,
+            NotificationPreferencesValidator.Parse(valid.Replace(
+                "\"resourceHighPercent\": 90",
+                "\"resourceHighPercent\": \"90\"",
+                StringComparison.Ordinal)).Status);
+        Assert.Equal(
+            NotificationPreferencesParseStatus.Invalid,
+            NotificationPreferencesValidator.Parse(valid.Replace(
+                "\"enabled\": false",
+                "\"enabled\": \"false\"",
+                StringComparison.Ordinal)).Status);
     }
 
     [Fact]
@@ -217,8 +235,135 @@ public sealed class NotificationPreferencesTests
         operations.Dispose();
     }
 
+    [Fact]
+    public async Task DirectCommitBeforeInitialLoadIsCanceledAndLoadStillPublishesSavedPreferences()
+    {
+        var fileSystem = new MemoryNotificationFileSystem();
+        var store = new NotificationPreferencesStore("preferences.json", fileSystem);
+        using var operations = new NotificationPreferencesOperationHost(store);
+        var saved = new NotificationPreferences(true, true, false, 91, 84, 9, 17);
+        Assert.True((await store.SaveAsync(saved, CancellationToken.None)).IsSuccess);
+        var session = new NotificationPreferencesSession(operations);
+
+        var commit = await session.CommitAsync(
+            new NotificationPreferences(false, false, false, 90, 85, 10, 15),
+            resetRequested: false,
+            CancellationToken.None);
+
+        Assert.Equal(NotificationPreferencesCommitOutcome.Canceled, commit.Outcome);
+        Assert.Equal(NotificationPreferences.Default, session.Applied);
+        var load = await session.LoadAsync(CancellationToken.None);
+        Assert.Equal(NotificationPreferencesLoadStatus.Valid, load.Status);
+        Assert.Equal(saved, load.Preferences);
+        Assert.Equal(saved, session.Applied);
+        var persisted = await store.LoadAsync(CancellationToken.None);
+        Assert.Equal(saved, persisted.Preferences);
+    }
+
+    [Fact]
+    public async Task CanceledInitialLoadIsEvictedSoALaterSessionLoadSucceeds()
+    {
+        var fileSystem = new MemoryNotificationFileSystem
+        {
+            BlockReads = true,
+            ObserveCancellation = true,
+        };
+        using var operations = new NotificationPreferencesOperationHost(
+            new NotificationPreferencesStore("preferences.json", fileSystem));
+        var session = new NotificationPreferencesSession(operations);
+        using var cancellation = new CancellationTokenSource();
+
+        var canceledOpen = session.TryBeginSettingsAsync(cancellation.Token);
+        await fileSystem.EnteredRead;
+        await cancellation.CancelAsync();
+        Assert.False(await canceledOpen);
+        fileSystem.ReleaseRead();
+
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        session.EndSettings();
+    }
+
+    [Fact]
+    public async Task ExpectedReadFailureIsCachedAndLaterNonDefaultReadKeepsAppliedDefaults()
+    {
+        var fileSystem = new MemoryNotificationFileSystem();
+        using var operations = new NotificationPreferencesOperationHost(
+            new NotificationPreferencesStore("preferences.json", fileSystem));
+        var session = new NotificationPreferencesSession(operations);
+        var configured = new NotificationPreferences(true, true, false, 92, 80, 8, 18);
+        fileSystem.ThrowReads = true;
+
+        var failed = await session.LoadAsync(CancellationToken.None);
+        fileSystem.ThrowReads = false;
+        Assert.True((await new NotificationPreferencesStore("preferences.json", fileSystem)
+            .SaveAsync(configured, CancellationToken.None)).IsSuccess);
+        var readsBeforeRetry = fileSystem.ReadCount;
+        var retried = await session.LoadAsync(CancellationToken.None);
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        session.EndSettings();
+
+        Assert.Equal(NotificationPreferencesLoadStatus.Invalid, failed.Status);
+        Assert.Equal(NotificationPreferencesLoadStatus.Invalid, retried.Status);
+        Assert.Equal(NotificationPreferences.Default, retried.Preferences);
+        Assert.Equal(NotificationPreferences.Default, session.Applied);
+        Assert.Equal(readsBeforeRetry, fileSystem.ReadCount);
+    }
+
+    [Fact]
+    public async Task ConcurrentWaitersShareOneNormalizedExpectedReadFailure()
+    {
+        var fileSystem = new MemoryNotificationFileSystem
+        {
+            BlockReads = true,
+            ObserveCancellation = false,
+            ThrowReads = true,
+        };
+        using var operations = new NotificationPreferencesOperationHost(
+            new NotificationPreferencesStore("preferences.json", fileSystem));
+        var session = new NotificationPreferencesSession(operations);
+
+        var first = session.LoadAsync(CancellationToken.None);
+        await fileSystem.EnteredRead;
+        var second = session.LoadAsync(CancellationToken.None);
+        fileSystem.ReleaseRead();
+        var firstResult = await first;
+        var secondResult = await second;
+
+        Assert.Equal(NotificationPreferencesLoadStatus.Invalid, firstResult.Status);
+        Assert.Equal(NotificationPreferencesLoadStatus.Invalid, secondResult.Status);
+        Assert.Equal(NotificationPreferences.Default, firstResult.Preferences);
+        Assert.Equal(NotificationPreferences.Default, secondResult.Preferences);
+        Assert.Equal(1, fileSystem.ReadCount);
+        Assert.Equal(NotificationPreferences.Default, session.Applied);
+    }
+
+    [Fact]
+    public async Task InterveningCommitSurvivesCachedExpectedReadFailure()
+    {
+        var fileSystem = new MemoryNotificationFileSystem { ThrowReads = true };
+        using var operations = new NotificationPreferencesOperationHost(
+            new NotificationPreferencesStore("preferences.json", fileSystem));
+        var session = new NotificationPreferencesSession(operations);
+        var failed = await session.LoadAsync(CancellationToken.None);
+        fileSystem.ThrowReads = false;
+        var committedPreferences = new NotificationPreferences(true, true, false, 88, 78, 11, 21);
+        var commit = await session.CommitAsync(committedPreferences, resetRequested: false, CancellationToken.None);
+        var reloaded = await session.LoadAsync(CancellationToken.None);
+
+        Assert.Equal(NotificationPreferencesLoadStatus.Invalid, failed.Status);
+        Assert.Equal(NotificationPreferencesCommitOutcome.Applied, commit.Outcome);
+        Assert.Equal(NotificationPreferencesLoadStatus.Invalid, reloaded.Status);
+        Assert.Equal(NotificationPreferences.Default, reloaded.Preferences);
+        Assert.Equal(committedPreferences, session.Applied);
+    }
+
     private sealed class MemoryNotificationFileSystem : IPreferenceFileSystem
     {
+        private readonly TaskCompletionSource _enteredRead =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _releaseRead =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         internal Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
 
         internal List<string> TemporaryFiles { get; } = [];
@@ -229,31 +374,62 @@ public sealed class NotificationPreferencesTests
 
         internal bool FailDeletes { get; set; }
 
-        public Task<PreferenceFileReadResult> ReadAllTextAsync(
+        internal bool BlockReads { get; init; }
+
+        internal bool ObserveCancellation { get; init; }
+
+        internal bool ThrowReads { get; set; }
+
+        internal int ReadCount { get; private set; }
+
+        internal Task EnteredRead => _enteredRead.Task;
+
+        internal void ReleaseRead() => _releaseRead.TrySetResult();
+
+        public async Task<PreferenceFileReadResult> ReadAllTextAsync(
             string path,
             int maximumBytes,
             CancellationToken cancellationToken)
         {
+            ReadCount++;
+            if (BlockReads)
+            {
+                _enteredRead.TrySetResult();
+                if (ObserveCancellation)
+                {
+                    await _releaseRead.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await _releaseRead.Task.ConfigureAwait(false);
+                }
+            }
+
+            if (ThrowReads)
+            {
+                throw new IOException("Injected notification preference read fault.");
+            }
+
             if (FailReads)
             {
-                return Task.FromResult(PreferenceFileReadResult.Failed);
+                return PreferenceFileReadResult.Failed;
             }
 
             if (!Files.TryGetValue(path, out var text))
             {
-                return Task.FromResult(PreferenceFileReadResult.Missing);
+                return PreferenceFileReadResult.Missing;
             }
 
             if (Encoding.UTF8.GetByteCount(text) > maximumBytes)
             {
-                return Task.FromResult(new PreferenceFileReadResult(
+                return new PreferenceFileReadResult(
                     PreferenceFileReadStatus.TooLarge,
-                    string.Empty));
+                    string.Empty);
             }
 
-            return Task.FromResult(new PreferenceFileReadResult(
+            return new PreferenceFileReadResult(
                 PreferenceFileReadStatus.Success,
-                text));
+                text);
         }
 
         public Task WriteAllTextAsync(

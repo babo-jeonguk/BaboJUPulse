@@ -6,16 +6,20 @@ using BaboJUPulse.Core.Presentation;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Owns the secondary settings surfaces that are independent of Account detail: **Display
-/// Preferences**, **Startup**, and notification preferences. It keeps all of them under the
-/// same application-lifetime owner and exposes one completion so the owner is retained
-/// until any surface's admitted work actually ends.
+/// Owns the unified Settings session lifecycle for the tray tree. It is the single
+/// subscriber to the popup's settings entry events and retains operation completion so
+/// the application-lifetime owner is kept until admitted work actually ends.
 /// </summary>
 internal sealed class TraySecondarySettingsHost : IDisposable
 {
-    private readonly TrayDisplayPreferencesHost _displayPreferences;
-    private readonly TrayStartupRegistrationHost _startup;
-    private readonly TrayNotificationPreferencesHost _notifications;
+    private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
+
+    private readonly TrayPopup _popup;
+    private readonly SettingsSessionOwnership _sessions;
+    private readonly SettingsCoordinator _coordinator;
+    private readonly object _stopGate = new();
+    private Task<bool>? _stopTask;
+    private bool _disposed;
 
     internal TraySecondarySettingsHost(
         TrayPopup popup,
@@ -32,55 +36,89 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         ArgumentNullException.ThrowIfNull(notificationPreferencesApplied);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
-        _displayPreferences = new TrayDisplayPreferencesHost(
+        _popup = popup;
+        _sessions = new SettingsSessionOwnership();
+        var context = new SettingsCoordinatorContext(
             popup,
             viewModel,
-            accountManager,
-            showMessage,
-            attachDialogTheme);
-        _notifications = new TrayNotificationPreferencesHost(
-            popup,
+            _sessions.DisplaySession,
+            _sessions.NotificationSession,
+            _sessions.StartupSession,
+            accountManager.LoadAccountOrderSnapshotAsync,
+            _sessions.CurrentExecutableFailureMessage,
             notificationPreferencesApplied,
             showMessage,
             attachDialogTheme);
         try
         {
-            _startup = new TrayStartupRegistrationHost(popup, attachDialogTheme);
+            _coordinator = new SettingsCoordinator(context);
         }
         catch
         {
-            _notifications.Dispose();
-            _displayPreferences.Dispose();
+            _sessions.Dispose();
             throw;
+        }
+
+        popup.SettingsRequested += OnSettingsRequested;
+        popup.NotificationSettingsRequested += OnSettingsRequested;
+        popup.StartupRequested += OnSettingsRequested;
+    }
+
+    internal Task LoadAsync(CancellationToken cancellationToken) =>
+        _coordinator.LoadAsync(cancellationToken);
+
+    internal Task<bool> StopAsync()
+    {
+        lock (_stopGate)
+        {
+            _stopTask ??= StopCoreAsync();
+            return _stopTask;
         }
     }
 
-    internal async Task LoadAsync(CancellationToken cancellationToken)
-    {
-        await _displayPreferences.LoadAsync(cancellationToken).ConfigureAwait(true);
-        await _notifications.LoadAsync(cancellationToken).ConfigureAwait(true);
-    }
-
-    internal async Task<bool> StopAsync()
-    {
-        var startup = _startup.StopAsync();
-        var displayPreferences = _displayPreferences.StopAsync();
-        var notifications = _notifications.StopAsync();
-        var startupTimedOut = await startup.ConfigureAwait(false);
-        var displayPreferencesTimedOut = await displayPreferences.ConfigureAwait(false);
-        var notificationsTimedOut = await notifications.ConfigureAwait(false);
-        return startupTimedOut || displayPreferencesTimedOut || notificationsTimedOut;
-    }
-
     internal Task Completion => Task.WhenAll(
-        _startup.Completion,
-        _displayPreferences.Completion,
-        _notifications.Completion);
+        _sessions.Completion,
+        _coordinator.Completion);
 
     public void Dispose()
     {
-        _startup.Dispose();
-        _displayPreferences.Dispose();
-        _notifications.Dispose();
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Unsubscribe();
+        _sessions.StopAdmission();
+        _coordinator.Dispose();
+        _sessions.Dispose();
+    }
+
+    private async Task<bool> StopCoreAsync()
+    {
+        Unsubscribe();
+        var sessions = _sessions.StopAsync();
+        var coordinator = _coordinator.StopAsync(ShutdownGrace);
+        var sessionsTimedOut = await sessions.ConfigureAwait(false);
+        var coordinatorTimedOut = await coordinator.ConfigureAwait(false);
+        return sessionsTimedOut || coordinatorTimedOut;
+    }
+
+    private void Unsubscribe()
+    {
+        _popup.SettingsRequested -= OnSettingsRequested;
+        _popup.NotificationSettingsRequested -= OnSettingsRequested;
+        _popup.StartupRequested -= OnSettingsRequested;
+    }
+
+    private async void OnSettingsRequested(object? sender, EventArgs e)
+    {
+        try
+        {
+            await _coordinator.OpenSettingsAsync(_coordinator.LifetimeToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 }

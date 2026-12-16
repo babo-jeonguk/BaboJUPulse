@@ -139,7 +139,7 @@ _Avoid_: alert, notification
 ## Surfaces
 
 **Display Preferences**:
-The local, non-secret choice of which supported **Metrics** are visible, their order, and the order of configured **Accounts** by local **QuotaAccountId**. It is separate from the **Account Collection** and does not change sampling, provider behavior, account records, or credentials. Hiding a **Metric** changes presentation only.
+The local, non-secret record that orders configured **Accounts** by local **QuotaAccountId** for presentation. Its versioned file also retains a validated metric section for compatibility, but **Tray Popup** metric presentation is fixed and those stored metric flags do not change visibility or ordering. It is separate from the **Account Collection** and does not change sampling, provider behavior, account records, or credentials.
 _Avoid_: settings profile, dashboard layout, account configuration
 
 **Startup Registration**:
@@ -192,7 +192,7 @@ _Avoid_: tray window, flyout, dashboard
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.
 - A **Quota Reset** and a **Banked Reset** may affect quota reported through a **Quota Window**, but the exact relationship is provider-specific.
-- **Display Preferences** order **Metrics** and **Accounts** for presentation only. They never change **Metric Sample** collection, **Account** identity, or provider authorization.
+- **Display Preferences** order **Accounts** for presentation only; their historical metric section is validated for compatibility but does not control fixed **Tray Popup** metric presentation or ordering. They never change **Metric Sample** collection, **Account** identity, or provider authorization.
 - A **Startup Registration** is off by default and changes only through an explicit user action. It never changes **Display Preferences**, an **Account** record, a credential, or provider behavior.
 - A **Notification Preference** is off by default and changes only through an explicit user action. It never changes sampling cadence, **Display Preferences**, a **Quota Snapshot**, an **Account** record, a credential, or provider authorization.
 - A **Resource Alert** observes current fresh **Metric Samples** only. It does not treat a retained stale sample, a failed or unsupported reading, or elapsed wall time alone as sustained high use, and it excludes **Shared GPU Memory** and temperature.

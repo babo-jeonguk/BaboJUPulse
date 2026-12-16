@@ -9,13 +9,6 @@ public sealed class MetricVisualStateTests
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan Expiry = TimeSpan.FromSeconds(3);
-    private static readonly DisplayMetricId[] CustomOrder =
-    [
-        DisplayMetricId.GpuDedicatedMemory,
-        DisplayMetricId.CpuUtilization,
-        DisplayMetricId.RamUsage,
-        DisplayMetricId.GpuUtilization,
-    ];
 
     [Fact]
     public void FreshZeroAndFractionalReadingsExposeMeters()
@@ -192,23 +185,18 @@ public sealed class MetricVisualStateTests
     }
 
     [Fact]
-    public void HiddenMetricAgesWhileHiddenAndKeepsOrderWhenShown()
+    public void MetricsKeepTheirFixedRowsAndAgeInPlace()
     {
         var time = new ManualTimeProvider(Start);
         var viewModel = CreateViewModel(time);
-        HideCpu(viewModel);
         viewModel.UpdateCpu(Cpu(7.5));
         viewModel.UpdateRam(Ram(4, 16));
-        Assert.DoesNotContain(
-            viewModel.Metrics.VisibleMetrics,
-            metric => metric.Id == DisplayMetricId.CpuUtilization);
 
         time.Advance(Expiry);
         viewModel.RefreshFreshness();
-        ShowInCustomOrder(viewModel);
 
         Assert.Equal(
-            CustomOrder,
+            DisplayMetricIds.DefaultOrder,
             viewModel.Metrics.VisibleMetrics.Select(metric => metric.Id));
         var cpu = Row(viewModel, DisplayMetricId.CpuUtilization);
         Assert.Equal("Stale", cpu.Value);
@@ -378,32 +366,6 @@ public sealed class MetricVisualStateTests
             VisualState = MetricVisualState.Current,
             ObservedAt = Start,
             IsRetained = false,
-        };
-
-    private static void HideCpu(TrayPopupViewModel viewModel) =>
-        viewModel.ApplyDisplayPreferences(
-            Preferences(
-                (DisplayMetricId.CpuUtilization, false),
-                (DisplayMetricId.RamUsage, true),
-                (DisplayMetricId.GpuUtilization, true),
-                (DisplayMetricId.GpuDedicatedMemory, true)),
-            useLegacyTooltipOrder: false);
-
-    private static void ShowInCustomOrder(TrayPopupViewModel viewModel) =>
-        viewModel.ApplyDisplayPreferences(
-            Preferences(
-                (DisplayMetricId.GpuDedicatedMemory, true),
-                (DisplayMetricId.CpuUtilization, true),
-                (DisplayMetricId.RamUsage, true),
-                (DisplayMetricId.GpuUtilization, true)),
-            useLegacyTooltipOrder: false);
-
-    private static DisplayPreferences Preferences(
-        params (DisplayMetricId Id, bool Visible)[] metrics) =>
-        new()
-        {
-            Metrics = metrics.Select(metric => new DisplayMetricPreference(metric.Id, metric.Visible)).ToArray(),
-            AccountOrder = [],
         };
 
     private static CpuUtilizationReading Cpu(double percent) =>

@@ -21,7 +21,8 @@ internal static class AccountOrderSnapshotFactory
                 account.AccountId,
                 ProviderDisplayName.Format(new ProviderId(account.ProviderId)),
                 account.Alias,
-                account.Enabled))
+                account.Enabled,
+                account.PendingCleanupTargets is { Count: > 0 }))
             .ToArray();
         return new AccountOrderSnapshot(accounts, IsAuthoritative: !load.IsReadOnly);
     }

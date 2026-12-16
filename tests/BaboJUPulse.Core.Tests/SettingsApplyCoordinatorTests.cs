@@ -192,7 +192,9 @@ public sealed class SettingsApplyCoordinatorTests
 
         CoordinatorAssertions.AssertShutdownCanceled(environment, draft, result);
     }
+
 }
+
 
 internal static class CoordinatorStaging
 {
@@ -362,6 +364,12 @@ internal static class CoordinatorAssertions
         Assert.Equal(5, appliedNotification.QuotaLowRemainingPercent);
         Assert.Equal(CoordinatorEnvironment.CurrentCommand, environment.StartupValue);
         Assert.Equal(1, environment.StartupWriteCount);
+        Assert.Equal(["write", "replace"], environment.DisplayOperations);
+        Assert.Equal(["write", "replace"], environment.NotificationOperations);
+        Assert.Equal(1, environment.DisplayWriteAttempts);
+        Assert.Equal(1, environment.NotificationWriteAttempts);
+        Assert.Equal(1, environment.DisplayReplaceCount);
+        Assert.Equal(1, environment.NotificationReplaceCount);
         Assert.Equal(
             [CoordinatorEnvironment.Second, CoordinatorEnvironment.First],
             environment.AppliedDisplay.AccountOrder);
@@ -439,6 +447,12 @@ internal static class CoordinatorAssertions
         Assert.Equal(
             "Account order saved. Notification preferences not saved. Startup setting not saved.",
             result.Announcement);
+        Assert.Equal(["write", "replace"], environment.DisplayOperations);
+        Assert.Equal(1, environment.DisplayReplaceCount);
+        Assert.Equal(1, environment.DisplayWriteAttempts);
+        Assert.Empty(environment.NotificationOperations);
+        Assert.Equal(0, environment.NotificationReplaceCount);
+        Assert.Equal(1, environment.NotificationWriteAttempts);
     }
 
     internal static void AssertPartialRetry(
@@ -454,6 +468,12 @@ internal static class CoordinatorAssertions
         Assert.Equal(1, environment.AppliedOrderCount);
         Assert.Equal(1, environment.AppliedNotificationCount);
         Assert.Equal(1, environment.StartupWriteCount);
+        Assert.Equal(["write", "replace"], environment.DisplayOperations);
+        Assert.Equal(["write", "replace"], environment.NotificationOperations);
+        Assert.Equal(1, environment.DisplayWriteAttempts);
+        Assert.Equal(2, environment.NotificationWriteAttempts);
+        Assert.Equal(1, environment.DisplayReplaceCount);
+        Assert.Equal(1, environment.NotificationReplaceCount);
         Assert.False(draft.IsDirty);
         Assert.False(draft.HasNotificationSectionError);
         Assert.False(draft.HasStartupSectionError);
@@ -631,6 +651,9 @@ internal static class CoordinatorAssertions
         Assert.Equal(0, environment.NotificationWriteCount);
         Assert.Equal(0, environment.AppliedOrderCount);
         Assert.Equal(0, environment.AppliedNotificationCount);
+        Assert.Equal(0, environment.StartupWriteCount);
+        Assert.Equal(0, environment.StartupDeleteCount);
+        Assert.Empty(environment.ConfirmRequests);
     }
 
     internal static void AssertShutdownCanceled(
@@ -665,19 +688,56 @@ internal sealed class DisplayTestContext : IDisposable
 
     internal DisplayPreferencesSessionController Session { get; }
 
+    internal DisplayPreferencesLoadResult LoadResult { get; private set; } =
+        new(DisplayPreferences.Default, DisplayPreferencesLoadStatus.Missing);
+
     internal int WriteCount => FileSystem.WriteCount;
+
+    internal int WriteAttempts => FileSystem.WriteAttempts;
+
+    internal int ReplaceCount => FileSystem.ReplaceCount;
 
     internal int DeleteCount => FileSystem.DeleteCount;
 
-    internal async Task InitializeAsync(DisplayPreferences? savedDisplay)
+    internal IReadOnlyList<string> Operations => FileSystem.Operations;
+
+    internal string? PersistedText =>
+        FileSystem.Files.TryGetValue(_store.FilePath, out var text) ? text : null;
+
+    internal Task EnteredReplace => FileSystem.EnteredReplace;
+
+    internal bool BlockReplace
     {
-        if (savedDisplay is not null)
+        get => FileSystem.BlockReplace;
+        set => FileSystem.BlockReplace = value;
+    }
+
+    internal bool FailWrites
+    {
+        get => FileSystem.FailWrites;
+        set => FileSystem.FailWrites = value;
+    }
+
+    internal async Task InitializeAsync(
+        DisplayPreferences? savedDisplay,
+        string? rawJson)
+    {
+        if (rawJson is not null)
+        {
+            FileSystem.Files[_store.FilePath] = rawJson;
+        }
+        else if (savedDisplay is not null)
         {
             Assert.True((await _store.SaveAsync(savedDisplay, CancellationToken.None)).IsSuccess);
         }
 
-        _ = await Session.LoadAsync(CancellationToken.None);
+        LoadResult = await Session.LoadAsync(CancellationToken.None);
     }
+
+    internal Task<DisplayPreferencesLoadResult> LoadPersistedAsync() =>
+        new DisplayPreferencesStore(DisplayPath, FileSystem).LoadAsync(CancellationToken.None);
+
+    internal void ReleaseReplace() => FileSystem.ReleaseReplace();
 
     public void Dispose() => _operations.Dispose();
 }
@@ -700,19 +760,56 @@ internal sealed class NotificationTestContext : IDisposable
 
     internal NotificationPreferencesSession Session { get; }
 
+    internal NotificationPreferencesLoadResult LoadResult { get; private set; } =
+        new(NotificationPreferences.Default, NotificationPreferencesLoadStatus.Missing);
+
     internal int WriteCount => FileSystem.WriteCount;
+
+    internal int WriteAttempts => FileSystem.WriteAttempts;
+
+    internal int ReplaceCount => FileSystem.ReplaceCount;
 
     internal int DeleteCount => FileSystem.DeleteCount;
 
-    internal async Task InitializeAsync(NotificationPreferences? savedNotifications)
+    internal IReadOnlyList<string> Operations => FileSystem.Operations;
+
+    internal string? PersistedText =>
+        FileSystem.Files.TryGetValue(_store.FilePath, out var text) ? text : null;
+
+    internal Task EnteredReplace => FileSystem.EnteredReplace;
+
+    internal bool BlockReplace
     {
-        if (savedNotifications is not null)
+        get => FileSystem.BlockReplace;
+        set => FileSystem.BlockReplace = value;
+    }
+
+    internal bool FailWrites
+    {
+        get => FileSystem.FailWrites;
+        set => FileSystem.FailWrites = value;
+    }
+
+    internal async Task InitializeAsync(
+        NotificationPreferences? savedNotifications,
+        string? rawJson)
+    {
+        if (rawJson is not null)
+        {
+            FileSystem.Files[_store.FilePath] = rawJson;
+        }
+        else if (savedNotifications is not null)
         {
             Assert.True((await _store.SaveAsync(savedNotifications, CancellationToken.None)).IsSuccess);
         }
 
-        _ = await Session.LoadAsync(CancellationToken.None);
+        LoadResult = await Session.LoadAsync(CancellationToken.None);
     }
+
+    internal Task<NotificationPreferencesLoadResult> LoadPersistedAsync() =>
+        new NotificationPreferencesStore(NotificationPath, FileSystem).LoadAsync(CancellationToken.None);
+
+    internal void ReleaseReplace() => FileSystem.ReleaseReplace();
 
     public void Dispose() => _operations.Dispose();
 }
@@ -777,12 +874,19 @@ internal sealed class CoordinatorEnvironment : IDisposable
     internal const string StaleCommand = "\"C:\\Old\\BaboJUPulse.exe\"";
     internal static readonly Guid First = Guid.Parse("00000000-0000-0000-0000-000000000001");
     internal static readonly Guid Second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+    internal static readonly Guid Third = Guid.Parse("00000000-0000-0000-0000-000000000003");
+    internal static readonly Guid Unknown = Guid.Parse("00000000-0000-0000-0000-0000000000ff");
 
     private readonly DisplayTestContext _display = new();
     private readonly NotificationTestContext _notification = new();
     private readonly StartupTestContext _startup;
+    private readonly TaskCompletionSource _snapshotEntered =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _snapshotRelease =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly bool _canRegisterCurrentExecutable;
     private readonly string? _executableFailureMessage;
+    private bool _blockSnapshotLoads;
     private SettingsApplyCoordinator? _coordinator;
 
     private CoordinatorEnvironment(
@@ -800,6 +904,10 @@ internal sealed class CoordinatorEnvironment : IDisposable
 
     internal AccountOrderSnapshot Snapshot { get; set; }
 
+    internal Action<IReadOnlyList<Guid>>? AccountOrderPublished { get; set; }
+
+    internal Action<StartupConfirmationRequest>? ConfirmationObserved { get; set; }
+
     internal StartupRegistrationSnapshot StartupState { get; private set; }
 
     internal int SnapshotLoads { get; private set; }
@@ -813,6 +921,10 @@ internal sealed class CoordinatorEnvironment : IDisposable
     internal List<StartupConfirmationRequest> ConfirmRequests { get; } = [];
 
     private Queue<bool> ConfirmResponses { get; } = new();
+
+    internal DisplayPreferencesLoadResult DisplayLoadResult => _display.LoadResult;
+
+    internal NotificationPreferencesLoadResult NotificationLoadResult => _notification.LoadResult;
 
     internal int AppliedOrderCount => AppliedOrders.Count;
 
@@ -834,11 +946,27 @@ internal sealed class CoordinatorEnvironment : IDisposable
 
     internal int DisplayWriteCount => _display.WriteCount;
 
+    internal int DisplayWriteAttempts => _display.WriteAttempts;
+
+    internal int DisplayReplaceCount => _display.ReplaceCount;
+
     internal int DisplayDeleteCount => _display.DeleteCount;
+
+    internal IReadOnlyList<string> DisplayOperations => _display.Operations;
+
+    internal string? PersistedDisplayText => _display.PersistedText;
 
     internal int NotificationWriteCount => _notification.WriteCount;
 
+    internal int NotificationWriteAttempts => _notification.WriteAttempts;
+
+    internal int NotificationReplaceCount => _notification.ReplaceCount;
+
     internal int NotificationDeleteCount => _notification.DeleteCount;
+
+    internal IReadOnlyList<string> NotificationOperations => _notification.Operations;
+
+    internal string? PersistedNotificationText => _notification.PersistedText;
 
     internal int StartupWriteCount => _startup.WriteCount;
 
@@ -848,32 +976,50 @@ internal sealed class CoordinatorEnvironment : IDisposable
 
     internal string? StartupValue => _startup.Value;
 
+    internal Task SnapshotLoadEntered => _snapshotEntered.Task;
+
+    internal Task EnteredDisplayReplace => _display.EnteredReplace;
+
+    internal Task EnteredNotificationReplace => _notification.EnteredReplace;
+
     internal static async Task<CoordinatorEnvironment> CreateAsync(
         DisplayPreferences? savedDisplay = null,
         NotificationPreferences? savedNotifications = null,
         FakeStartupRegistrationStore? startupStore = null,
         AccountOrderSnapshot? snapshot = null,
         bool canRegisterCurrentExecutable = true,
-        string? executableFailureMessage = null)
+        string? executableFailureMessage = null,
+        string? rawDisplayJson = null,
+        string? rawNotificationJson = null)
     {
         var environment = new CoordinatorEnvironment(
             snapshot,
             canRegisterCurrentExecutable,
             executableFailureMessage,
             startupStore);
-        await environment.InitializeAsync(savedDisplay, savedNotifications).ConfigureAwait(false);
+        await environment.InitializeAsync(
+            savedDisplay,
+            savedNotifications,
+            rawDisplayJson,
+            rawNotificationJson).ConfigureAwait(false);
         return environment;
     }
 
     internal SettingsDraft CreateDraft()
     {
+        var displayRecovery = DisplayLoadResult.RequiresRecovery;
+        var notificationRecovery = !string.IsNullOrWhiteSpace(NotificationLoadResult.RecoveryMessage);
         var draft = new SettingsDraft(
             AppliedDisplay,
             Snapshot,
             AppliedNotification,
             StartupState,
             _canRegisterCurrentExecutable,
-            _executableFailureMessage);
+            _executableFailureMessage,
+            displayRecovery,
+            notificationRecovery,
+            displayRecovery ? DisplayLoadResult.RecoveryMessage : null,
+            notificationRecovery ? NotificationLoadResult.RecoveryMessage : null);
         Assert.False(draft.IsDirty);
         return draft;
     }
@@ -904,11 +1050,29 @@ internal sealed class CoordinatorEnvironment : IDisposable
     internal void FailSnapshotLoad() =>
         SnapshotFailure = new IOException("Injected snapshot failure.");
 
-    internal void FailDisplayWrites() => _display.FileSystem.FailWrites = true;
+    internal void BlockSnapshotLoads() => _blockSnapshotLoads = true;
 
-    internal void FailNotificationWrites() => _notification.FileSystem.FailWrites = true;
+    internal void ReleaseSnapshotLoad() => _snapshotRelease.TrySetResult();
 
-    internal void AllowNotificationWrites() => _notification.FileSystem.FailWrites = false;
+    internal void FailDisplayWrites() => _display.FailWrites = true;
+
+    internal void AllowDisplayWrites() => _display.FailWrites = false;
+
+    internal void FailNotificationWrites() => _notification.FailWrites = true;
+
+    internal void AllowNotificationWrites() => _notification.FailWrites = false;
+
+    internal void AllowStartupWrites() => _startup.Store.WriteFailure = null;
+
+    internal void BlockDisplayReplace() => _display.BlockReplace = true;
+
+    internal void ReleaseDisplayReplace() => _display.ReleaseReplace();
+
+    internal void BlockNotificationReplace() => _notification.BlockReplace = true;
+
+    internal void ReleaseNotificationReplace() => _notification.ReleaseReplace();
+
+    internal void StopDisplaySession() => _display.Session.Stop();
 
     internal void StopNotificationSession() => _notification.Session.Stop();
 
@@ -925,6 +1089,12 @@ internal sealed class CoordinatorEnvironment : IDisposable
 
     internal void SetStartupValue(string? value) => _startup.Value = value;
 
+    internal Task<DisplayPreferencesLoadResult> LoadPersistedDisplayAsync() =>
+        _display.LoadPersistedAsync();
+
+    internal Task<NotificationPreferencesLoadResult> LoadPersistedNotificationAsync() =>
+        _notification.LoadPersistedAsync();
+
     public void Dispose()
     {
         _startup.Dispose();
@@ -934,10 +1104,12 @@ internal sealed class CoordinatorEnvironment : IDisposable
 
     private async Task InitializeAsync(
         DisplayPreferences? savedDisplay,
-        NotificationPreferences? savedNotifications)
+        NotificationPreferences? savedNotifications,
+        string? rawDisplayJson,
+        string? rawNotificationJson)
     {
-        await _display.InitializeAsync(savedDisplay).ConfigureAwait(false);
-        await _notification.InitializeAsync(savedNotifications).ConfigureAwait(false);
+        await _display.InitializeAsync(savedDisplay, rawDisplayJson).ConfigureAwait(false);
+        await _notification.InitializeAsync(savedNotifications, rawNotificationJson).ConfigureAwait(false);
         await _startup.InitializeAsync().ConfigureAwait(false);
         StartupState = _startup.State;
         _coordinator = CreateCoordinator();
@@ -949,25 +1121,36 @@ internal sealed class CoordinatorEnvironment : IDisposable
             _notification.Session,
             _startup.Session,
             LoadSnapshotAsync,
-            order => AppliedOrders.Add([.. order]),
+            order =>
+            {
+                AppliedOrders.Add([.. order]);
+                AccountOrderPublished?.Invoke(order);
+            },
             preferences => AppliedNotifications.Add(preferences),
             Confirm);
 
-    private Task<AccountOrderSnapshot> LoadSnapshotAsync(CancellationToken cancellationToken)
+    private async Task<AccountOrderSnapshot> LoadSnapshotAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         SnapshotLoads++;
         if (SnapshotFailure is { } failure)
         {
-            return Task.FromException<AccountOrderSnapshot>(failure);
+            throw failure;
         }
 
-        return Task.FromResult(Snapshot);
+        if (_blockSnapshotLoads)
+        {
+            _snapshotEntered.TrySetResult();
+            await _snapshotRelease.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return Snapshot;
     }
 
     private bool Confirm(StartupConfirmationRequest request)
     {
         ConfirmRequests.Add(request);
+        ConfirmationObserved?.Invoke(request);
         return ConfirmResponses.Count > 0 && ConfirmResponses.Dequeue();
     }
 
@@ -982,6 +1165,17 @@ internal sealed class CoordinatorEnvironment : IDisposable
 
 internal sealed class TestPreferenceFileSystem : IPreferenceFileSystem
 {
+    private readonly List<string> _operations = [];
+    private readonly TaskCompletionSource _enteredReplace =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly object _replaceGate = new();
+    private readonly object _operationsGate = new();
+    private bool _replaceReleased;
+    private int _writeAttempts;
+    private int _writeCount;
+    private int _replaceCount;
+    private int _deleteCount;
+
     internal Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
 
     internal bool FailReads { get; set; }
@@ -990,9 +1184,28 @@ internal sealed class TestPreferenceFileSystem : IPreferenceFileSystem
 
     internal bool FailDeletes { get; set; }
 
-    internal int WriteCount { get; private set; }
+    internal bool BlockReplace { get; set; }
 
-    internal int DeleteCount { get; private set; }
+    internal int WriteAttempts => Volatile.Read(ref _writeAttempts);
+
+    internal int WriteCount => Volatile.Read(ref _writeCount);
+
+    internal int ReplaceCount => Volatile.Read(ref _replaceCount);
+
+    internal int DeleteCount => Volatile.Read(ref _deleteCount);
+
+    internal Task EnteredReplace => _enteredReplace.Task;
+
+    internal IReadOnlyList<string> Operations
+    {
+        get
+        {
+            lock (_operationsGate)
+            {
+                return [.. _operations];
+            }
+        }
+    }
 
     public Task<PreferenceFileReadResult> ReadAllTextAsync(
         string path,
@@ -1026,18 +1239,36 @@ internal sealed class TestPreferenceFileSystem : IPreferenceFileSystem
         string text,
         CancellationToken cancellationToken)
     {
+        _ = Interlocked.Increment(ref _writeAttempts);
         if (FailWrites)
         {
             throw new IOException("Injected preference write failure.");
         }
 
         Files[path] = text;
-        WriteCount++;
+        _ = Interlocked.Increment(ref _writeCount);
+        lock (_operationsGate)
+        {
+            _operations.Add("write");
+        }
+
         return Task.CompletedTask;
     }
 
     public void MoveReplace(string sourcePath, string destinationPath)
     {
+        if (BlockReplace)
+        {
+            lock (_replaceGate)
+            {
+                _enteredReplace.TrySetResult();
+                while (!_replaceReleased)
+                {
+                    Monitor.Wait(_replaceGate);
+                }
+            }
+        }
+
         if (FailWrites)
         {
             throw new IOException("Injected preference replace failure.");
@@ -1045,6 +1276,11 @@ internal sealed class TestPreferenceFileSystem : IPreferenceFileSystem
 
         Files[destinationPath] = Files[sourcePath];
         Files.Remove(sourcePath);
+        _ = Interlocked.Increment(ref _replaceCount);
+        lock (_operationsGate)
+        {
+            _operations.Add("replace");
+        }
     }
 
     public void Delete(string path)
@@ -1056,11 +1292,24 @@ internal sealed class TestPreferenceFileSystem : IPreferenceFileSystem
 
         if (Files.Remove(path))
         {
-            DeleteCount++;
+            _ = Interlocked.Increment(ref _deleteCount);
+            lock (_operationsGate)
+            {
+                _operations.Add("delete");
+            }
         }
     }
 
     public void CreateDirectory(string path)
     {
+    }
+
+    internal void ReleaseReplace()
+    {
+        lock (_replaceGate)
+        {
+            _replaceReleased = true;
+            Monitor.PulseAll(_replaceGate);
+        }
     }
 }

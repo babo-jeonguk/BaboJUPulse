@@ -105,11 +105,19 @@ internal sealed class AccountOrderDragController
         dialog.AccountOrderScroll.DragOver += OnDragOver;
         dialog.AccountOrderScroll.DragLeave += OnDragLeave;
         dialog.AccountOrderScroll.Drop += OnDrop;
+        dialog.PreviewMouseLeftButtonUp += OnPreviewMouseLeftButtonUp;
+        dialog.LostMouseCapture += OnLostMouseCapture;
     }
 
     private void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (_detached || _isBusy() || !_draft.AccountSectionAvailable ||
+        if (_detached)
+        {
+            return;
+        }
+
+        ClearPendingAttempt();
+        if (_isBusy() || !_draft.AccountSectionAvailable ||
             e.ChangedButton != MouseButton.Left ||
             e.OriginalSource is not DependencyObject source)
         {
@@ -129,14 +137,42 @@ internal sealed class AccountOrderDragController
 
     private void OnPreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (_detached || _isBusy() || !_draft.AccountSectionAvailable ||
+        if (_detached)
+        {
+            return;
+        }
+
+        if (_pendingSource is null)
+        {
+            return;
+        }
+
+        if (_isBusy() || !_draft.AccountSectionAvailable ||
             Mouse.LeftButton != MouseButtonState.Pressed)
         {
+            ClearPendingAttempt();
             return;
         }
 
         ContinueDragAttempt(e);
     }
+
+    private void OnPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_detached)
+        {
+            ClearPendingAttempt();
+        }
+    }
+
+    private void OnLostMouseCapture(object sender, MouseEventArgs e)
+    {
+        if (!_detached)
+        {
+            ClearPendingAttempt();
+        }
+    }
+
 
     private void OnDragOver(object sender, DragEventArgs e)
     {
@@ -166,6 +202,7 @@ internal sealed class AccountOrderDragController
         _pendingSource = source;
         _pendingEntryId = entryId;
         _pendingStartPoint = startPoint;
+        _ = source.CaptureMouse();
     }
 
     private void ContinueDragAttempt(MouseEventArgs e)
@@ -414,9 +451,14 @@ internal sealed class AccountOrderDragController
 
     private void ClearPendingAttempt()
     {
+        var source = _pendingSource;
         _pendingSource = null;
         _pendingEntryId = Guid.Empty;
         _pendingStartPoint = default;
+        if (source is not null && source.IsMouseCaptured)
+        {
+            source.ReleaseMouseCapture();
+        }
     }
 
     private void ClearDragState()

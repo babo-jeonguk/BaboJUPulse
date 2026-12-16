@@ -173,6 +173,7 @@ public sealed class DisplayPreferencesSessionController
         }
         catch (OperationCanceledException)
         {
+            ClearFailedLoad(load);
             throw;
         }
         catch (Exception exception) when (IsExpectedStorageFailure(exception))
@@ -195,7 +196,23 @@ public sealed class DisplayPreferencesSessionController
                 throw new OperationCanceledException("Display preference operations have stopped.");
             }
 
-            return _loadTask ??= _operations.LoadAsync(cancellationToken);
+            if (_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted)
+            {
+                _loadTask = _operations.LoadAsync(cancellationToken);
+            }
+
+            return _loadTask;
+        }
+    }
+
+    private void ClearFailedLoad(Task<DisplayPreferencesLoadResult> load)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_loadTask, load) && _accepting)
+            {
+                _loadTask = null;
+            }
         }
     }
 

@@ -48,7 +48,7 @@ public sealed class SettingsDraftTests
     }
 
     [Fact]
-    public void DirtyTracksAccountSequenceNotificationValuesInvalidTextRecoveryAndStartupIntent()
+    public void RecoveryWarningsAreSeparateFromDirtyAndClearedByExplicitAppliedState()
     {
         var draft = CreateDraft(
             displayRecoveryPending: true,
@@ -56,15 +56,26 @@ public sealed class SettingsDraftTests
             startupState: new StartupRegistrationSnapshot(StartupRegistrationStatus.Absent));
         Assert.False(draft.Startup.IsToggleOn);
 
+        Assert.False(draft.IsDirty);
+        Assert.False(draft.IsAccountSectionPending);
+        Assert.False(draft.IsNotificationSectionPending);
+        Assert.False(draft.IsStartupSectionPending);
+        Assert.True(draft.DisplayRecoveryPending);
+        Assert.True(draft.NotificationRecoveryPending);
+
+        draft.RevertToApplied();
+        Assert.False(draft.IsDirty);
+        Assert.False(draft.IsAccountSectionPending);
+        Assert.False(draft.IsNotificationSectionPending);
+        Assert.True(draft.DisplayRecoveryPending);
+        Assert.True(draft.NotificationRecoveryPending);
+
+        draft.ResetToDefaults();
         Assert.True(draft.IsDirty);
         Assert.True(draft.IsAccountSectionPending);
         Assert.True(draft.IsNotificationSectionPending);
-        Assert.False(draft.IsStartupSectionPending);
-
-        draft.RevertToApplied();
-        Assert.True(draft.IsDirty);
-        Assert.True(draft.DisplayRecoveryPending);
-        Assert.True(draft.NotificationRecoveryPending);
+        Assert.True(draft.AccountResetRequested);
+        Assert.True(draft.Notifications.ResetRequested);
 
         draft.AcceptDisplayApplied(
             Display,
@@ -212,6 +223,23 @@ public sealed class SettingsDraftTests
         Assert.Contains(nameof(SettingsDraft.IsValid), changed);
         Assert.Contains(nameof(SettingsDraft.CanApply), changed);
         Assert.Contains(nameof(SettingsDraft.ApplyTooltip), changed);
+    }
+
+    [Fact]
+    public void AcceptDisplayAppliedDeduplicatesSnapshotAccountsWithoutThrowing()
+    {
+        var draft = CreateDraft();
+        var duplicateFirst = new AccountOrderEntry(First, "Codex", "first-again", Enabled: false);
+
+        draft.AcceptDisplayApplied(
+            Display,
+            [Second, First],
+            new AccountOrderSnapshot(
+                [Accounts()[0], duplicateFirst, Accounts()[1]],
+                IsAuthoritative: true));
+
+        Assert.Equal([Second, First], draft.AccountOrderIds);
+        Assert.Equal("first", draft.AccountOrder.Single(entry => entry.AccountId == First).Alias);
     }
 
     [Fact]

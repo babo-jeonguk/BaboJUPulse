@@ -94,7 +94,7 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
     {
         get
         {
-            if (ResetRequested || RecoveryPending || HasInvalidThresholds)
+            if (ResetRequested || HasInvalidThresholds)
             {
                 return true;
             }
@@ -530,16 +530,31 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
     {
         if (_resourcePairInvalid)
         {
-            return ResourceHigh.IsInvalid
-                ? ResourceHigh.ValidationMessage
-                : ResourceClear.ValidationMessage;
+            return CategoryValidationMessage(ResourceHigh, ResourceClear);
         }
 
         return _quotaPairInvalid
-            ? QuotaLow.IsInvalid
-                ? QuotaLow.ValidationMessage
-                : QuotaClear.ValidationMessage
+            ? CategoryValidationMessage(QuotaLow, QuotaClear)
             : null;
+    }
+
+    private static string CategoryValidationMessage(
+        NotificationThresholdDraft first,
+        NotificationThresholdDraft second)
+    {
+        if (first.ParsedValue is null && !string.IsNullOrEmpty(first.ValidationMessage))
+        {
+            return first.ValidationMessage;
+        }
+
+        if (second.ParsedValue is null && !string.IsNullOrEmpty(second.ValidationMessage))
+        {
+            return second.ValidationMessage;
+        }
+
+        return first.IsInvalid
+            ? first.ValidationMessage
+            : second.ValidationMessage;
     }
 
     private void RaiseStateProperties()

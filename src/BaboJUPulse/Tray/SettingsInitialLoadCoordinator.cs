@@ -55,10 +55,38 @@ internal sealed class SettingsInitialLoadCoordinator
                 throw new OperationCanceledException("Settings have stopped.");
             }
 
-            load = _loadTask ??= LoadCoreAsync(cancellationToken);
+            if (_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted)
+            {
+                _loadTask = LoadCoreAsync(cancellationToken);
+            }
+
+            load = _loadTask;
         }
 
-        await load.ConfigureAwait(true);
+        var completed = false;
+        try
+        {
+            await load.ConfigureAwait(true);
+            completed = true;
+        }
+        finally
+        {
+            if (!completed)
+            {
+                EvictFailedLoad(load);
+            }
+        }
+    }
+
+    private void EvictFailedLoad(Task load)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_loadTask, load) && !_workGate.IsStopping)
+            {
+                _loadTask = null;
+            }
+        }
     }
 
     internal SettingsRecoveryState CaptureRecoveryState()

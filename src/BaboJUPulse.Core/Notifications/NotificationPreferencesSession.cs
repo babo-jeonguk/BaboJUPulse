@@ -166,6 +166,7 @@ public sealed class NotificationPreferencesSession
         }
         catch (OperationCanceledException)
         {
+            ClearFailedLoad(load);
             throw;
         }
         catch (Exception exception) when (IsExpectedStorageFailure(exception))
@@ -188,7 +189,23 @@ public sealed class NotificationPreferencesSession
                 throw new OperationCanceledException("Notification preference operations have stopped.");
             }
 
-            return _loadTask ??= _operations.LoadAsync(cancellationToken);
+            if (_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted)
+            {
+                _loadTask = _operations.LoadAsync(cancellationToken);
+            }
+
+            return _loadTask;
+        }
+    }
+
+    private void ClearFailedLoad(Task<NotificationPreferencesLoadResult> load)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(_loadTask, load) && _accepting)
+            {
+                _loadTask = null;
+            }
         }
     }
 

@@ -235,8 +235,36 @@ public sealed class NotificationPreferencesTests
         operations.Dispose();
     }
 
+    [Fact]
+    public async Task CanceledInitialLoadIsEvictedSoALaterSessionLoadSucceeds()
+    {
+        var fileSystem = new MemoryNotificationFileSystem
+        {
+            BlockReads = true,
+            ObserveCancellation = true,
+        };
+        using var operations = new NotificationPreferencesOperationHost(
+            new NotificationPreferencesStore("preferences.json", fileSystem));
+        var session = new NotificationPreferencesSession(operations);
+        using var cancellation = new CancellationTokenSource();
+
+        var canceledOpen = session.TryBeginSettingsAsync(cancellation.Token);
+        await fileSystem.EnteredRead;
+        await cancellation.CancelAsync();
+        Assert.False(await canceledOpen);
+        fileSystem.ReleaseRead();
+
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        session.EndSettings();
+    }
+
     private sealed class MemoryNotificationFileSystem : IPreferenceFileSystem
     {
+        private readonly TaskCompletionSource _enteredRead =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _releaseRead =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         internal Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
 
         internal List<string> TemporaryFiles { get; } = [];
@@ -247,31 +275,52 @@ public sealed class NotificationPreferencesTests
 
         internal bool FailDeletes { get; set; }
 
-        public Task<PreferenceFileReadResult> ReadAllTextAsync(
+        internal bool BlockReads { get; init; }
+
+        internal bool ObserveCancellation { get; init; }
+
+        internal Task EnteredRead => _enteredRead.Task;
+
+        internal void ReleaseRead() => _releaseRead.TrySetResult();
+
+        public async Task<PreferenceFileReadResult> ReadAllTextAsync(
             string path,
             int maximumBytes,
             CancellationToken cancellationToken)
         {
+            if (BlockReads)
+            {
+                _enteredRead.TrySetResult();
+                if (ObserveCancellation)
+                {
+                    await _releaseRead.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await _releaseRead.Task.ConfigureAwait(false);
+                }
+            }
+
             if (FailReads)
             {
-                return Task.FromResult(PreferenceFileReadResult.Failed);
+                return PreferenceFileReadResult.Failed;
             }
 
             if (!Files.TryGetValue(path, out var text))
             {
-                return Task.FromResult(PreferenceFileReadResult.Missing);
+                return PreferenceFileReadResult.Missing;
             }
 
             if (Encoding.UTF8.GetByteCount(text) > maximumBytes)
             {
-                return Task.FromResult(new PreferenceFileReadResult(
+                return new PreferenceFileReadResult(
                     PreferenceFileReadStatus.TooLarge,
-                    string.Empty));
+                    string.Empty);
             }
 
-            return Task.FromResult(new PreferenceFileReadResult(
+            return new PreferenceFileReadResult(
                 PreferenceFileReadStatus.Success,
-                text));
+                text);
         }
 
         public Task WriteAllTextAsync(

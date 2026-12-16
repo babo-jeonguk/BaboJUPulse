@@ -115,7 +115,36 @@ public sealed class AccountOrderPreviewTests
     }
 
     [Fact]
-    public void ClearingPreviewAfterFailedSaveRestoresSavedOrderWithoutLosingSelection()
+    public void PreviewingAnEmptyOrderRestoresTheConcreteBaselineAndClearingRestoresSavedOrder()
+    {
+        var first = Account("00000000-0000-0000-0000-000000000001", "first");
+        var second = Account("00000000-0000-0000-0000-000000000002", "second");
+        var third = Account("00000000-0000-0000-0000-000000000003", "third");
+        var list = CreateList(first, second, third);
+        list.ApplyAccountOrder([second.Value, first.Value, third.Value]);
+        list.PreviewAccountOrder([third.Value, first.Value]);
+        Assert.Equal(
+            [third.Value, first.Value, second.Value],
+            list.Items.Select(item => item.AccountId.Value));
+
+        list.PreviewAccountOrder([]);
+
+        Assert.True(list.HasAccountOrderPreview);
+        Assert.Equal(
+            [second.Value, first.Value, third.Value],
+            list.Items.Select(item => item.AccountId.Value));
+
+        list.ClearAccountOrderPreview();
+
+        Assert.False(list.HasAccountOrderPreview);
+        Assert.Equal(
+            [second.Value, first.Value, third.Value],
+            list.Items.Select(item => item.AccountId.Value));
+        Assert.Equal([second.Value, first.Value, third.Value], list.AccountOrder);
+    }
+
+    [Fact]
+    public void ClearingPreviewRestoresSavedOrderAndSelection()
     {
         var first = Account("00000000-0000-0000-0000-000000000001", "first");
         var second = Account("00000000-0000-0000-0000-000000000002", "second");

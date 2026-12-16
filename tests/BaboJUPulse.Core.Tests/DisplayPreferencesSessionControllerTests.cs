@@ -37,6 +37,28 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task CanceledInitialLoadIsEvictedSoALaterSettingsOpenSucceeds()
+    {
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(PhysicalPreferenceFileSystem.Instance)
+        {
+            BlockReads = true,
+            ObserveCancellation = true,
+        };
+        using var host = CreateHost(fileSystem);
+        var session = new DisplayPreferencesSessionController(host);
+        using var cancellation = new CancellationTokenSource();
+
+        var canceledOpen = session.TryBeginSettingsAsync(cancellation.Token);
+        await fileSystem.EnteredRead;
+        await cancellation.CancelAsync();
+        Assert.False(await canceledOpen);
+        fileSystem.ReleaseRead();
+
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        session.EndSettings();
+    }
+
+    [Fact]
     public async Task StartupLoadAndSettingsRequestShareOneOperation()
     {
         using var fileSystem = CreateBlockedReadFileSystem();

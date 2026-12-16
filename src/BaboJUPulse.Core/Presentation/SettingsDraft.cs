@@ -93,7 +93,7 @@ public sealed class SettingsDraft : INotifyPropertyChanged
         Notifications.RecoveryPending ? _notificationRecoveryMessage : null;
 
     public bool IsAccountSectionPending =>
-        AccountSectionAvailable && (_accountDraft.IsDirty || _displayRecoveryPending);
+        AccountSectionAvailable && _accountDraft.IsDirty;
 
     public bool IsNotificationSectionPending => Notifications.IsDirty;
 

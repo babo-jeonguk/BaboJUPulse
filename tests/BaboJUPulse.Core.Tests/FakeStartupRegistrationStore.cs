@@ -52,7 +52,7 @@ internal sealed class FakeStartupRegistrationStore : IStartupRegistrationStore
 
     public StartupRegistrationFailure? ReadFailure { get; init; }
 
-    public StartupRegistrationFailure? WriteFailure { get; init; }
+    public StartupRegistrationFailure? WriteFailure { get; set; }
 
     public StartupRegistrationFailure? DeleteFailure { get; init; }
 

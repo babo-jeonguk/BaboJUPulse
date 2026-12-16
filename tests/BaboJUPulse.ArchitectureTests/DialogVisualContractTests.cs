@@ -195,10 +195,26 @@ public sealed class DialogVisualContractTests
         {
             var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{hostName}.cs");
             Assert.DoesNotContain("DialogWorkArea.ThemeHelper", source, StringComparison.Ordinal);
-            var attachCount = CountOccurrences(source, "attachDialogTheme(dialog);", StringComparison.OrdinalIgnoreCase);
-            var showCount = CountOccurrences(source, "dialog.ShowDialog()", StringComparison.Ordinal);
-            Assert.True(attachCount > 0, $"{hostName} must explicitly attach theme to its dialogs.");
-            Assert.Equal(showCount, attachCount);
+            var attachPending = false;
+            var shows = 0;
+            foreach (var line in source.Split('\n'))
+            {
+                if (line.Contains("attachDialogTheme(dialog);", StringComparison.OrdinalIgnoreCase))
+                {
+                    attachPending = true;
+                }
+
+                if (line.Contains(".ShowDialog()", StringComparison.Ordinal))
+                {
+                    Assert.True(
+                        attachPending,
+                        $"{hostName} must attach the dialog theme before calling ShowDialog on the same path.");
+                    attachPending = false;
+                    shows++;
+                }
+            }
+
+            Assert.True(shows > 0, $"{hostName} must show at least one dialog.");
         }
 
         var app = TrackedFiles.ReadText("src/BaboJUPulse/App.xaml.cs");
@@ -397,7 +413,8 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void TraySecondarySettingsHostIsTheSingleSubscriberForAllThreePopupEntries()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs");
+        var hostPath = "src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs";
+        var source = TrackedFiles.ReadText(hostPath);
         var popup = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TrayPopup.xaml.cs");
         foreach (var eventName in new[]
                  {
@@ -406,9 +423,22 @@ public sealed class DialogVisualContractTests
                      "StartupRequested",
                  })
         {
-            Assert.Contains($"{eventName} +=", source, StringComparison.Ordinal);
-            Assert.Contains($"{eventName} -=", source, StringComparison.Ordinal);
-            Assert.Contains($"{eventName}?.Invoke", popup, StringComparison.Ordinal);
+            Assert.Equal(1, CountExactEventAssignment(source, eventName, "+="));
+            Assert.Equal(1, CountExactEventAssignment(source, eventName, "-="));
+            Assert.Equal(1, CountExactInvocation(popup, eventName));
+            foreach (var file in TrackedFiles.All().Where(path =>
+                         path.EndsWith(".cs", StringComparison.Ordinal) &&
+                         path.StartsWith("src/BaboJUPulse/", StringComparison.Ordinal)))
+            {
+                if (string.Equals(file, hostPath, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var text = TrackedFiles.ReadText(file);
+                Assert.Equal(0, CountExactEventAssignment(text, eventName, "+="));
+                Assert.Equal(0, CountExactEventAssignment(text, eventName, "-="));
+            }
         }
 
         var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
@@ -420,6 +450,68 @@ public sealed class DialogVisualContractTests
             TrackedFiles.ReadText("src/BaboJUPulse/Tray/StartupConfirmationPrompt.cs"),
             StringComparison.Ordinal);
     }
+
+    private static int CountExactEventAssignment(
+        string source,
+        string eventName,
+        string operation)
+    {
+        var count = 0;
+        var search = 0;
+        while (search < source.Length)
+        {
+            var index = source.IndexOf(eventName, search, StringComparison.Ordinal);
+            if (index < 0)
+            {
+                break;
+            }
+
+            var before = index == 0 ? '\0' : source[index - 1];
+            var after = index + eventName.Length < source.Length
+                ? source[index + eventName.Length]
+                : '\0';
+            if (!IsIdentifierCharacter(before) && !IsIdentifierCharacter(after))
+            {
+                var rest = source[(index + eventName.Length)..].TrimStart();
+                if (rest.StartsWith(operation, StringComparison.Ordinal))
+                {
+                    count++;
+                }
+            }
+
+            search = index + eventName.Length;
+        }
+
+        return count;
+    }
+
+    private static int CountExactInvocation(string source, string eventName)
+    {
+        var token = $"{eventName}?.Invoke(this, EventArgs.Empty)";
+        var count = 0;
+        var search = 0;
+        while (search < source.Length)
+        {
+            var index = source.IndexOf(token, search, StringComparison.Ordinal);
+            if (index < 0)
+            {
+                break;
+            }
+
+            var before = index == 0 ? '\0' : source[index - 1];
+            if (!IsIdentifierCharacter(before))
+            {
+                count++;
+            }
+
+            search = index + token.Length;
+        }
+
+        return count;
+    }
+
+    private static bool IsIdentifierCharacter(char value) =>
+        char.IsLetterOrDigit(value) || value == '_';
 
     private static XDocument LoadDialogXaml(string dialogName) =>
         XDocument.Parse(ReadDialogXaml(dialogName));

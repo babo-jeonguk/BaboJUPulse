@@ -382,18 +382,38 @@
                                   Orientation="Horizontal"
                                   VerticalAlignment="Center">
                         <Path Data="{StaticResource Geometry.Pulse}"
-                              Style="{StaticResource PulseIconPath}"
                               Width="14"
                               Height="14"
-                              Stroke="{DynamicResource Brush.Text.Accent}"
                               Margin="0,0,5,0"
-                              ToolTip="CPU, RAM, GPU utilization, or dedicated GPU memory sustained at or above the alert threshold for about 30 seconds. Shared GPU memory and temperature are excluded." />
+                              ToolTip="CPU, RAM, GPU utilization, or dedicated GPU memory sustained at or above the alert threshold for about 30 seconds. Shared GPU memory and temperature are excluded.">
+                          <Path.Style>
+                            <Style TargetType="{x:Type Path}"
+                                   BasedOn="{StaticResource PulseIconPath}">
+                              <Setter Property="Stroke" Value="{DynamicResource Brush.Text.Accent}" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Notifications.ResourceBodyDimmed}" Value="True">
+                                  <Setter Property="Stroke" Value="{DynamicResource Brush.Text.Tertiary}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Path.Style>
+                        </Path>
                         <TextBlock Text="Resource alerts"
-                                   Style="{StaticResource SettingsRowTitle}"
                                    FontSize="12.5"
                                    FontWeight="Bold"
                                    VerticalAlignment="Center"
-                                   ToolTip="CPU, RAM, GPU utilization, or dedicated GPU memory sustained at or above the alert threshold for about 30 seconds. Shared GPU memory and temperature are excluded." />
+                                   ToolTip="CPU, RAM, GPU utilization, or dedicated GPU memory sustained at or above the alert threshold for about 30 seconds. Shared GPU memory and temperature are excluded.">
+                          <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}"
+                                   BasedOn="{StaticResource SettingsRowTitle}">
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Notifications.ResourceBodyDimmed}" Value="True">
+                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
                       </StackPanel>
                       <ToggleButton x:Name="ResourceAlertsToggle"
                                     Grid.Column="1"
@@ -562,18 +582,38 @@
                                   Orientation="Horizontal"
                                   VerticalAlignment="Center">
                         <Path Data="{StaticResource Geometry.Quota}"
-                              Style="{StaticResource PulseIconPath}"
                               Width="14"
                               Height="14"
-                              Stroke="{DynamicResource Brush.Text.Accent}"
                               Margin="0,0,5,0"
-                              ToolTip="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset." />
+                              ToolTip="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset.">
+                          <Path.Style>
+                            <Style TargetType="{x:Type Path}"
+                                   BasedOn="{StaticResource PulseIconPath}">
+                              <Setter Property="Stroke" Value="{DynamicResource Brush.Text.Accent}" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Notifications.QuotaBodyDimmed}" Value="True">
+                                  <Setter Property="Stroke" Value="{DynamicResource Brush.Text.Tertiary}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Path.Style>
+                        </Path>
                         <TextBlock Text="Quota alerts"
-                                   Style="{StaticResource SettingsRowTitle}"
                                    FontSize="12.5"
                                    FontWeight="Bold"
                                    VerticalAlignment="Center"
-                                   ToolTip="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset." />
+                                   ToolTip="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset.">
+                          <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}"
+                                   BasedOn="{StaticResource SettingsRowTitle}">
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Notifications.QuotaBodyDimmed}" Value="True">
+                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
                       </StackPanel>
                       <ToggleButton x:Name="QuotaAlertsToggle"
                                     Grid.Column="1"

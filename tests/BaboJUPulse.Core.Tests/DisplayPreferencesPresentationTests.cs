@@ -47,10 +47,10 @@ public sealed class DisplayPreferencesPresentationTests
     }
 
     [Fact]
-    public void HistoricalHiddenAndReorderedPreferencesRemainParseableButNeverChangeTheFixedPresentation()
+    public void HistoricalHiddenAndReorderedPreferencesRemainParseableForCompatibility()
     {
         const string json = """
-            {"version":1,"metrics":[{"id":"ramUsage","visible":true},{"id":"cpuUtilization","visible":false},{"id":"gpuSharedMemory","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":false}],"accountOrder":[]}
+            {"version":1,"metrics":[{"id":"ramUsage","visible":true},{"id":"cpuUtilization","visible":false},{"id":"gpuSharedMemory","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":false}],"accountOrder":["00000000-0000-0000-0000-000000000002","00000000-0000-0000-0000-000000000001"]}
             """;
 
         var parsed = DisplayPreferencesValidator.Parse(json);
@@ -58,10 +58,12 @@ public sealed class DisplayPreferencesPresentationTests
         Assert.Equal(DisplayPreferencesParseStatus.Valid, parsed.Status);
         Assert.Equal(DisplayMetricId.RamUsage, parsed.Preferences.Metrics[0].Id);
         Assert.False(parsed.Preferences.Metrics.Single(metric => metric.Id == DisplayMetricId.CpuUtilization).Visible);
-        var viewModel = CreateViewModel();
         Assert.Equal(
-            DisplayMetricIds.DefaultOrder,
-            viewModel.Metrics.VisibleMetrics.Select(metric => metric.Id));
+            [
+                Guid.Parse("00000000-0000-0000-0000-000000000002"),
+                Guid.Parse("00000000-0000-0000-0000-000000000001"),
+            ],
+            parsed.Preferences.AccountOrder);
     }
 
     [Fact]

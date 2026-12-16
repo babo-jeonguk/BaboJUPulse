@@ -10,6 +10,7 @@ internal sealed class SettingsDialogToggleController
     private readonly SettingsDialog _dialog;
     private readonly SettingsDraft _draft;
     private readonly Action<string> _announce;
+    private bool _syncing;
 
     internal SettingsDialogToggleController(
         SettingsDialog dialog,
@@ -23,69 +24,94 @@ internal sealed class SettingsDialogToggleController
         _dialog = dialog;
         _draft = draft;
         _announce = announce;
-        dialog.NotificationsMasterToggle.Click += OnNotificationsToggleClick;
-        dialog.ResourceAlertsToggle.Click += OnResourceAlertsToggleClick;
-        dialog.QuotaAlertsToggle.Click += OnQuotaAlertsToggleClick;
-        dialog.StartupToggle.Click += OnStartupToggleClick;
+        dialog.NotificationsMasterToggle.Checked += OnNotificationsToggleChanged;
+        dialog.NotificationsMasterToggle.Unchecked += OnNotificationsToggleChanged;
+        dialog.ResourceAlertsToggle.Checked += OnResourceAlertsToggleChanged;
+        dialog.ResourceAlertsToggle.Unchecked += OnResourceAlertsToggleChanged;
+        dialog.QuotaAlertsToggle.Checked += OnQuotaAlertsToggleChanged;
+        dialog.QuotaAlertsToggle.Unchecked += OnQuotaAlertsToggleChanged;
+        dialog.StartupToggle.Checked += OnStartupToggleChanged;
+        dialog.StartupToggle.Unchecked += OnStartupToggleChanged;
         dialog.StartupRepairButton.Click += OnStartupRepairClick;
+        _draft.PropertyChanged += OnDraftPropertyChanged;
+        SyncAll();
     }
 
     internal bool FocusDefaultToggle() => _dialog.NotificationsMasterToggle.Focus();
 
-    private void OnNotificationsToggleClick(object? sender, RoutedEventArgs e)
+    internal void SyncAll()
     {
-        if (sender is not ToggleButton toggle)
+        _syncing = true;
+        try
+        {
+            SyncToggle(_dialog.NotificationsMasterToggle, _draft.Notifications.IsEnabled);
+            SyncToggle(_dialog.ResourceAlertsToggle, _draft.Notifications.ResourceAlertsEnabled);
+            SyncToggle(_dialog.QuotaAlertsToggle, _draft.Notifications.QuotaAlertsEnabled);
+            SyncToggle(_dialog.StartupToggle, _draft.Startup.IsToggleOn);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    private void OnDraftPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
+        SyncAll();
+
+    private void OnNotificationsToggleChanged(object? sender, RoutedEventArgs e)
+    {
+        if (_syncing || sender is not ToggleButton toggle)
         {
             return;
         }
 
         var restored = _draft.Notifications.SetNotificationsEnabled(toggle.IsChecked == true);
-        SyncToggle(toggle, _draft.Notifications.IsEnabled);
+        SyncAll();
         if (restored)
         {
             _announce("Invalid thresholds were restored to the last valid values.");
         }
     }
 
-    private void OnResourceAlertsToggleClick(object? sender, RoutedEventArgs e)
+    private void OnResourceAlertsToggleChanged(object? sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleButton toggle)
+        if (_syncing || sender is not ToggleButton toggle)
         {
             return;
         }
 
         var restored = _draft.Notifications.SetResourceAlertsEnabled(toggle.IsChecked == true);
-        SyncToggle(toggle, _draft.Notifications.ResourceAlertsEnabled);
+        SyncAll();
         if (restored)
         {
             _announce("Invalid resource thresholds were restored to the last valid values.");
         }
     }
 
-    private void OnQuotaAlertsToggleClick(object? sender, RoutedEventArgs e)
+    private void OnQuotaAlertsToggleChanged(object? sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleButton toggle)
+        if (_syncing || sender is not ToggleButton toggle)
         {
             return;
         }
 
         var restored = _draft.Notifications.SetQuotaAlertsEnabled(toggle.IsChecked == true);
-        SyncToggle(toggle, _draft.Notifications.QuotaAlertsEnabled);
+        SyncAll();
         if (restored)
         {
             _announce("Invalid quota thresholds were restored to the last valid values.");
         }
     }
 
-    private void OnStartupToggleClick(object? sender, RoutedEventArgs e)
+    private void OnStartupToggleChanged(object? sender, RoutedEventArgs e)
     {
-        if (sender is not ToggleButton toggle)
+        if (_syncing || sender is not ToggleButton toggle)
         {
             return;
         }
 
         _ = _draft.Startup.SetEnabled(toggle.IsChecked == true);
-        SyncToggle(toggle, _draft.Startup.IsToggleOn);
+        SyncAll();
     }
 
     private void OnStartupRepairClick(object? sender, RoutedEventArgs e)
@@ -100,7 +126,7 @@ internal sealed class SettingsDialogToggleController
     {
         if (toggle.IsChecked != value)
         {
-            toggle.IsChecked = value;
+            toggle.SetCurrentValue(ToggleButton.IsCheckedProperty, value);
         }
     }
 }

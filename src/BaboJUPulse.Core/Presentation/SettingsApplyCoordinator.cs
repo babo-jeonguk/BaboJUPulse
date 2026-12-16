@@ -37,16 +37,14 @@ public sealed class SettingsApplyCoordinator
         "Notification preferences could not be saved. The previous preferences and current notification behavior are unchanged. Try again.";
     private const string NotificationValidationError =
         "The notification thresholds are not valid.";
-    private const string StartupStateError =
-        "Startup registration state does not allow that action.";
 
     private readonly DisplayPreferencesSessionController _displaySession;
     private readonly NotificationPreferencesSession _notificationSession;
-    private readonly StartupRegistrationSession _startupSession;
+    private readonly SettingsStartupApply _startupApply;
     private readonly Func<CancellationToken, Task<AccountOrderSnapshot>> _loadAccountSnapshot;
     private readonly Action<IReadOnlyList<Guid>> _accountOrderApplied;
     private readonly Action<NotificationPreferences> _notificationPreferencesApplied;
-    private readonly Func<StartupConfirmationRequest, bool> _confirmStartupChange;
+    private int _applyActive;
 
     public SettingsApplyCoordinator(
         DisplayPreferencesSessionController displaySession,
@@ -67,25 +65,60 @@ public sealed class SettingsApplyCoordinator
 
         _displaySession = displaySession;
         _notificationSession = notificationSession;
-        _startupSession = startupSession;
+        _startupApply = new SettingsStartupApply(
+            startupSession,
+            confirmStartupChange,
+            IsStopped);
         _loadAccountSnapshot = loadAccountSnapshot;
         _accountOrderApplied = accountOrderApplied;
         _notificationPreferencesApplied = notificationPreferencesApplied;
-        _confirmStartupChange = confirmStartupChange;
     }
 
-    public async Task<SettingsApplyResult> ApplyAsync(
+    public Task<SettingsApplyResult> ApplyAsync(
         SettingsDraft draft,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
+        if (Interlocked.CompareExchange(ref _applyActive, 1, 0) != 0)
+        {
+            return Task.FromResult(CanceledResult(
+                accountApplied: false,
+                notificationApplied: false,
+                startupApplied: false));
+        }
 
+        return ApplyExclusiveAsync(draft, cancellationToken);
+    }
+
+    private async Task<SettingsApplyResult> ApplyExclusiveAsync(
+        SettingsDraft draft,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ApplyCoreAsync(draft, cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            Volatile.Write(ref _applyActive, 0);
+        }
+    }
+
+    private async Task<SettingsApplyResult> ApplyCoreAsync(
+        SettingsDraft draft,
+        CancellationToken cancellationToken)
+    {
         if (IsStopped(cancellationToken))
         {
             return CanceledResult(accountApplied: false, notificationApplied: false, startupApplied: false);
         }
 
         draft.ClearSectionErrors();
+        if (IsStopped(cancellationToken))
+        {
+            return CanceledResult(accountApplied: false, notificationApplied: false, startupApplied: false);
+        }
+
         var accountPending = draft.IsAccountSectionPending;
         var notificationPending = draft.IsNotificationSectionPending;
         var startupPending = draft.IsStartupSectionPending;
@@ -104,7 +137,8 @@ public sealed class SettingsApplyCoordinator
                 notificationPending,
                 startupPending,
                 out var notificationPreferences,
-                out var startupOperation))
+                out var notificationResetRequested,
+                out var startupPlan))
         {
             return FailureResult(
                 accountPending,
@@ -115,52 +149,27 @@ public sealed class SettingsApplyCoordinator
                 startupApplied: false);
         }
 
-        AccountOrderSnapshot? freshSnapshot = null;
-        if (accountPending)
+        var (snapshotFailure, freshSnapshot) = await LoadSnapshotForApplyAsync(
+            draft,
+            accountPending,
+            notificationPending,
+            startupPending,
+            cancellationToken).ConfigureAwait(true);
+        if (snapshotFailure is not null)
         {
-            var (snapshot, canceled) = await LoadSnapshotAsync(cancellationToken).ConfigureAwait(true);
-            if (canceled)
-            {
-                return CanceledResult(accountApplied: false, notificationApplied: false, startupApplied: false);
-            }
-
-            if (snapshot is null)
-            {
-                draft.SetSectionError(SettingsSection.Account, AccountLoadError);
-                return FailureResult(
-                    accountPending,
-                    notificationPending,
-                    startupPending,
-                    accountApplied: false,
-                    notificationApplied: false,
-                    startupApplied: false);
-            }
-
-            freshSnapshot = snapshot;
+            return snapshotFailure;
         }
 
-        if (IsStopped(cancellationToken))
+        var preflight = ConfirmStartupIfReady(
+            draft,
+            startupPlan,
+            accountPending,
+            notificationPending,
+            startupPending,
+            cancellationToken);
+        if (preflight is not null)
         {
-            return CanceledResult(accountApplied: false, notificationApplied: false, startupApplied: false);
-        }
-
-        if (startupPending &&
-            draft.Startup.ConfirmationRequest is { } confirmationRequest)
-        {
-            if (!_confirmStartupChange(confirmationRequest))
-            {
-                return new SettingsApplyResult(
-                    SettingsApplyOutcome.Declined,
-                    AccountApplied: false,
-                    NotificationApplied: false,
-                    StartupApplied: false,
-                    Announcement: "Changes were not applied.");
-            }
-        }
-
-        if (IsStopped(cancellationToken))
-        {
-            return CanceledResult(accountApplied: false, notificationApplied: false, startupApplied: false);
+            return preflight;
         }
 
         var accountApplied = false;
@@ -182,11 +191,17 @@ public sealed class SettingsApplyCoordinator
             accountApplied = true;
         }
 
+        if (IsStopped(cancellationToken))
+        {
+            return CanceledResult(accountApplied, notificationApplied, startupApplied: false);
+        }
+
         if (notificationPending)
         {
             var earlyResult = await ApplyNotificationsAsync(
                 draft,
                 notificationPreferences,
+                notificationResetRequested,
                 accountPending,
                 notificationPending,
                 startupPending,
@@ -200,11 +215,28 @@ public sealed class SettingsApplyCoordinator
             notificationApplied = true;
         }
 
+        if (IsStopped(cancellationToken))
+        {
+            return CanceledResult(accountApplied, notificationApplied, startupApplied: false);
+        }
+
         if (startupPending)
         {
-            var earlyResult = await ApplyStartupAsync(
+            if (!SettingsStartupApply.IsPlanCurrent(draft, startupPlan))
+            {
+                SettingsStartupApply.SetChangedError(draft);
+                return FailureResult(
+                    accountPending,
+                    notificationPending,
+                    startupPending: true,
+                    accountApplied,
+                    notificationApplied,
+                    startupApplied: false);
+            }
+
+            var earlyResult = await _startupApply.ApplyAsync(
                 draft,
-                startupOperation,
+                startupPlan,
                 accountPending,
                 notificationPending,
                 accountApplied,
@@ -224,31 +256,128 @@ public sealed class SettingsApplyCoordinator
             Announcement: "Settings applied.");
     }
 
+    private async Task<(SettingsApplyResult? Failure, AccountOrderSnapshot? Snapshot)>
+        LoadSnapshotForApplyAsync(
+            SettingsDraft draft,
+            bool accountPending,
+            bool notificationPending,
+            bool startupPending,
+            CancellationToken cancellationToken)
+    {
+        if (!accountPending)
+        {
+            return (null, null);
+        }
+
+        var (snapshot, canceled) = await LoadSnapshotAsync(cancellationToken).ConfigureAwait(true);
+        if (canceled)
+        {
+            return (CanceledResult(false, false, false), null);
+        }
+
+        if (snapshot is null)
+        {
+            draft.SetSectionError(SettingsSection.Account, AccountLoadError);
+            return (FailureResult(
+                accountPending,
+                notificationPending,
+                startupPending,
+                accountApplied: false,
+                notificationApplied: false,
+                startupApplied: false), null);
+        }
+
+        return (null, snapshot);
+    }
+
+    private SettingsApplyResult? ConfirmStartupIfReady(
+        SettingsDraft draft,
+        StartupApplyPlan? startupPlan,
+        bool accountPending,
+        bool notificationPending,
+        bool startupPending,
+        CancellationToken cancellationToken)
+    {
+        if (IsStopped(cancellationToken))
+        {
+            return CanceledResult(false, false, false);
+        }
+
+        if (!SettingsStartupApply.IsPlanCurrent(draft, startupPlan))
+        {
+            SettingsStartupApply.SetChangedError(draft);
+            return FailureResult(
+                accountPending,
+                notificationPending,
+                startupPending,
+                accountApplied: false,
+                notificationApplied: false,
+                startupApplied: false);
+        }
+
+        if (!_startupApply.Confirm(startupPlan))
+        {
+            return new SettingsApplyResult(
+                SettingsApplyOutcome.Declined,
+                AccountApplied: false,
+                NotificationApplied: false,
+                StartupApplied: false,
+                Announcement: "Changes were not applied.");
+        }
+
+        if (IsStopped(cancellationToken))
+        {
+            return CanceledResult(false, false, false);
+        }
+
+        if (!SettingsStartupApply.IsPlanCurrent(draft, startupPlan))
+        {
+            SettingsStartupApply.SetChangedError(draft);
+            return FailureResult(
+                accountPending,
+                notificationPending,
+                startupPending,
+                accountApplied: false,
+                notificationApplied: false,
+                startupApplied: false);
+        }
+
+        return null;
+    }
+
     private static bool TryPrepareSections(
         SettingsDraft draft,
         bool notificationPending,
         bool startupPending,
         out NotificationPreferences? notificationPreferences,
-        out StartupRegistrationOperation? startupOperation)
+        out bool notificationResetRequested,
+        out StartupApplyPlan? startupPlan)
     {
         notificationPreferences = null;
-        if (notificationPending &&
-            !draft.Notifications.TryBuild(out notificationPreferences, out var notificationError))
+        notificationResetRequested = false;
+        startupPlan = null;
+        if (notificationPending)
         {
-            draft.SetSectionError(
-                SettingsSection.Notifications,
-                notificationError ?? NotificationValidationError);
-            startupOperation = null;
-            return false;
+            notificationResetRequested = draft.Notifications.ResetRequested;
+            if (!draft.Notifications.TryBuild(out notificationPreferences, out var notificationError))
+            {
+                draft.SetSectionError(
+                    SettingsSection.Notifications,
+                    notificationError ?? NotificationValidationError);
+                return false;
+            }
         }
 
-        startupOperation = draft.Startup.PendingOperation;
-        if (startupPending &&
-            !ValidateStartup(draft, startupOperation, out var startupValidationError))
+        if (!startupPending)
+        {
+            return true;
+        }
+
+        if (!SettingsStartupApply.TryCreatePlan(draft, out startupPlan, out var startupError))
         {
             draft.SetSectionError(
                 SettingsSection.Startup,
-                startupValidationError ?? StartupStateError);
+                startupError ?? "Startup registration state does not allow that action.");
             return false;
         }
 
@@ -281,6 +410,11 @@ public sealed class SettingsApplyCoordinator
         bool startupPending,
         CancellationToken cancellationToken)
     {
+        if (IsStopped(cancellationToken))
+        {
+            return CanceledResult(accountApplied: false, notificationApplied: false, startupApplied: false);
+        }
+
         if (snapshot is not { } currentSnapshot)
         {
             draft.SetSectionError(SettingsSection.Account, AccountLoadError);
@@ -318,13 +452,24 @@ public sealed class SettingsApplyCoordinator
             displayCommit.Preferences,
             displayCommit.AccountOrder,
             currentSnapshot);
+        if (IsStopped(cancellationToken))
+        {
+            return CanceledResult(accountApplied: true, notificationApplied: false, startupApplied: false);
+        }
+
         _accountOrderApplied(displayCommit.AccountOrder);
+        if (IsStopped(cancellationToken))
+        {
+            return CanceledResult(accountApplied: true, notificationApplied: false, startupApplied: false);
+        }
+
         return null;
     }
 
     private async Task<SettingsApplyResult?> ApplyNotificationsAsync(
         SettingsDraft draft,
         NotificationPreferences? preferences,
+        bool resetRequested,
         bool accountPending,
         bool notificationPending,
         bool startupPending,
@@ -343,7 +488,11 @@ public sealed class SettingsApplyCoordinator
                 startupApplied: false);
         }
 
-        var resetRequested = draft.Notifications.ResetRequested;
+        if (IsStopped(cancellationToken))
+        {
+            return CanceledResult(accountApplied, notificationApplied: false, startupApplied: false);
+        }
+
         var notificationCommit = await _notificationSession
             .CommitAsync(currentPreferences, resetRequested, cancellationToken)
             .ConfigureAwait(true);
@@ -366,292 +515,25 @@ public sealed class SettingsApplyCoordinator
         }
 
         draft.AcceptNotificationApplied(notificationCommit.Preferences);
-        _notificationPreferencesApplied(notificationCommit.Preferences);
-        return null;
-    }
-
-    private async Task<SettingsApplyResult?> ApplyStartupAsync(
-        SettingsDraft draft,
-        StartupRegistrationOperation? startupOperation,
-        bool accountPending,
-        bool notificationPending,
-        bool accountApplied,
-        bool notificationApplied,
-        CancellationToken cancellationToken)
-    {
-        if (startupOperation is not { } operation)
-        {
-            draft.SetSectionError(SettingsSection.Startup, StartupStateError);
-            return FailureResult(
-                accountPending,
-                notificationPending,
-                startupPending: true,
-                accountApplied,
-                notificationApplied,
-                startupApplied: false);
-        }
-
-        var expectedState = draft.Startup.ObservedState;
-        StartupRegistrationOperationResult startupResult;
-        try
-        {
-            startupResult = await ExecuteStartupAsync(
-                operation,
-                expectedState,
-                cancellationToken).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            return CanceledResult(accountApplied, notificationApplied, startupApplied: false);
-        }
-
-        if (IsStopped(cancellationToken) ||
-            startupResult.Outcome == StartupRegistrationOperationOutcome.Canceled)
-        {
-            return CanceledResult(accountApplied, notificationApplied, startupApplied: false);
-        }
-
-        switch (startupResult.Outcome)
-        {
-            case StartupRegistrationOperationOutcome.Succeeded:
-            case StartupRegistrationOperationOutcome.AlreadySatisfied:
-                if (IsStopped(cancellationToken))
-                {
-                    return CanceledResult(accountApplied, notificationApplied, startupApplied: false);
-                }
-
-                draft.AcceptStartupApplied(startupResult.ObservedState);
-                return null;
-            case StartupRegistrationOperationOutcome.Rejected:
-                draft.Startup.AcceptObserved(startupResult.ObservedState);
-                draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.StateChanged);
-                return FailureResult(
-                    accountPending,
-                    notificationPending,
-                    startupPending: true,
-                    accountApplied,
-                    notificationApplied,
-                    startupApplied: false);
-            case StartupRegistrationOperationOutcome.Failed:
-                return HandleStartupFailed(
-                    draft,
-                    startupResult,
-                    expectedState,
-                    accountPending,
-                    notificationPending,
-                    accountApplied,
-                    notificationApplied);
-            case StartupRegistrationOperationOutcome.VerificationFailed:
-                return await HandleStartupVerificationFailedAsync(
-                    draft,
-                    accountPending,
-                    notificationPending,
-                    accountApplied,
-                    notificationApplied,
-                    cancellationToken).ConfigureAwait(true);
-            default:
-                draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
-                return FailureResult(
-                    accountPending,
-                    notificationPending,
-                    startupPending: true,
-                    accountApplied,
-                    notificationApplied,
-                    startupApplied: false);
-        }
-    }
-
-    private static SettingsApplyResult HandleStartupFailed(
-        SettingsDraft draft,
-        StartupRegistrationOperationResult startupResult,
-        StartupRegistrationSnapshot expectedState,
-        bool accountPending,
-        bool notificationPending,
-        bool accountApplied,
-        bool notificationApplied)
-    {
-        if (!SnapshotsEqual(startupResult.ObservedState, expectedState))
-        {
-            draft.Startup.AcceptObserved(startupResult.ObservedState);
-            draft.SetSectionError(
-                SettingsSection.Startup,
-                string.IsNullOrWhiteSpace(startupResult.Message)
-                    ? StartupRegistrationMessages.StateChanged
-                    : startupResult.Message);
-        }
-        else
-        {
-            draft.SetSectionError(
-                SettingsSection.Startup,
-                string.IsNullOrWhiteSpace(startupResult.Message)
-                    ? StartupRegistrationMessages.MutationUnchanged
-                    : startupResult.Message);
-        }
-
-        return FailureResult(
-            accountPending,
-            notificationPending,
-            startupPending: true,
-            accountApplied,
-            notificationApplied,
-            startupApplied: false);
-    }
-
-    private async Task<SettingsApplyResult> HandleStartupVerificationFailedAsync(
-        SettingsDraft draft,
-        bool accountPending,
-        bool notificationPending,
-        bool accountApplied,
-        bool notificationApplied,
-        CancellationToken cancellationToken)
-    {
-        StartupRegistrationSnapshot refreshed;
-        try
-        {
-            refreshed = await _startupSession.ReadAsync(cancellationToken).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-            return CanceledResult(accountApplied, notificationApplied, startupApplied: false);
-        }
-
         if (IsStopped(cancellationToken))
         {
-            return CanceledResult(accountApplied, notificationApplied, startupApplied: false);
+            return CanceledResult(accountApplied, notificationApplied: true, startupApplied: false);
         }
 
-        draft.Startup.AcceptObserved(refreshed);
-        draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.VerificationUnavailable);
-        return FailureResult(
-            accountPending,
-            notificationPending,
-            startupPending: true,
-            accountApplied,
-            notificationApplied,
-            startupApplied: false);
-    }
-
-    private Task<StartupRegistrationOperationResult> ExecuteStartupAsync(
-        StartupRegistrationOperation operation,
-        StartupRegistrationSnapshot expectedState,
-        CancellationToken cancellationToken) => operation switch
+        _notificationPreferencesApplied(notificationCommit.Preferences);
+        if (IsStopped(cancellationToken))
         {
-            StartupRegistrationOperation.Enable =>
-                _startupSession.EnableAsync(expectedState, cancellationToken),
-            StartupRegistrationOperation.Disable =>
-                _startupSession.DisableAsync(expectedState, cancellationToken),
-            StartupRegistrationOperation.Repair =>
-                _startupSession.RepairAsync(expectedState, cancellationToken),
-            StartupRegistrationOperation.RemoveStale =>
-                _startupSession.RemoveStaleAsync(expectedState, cancellationToken),
-            _ => throw new ArgumentOutOfRangeException(nameof(operation)),
-        };
-
-    private static bool ValidateStartup(
-        SettingsDraft draft,
-        StartupRegistrationOperation? operation,
-        out string? error)
-    {
-        if (draft.Startup.Status is StartupRegistrationStatus.Conflicting or
-            StartupRegistrationStatus.Unavailable)
-        {
-            error = draft.Startup.WarningTooltip;
-            return false;
+            return CanceledResult(accountApplied, notificationApplied: true, startupApplied: false);
         }
 
-        if (operation is not { } pendingOperation)
-        {
-            error = StartupStateError;
-            return false;
-        }
-
-        var valid = pendingOperation switch
-        {
-            StartupRegistrationOperation.Enable =>
-                draft.Startup.Status == StartupRegistrationStatus.Absent &&
-                draft.Startup.CanRegisterCurrentExecutable,
-            StartupRegistrationOperation.Disable =>
-                draft.Startup.Status == StartupRegistrationStatus.Registered,
-            StartupRegistrationOperation.Repair =>
-                draft.Startup.Status == StartupRegistrationStatus.Stale &&
-                draft.Startup.CanRegisterCurrentExecutable,
-            StartupRegistrationOperation.RemoveStale =>
-                draft.Startup.Status == StartupRegistrationStatus.Stale,
-            _ => false,
-        };
-        if (!valid)
-        {
-            error = pendingOperation is StartupRegistrationOperation.Enable or
-                StartupRegistrationOperation.Repair
-                ? draft.Startup.ExecutableFailureText
-                : StartupStateError;
-            return false;
-        }
-
-        error = null;
-        return true;
+        return null;
     }
 
     private bool IsStopped(CancellationToken cancellationToken) =>
         cancellationToken.IsCancellationRequested ||
         !_displaySession.IsAccepting ||
         !_notificationSession.IsAccepting ||
-        !_startupSession.IsAccepting;
-
-    private static bool SnapshotsEqual(
-        StartupRegistrationSnapshot left,
-        StartupRegistrationSnapshot right) =>
-        left.Status == right.Status &&
-        left.Failure == right.Failure &&
-        string.Equals(left.ObservedCommand, right.ObservedCommand, StringComparison.Ordinal);
-
-    private static SettingsApplyResult FailureResult(
-        bool accountPending,
-        bool notificationPending,
-        bool startupPending,
-        bool accountApplied,
-        bool notificationApplied,
-        bool startupApplied)
-    {
-        var outcome = accountApplied || notificationApplied || startupApplied
-            ? SettingsApplyOutcome.Partial
-            : SettingsApplyOutcome.Failed;
-        var parts = new List<string>(3);
-        if (accountPending)
-        {
-            parts.Add(accountApplied ? "Account order saved." : "Account order not saved.");
-        }
-
-        if (notificationPending)
-        {
-            parts.Add(notificationApplied
-                ? "Notification preferences saved."
-                : "Notification preferences not saved.");
-        }
-
-        if (startupPending)
-        {
-            parts.Add(startupApplied ? "Startup setting saved." : "Startup setting not saved.");
-        }
-
-        return new SettingsApplyResult(
-            outcome,
-            accountApplied,
-            notificationApplied,
-            startupApplied,
-            string.Join(" ", parts));
-    }
-
-    private static SettingsApplyResult CanceledResult(
-        bool accountApplied,
-        bool notificationApplied,
-        bool startupApplied) =>
-        new(
-            SettingsApplyOutcome.Canceled,
-            accountApplied,
-            notificationApplied,
-            startupApplied,
-            Announcement: null);
+        !_startupApply.IsAccepting;
 
     private static bool IsExpectedStorageFailure(Exception exception) =>
         exception is IOException or
@@ -659,4 +541,28 @@ public sealed class SettingsApplyCoordinator
             InvalidOperationException or
             NotSupportedException or
             System.Security.SecurityException;
+
+    private static SettingsApplyResult FailureResult(
+        bool accountPending,
+        bool notificationPending,
+        bool startupPending,
+        bool accountApplied,
+        bool notificationApplied,
+        bool startupApplied) =>
+        SettingsApplyResults.FailureResult(
+            accountPending,
+            notificationPending,
+            startupPending,
+            accountApplied,
+            notificationApplied,
+            startupApplied);
+
+    private static SettingsApplyResult CanceledResult(
+        bool accountApplied,
+        bool notificationApplied,
+        bool startupApplied) =>
+        SettingsApplyResults.CanceledResult(
+            accountApplied,
+            notificationApplied,
+            startupApplied);
 }

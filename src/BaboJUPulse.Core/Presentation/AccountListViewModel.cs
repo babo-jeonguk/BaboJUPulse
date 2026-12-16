@@ -102,6 +102,10 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         {
             OrderItems(_previewOrder);
         }
+        else
+        {
+            RestoreConcreteBaseline(_previewBaselineOrder);
+        }
     }
 
     public void ClearAccountOrderPreview()

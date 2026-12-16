@@ -67,6 +67,8 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
 
     public StartupRegistrationSnapshot ObservedState => _observedState;
 
+    public long Revision { get; private set; }
+
     public StartupRegistrationStatus Status => _observedState.Status;
 
     public bool CanRegisterCurrentExecutable => _canRegisterCurrentExecutable;
@@ -245,6 +247,7 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
 
     private void RaiseAll()
     {
+        Revision++;
         Raise(nameof(ObservedState));
         Raise(nameof(Status));
         Raise(nameof(IsToggleOn));

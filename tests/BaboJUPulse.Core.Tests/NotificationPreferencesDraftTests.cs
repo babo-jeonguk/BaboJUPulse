@@ -62,6 +62,30 @@ public sealed class NotificationPreferencesDraftTests
         Assert.Equal("Fix invalid thresholds to apply.", draft.ApplyTooltip);
     }
 
+    [Theory]
+    [InlineData(NotificationThresholdKind.ResourceHigh, NotificationThresholdKind.ResourceClear, "1 to 100")]
+    [InlineData(NotificationThresholdKind.ResourceClear, NotificationThresholdKind.ResourceHigh, "0 to 99")]
+    [InlineData(NotificationThresholdKind.QuotaLow, NotificationThresholdKind.QuotaClear, "0 to 99")]
+    [InlineData(NotificationThresholdKind.QuotaClear, NotificationThresholdKind.QuotaLow, "1 to 100")]
+    public void ValidationMessagePrioritizesAnUnparsablePartnerBoundsMessage(
+        NotificationThresholdKind unparsable,
+        NotificationThresholdKind partner,
+        string expectedBoundsFragment)
+    {
+        var draft = new NotificationPreferencesDraft(Configured);
+        draft.SetThresholdText(partner, "50");
+        draft.SetThresholdText(unparsable, string.Empty);
+
+        Assert.False(draft.IsValid);
+        Assert.False(draft.TryBuild(out _, out var error));
+        Assert.NotNull(error);
+        Assert.Contains(expectedBoundsFragment, error, StringComparison.Ordinal);
+        Assert.DoesNotContain("above the clear", error, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("below the alert", error, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("above the alert", error, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("below the clear", error, StringComparison.OrdinalIgnoreCase);
+    }
+
     [Fact]
     public void StrictOrderingAndBoundsAreNeverLoosened()
     {
@@ -304,21 +328,30 @@ public sealed class NotificationPreferencesDraftTests
     }
 
     [Fact]
-    public void AcceptAppliedClearsResetAndRecoveryWhileCancelKeepsRecoveryPending()
+    public void RecoveryWarningIsNotDirtyAndExplicitResetAuthorizesReplacement()
     {
         var draft = new NotificationPreferencesDraft(
             NotificationPreferences.Default,
             recoveryPending: true);
-        Assert.True(draft.IsDirty);
+        Assert.False(draft.IsDirty);
         Assert.True(draft.TryBuild(out var preferences, out _));
         Assert.IsType<NotificationPreferences>(preferences);
 
         draft.ResetToApplied(NotificationPreferences.Default);
         Assert.True(draft.RecoveryPending);
+        Assert.False(draft.IsDirty);
+
+        draft.ResetToDefaults();
+        Assert.True(draft.ResetRequested);
         Assert.True(draft.IsDirty);
+
+        draft.ResetToApplied(NotificationPreferences.Default);
+        Assert.True(draft.RecoveryPending);
+        Assert.False(draft.IsDirty);
 
         draft.SetNotificationsEnabled(true);
         draft.SetResourceAlertsEnabled(true);
+        Assert.True(draft.IsDirty);
         Assert.True(draft.TryBuild(out var updated, out _));
         draft.AcceptApplied(Assert.IsType<NotificationPreferences>(updated));
 

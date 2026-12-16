@@ -100,7 +100,7 @@ internal sealed class SettingsDialogThresholdController
             _draft.Notifications.SetThresholdText(threshold.Kind, box.Text);
             if (!string.Equals(box.Text, threshold.RawText, StringComparison.Ordinal))
             {
-                box.Text = threshold.RawText;
+                box.SetCurrentValue(TextBox.TextProperty, threshold.RawText);
                 box.CaretIndex = box.Text.Length;
             }
         }
@@ -133,7 +133,9 @@ internal sealed class SettingsDialogThresholdController
             _draft.Notifications.SetThresholdFromSlider(threshold.Kind, slider.Value);
             if (Math.Abs(slider.Value - threshold.SliderValue) > double.Epsilon)
             {
-                slider.Value = threshold.SliderValue;
+                slider.SetCurrentValue(
+                    System.Windows.Controls.Primitives.RangeBase.ValueProperty,
+                    threshold.SliderValue);
             }
         }
         finally
@@ -178,7 +180,7 @@ internal sealed class SettingsDialogThresholdController
             _syncing = true;
             try
             {
-                box.Text = threshold.RawText;
+                box.SetCurrentValue(TextBox.TextProperty, threshold.RawText);
             }
             finally
             {
@@ -309,11 +311,16 @@ internal sealed class SettingsAccountOrderController
             return false;
         }
 
-        var button = SettingsVisualTree.FindDescendant<Button>(row, "MoveUpButton") ??
-            SettingsVisualTree.FindDescendant<Button>(row, "MoveDownButton");
-        if (button is { IsEnabled: true })
+        var up = SettingsVisualTree.FindDescendant<Button>(row, "MoveUpButton");
+        if (up is { IsEnabled: true })
         {
-            return button.Focus();
+            return up.Focus();
+        }
+
+        var down = SettingsVisualTree.FindDescendant<Button>(row, "MoveDownButton");
+        if (down is { IsEnabled: true })
+        {
+            return down.Focus();
         }
 
         return row.Focus();

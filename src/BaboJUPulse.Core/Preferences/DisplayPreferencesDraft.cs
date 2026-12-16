@@ -147,6 +147,12 @@ public sealed class DisplayPreferencesDraft
         ResetRequested = true;
     }
 
+    internal static IReadOnlyDictionary<Guid, AccountOrderEntry> IndexUniqueAccounts(
+        IReadOnlyList<AccountOrderEntry> accounts) =>
+        accounts
+            .GroupBy(account => account.AccountId)
+            .ToDictionary(group => group.Key, group => group.First());
+
     public void ResetToApplied(
         DisplayPreferences preferences,
         IReadOnlyList<AccountOrderEntry> accounts)
@@ -168,7 +174,7 @@ public sealed class DisplayPreferencesDraft
         ArgumentNullException.ThrowIfNull(accountOrder);
         ArgumentNullException.ThrowIfNull(accounts);
 
-        var byId = accounts.ToDictionary(account => account.AccountId);
+        var byId = IndexUniqueAccounts(accounts);
         var orderedIds = AccountOrderReconciler.Reconcile(
             accountOrder,
             preferences.AccountOrder,
@@ -216,9 +222,7 @@ public sealed class DisplayPreferencesDraft
             [],
             currentIds,
             configuredAccountsAuthoritative: true);
-        var byId = accounts
-            .GroupBy(account => account.AccountId)
-            .ToDictionary(group => group.Key, group => group.First());
+        var byId = IndexUniqueAccounts(accounts);
         AccountOrder.Clear();
         foreach (var accountId in order)
         {

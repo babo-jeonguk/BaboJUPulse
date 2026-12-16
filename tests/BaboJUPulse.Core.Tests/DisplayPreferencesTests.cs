@@ -118,6 +118,14 @@ public sealed class DisplayPreferencesTests
         var draft = new DisplayPreferencesDraft(
             DisplayPreferences.Default with { AccountOrder = [first, second, third] },
             Accounts(first, second, third));
+        Assert.False(draft.MoveAccountUp(first));
+        Assert.False(draft.MoveAccountDown(third));
+        Assert.True(draft.MoveAccountDown(second));
+        Assert.Equal([first, third, second], draft.AccountOrderIds);
+        Assert.True(draft.MoveAccountUp(second));
+        Assert.Equal([first, second, third], draft.AccountOrderIds);
+        Assert.False(draft.IsDirty);
+
         draft.ResetToDefaults(Accounts(first, second, third));
         Assert.Equal([first, second, third], draft.AccountOrderIds);
 
@@ -197,11 +205,11 @@ public sealed class DisplayPreferencesTests
     }
 
     [Theory]
-    [InlineData("""{"version":"1","metrics":[],"accountOrder":[]}""")]
-    [InlineData("""{"version":true,"metrics":[],"accountOrder":[]}""")]
-    [InlineData("""{"version":null,"metrics":[],"accountOrder":[]}""")]
-    [InlineData("""{"version":{},"metrics":[],"accountOrder":[]}""")]
-    [InlineData("""{"version":1.5,"metrics":[],"accountOrder":[]}""")]
+    [InlineData("""{"version":"1","metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[]}""")]
+    [InlineData("""{"version":true,"metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[]}""")]
+    [InlineData("""{"version":null,"metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[]}""")]
+    [InlineData("""{"version":{},"metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[]}""")]
+    [InlineData("""{"version":1.5,"metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[]}""")]
     public void MalformedVersionValuesAreInvalidWithoutThrowing(string json)
     {
         var parsed = DisplayPreferencesValidator.Parse(json);
@@ -292,6 +300,31 @@ public sealed class DisplayPreferencesTests
     }
 
     [Fact]
+    public void AcceptAppliedDeduplicatesSnapshotAccountsWithoutThrowing()
+    {
+        var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+        var duplicateFirst = new AccountOrderEntry(first, "codex", "first-again", Enabled: false);
+        var accounts = new[]
+        {
+            Accounts(first)[0],
+            duplicateFirst,
+            Accounts(second)[0],
+        };
+        var draft = new DisplayPreferencesDraft(DisplayPreferences.Default, accounts);
+
+        draft.AcceptApplied(
+            DisplayPreferences.Default,
+            [second, first],
+            accounts);
+
+        Assert.Equal([second, first], draft.AccountOrder.Select(account => account.AccountId));
+        Assert.Equal("account-0", draft.AccountOrder.Single(entry => entry.AccountId == first).Alias);
+        draft.ResetToDefaults(accounts);
+        Assert.Equal([first, second], draft.AccountOrder.Select(account => account.AccountId));
+    }
+
+    [Fact]
     public void DraftBuildPreservesTemporarilyAbsentAccountsUntilOwnershipIsResolved()
     {
         var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
@@ -375,13 +408,14 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         const string json = """
             {"version":1,"metrics":[{"id":"ramUsage","visible":false},{"id":"cpuUtilization","visible":true},{"id":"gpuSharedMemory","visible":true},{"id":"gpuUtilization","visible":false},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":["00000000-0000-0000-0000-000000000001"]}
             """;
-        await File.WriteAllTextAsync(_store.FilePath, json);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        await File.WriteAllBytesAsync(_store.FilePath, bytes);
 
         var load = await _store.LoadAsync(CancellationToken.None);
 
         Assert.Equal(DisplayPreferencesLoadStatus.Valid, load.Status);
         Assert.False(load.RequiresRecovery);
-        Assert.Equal(json, await File.ReadAllTextAsync(_store.FilePath));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
         Assert.Equal(
             Guid.Parse("00000000-0000-0000-0000-000000000001"),
             Assert.Single(load.Preferences.AccountOrder));
@@ -417,43 +451,46 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
     [Fact]
     public async Task MalformedVersionContentIsInvalidAndPreservesOriginalBytes()
     {
-        const string json = """{"version":"1","metrics":[],"accountOrder":[]}""";
-        await File.WriteAllTextAsync(_store.FilePath, json);
+        const string json = """{"version":"1","metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[]}""";
+        var bytes = Encoding.UTF8.GetBytes(json);
+        await File.WriteAllBytesAsync(_store.FilePath, bytes);
 
         var load = await _store.LoadAsync(CancellationToken.None);
 
         Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
-        Assert.Equal(json, await File.ReadAllTextAsync(_store.FilePath));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 
     [Theory]
     [InlineData("{")]
-    [InlineData("""{"version":1,"metrics":[],"accountOrder":[]}""")]
-    [InlineData("""{"version":1,"metrics":[],"accountOrder":[],"extra":true}""")]
-    [InlineData("""{"version":1,"metrics":[],"accountOrder":[],"version":1}""")]
+    [InlineData("""{"version":1,"metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}]}""")]
+    [InlineData("""{"version":1,"metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[],"extra":true}""")]
+    [InlineData("""{"version":1,"metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[],"version":1}""")]
     public async Task InvalidFileFallsBackToDefaultsAndPreservesOriginalBytes(string json)
     {
-        await File.WriteAllTextAsync(_store.FilePath, json);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        await File.WriteAllBytesAsync(_store.FilePath, bytes);
 
         var load = await _store.LoadAsync(CancellationToken.None);
 
         Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
         Assert.True(load.RequiresRecovery);
         Assert.NotNull(load.RecoveryMessage);
-        Assert.Equal(json, await File.ReadAllTextAsync(_store.FilePath));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 
     [Fact]
     public async Task UnsupportedVersionFallsBackToDefaultsAndPreservesOriginalBytes()
     {
-        const string json = """{"version":2,"metrics":[],"accountOrder":[]}""";
-        await File.WriteAllTextAsync(_store.FilePath, json);
+        const string json = """{"version":2,"metrics":[{"id":"cpuUtilization","visible":true},{"id":"ramUsage","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true}],"accountOrder":[]}""";
+        var bytes = Encoding.UTF8.GetBytes(json);
+        await File.WriteAllBytesAsync(_store.FilePath, bytes);
 
         var load = await _store.LoadAsync(CancellationToken.None);
 
         Assert.Equal(DisplayPreferencesLoadStatus.UnsupportedVersion, load.Status);
         Assert.True(load.RequiresRecovery);
-        Assert.Equal(json, await File.ReadAllTextAsync(_store.FilePath));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 
     [Fact]
@@ -476,7 +513,8 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         const string json = """
             {"version":1,"metrics":[{"id":"ramUsage","visible":true},{"id":"cpuUtilization","visible":false},{"id":"gpuSharedMemory","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":false}],"accountOrder":[]}
             """;
-        await File.WriteAllTextAsync(_store.FilePath, json);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        await File.WriteAllBytesAsync(_store.FilePath, bytes);
 
         var load = await _store.LoadAsync(CancellationToken.None);
 
@@ -491,7 +529,7 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
                 new DisplayMetricPreference(DisplayMetricId.GpuDedicatedMemory, Visible: false),
             ],
             load.Preferences.Metrics);
-        Assert.Equal(json, await File.ReadAllTextAsync(_store.FilePath));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 
     [Theory]
@@ -500,12 +538,13 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
     [InlineData("""{"version":1,"metrics":[{"id":"cpuUtilization","visible":true},{"id":"gpuUtilization","visible":true},{"id":"gpuDedicatedMemory","visible":true},{"id":"gpuSharedMemory","visible":true},{"id":"ramUsage","visible":true}],"accountOrder":["00000000-0000-0000-0000-000000000001","00000000-0000-0000-0000-000000000001"]}""")]
     public async Task DuplicateOrUnknownIdentifiersAreRejected(string json)
     {
-        await File.WriteAllTextAsync(_store.FilePath, json);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        await File.WriteAllBytesAsync(_store.FilePath, bytes);
 
         var load = await _store.LoadAsync(CancellationToken.None);
 
         Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
-        Assert.Equal(json, await File.ReadAllTextAsync(_store.FilePath));
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 
     [Fact]

@@ -214,9 +214,6 @@
             <Trigger Property="IsKeyboardFocused" Value="True">
               <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
             </Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-              <Setter TargetName="PART_Track" Property="Opacity" Value="0.55" />
-            </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>

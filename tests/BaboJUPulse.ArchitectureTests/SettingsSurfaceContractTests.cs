@@ -300,6 +300,224 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
+    public void SwitchTemplateUsesAnimatedEndpointStatesAndRestrainedFocus()
+    {
+        var style = FindStyle(LoadSettingsStyles(), "SettingsSwitchStyle");
+        var template = style.Descendants()
+            .Single(element => element.Name.LocalName == "ControlTemplate");
+        var root = template.Elements().First(element => element.Name.LocalName == "Grid");
+
+        AssertSwitchBoundsAndThumb(style, root);
+        AssertSwitchVisualStates(root);
+        AssertSwitchTriggers(template, root);
+        AssertSwitchFocusIndicator(root);
+    }
+
+    [Fact]
+    public void SwitchMotionHonorsReducedMotionWithoutStaticSubscriptionsOrDisabledGate()
+    {
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsSwitchMotion.cs");
+        var compact = Compact(source);
+
+        Assert.Contains("SettingsSwitchVisualStateManager:VisualStateManager", compact, StringComparison.Ordinal);
+        Assert.Contains("GoToStateCore(", compact, StringComparison.Ordinal);
+        Assert.Contains("base.GoToStateCore(", compact, StringComparison.Ordinal);
+        Assert.Contains("SystemParameters.ClientAreaAnimation", compact, StringComparison.Ordinal);
+        Assert.Contains("control.IsLoaded", compact, StringComparison.Ordinal);
+        Assert.Contains("control.IsVisible", compact, StringComparison.Ordinal);
+        Assert.Contains("stateGroupsRoot.IsLoaded", compact, StringComparison.Ordinal);
+        Assert.Contains("stateGroupsRoot.IsVisible", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("StaticPropertyChanged", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsEnabled", compact, StringComparison.Ordinal);
+        Assert.Contains("toggle.Loaded+=OnToggleLoaded", compact, StringComparison.Ordinal);
+        Assert.Contains("toggle.Checked+=OnToggleStateChanged", compact, StringComparison.Ordinal);
+        Assert.Contains("toggle.Unchecked+=OnToggleStateChanged", compact, StringComparison.Ordinal);
+        Assert.Contains("toggle.Loaded-=OnToggleLoaded", compact, StringComparison.Ordinal);
+        Assert.Contains("toggle.Checked-=OnToggleStateChanged", compact, StringComparison.Ordinal);
+        Assert.Contains("toggle.Unchecked-=OnToggleStateChanged", compact, StringComparison.Ordinal);
+        var loaded = Compact(MethodBody(source, "OnToggleLoaded"));
+        Assert.Contains("ApplyState(toggle,useTransitions:false);", loaded, StringComparison.Ordinal);
+        var changed = Compact(MethodBody(source, "OnToggleStateChanged"));
+        Assert.Contains("IsLoaded:true", changed, StringComparison.Ordinal);
+        Assert.Contains("ApplyState(toggle,useTransitions:true);", changed, StringComparison.Ordinal);
+        var apply = Compact(MethodBody(source, "ApplyState"));
+        Assert.Contains(
+            "VisualStateManager.GoToState(toggle,toggle.IsChecked==true?\"Checked\":\"Unchecked\",useTransitions);",
+            apply,
+            StringComparison.Ordinal);
+    }
+
+    private static void AssertSwitchBoundsAndThumb(XElement style, XElement root)
+    {
+        Assert.Equal("38", root.Attribute("Width")?.Value);
+        Assert.Equal("20", root.Attribute("Height")?.Value);
+        Assert.Equal("Transparent", root.Attribute("Background")?.Value);
+        Assert.Contains(
+            style.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => (setter.Attribute("Property")?.Value ?? string.Empty)
+                .Contains("SettingsSwitchMotion.IsAttached", StringComparison.Ordinal)
+                && setter.Attribute("Value")?.Value == "True");
+
+        var track = root.Elements().Single(element => Named(element) == "Track");
+        Assert.Equal("1", track.Attribute("BorderThickness")?.Value);
+        var thumb = root.Descendants().Single(element => Named(element) == "Thumb");
+        Assert.Equal("14", thumb.Attribute("Width")?.Value);
+        Assert.Equal("14", thumb.Attribute("Height")?.Value);
+        Assert.Equal("Left", thumb.Attribute("HorizontalAlignment")?.Value);
+        Assert.Equal("3,0,0,0", thumb.Attribute("Margin")?.Value);
+        var transform = thumb.Elements()
+            .Single(element => element.Name.LocalName == "Border.RenderTransform")
+            .Elements().Single(element => element.Name.LocalName == "TranslateTransform");
+        Assert.Equal("0", transform.Attribute("X")?.Value);
+    }
+
+    private static void AssertSwitchVisualStates(XElement root)
+    {
+        var manager = root.Elements()
+            .Single(element => element.Name.LocalName == "VisualStateManager.CustomVisualStateManager");
+        Assert.Equal("SettingsSwitchVisualStateManager", manager.Elements().Single().Name.LocalName);
+
+        var group = root.Descendants()
+            .Single(element => element.Name.LocalName == "VisualStateGroup");
+        Assert.Equal("CheckStates", Named(group));
+        var states = group.Elements()
+            .Where(element => element.Name.LocalName == "VisualState")
+            .ToArray();
+        Assert.Equal(2, states.Length);
+        Assert.Equal("16", StateEndpoint(states, "Checked"));
+        Assert.Equal("0", StateEndpoint(states, "Unchecked"));
+        Assert.Contains(
+            states,
+            state => (state.Descendants()
+                .Single(element => element.Name.LocalName == "DoubleAnimation")
+                .Attribute("Storyboard.TargetName")?.Value ?? string.Empty) == "Thumb");
+        Assert.All(
+            states,
+            state => AssertSwitchAnimation(
+                state.Descendants().Single(element => element.Name.LocalName == "DoubleAnimation")));
+
+        var transitions = group.Descendants()
+            .Where(element => element.Name.LocalName == "VisualTransition")
+            .ToArray();
+        Assert.Equal(2, transitions.Length);
+        Assert.All(transitions, AssertSwitchTransition);
+        Assert.Contains(
+            transitions,
+            transition => transition.Attribute("From")?.Value == "Checked"
+                && transition.Attribute("To")?.Value == "Unchecked");
+        Assert.Contains(
+            transitions,
+            transition => transition.Attribute("From")?.Value == "Unchecked"
+                && transition.Attribute("To")?.Value == "Checked");
+    }
+
+    private static string StateEndpoint(IEnumerable<XElement> states, string stateName)
+    {
+        var state = states.Single(element => Named(element) == stateName);
+        return state.Descendants()
+            .Single(element => element.Name.LocalName == "DoubleAnimation")
+            .Attribute("To")?.Value ?? string.Empty;
+    }
+
+    private static void AssertSwitchAnimation(XElement animation)
+    {
+        Assert.Equal(
+            "(UIElement.RenderTransform).(TranslateTransform.X)",
+            animation.Attribute("Storyboard.TargetProperty")?.Value);
+        Assert.Null(animation.Attribute("From"));
+    }
+
+    private static void AssertSwitchTransition(XElement transition)
+    {
+        Assert.False(string.IsNullOrEmpty(transition.Attribute("From")?.Value));
+        Assert.False(string.IsNullOrEmpty(transition.Attribute("To")?.Value));
+        var generated = transition.Attribute("GeneratedDuration")?.Value ?? string.Empty;
+        Assert.False(string.IsNullOrEmpty(generated));
+        Assert.NotEqual("0:0:0", generated);
+        var easing = transition.Descendants()
+            .Single(element => element.Name.LocalName == "QuadraticEase");
+        Assert.Equal("EaseOut", easing.Attribute("EasingMode")?.Value);
+    }
+
+    private static void AssertSwitchTriggers(XElement template, XElement root)
+    {
+        AssertSwitchStoryboardsAndLayout(template);
+        var triggers = template.Elements()
+            .Single(element => element.Name.LocalName == "ControlTemplate.Triggers")
+            .Elements().ToArray();
+        AssertSwitchCheckedAndDisabled(triggers);
+        AssertSwitchKeyboardFocus(triggers);
+        Assert.NotNull(root);
+    }
+
+    private static void AssertSwitchStoryboardsAndLayout(XElement template)
+    {
+        Assert.DoesNotContain(
+            template.Descendants(),
+            element => element.Name.LocalName == "EventTrigger");
+        var storyboards = template.Descendants()
+            .Where(element => element.Name.LocalName == "Storyboard");
+        Assert.All(
+            storyboards.SelectMany(storyboard => storyboard.Descendants()),
+            element => Assert.Equal(
+                "(UIElement.RenderTransform).(TranslateTransform.X)",
+                element.Attribute("Storyboard.TargetProperty")?.Value));
+        Assert.DoesNotContain(
+            template.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("TargetName")?.Value == "Thumb"
+                && (setter.Attribute("Property")?.Value ?? string.Empty)
+                is "HorizontalAlignment" or "Margin" or "Width" or "Height" or "IsChecked");
+    }
+
+    private static void AssertSwitchCheckedAndDisabled(XElement[] triggers)
+    {
+        var checkedTrigger = triggers.Single(trigger =>
+            trigger.Name.LocalName == "Trigger"
+            && trigger.Attribute("Property")?.Value == "IsChecked"
+            && trigger.Attribute("Value")?.Value == "True");
+        AssertHasSetter(checkedTrigger, "Thumb", "Background", "{DynamicResource Brush.Text.OnAccent}");
+
+        var disabled = triggers.Last();
+        Assert.Equal("Trigger", disabled.Name.LocalName);
+        Assert.Equal("IsEnabled", disabled.Attribute("Property")?.Value);
+        Assert.Equal("False", disabled.Attribute("Value")?.Value);
+        AssertHasSetter(disabled, "Thumb", "Background", "{DynamicResource Brush.Surface.Card}");
+    }
+
+    private static void AssertSwitchKeyboardFocus(XElement[] triggers)
+    {
+        var focusTrigger = triggers.Single(trigger =>
+            trigger.Name.LocalName == "Trigger"
+            && trigger.Attribute("Property")?.Value == "IsKeyboardFocused");
+        AssertHasSetter(focusTrigger, "FocusIndicator", "Visibility", "Visible");
+    }
+
+    private static void AssertHasSetter(
+        XElement scope,
+        string targetName,
+        string property,
+        string value)
+    {
+        Assert.Contains(
+            scope.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("TargetName")?.Value == targetName
+                && setter.Attribute("Property")?.Value == property
+                && setter.Attribute("Value")?.Value == value);
+    }
+
+    private static void AssertSwitchFocusIndicator(XElement root)
+    {
+        var focusIndicator = root.Elements()
+            .Single(element => Named(element) == "FocusIndicator");
+        Assert.Equal("False", focusIndicator.Attribute("IsHitTestVisible")?.Value);
+        Assert.Equal("Collapsed", focusIndicator.Attribute("Visibility")?.Value);
+        Assert.DoesNotContain(
+            "-",
+            focusIndicator.Attribute("Margin")?.Value ?? string.Empty,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void NotificationDimmingUsesSingleOpacityOwnersAndDimsCategoryChrome()
     {
         var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml");
@@ -402,6 +620,17 @@ public sealed class SettingsSurfaceContractTests
 
     private static XDocument LoadSettingsDialog() =>
         XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml"));
+
+    private static XDocument LoadSettingsStyles() =>
+        XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml"));
+
+    private static XElement FindStyle(XDocument document, string key) =>
+        document.Descendants().Single(element =>
+            element.Name.LocalName == "Style"
+            && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == key);
+
+    private static string Compact(string text) =>
+        string.Concat(text.Where(character => !char.IsWhiteSpace(character)));
 
     private static string? Named(XElement element) =>
         element.Attribute(XName.Get("Name", XamlNamespace))?.Value;

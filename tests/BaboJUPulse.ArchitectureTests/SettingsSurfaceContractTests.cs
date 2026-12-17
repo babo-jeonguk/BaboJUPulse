@@ -452,6 +452,8 @@ public sealed class SettingsSurfaceContractTests
         }
 
         AssertPointerHoverUsesNoFocusBrush(styles);
+        AssertNoTemplatedParentTriggerBindings(styles);
+        AssertNoTemplatedParentTriggerBindings(dialog);
     }
 
     [Fact]
@@ -486,15 +488,15 @@ public sealed class SettingsSurfaceContractTests
             trigger.Name.LocalName == "MultiDataTrigger"
             && HasCondition(
                 trigger,
-                "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}",
+                "{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}",
                 "True"));
         AssertCondition(
             focusTrigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(
             focusTrigger,
-            "{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding IsEnabled, RelativeSource={RelativeSource Self}}",
             "True");
         AssertHasSetter(focusTrigger, "FocusLine", "Visibility", "Visible");
         var disabled = triggers.Last();
@@ -872,15 +874,15 @@ public sealed class SettingsSurfaceContractTests
             && HasSetter(trigger, "FocusBaseline", "Visibility", "Visible"));
         AssertCondition(
             baselineTrigger,
-            "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(
             baselineTrigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(
             baselineTrigger,
-            "{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding IsEnabled, RelativeSource={RelativeSource Self}}",
             "True");
         Assert.DoesNotContain(
             baselineTrigger.Descendants().Where(element => element.Name.LocalName == "Condition"),
@@ -892,17 +894,30 @@ public sealed class SettingsSurfaceContractTests
             && HasSetter(trigger, "Chrome", "BorderBrush", "{DynamicResource Brush.Border.Focus}"));
         AssertCondition(
             chromeFocusTrigger,
-            "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(
             chromeFocusTrigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(chromeFocusTrigger, "{Binding IsInvalid}", "False");
         AssertCondition(
             chromeFocusTrigger,
-            "{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding IsEnabled, RelativeSource={RelativeSource Self}}",
             "True");
+        var hoverTrigger = triggers.Single(trigger =>
+            trigger.Name.LocalName == "MultiDataTrigger"
+            && HasSetter(trigger, "Chrome", "Background", "{DynamicResource Brush.Surface.CardHover}"));
+        AssertCondition(
+            hoverTrigger,
+            "{Binding IsMouseOver, RelativeSource={RelativeSource Self}}",
+            "True");
+        AssertCondition(hoverTrigger, "{Binding IsInvalid}", "False");
+        AssertCondition(
+            hoverTrigger,
+            "{Binding IsEnabled, RelativeSource={RelativeSource Self}}",
+            "True");
+
         var disabled = triggers.Last();
         Assert.Equal("Trigger", disabled.Name.LocalName);
         Assert.Equal("IsEnabled", disabled.Attribute("Property")?.Value);
@@ -964,6 +979,18 @@ public sealed class SettingsSurfaceContractTests
             condition => (condition.Attribute("Binding")?.Value ?? string.Empty)
                 .Contains(propertyName, StringComparison.Ordinal)
                 && condition.Attribute("Value")?.Value == "True");
+
+    private static void AssertNoTemplatedParentTriggerBindings(XDocument document)
+    {
+        foreach (var triggers in document.Descendants()
+                     .Where(element => element.Name.LocalName == "ControlTemplate.Triggers"))
+        {
+            Assert.DoesNotContain(
+                triggers.Descendants(),
+                element => (element.Attribute("Binding")?.Value ?? string.Empty)
+                    .Contains("TemplatedParent", StringComparison.Ordinal));
+        }
+    }
 
     private static void AssertPointerHoverUsesNoFocusBrush(XDocument styles)
     {
@@ -1126,15 +1153,15 @@ public sealed class SettingsSurfaceContractTests
             trigger.Name.LocalName == "MultiDataTrigger"
             && HasCondition(
                 trigger,
-                "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}",
+                "{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}",
                 "True"));
         AssertCondition(
             focusTrigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(
             focusTrigger,
-            "{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}",
+            "{Binding IsEnabled, RelativeSource={RelativeSource Self}}",
             "True");
         AssertHasSetter(focusTrigger, "FocusIndicator", "Visibility", "Visible");
     }

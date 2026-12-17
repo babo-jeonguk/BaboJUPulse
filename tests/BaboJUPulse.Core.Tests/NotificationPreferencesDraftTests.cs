@@ -419,32 +419,86 @@ public sealed class NotificationPreferencesDraftTests
         AssertTrackScale(draft.QuotaClear, 1, 100);
     }
 
-    [Fact]
-    public void PartnerSliderMotionKeepsUnchangedPartnerValueAndEmitsNoSliderValueChange()
+    [Theory]
+    [InlineData(
+        NotificationThresholdKind.ResourceHigh,
+        NotificationThresholdKind.ResourceClear,
+        100d,
+        71d,
+        0d,
+        99d,
+        0d,
+        70d)]
+    [InlineData(
+        NotificationThresholdKind.ResourceClear,
+        NotificationThresholdKind.ResourceHigh,
+        60d,
+        79d,
+        61d,
+        100d,
+        80d,
+        100d)]
+    [InlineData(
+        NotificationThresholdKind.QuotaLow,
+        NotificationThresholdKind.QuotaClear,
+        5d,
+        29d,
+        6d,
+        100d,
+        30d,
+        100d)]
+    [InlineData(
+        NotificationThresholdKind.QuotaClear,
+        NotificationThresholdKind.QuotaLow,
+        40d,
+        21d,
+        0d,
+        39d,
+        0d,
+        20d)]
+    public void PartnerSliderMotionKeepsUnchangedPartnerValueAndEmitsNoSliderValueChange(
+        NotificationThresholdKind sourceKind,
+        NotificationThresholdKind partnerKind,
+        double firstValue,
+        double secondValue,
+        double expectedMinimumAfterFirst,
+        double expectedMaximumAfterFirst,
+        double expectedMinimumAfterSecond,
+        double expectedMaximumAfterSecond)
     {
         var draft = new NotificationPreferencesDraft(Configured);
-        draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "75");
-        var clearSliderValueEvents = 0;
-        draft.ResourceClear.PropertyChanged += (_, args) =>
+        var partner = draft[partnerKind];
+        var initialValue = partner.SliderValue;
+        var initialMinimum = partner.Minimum;
+        var initialMaximum = partner.Maximum;
+        var partnerSliderValueEvents = 0;
+        partner.PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(NotificationThresholdDraft.SliderValue))
             {
-                clearSliderValueEvents++;
+                partnerSliderValueEvents++;
             }
         };
-        Assert.Equal(70d, draft.ResourceClear.SliderValue);
-        Assert.Equal(74d, draft.ResourceClear.Maximum);
 
-        Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.ResourceHigh, 100));
-        Assert.Equal(70d, draft.ResourceClear.SliderValue);
-        Assert.Equal(99d, draft.ResourceClear.Maximum);
-        Assert.Equal(0, clearSliderValueEvents);
+        Assert.True(draft.SetThresholdFromSlider(sourceKind, firstValue));
+        Assert.Equal(initialValue, partner.SliderValue);
+        Assert.Equal(expectedMinimumAfterFirst, partner.Minimum);
+        Assert.Equal(expectedMaximumAfterFirst, partner.Maximum);
+        Assert.True(
+            partner.Minimum != initialMinimum || partner.Maximum != initialMaximum,
+            "Source motion must change the partner legal bounds in this scenario.");
+        Assert.Equal(0, partnerSliderValueEvents);
 
-        Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.ResourceHigh, 71));
-        Assert.Equal(70d, draft.ResourceClear.SliderValue);
-        Assert.Equal(70d, draft.ResourceClear.Maximum);
-        Assert.Equal(0, clearSliderValueEvents);
-        AssertTrackScale(draft.ResourceClear, 0, 99);
+        Assert.True(draft.SetThresholdFromSlider(sourceKind, secondValue));
+        Assert.True(draft.IsValid);
+        Assert.Equal(initialValue, partner.SliderValue);
+        Assert.Equal(expectedMinimumAfterSecond, partner.Minimum);
+        Assert.Equal(expectedMaximumAfterSecond, partner.Maximum);
+        Assert.True(
+            partner.Minimum != expectedMinimumAfterFirst ||
+            partner.Maximum != expectedMaximumAfterFirst,
+            "Reversing source motion must change the partner legal bounds again.");
+        Assert.Equal(0, partnerSliderValueEvents);
     }
 
     [Fact]

@@ -616,6 +616,106 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
+    public void FooterShowsNeutralPendingChangesLabelWithoutTheOldDot()
+    {
+        var document = LoadSettingsDialog();
+        var reset = document.Descendants().Single(element => Named(element) == "ResetButton");
+        var footer = reset.Ancestors().First(element =>
+            element.Name.LocalName == "Border" && element.Attribute("Grid.Row")?.Value == "2");
+        var pending = AssertFooterGeometryAndLabel(document, footer);
+        var actions = AssertFooterActions(document, footer, reset, pending);
+        Assert.Equal(
+            1,
+            document.Descendants().Count(element =>
+                element.Attribute("AutomationProperties.LiveSetting")?.Value == "Polite"));
+        Assert.Null(pending.Attribute("AutomationProperties.LiveSetting"));
+        Assert.Equal("StackPanel", actions.Name.LocalName);
+        AssertNoRetiredDotName();
+    }
+
+    private static XElement AssertFooterGeometryAndLabel(XDocument document, XElement footer)
+    {
+        Assert.Equal("56", footer.Attribute("Height")?.Value);
+        Assert.Equal("18,0", footer.Attribute("Padding")?.Value);
+        Assert.DoesNotContain(footer.Descendants(), element => element.Name.LocalName == "Ellipse");
+        Assert.DoesNotContain(
+            document.Descendants(),
+            element => Named(element) == "Dirty" + "Indicator");
+
+        var footerGrid = footer.Elements().Single(element => element.Name.LocalName == "Grid");
+        var columns = footerGrid.Elements()
+            .Single(element => element.Name.LocalName == "Grid.ColumnDefinitions")
+            .Elements().ToArray();
+        Assert.Equal(3, columns.Length);
+        Assert.Equal("Auto", columns[0].Attribute("Width")?.Value);
+        Assert.Equal("*", columns[1].Attribute("Width")?.Value);
+        Assert.Equal("Auto", columns[2].Attribute("Width")?.Value);
+
+        var pending = document.Descendants().Single(element => Named(element) == "PendingChangesText");
+        Assert.Equal("1", pending.Attribute("Grid.Column")?.Value);
+        Assert.Equal("Unsaved changes", pending.Attribute("Text")?.Value);
+        Assert.Equal("{StaticResource PulseCaptionText}", pending.Attribute("Style")?.Value);
+        Assert.Equal("12", pending.Attribute("FontSize")?.Value);
+        Assert.Equal("Normal", pending.Attribute("FontWeight")?.Value);
+        Assert.Equal("{DynamicResource Brush.Text.Secondary}", pending.Attribute("Foreground")?.Value);
+        Assert.Equal("Center", pending.Attribute("HorizontalAlignment")?.Value);
+        Assert.Equal("Center", pending.Attribute("VerticalAlignment")?.Value);
+        Assert.Equal("12,0", pending.Attribute("Margin")?.Value);
+        Assert.Equal("NoWrap", pending.Attribute("TextWrapping")?.Value);
+        Assert.Equal("CharacterEllipsis", pending.Attribute("TextTrimming")?.Value);
+        Assert.Equal("False", pending.Attribute("Focusable")?.Value);
+        Assert.Equal("Unsaved changes", pending.Attribute("ToolTip")?.Value);
+        Assert.Equal("Unsaved changes", pending.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal(
+            "{Binding IsDirty, Converter={StaticResource BooleanToVisibilityConverter}}",
+            pending.Attribute("Visibility")?.Value);
+        return pending;
+    }
+
+    private static XElement AssertFooterActions(
+        XDocument document,
+        XElement footer,
+        XElement reset,
+        XElement pending)
+    {
+        Assert.Equal("0", reset.Attribute("Grid.Column")?.Value);
+        var footerGrid = footer.Elements().Single(element => element.Name.LocalName == "Grid");
+        var actions = footerGrid.Elements().Single(element => element.Name.LocalName == "StackPanel");
+        Assert.Equal("2", actions.Attribute("Grid.Column")?.Value);
+        Assert.NotNull(pending);
+
+        var apply = actions.Elements().Single(element => Named(element) == "ApplyButton");
+        Assert.Equal("{StaticResource SettingsPrimaryButton}", apply.Attribute("Style")?.Value);
+        Assert.Equal("Apply", apply.Attribute("Content")?.Value);
+        Assert.Equal("{Binding CanApply}", apply.Attribute("IsEnabled")?.Value);
+        Assert.Equal("{Binding ApplyTooltip}", apply.Attribute("ToolTip")?.Value);
+        Assert.Equal("True", apply.Attribute("ToolTipService.ShowOnDisabled")?.Value);
+        Assert.Equal("Apply settings", apply.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal("{Binding ApplyTooltip}", apply.Attribute("AutomationProperties.HelpText")?.Value);
+        var cancel = actions.Elements().Single(element => Named(element) == "CancelButton");
+        Assert.Equal("{StaticResource SettingsStandardButton}", cancel.Attribute("Style")?.Value);
+        Assert.Equal("Cancel", cancel.Attribute("Content")?.Value);
+        Assert.Equal("0,0,8,0", cancel.Attribute("Margin")?.Value);
+        Assert.Equal("CancelButton", Named(cancel));
+        Assert.Equal("ApplyButton", Named(apply));
+        Assert.Equal(2, document.Descendants().Count(element => element.Name.LocalName == "Button"
+            && (Named(element) == "CancelButton" || Named(element) == "ApplyButton")));
+        return actions;
+    }
+
+    private static void AssertNoRetiredDotName()
+    {
+        var retired = "Dirty" + "Indicator";
+        foreach (var file in TrackedFiles.All().Where(path =>
+                     path.EndsWith(".cs", StringComparison.Ordinal) ||
+                     path.EndsWith(".xaml", StringComparison.Ordinal) ||
+                     path.EndsWith(".md", StringComparison.Ordinal)))
+        {
+            Assert.DoesNotContain(retired, TrackedFiles.ReadText(file), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void AccountRowUsesInsetMarkerOnlyForItsOwnKeyboardFocus()
     {
         var document = LoadSettingsDialog();

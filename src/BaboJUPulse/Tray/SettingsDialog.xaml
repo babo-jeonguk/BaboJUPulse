@@ -882,6 +882,7 @@
               BorderThickness="0,1,0,0">
         <Grid>
           <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
@@ -893,17 +894,25 @@
                   Content="Reset"
                   ToolTip="Reset to defaults: notifications off; resource 90 / 85; quota 10 / 15; Start with Windows off."
                   AutomationProperties.Name="Reset settings to defaults" />
-          <StackPanel Grid.Column="1"
-                      Orientation="Horizontal"
-                      VerticalAlignment="Center">
-            <Ellipse x:Name="DirtyIndicator"
-                     Width="8"
-                     Height="8"
-                     Fill="{DynamicResource Brush.Status.Caution.Fill}"
-                     Margin="0,0,8,0"
+          <TextBlock x:Name="PendingChangesText"
+                     Grid.Column="1"
+                     Text="Unsaved changes"
+                     Style="{StaticResource PulseCaptionText}"
+                     FontSize="12"
+                     FontWeight="Normal"
+                     Foreground="{DynamicResource Brush.Text.Secondary}"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     Margin="12,0"
+                     TextWrapping="NoWrap"
+                     TextTrimming="CharacterEllipsis"
+                     Focusable="False"
                      Visibility="{Binding IsDirty, Converter={StaticResource BooleanToVisibilityConverter}}"
                      ToolTip="Unsaved changes"
                      AutomationProperties.Name="Unsaved changes" />
+          <StackPanel Grid.Column="2"
+                      Orientation="Horizontal"
+                      VerticalAlignment="Center">
             <Button x:Name="CancelButton"
                     Style="{StaticResource SettingsStandardButton}"
                     Content="Cancel"
@@ -915,7 +924,9 @@
                     Content="Apply"
                     IsEnabled="{Binding CanApply}"
                     ToolTip="{Binding ApplyTooltip}"
-                    AutomationProperties.Name="Apply settings" />
+                    ToolTipService.ShowOnDisabled="True"
+                    AutomationProperties.Name="Apply settings"
+                    AutomationProperties.HelpText="{Binding ApplyTooltip}" />
           </StackPanel>
         </Grid>
       </Border>

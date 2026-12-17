@@ -58,7 +58,7 @@ public sealed class DialogVisualContractTests
             "StartupRepairButton",
             "StartupToggle",
             "ResetButton",
-            "DirtyIndicator",
+            "PendingChangesText",
             "CancelButton",
             "ApplyButton",
             "LiveRegion",

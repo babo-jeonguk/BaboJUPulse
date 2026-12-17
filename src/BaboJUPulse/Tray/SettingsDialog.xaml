@@ -900,6 +900,7 @@
                         Visibility="{Binding Startup.ShowRepairButton, Converter={StaticResource BooleanToVisibilityConverter}}"
                         IsEnabled="{Binding Startup.CanRequestRepair}"
                         ToolTip="{Binding Startup.RepairTooltip}"
+                        ToolTipService.ShowOnDisabled="True"
                         AutomationProperties.Name="{Binding Startup.RepairButtonAccessibleName}"
                         AutomationProperties.HelpText="{Binding Startup.RepairTooltip}" />
                 <ToggleButton x:Name="StartupToggle"
@@ -907,6 +908,7 @@
                               IsChecked="{Binding Startup.IsToggleOn, Mode=OneWay}"
                               IsEnabled="{Binding Startup.IsToggleEnabled}"
                               ToolTip="{Binding Startup.TooltipText}"
+                              ToolTipService.ShowOnDisabled="True"
                               AutomationProperties.Name="Start with Windows — launch automatically at sign-in"
                               AutomationProperties.HelpText="{Binding Startup.HelpText}" />
               </StackPanel>

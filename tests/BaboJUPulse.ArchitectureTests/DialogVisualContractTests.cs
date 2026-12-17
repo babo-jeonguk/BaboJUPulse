@@ -308,8 +308,11 @@ public sealed class DialogVisualContractTests
         Assert.Equal("{Binding Startup.ShowRepairButton, Converter={StaticResource BooleanToVisibilityConverter}}", repair.Attribute("Visibility")?.Value);
         Assert.Equal("{Binding Startup.CanRequestRepair}", repair.Attribute("IsEnabled")?.Value);
         Assert.Equal("{Binding Startup.RepairTooltip}", repair.Attribute("ToolTip")?.Value);
+        Assert.Equal("True", repair.Attribute("ToolTipService.ShowOnDisabled")?.Value);
         Assert.Equal("{Binding Startup.RepairButtonAccessibleName}", repair.Attribute("AutomationProperties.Name")?.Value);
         Assert.Equal("{Binding Startup.RepairTooltip}", repair.Attribute("AutomationProperties.HelpText")?.Value);
+        var startupToggle = elements.Single(element => Named(element) == "StartupToggle");
+        Assert.Equal("True", startupToggle.Attribute("ToolTipService.ShowOnDisabled")?.Value);
         Assert.Contains(
             "StartupRepairButton.Click += OnStartupRepairClick",
             TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs"),

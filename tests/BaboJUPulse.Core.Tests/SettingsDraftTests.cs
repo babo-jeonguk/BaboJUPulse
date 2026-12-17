@@ -276,6 +276,48 @@ public sealed class SettingsDraftTests
     }
 
     [Fact]
+    public void StartupFreshActionCaptionOverridesStaleSectionErrorWithoutClearingError()
+    {
+        const string rawCommand = "\"C:\\Old\\BaboJUPulse.exe\"";
+        var rejected = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Stale,
+                rawCommand));
+        rejected.Startup.AcceptObserved(new StartupRegistrationSnapshot(
+            StartupRegistrationStatus.Stale,
+            "\"C:\\Other\\BaboJUPulse.exe\""));
+        rejected.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.StateChanged);
+        Assert.Equal("Check startup setting", rejected.StartupStatusText);
+        Assert.True(rejected.HasStartupSectionError);
+
+        Assert.True(rejected.Startup.RequestRepair());
+        Assert.Equal("Repair pending \u00b7 Apply to confirm", rejected.StartupStatusText);
+        Assert.NotEqual("Repair not applied", rejected.StartupStatusText);
+        Assert.True(rejected.HasStartupSectionError);
+        Assert.Equal(StartupRegistrationMessages.StateChanged, rejected.StartupSectionError);
+
+        var failedRepair = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Stale,
+                rawCommand));
+        Assert.True(failedRepair.Startup.RequestRepair());
+        failedRepair.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
+        Assert.Equal("Repair not applied", failedRepair.StartupStatusText);
+        Assert.True(failedRepair.HasStartupSectionError);
+
+        Assert.True(failedRepair.Startup.SetEnabled(false));
+        Assert.Equal("Removal pending \u00b7 Apply to confirm", failedRepair.StartupStatusText);
+        Assert.NotEqual("Check startup setting", failedRepair.StartupStatusText);
+        Assert.True(failedRepair.HasStartupSectionError);
+        Assert.Equal(StartupRegistrationMessages.MutationUnchanged, failedRepair.StartupSectionError);
+
+        failedRepair.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
+        Assert.Equal("Check startup setting", failedRepair.StartupStatusText);
+        Assert.True(failedRepair.HasStartupSectionError);
+        Assert.Equal(StartupRegistrationMessages.MutationUnchanged, failedRepair.StartupSectionError);
+    }
+
+    [Fact]
     public void AcceptDisplayAppliedDeduplicatesSnapshotAccountsWithoutThrowing()
     {
         var draft = CreateDraft();

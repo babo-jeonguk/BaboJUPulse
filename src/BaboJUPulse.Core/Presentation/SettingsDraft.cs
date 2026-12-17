@@ -30,6 +30,8 @@ public sealed class SettingsDraft : INotifyPropertyChanged
     private string? _accountSectionError;
     private string? _notificationSectionError;
     private string? _startupSectionError;
+    private long _startupErrorRevision = -1;
+    private StartupDraftIntent _startupErrorIntent;
 
     public SettingsDraft(
         DisplayPreferences appliedDisplay,
@@ -127,11 +129,30 @@ public sealed class SettingsDraft : INotifyPropertyChanged
 
     public bool HasStartupStatus => HasStartupSectionError || Startup.HasStagedStatus;
 
-    public string StartupStatusText => HasStartupSectionError
-        ? Startup.IsRepairStaged
-            ? "Repair not applied"
-            : "Check startup setting"
-        : Startup.StagedStatusText;
+    public string StartupStatusText
+    {
+        get
+        {
+            if (IsStartupErrorCurrent)
+            {
+                return Startup.IsRepairStaged
+                    ? "Repair not applied"
+                    : "Check startup setting";
+            }
+
+            if (Startup.HasStagedStatus)
+            {
+                return Startup.StagedStatusText;
+            }
+
+            return HasStartupSectionError ? "Check startup setting" : string.Empty;
+        }
+    }
+
+    private bool IsStartupErrorCurrent =>
+        HasStartupSectionError &&
+        Startup.Revision == _startupErrorRevision &&
+        Startup.Intent == _startupErrorIntent;
 
     public string AccountSectionHelpText => AccountSectionAvailable
         ? "Account order applies to the Tray Popup only; it does not change monitoring, quota access, or reset behavior."
@@ -271,16 +292,32 @@ public sealed class SettingsDraft : INotifyPropertyChanged
                 Raise(nameof(HasNotificationSectionError));
                 break;
             case SettingsSection.Startup:
-                if (string.Equals(_startupSectionError, message, StringComparison.Ordinal))
+                var hasError = !string.IsNullOrEmpty(message);
+                var messageSame = string.Equals(_startupSectionError, message, StringComparison.Ordinal);
+                var attemptChanged = hasError &&
+                    (Startup.Revision != _startupErrorRevision || Startup.Intent != _startupErrorIntent);
+                if (messageSame && !attemptChanged)
                 {
                     return;
                 }
 
+                var previousStatus = StartupStatusText;
                 _startupSectionError = message;
-                Raise(nameof(StartupSectionError));
-                Raise(nameof(HasStartupSectionError));
-                Raise(nameof(HasStartupStatus));
-                Raise(nameof(StartupStatusText));
+                _startupErrorRevision = hasError ? Startup.Revision : -1;
+                _startupErrorIntent = hasError ? Startup.Intent : StartupDraftIntent.None;
+                if (!messageSame)
+                {
+                    Raise(nameof(StartupSectionError));
+                    Raise(nameof(HasStartupSectionError));
+                }
+
+                if (!messageSame ||
+                    !string.Equals(previousStatus, StartupStatusText, StringComparison.Ordinal))
+                {
+                    Raise(nameof(HasStartupStatus));
+                    Raise(nameof(StartupStatusText));
+                }
+
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(section));

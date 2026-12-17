@@ -178,6 +178,7 @@ internal sealed class SettingsDialogActionController
     private void OnResetClick(object? sender, RoutedEventArgs e)
     {
         _account.ResetDrag();
+        _ = _thresholds.CancelActivePointerGesture();
         _thresholds.RunWithoutSync(_draft.ResetToDefaults);
         if (_draft.AccountSectionAvailable)
         {

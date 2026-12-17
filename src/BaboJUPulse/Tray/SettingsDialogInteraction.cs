@@ -31,11 +31,13 @@ internal static class SettingsDialogAnnouncer
 
 internal sealed class SettingsDialogThresholdController
 {
+    private readonly SettingsDialog _dialog;
     private readonly SettingsDraft _draft;
     private readonly TextBox _resourceHigh;
     private readonly TextBox _resourceClear;
     private readonly TextBox _quotaLow;
     private readonly TextBox _quotaClear;
+    private readonly List<SettingsSliderPointerDragBehavior> _sliderDrags = [];
     private bool _syncing;
 
     internal SettingsDialogThresholdController(SettingsDialog dialog, SettingsDraft draft)
@@ -43,6 +45,7 @@ internal sealed class SettingsDialogThresholdController
         ArgumentNullException.ThrowIfNull(dialog);
         ArgumentNullException.ThrowIfNull(draft);
 
+        _dialog = dialog;
         _draft = draft;
         _resourceHigh = dialog.ResourceHighTextBox;
         _resourceClear = dialog.ResourceClearTextBox;
@@ -52,6 +55,27 @@ internal sealed class SettingsDialogThresholdController
         Attach(_resourceClear, dialog.ResourceClearSlider);
         Attach(_quotaLow, dialog.QuotaLowSlider);
         Attach(_quotaClear, dialog.QuotaClearSlider);
+    }
+
+    internal bool CancelActivePointerGesture()
+    {
+        var cancelled = false;
+        foreach (var drag in _sliderDrags)
+        {
+            cancelled |= drag.CancelActivePointerDrag();
+        }
+
+        return cancelled;
+    }
+
+    internal void Detach()
+    {
+        foreach (var drag in _sliderDrags)
+        {
+            drag.Dispose();
+        }
+
+        _sliderDrags.Clear();
     }
 
     private bool IsReady => !IsInitializing && !_syncing;
@@ -77,6 +101,7 @@ internal sealed class SettingsDialogThresholdController
         box.TextChanged += OnTextChanged;
         box.LostKeyboardFocus += OnLostKeyboardFocus;
         slider.ValueChanged += OnSliderValueChanged;
+        _sliderDrags.Add(new SettingsSliderPointerDragBehavior(_dialog, slider));
     }
 
     private void OnTextChanged(object sender, TextChangedEventArgs e) => HandleTextChanged(sender, e);

@@ -111,6 +111,11 @@ internal static class SettingsDialogWindowInput
             if (e.Key == Key.Escape)
             {
                 e.Handled = true;
+                if (_thresholds.CancelActivePointerGesture())
+                {
+                    return;
+                }
+
                 if (!_isBusy())
                 {
                     _dialog.Close();

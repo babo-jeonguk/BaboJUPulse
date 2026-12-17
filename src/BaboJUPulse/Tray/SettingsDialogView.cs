@@ -63,6 +63,7 @@ internal sealed class SettingsDialogView
         _busy = true;
         _account.IsBusy = true;
         _account.ResetDrag();
+        _ = _thresholds.CancelActivePointerGesture();
         _dialog.RootGrid.IsEnabled = false;
         return true;
     }
@@ -85,6 +86,7 @@ internal sealed class SettingsDialogView
     {
         _shutdownClose = true;
         _account.ResetDrag();
+        _ = _thresholds.CancelActivePointerGesture();
         if (_dialog.IsLoaded)
         {
             _dialog.Close();
@@ -145,13 +147,18 @@ internal sealed class SettingsDialogView
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         _account.ResetDrag();
+        _ = _thresholds.CancelActivePointerGesture();
         if (!_shutdownClose && _busy)
         {
             e.Cancel = true;
         }
     }
 
-    private void OnClosed(object? sender, EventArgs e) => _account.Detach();
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _account.Detach();
+        _thresholds.Detach();
+    }
 
     private void ScheduleInput(Action action)
     {

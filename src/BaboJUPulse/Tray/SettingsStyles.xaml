@@ -177,6 +177,14 @@
     </Setter>
   </Style>
 
+  <Style x:Key="SettingsThresholdUnit" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
+  </Style>
+
   <Style x:Key="SettingsThresholdTextBox" TargetType="{x:Type TextBox}" BasedOn="{StaticResource PulseTextBox}">
     <Setter Property="MinHeight" Value="26" />
     <Setter Property="Height" Value="26" />
@@ -445,11 +453,4 @@
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
   </Style>
 
-  <Style x:Key="SettingsThresholdUnit" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
-    <Setter Property="FontSize" Value="10" />
-    <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="TextWrapping" Value="NoWrap" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
-  </Style>
 </ResourceDictionary>

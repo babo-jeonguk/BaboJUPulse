@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace BaboJUPulse.ArchitectureTests;
@@ -332,6 +333,43 @@ public sealed class SettingsSurfaceContractTests
         Assert.DoesNotContain("IsEnabled", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("+=", source, StringComparison.Ordinal);
         Assert.DoesNotContain("-=", source, StringComparison.Ordinal);
+        SwitchMotionContractSyntax.AssertMotionGateControlsBaseCall(source);
+    }
+
+    [Fact]
+    public void SettingsStylesResolveSameDictionaryStaticResourcesBeforeUse()
+    {
+        var root = LoadSettingsStyles().Root;
+        Assert.NotNull(root);
+        var resources = root.Elements().ToArray();
+        var keys = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var index = 0; index < resources.Length; index++)
+        {
+            var key = resources[index].Attribute(XName.Get("Key", XamlNamespace))?.Value;
+            if (!string.IsNullOrEmpty(key))
+            {
+                keys[key] = index;
+            }
+        }
+
+        for (var index = 0; index < resources.Length; index++)
+        {
+            foreach (var attribute in resources[index].DescendantsAndSelf().Attributes())
+            {
+                foreach (var reference in StaticResourceKeys(attribute.Value))
+                {
+                    if (keys.TryGetValue(reference, out var definitionIndex))
+                    {
+                        Assert.True(
+                            definitionIndex < index,
+                            $"StaticResource {reference} is declared at resource {definitionIndex} "
+                            + $"but used by resource {index}.");
+                    }
+                }
+            }
+        }
+
+        Assert.True(keys["SettingsThresholdUnit"] < keys["SettingsThresholdTextBox"]);
     }
 
     [Fact]
@@ -594,12 +632,20 @@ public sealed class SettingsSurfaceContractTests
         var triggers = suffixStyle.Elements()
             .Single(element => element.Name.LocalName == "Style.Triggers")
             .Elements().Where(element => element.Name.LocalName == "DataTrigger").ToArray();
-        Assert.Equal(2, triggers.Count(trigger =>
-            trigger.Attribute("Binding")?.Value == "{Binding Kind}"
-            && trigger.Attribute("Value")?.Value is "QuotaLow" or "QuotaClear"
-            && trigger.Elements().Any(setter =>
-                setter.Attribute("Property")?.Value == "Text"
-                && setter.Attribute("Value")?.Value == "% left")));
+        var kindTriggers = triggers
+            .Where(trigger => trigger.Attribute("Binding")?.Value == "{Binding Kind}")
+            .ToArray();
+        Assert.Equal(2, kindTriggers.Length);
+        foreach (var kind in new[] { "QuotaLow", "QuotaClear" })
+        {
+            var trigger = Assert.Single(kindTriggers, candidate =>
+                candidate.Attribute("Value")?.Value == kind);
+            Assert.Contains(
+                trigger.Elements().Where(element => element.Name.LocalName == "Setter"),
+                setter => setter.Attribute("Property")?.Value == "Text"
+                    && setter.Attribute("Value")?.Value == "% left");
+        }
+
         Assert.DoesNotContain(
             triggers,
             trigger => (trigger.Attribute("Binding")?.Value ?? string.Empty)
@@ -710,11 +756,6 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal(2, states.Length);
         Assert.Equal("16", StateEndpoint(states, "Checked"));
         Assert.Equal("0", StateEndpoint(states, "Unchecked"));
-        Assert.Contains(
-            states,
-            state => (state.Descendants()
-                .Single(element => element.Name.LocalName == "DoubleAnimation")
-                .Attribute("Storyboard.TargetName")?.Value ?? string.Empty) == "Thumb");
         Assert.All(
             states,
             state => AssertSwitchAnimation(
@@ -745,10 +786,15 @@ public sealed class SettingsSurfaceContractTests
 
     private static void AssertSwitchAnimation(XElement animation)
     {
+        Assert.Equal("Thumb", animation.Attribute("Storyboard.TargetName")?.Value);
         Assert.Equal(
             "(UIElement.RenderTransform).(TranslateTransform.X)",
             animation.Attribute("Storyboard.TargetProperty")?.Value);
         Assert.Null(animation.Attribute("From"));
+        var duration = animation.Attribute("Duration")?.Value ?? string.Empty;
+        Assert.True(
+            TimeSpan.TryParse(duration, CultureInfo.InvariantCulture, out var parsed) && parsed == TimeSpan.Zero,
+            $"Switch endpoint animation duration must be zero, but was {duration}.");
     }
 
     private static void AssertSwitchTransition(XElement transition)
@@ -756,8 +802,9 @@ public sealed class SettingsSurfaceContractTests
         Assert.False(string.IsNullOrEmpty(transition.Attribute("From")?.Value));
         Assert.False(string.IsNullOrEmpty(transition.Attribute("To")?.Value));
         var generated = transition.Attribute("GeneratedDuration")?.Value ?? string.Empty;
-        Assert.False(string.IsNullOrEmpty(generated));
-        Assert.NotEqual("0:0:0", generated);
+        Assert.True(
+            TimeSpan.TryParse(generated, CultureInfo.InvariantCulture, out var duration) && duration > TimeSpan.Zero,
+            $"Switch transition duration must be positive, but was {generated}.");
         var easing = transition.Descendants()
             .Single(element => element.Name.LocalName == "QuadraticEase");
         Assert.Equal("EaseOut", easing.Attribute("EasingMode")?.Value);
@@ -964,6 +1011,14 @@ public sealed class SettingsSurfaceContractTests
                 && element.Attribute("Property")?.Value == "Template")
             .Elements().Single(element => element.Name.LocalName == "Setter.Value")
             .Elements().Single(element => element.Name.LocalName == "ControlTemplate");
+
+    private static IEnumerable<string> StaticResourceKeys(string attributeValue)
+    {
+        foreach (Match match in Regex.Matches(attributeValue, @"\{StaticResource\s+([^}\s]+)\}"))
+        {
+            yield return match.Groups[1].Value;
+        }
+    }
 
     private static XElement FindStyle(XDocument document, string key) =>
         document.Descendants().Single(element =>

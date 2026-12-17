@@ -262,3 +262,100 @@ internal static class ActionDispatchContractSyntax
             .OfType<IdentifierNameSyntax>()
             .Any(identifier => identifier.Identifier.ValueText == name);
 }
+
+internal static class SwitchMotionContractSyntax
+{
+    internal static void AssertMotionGateControlsBaseCall(string source)
+    {
+        var root = CSharpSyntaxTree.ParseText(source).GetRoot();
+        var method = SettingsContractSyntax.FindMethod(root, "GoToStateCore");
+        var baseCall = FindBaseGoToStateCall(method);
+        Assert.Equal(6, baseCall.ArgumentList.Arguments.Count);
+        var gateExpression = ResolveGateExpression(method, baseCall.ArgumentList.Arguments[5].Expression);
+        AssertGateTerms(gateExpression);
+        AssertReturnsBaseCall(baseCall);
+    }
+
+    private static InvocationExpressionSyntax FindBaseGoToStateCall(MethodDeclarationSyntax method) =>
+        method.DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Single(invocation =>
+                invocation.Expression is MemberAccessExpressionSyntax member &&
+                member.Expression is BaseExpressionSyntax &&
+                member.Name.Identifier.ValueText == "GoToStateCore");
+
+    private static void AssertGateTerms(ExpressionSyntax gateExpression)
+    {
+        var terms = FlattenAndTerms(gateExpression)
+            .Select(SettingsContractSyntax.Compact)
+            .ToArray();
+        Assert.Equal(6, terms.Length);
+        Assert.Equal(6, terms.Distinct(StringComparer.Ordinal).Count());
+        foreach (var expected in new[]
+                 {
+                     "useTransitions",
+                     "control.IsLoaded",
+                     "control.IsVisible",
+                     "stateGroupsRoot.IsLoaded",
+                     "stateGroupsRoot.IsVisible",
+                     "SystemParameters.ClientAreaAnimation",
+                 })
+        {
+            Assert.Contains(expected, terms);
+        }
+    }
+
+    private static void AssertReturnsBaseCall(InvocationExpressionSyntax baseCall)
+    {
+        var returnStatement = baseCall.Ancestors().OfType<ReturnStatementSyntax>().FirstOrDefault();
+        Assert.NotNull(returnStatement);
+        var returnedExpression = returnStatement.Expression;
+        Assert.NotNull(returnedExpression);
+        var returned = UnwrapParentheses(returnedExpression);
+        Assert.Equal(baseCall.Span, returned.Span);
+        Assert.Equal(baseCall.ToString(), returned.ToString());
+    }
+
+    private static ExpressionSyntax ResolveGateExpression(
+        MethodDeclarationSyntax method,
+        ExpressionSyntax expression)
+    {
+        if (expression is not IdentifierNameSyntax identifier)
+        {
+            return expression;
+        }
+
+        var declaration = method.DescendantNodes()
+            .OfType<LocalDeclarationStatementSyntax>()
+            .Single(statement => statement.Declaration.Variables.Any(variable =>
+                variable.Identifier.ValueText == identifier.Identifier.ValueText));
+        var variable = declaration.Declaration.Variables.Single(candidate =>
+            candidate.Identifier.ValueText == identifier.Identifier.ValueText);
+        Assert.NotNull(variable.Initializer);
+        return variable.Initializer.Value;
+    }
+
+    private static List<ExpressionSyntax> FlattenAndTerms(ExpressionSyntax expression)
+    {
+        var unwrapped = UnwrapParentheses(expression);
+        if (unwrapped is not BinaryExpressionSyntax binary ||
+            !binary.IsKind(SyntaxKind.LogicalAndExpression))
+        {
+            return [unwrapped];
+        }
+
+        var terms = FlattenAndTerms(binary.Left);
+        terms.AddRange(FlattenAndTerms(binary.Right));
+        return terms;
+    }
+
+    private static ExpressionSyntax UnwrapParentheses(ExpressionSyntax expression)
+    {
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        return expression;
+    }
+}

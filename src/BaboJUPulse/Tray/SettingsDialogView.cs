@@ -115,6 +115,7 @@ internal sealed class SettingsDialogView
         _ = _dialog.Dispatcher.InvokeAsync(
             new Action(ClampWindowHeightToWorkArea),
             DispatcherPriority.Loaded);
+        SettingsFocusCues.SuppressForProgrammaticFocus(_dialog);
         if (!_account.FocusInitialControl())
         {
             _ = _toggles.FocusDefaultToggle();

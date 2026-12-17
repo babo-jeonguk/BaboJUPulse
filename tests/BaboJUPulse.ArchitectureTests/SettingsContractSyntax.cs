@@ -24,6 +24,17 @@ internal static class SettingsContractSyntax
             .OfType<MethodDeclarationSyntax>()
             .Single(method => method.Identifier.ValueText == methodName);
 
+    internal static string MethodText(string source, string methodName)
+    {
+        var method = FindMethod(CSharpSyntaxTree.ParseText(source).GetRoot(), methodName);
+        if (method.Body is { } body)
+        {
+            return body.ToString();
+        }
+
+        return method.ExpressionBody?.Expression.ToString() ?? string.Empty;
+    }
+
     internal static string? InvocationName(InvocationExpressionSyntax invocation) =>
         invocation.Expression switch
         {

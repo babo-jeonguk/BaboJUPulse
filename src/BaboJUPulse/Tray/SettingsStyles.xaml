@@ -150,7 +150,6 @@
                 <Condition Property="IsChecked" Value="False" />
               </MultiTrigger.Conditions>
               <Setter TargetName="Track" Property="Background" Value="{DynamicResource Brush.Surface.CardHover}" />
-              <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Brush.Border.Focus}" />
             </MultiTrigger>
             <MultiTrigger>
               <MultiTrigger.Conditions>
@@ -159,11 +158,15 @@
               </MultiTrigger.Conditions>
               <Setter TargetName="Track" Property="Background" Value="{DynamicResource Brush.Action.PrimaryHover}" />
               <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Brush.Action.PrimaryHover}" />
-              <Setter TargetName="Thumb" Property="BorderBrush" Value="{DynamicResource Brush.Border.Focus}" />
             </MultiTrigger>
-            <Trigger Property="IsKeyboardFocused" Value="True">
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+              </MultiDataTrigger.Conditions>
               <Setter TargetName="FocusIndicator" Property="Visibility" Value="Visible" />
-            </Trigger>
+            </MultiDataTrigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Track" Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
               <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
@@ -186,6 +189,7 @@
   </Style>
 
   <Style x:Key="SettingsThresholdTextBox" TargetType="{x:Type TextBox}" BasedOn="{StaticResource PulseTextBox}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="MinHeight" Value="26" />
     <Setter Property="Height" Value="26" />
     <Setter Property="Padding" Value="4,2,4,2" />
@@ -256,19 +260,27 @@
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
                 <Condition Binding="{Binding IsInvalid}" Value="False" />
+                <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.CardHover}" />
+            </MultiDataTrigger>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                <Condition Binding="{Binding IsInvalid}" Value="False" />
+                <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
               </MultiDataTrigger.Conditions>
               <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Border.Focus}" />
             </MultiDataTrigger>
             <MultiDataTrigger>
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
-                <Condition Binding="{Binding IsInvalid}" Value="False" />
+                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
               </MultiDataTrigger.Conditions>
-              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Border.Focus}" />
-            </MultiDataTrigger>
-            <Trigger Property="IsKeyboardFocused" Value="True">
               <Setter TargetName="FocusBaseline" Property="Visibility" Value="Visible" />
-            </Trigger>
+            </MultiDataTrigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
               <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
@@ -314,12 +326,16 @@
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="ThumbChrome" Property="BorderBrush" Value="{DynamicResource Brush.Border.Focus}" />
+              <Setter TargetName="ThumbChrome" Property="Background" Value="{DynamicResource Brush.Action.PrimaryHover}" />
             </Trigger>
-            <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}"
-                         Value="True">
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Slider}}}" Value="True" />
+                <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}" Value="True" />
+              </MultiDataTrigger.Conditions>
               <Setter TargetName="FocusDot" Property="Visibility" Value="Visible" />
-            </DataTrigger>
+            </MultiDataTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -408,9 +424,14 @@
                  Focusable="False" />
     </Grid>
     <ControlTemplate.Triggers>
-      <Trigger Property="IsKeyboardFocused" Value="True">
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+          <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+          <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+        </MultiDataTrigger.Conditions>
         <Setter TargetName="FocusLine" Property="Visibility" Value="Visible" />
-      </Trigger>
+      </MultiDataTrigger>
       <Trigger Property="IsEnabled" Value="False">
         <Setter TargetName="FocusLine" Property="Visibility" Value="Collapsed" />
       </Trigger>
@@ -418,22 +439,27 @@
   </ControlTemplate>
 
   <Style x:Key="SettingsStandardButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseStandardButton}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
   </Style>
 
   <Style x:Key="SettingsPrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulsePrimaryButton}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
   </Style>
 
   <Style x:Key="SettingsIconButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseIconButton}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
   </Style>
 
   <Style x:Key="SettingsRowActionButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseRowActionButton}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
   </Style>
 
   <Style x:Key="SettingsMiniButton" TargetType="{x:Type Button}" BasedOn="{StaticResource SettingsStandardButton}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="MinHeight" Value="26" />
     <Setter Property="Height" Value="26" />
     <Setter Property="Padding" Value="10,2" />

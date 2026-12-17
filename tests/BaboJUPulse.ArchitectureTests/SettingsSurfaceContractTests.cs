@@ -426,6 +426,35 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
+    public void FocusCuesRequireShowCuesAndEnabledOnTheOwnerAndHoverStaysNeutral()
+    {
+        var styles = LoadSettingsStyles();
+        var dialog = LoadSettingsDialog();
+        Assert.Equal(5, CountFocusCueTriggers(styles));
+        Assert.Equal(1, CountFocusCueTriggers(dialog));
+        foreach (var document in new[] { styles, dialog })
+        {
+            foreach (var trigger in FocusCueTriggers(document))
+            {
+                AssertConditionContains(trigger, "ShowCues");
+                AssertConditionContains(trigger, "IsEnabled");
+            }
+
+            Assert.DoesNotContain(
+                document.Descendants(),
+                element => element.Name.LocalName == "Trigger"
+                    && element.Attribute("Property")?.Value == "IsKeyboardFocused");
+            Assert.DoesNotContain(
+                document.Descendants(),
+                element => element.Name.LocalName == "DataTrigger"
+                    && (element.Attribute("Binding")?.Value ?? string.Empty)
+                        .Contains("IsKeyboardFocused", StringComparison.Ordinal));
+        }
+
+        AssertPointerHoverUsesNoFocusBrush(styles);
+    }
+
+    [Fact]
     public void SettingsButtonsUseOneLocalTemplateAndSettingsOnlyStyles()
     {
         var styles = LoadSettingsStyles();
@@ -454,7 +483,19 @@ public sealed class SettingsSurfaceContractTests
             .Single(element => element.Name.LocalName == "ControlTemplate.Triggers")
             .Elements().ToArray();
         var focusTrigger = triggers.Single(trigger =>
-            trigger.Attribute("Property")?.Value == "IsKeyboardFocused");
+            trigger.Name.LocalName == "MultiDataTrigger"
+            && HasCondition(
+                trigger,
+                "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}",
+                "True"));
+        AssertCondition(
+            focusTrigger,
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
+        AssertCondition(
+            focusTrigger,
+            "{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
         AssertHasSetter(focusTrigger, "FocusLine", "Visibility", "Visible");
         var disabled = triggers.Last();
         Assert.Equal("IsEnabled", disabled.Attribute("Property")?.Value);
@@ -466,6 +507,10 @@ public sealed class SettingsSurfaceContractTests
         AssertLocalButtonStyle(styles, "SettingsRowActionButton", "PulseRowActionButton");
         var mini = FindStyle(styles, "SettingsMiniButton");
         Assert.Equal("{StaticResource SettingsStandardButton}", mini.Attribute("BasedOn")?.Value);
+        Assert.Contains(
+            mini.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "FocusVisualStyle"
+                && setter.Attribute("Value")?.Value == "{x:Null}");
     }
 
     [Fact]
@@ -534,11 +579,27 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("False", focusDot.Attribute("IsHitTestVisible")?.Value);
         Assert.Equal("{DynamicResource Brush.Text.OnAccent}", focusDot.Attribute("Fill")?.Value);
         var focusTrigger = thumbStyle.Descendants()
-            .Single(element => element.Name.LocalName == "DataTrigger");
-        Assert.Equal(
+            .Single(element => element.Name.LocalName == "MultiDataTrigger");
+        AssertCondition(
+            focusTrigger,
             "{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}",
-            focusTrigger.Attribute("Binding")?.Value);
+            "True");
+        AssertCondition(
+            focusTrigger,
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Slider}}}",
+            "True");
+        AssertCondition(
+            focusTrigger,
+            "{Binding IsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}",
+            "True");
         AssertHasSetter(focusTrigger, "FocusDot", "Visibility", "Visible");
+        var hover = thumbStyle.Descendants()
+            .Single(element => element.Name.LocalName == "Trigger"
+                && element.Attribute("Property")?.Value == "IsMouseOver");
+        Assert.DoesNotContain(
+            hover.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => (setter.Attribute("Value")?.Value ?? string.Empty)
+                .Contains("Brush.Border.Focus", StringComparison.Ordinal));
 
         var sliderStyle = FindStyle(styles, "SettingsSliderStyle");
         var template = StyleTemplate(sliderStyle);
@@ -566,10 +627,19 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("{DynamicResource Brush.Border.Focus}", marker.Attribute("Fill")?.Value);
         Assert.DoesNotContain("-", marker.Attribute("Margin")?.Value ?? string.Empty, StringComparison.Ordinal);
         var trigger = marker.Descendants()
-            .Single(element => element.Name.LocalName == "DataTrigger");
-        Assert.Equal(
+            .Single(element => element.Name.LocalName == "MultiDataTrigger");
+        AssertCondition(
+            trigger,
             "{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
-            trigger.Attribute("Binding")?.Value);
+            "True");
+        AssertCondition(
+            trigger,
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
+            "True");
+        AssertCondition(
+            trigger,
+            "{Binding IsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
+            "True");
         AssertHasSetter(trigger, null, "Visibility", "Visible");
 
         var rowStyle = FindStyle(LoadSettingsStyles(), "SettingsAccountRow");
@@ -584,6 +654,10 @@ public sealed class SettingsSurfaceContractTests
 
     private static void AssertThresholdStyle(XElement style)
     {
+        Assert.Contains(
+            style.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "FocusVisualStyle"
+                && setter.Attribute("Value")?.Value == "{x:Null}");
         Assert.DoesNotContain(
             style.Elements().Where(element => element.Name.LocalName == "Setter"),
             setter => setter.Attribute("Property")?.Value == "Width");
@@ -693,16 +767,42 @@ public sealed class SettingsSurfaceContractTests
         var triggers = template.Elements()
             .Single(element => element.Name.LocalName == "ControlTemplate.Triggers")
             .Elements().ToArray();
-        var focusTrigger = triggers.Single(trigger =>
-            trigger.Name.LocalName == "Trigger"
-            && trigger.Attribute("Property")?.Value == "IsKeyboardFocused");
-        AssertHasSetter(focusTrigger, "FocusBaseline", "Visibility", "Visible");
-        Assert.Contains(
-            triggers,
-            trigger => trigger.Name.LocalName == "MultiDataTrigger"
-                && trigger.Descendants().Any(condition =>
-                    condition.Attribute("Binding")?.Value
-                        == "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}"));
+        var baselineTrigger = triggers.Single(trigger =>
+            trigger.Name.LocalName == "MultiDataTrigger"
+            && HasSetter(trigger, "FocusBaseline", "Visibility", "Visible"));
+        AssertCondition(
+            baselineTrigger,
+            "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
+        AssertCondition(
+            baselineTrigger,
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
+        AssertCondition(
+            baselineTrigger,
+            "{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
+        Assert.DoesNotContain(
+            baselineTrigger.Descendants().Where(element => element.Name.LocalName == "Condition"),
+            condition => (condition.Attribute("Binding")?.Value ?? string.Empty)
+                .Contains("IsInvalid", StringComparison.Ordinal));
+
+        var chromeFocusTrigger = triggers.Single(trigger =>
+            trigger.Name.LocalName == "MultiDataTrigger"
+            && HasSetter(trigger, "Chrome", "BorderBrush", "{DynamicResource Brush.Border.Focus}"));
+        AssertCondition(
+            chromeFocusTrigger,
+            "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
+        AssertCondition(
+            chromeFocusTrigger,
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
+        AssertCondition(chromeFocusTrigger, "{Binding IsInvalid}", "False");
+        AssertCondition(
+            chromeFocusTrigger,
+            "{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
         var disabled = triggers.Last();
         Assert.Equal("Trigger", disabled.Name.LocalName);
         Assert.Equal("IsEnabled", disabled.Attribute("Property")?.Value);
@@ -746,6 +846,46 @@ public sealed class SettingsSurfaceContractTests
         var label = row.Elements().Single(element => element.Name.LocalName == "TextBlock");
         Assert.Equal("0", label.Attribute("Grid.Column")?.Value);
         Assert.Equal("{Binding TooltipText}", label.Attribute("ToolTip")?.Value);
+    }
+
+    private static IEnumerable<XElement> FocusCueTriggers(XDocument document) =>
+        document.Descendants()
+            .Where(element => element.Name.LocalName == "MultiDataTrigger")
+            .Where(trigger => trigger.Descendants().Any(condition =>
+                (condition.Attribute("Binding")?.Value ?? string.Empty)
+                    .Contains("IsKeyboardFocused", StringComparison.Ordinal)));
+
+    private static int CountFocusCueTriggers(XDocument document) =>
+        FocusCueTriggers(document).Count();
+
+    private static void AssertConditionContains(XElement trigger, string propertyName) =>
+        Assert.Contains(
+            trigger.Descendants().Where(element => element.Name.LocalName == "Condition"),
+            condition => (condition.Attribute("Binding")?.Value ?? string.Empty)
+                .Contains(propertyName, StringComparison.Ordinal)
+                && condition.Attribute("Value")?.Value == "True");
+
+    private static void AssertPointerHoverUsesNoFocusBrush(XDocument styles)
+    {
+        var hoverTriggers = styles.Descendants().Where(element =>
+            (element.Name.LocalName == "Trigger"
+                && element.Attribute("Property")?.Value == "IsMouseOver") ||
+            (element.Name.LocalName == "MultiTrigger"
+                && element.Descendants().Any(condition =>
+                    condition.Name.LocalName == "Condition"
+                    && condition.Attribute("Property")?.Value == "IsMouseOver")) ||
+            (element.Name.LocalName == "MultiDataTrigger"
+                && element.Descendants().Any(condition =>
+                    condition.Name.LocalName == "Condition"
+                    && (condition.Attribute("Binding")?.Value ?? string.Empty)
+                        .Contains("IsMouseOver", StringComparison.Ordinal))));
+        foreach (var hover in hoverTriggers)
+        {
+            Assert.DoesNotContain(
+                hover.Descendants().Where(element => element.Name.LocalName == "Setter"),
+                setter => (setter.Attribute("Value")?.Value ?? string.Empty)
+                    .Contains("Brush.Border.Focus", StringComparison.Ordinal));
+        }
     }
 
     private static void AssertSwitchBoundsAndThumb(XElement style, XElement root)
@@ -883,10 +1023,39 @@ public sealed class SettingsSurfaceContractTests
     private static void AssertSwitchKeyboardFocus(XElement[] triggers)
     {
         var focusTrigger = triggers.Single(trigger =>
-            trigger.Name.LocalName == "Trigger"
-            && trigger.Attribute("Property")?.Value == "IsKeyboardFocused");
+            trigger.Name.LocalName == "MultiDataTrigger"
+            && HasCondition(
+                trigger,
+                "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}",
+                "True"));
+        AssertCondition(
+            focusTrigger,
+            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
+        AssertCondition(
+            focusTrigger,
+            "{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}",
+            "True");
         AssertHasSetter(focusTrigger, "FocusIndicator", "Visibility", "Visible");
     }
+
+    private static bool HasCondition(XElement trigger, string binding, string value) =>
+        trigger.Descendants()
+            .Where(element => element.Name.LocalName == "Condition")
+            .Any(condition => condition.Attribute("Binding")?.Value == binding
+                && condition.Attribute("Value")?.Value == value);
+
+    private static void AssertCondition(XElement trigger, string binding, string value) =>
+        Assert.True(
+            HasCondition(trigger, binding, value),
+            $"Expected condition {binding} == {value} in {trigger.Name.LocalName}.");
+
+    private static bool HasSetter(XElement scope, string? targetName, string property, string value) =>
+        scope.Descendants()
+            .Where(element => element.Name.LocalName == "Setter")
+            .Any(setter => setter.Attribute("TargetName")?.Value == targetName
+                && setter.Attribute("Property")?.Value == property
+                && setter.Attribute("Value")?.Value == value);
 
     private static void AssertHasSetter(
         XElement scope,
@@ -909,6 +1078,10 @@ public sealed class SettingsSurfaceContractTests
             style.Elements().Where(element => element.Name.LocalName == "Setter"),
             setter => setter.Attribute("Property")?.Value == "Template"
                 && setter.Attribute("Value")?.Value == "{StaticResource SettingsButtonTemplate}");
+        Assert.Contains(
+            style.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "FocusVisualStyle"
+                && setter.Attribute("Value")?.Value == "{x:Null}");
     }
 
     private static void AssertSwitchFocusIndicator(XElement root)

@@ -21,6 +21,7 @@ public partial class SettingsDialog : Window
         ArgumentNullException.ThrowIfNull(restoreAccountOrderPreview);
 
         InitializeComponent();
+        SettingsFocusCues.Attach(this);
         DataContext = draft;
         DialogWorkArea.Attach(this);
         _view = new SettingsDialogView(

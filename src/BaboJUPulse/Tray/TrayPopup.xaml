@@ -50,27 +50,9 @@
                       Margin="8,0,0,0">
             <Button Style="{StaticResource PulseIconButton}"
                     Click="OnSettingsClick"
-                    ToolTip="Display and account settings"
-                    AutomationProperties.Name="Open display and account settings">
+                    ToolTip="Settings"
+                    AutomationProperties.Name="Open Settings">
               <Path Data="{StaticResource Icon.Settings}"
-                    Style="{StaticResource PulseIconPath}"
-                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-            </Button>
-            <Button Style="{StaticResource PulseIconButton}"
-                    Margin="4,0,0,0"
-                    Click="OnNotificationsClick"
-                    ToolTip="Notification settings"
-                    AutomationProperties.Name="Open notification settings">
-              <Path Data="{StaticResource Icon.Notifications}"
-                    Style="{StaticResource PulseIconPath}"
-                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-            </Button>
-            <Button Style="{StaticResource PulseIconButton}"
-                    Margin="4,0,0,0"
-                    Click="OnStartupClick"
-                    ToolTip="Startup settings"
-                    AutomationProperties.Name="Open startup settings">
-              <Path Data="{StaticResource Icon.Startup}"
                     Style="{StaticResource PulseIconPath}"
                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
             </Button>

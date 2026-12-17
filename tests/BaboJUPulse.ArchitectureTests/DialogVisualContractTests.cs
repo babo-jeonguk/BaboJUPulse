@@ -392,37 +392,47 @@ public sealed class DialogVisualContractTests
     }
 
     [Fact]
-    public void TraySecondarySettingsHostIsTheSingleSubscriberForAllThreePopupEntries()
+    public void TrayPopupHasOneSettingsEntryWithOneMatchedHostSubscription()
     {
+        const string settingsEvent = "Settings" + "Requested";
         var hostPath = "src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs";
         var source = TrackedFiles.ReadText(hostPath);
         var popup = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TrayPopup.xaml.cs");
-        foreach (var eventName in new[]
+        Assert.Equal(1, SourceSyntaxContracts.CountEventInvocations(popup, settingsEvent));
+        SourceSyntaxContracts.AssertSingleHostSubscription(
+            source,
+            settingsEvent,
+            "popup",
+            "_popup",
+            "OnSettingsRequested");
+
+        foreach (var file in TrackedFiles.All().Where(path =>
+                     path.EndsWith(".cs", StringComparison.Ordinal) ||
+                     path.EndsWith(".xaml", StringComparison.Ordinal)))
+        {
+            var expected = string.Equals(file, hostPath, StringComparison.Ordinal) ? 2 : 0;
+            Assert.Equal(
+                expected,
+                SourceSyntaxContracts.CountEventSubscriptions(TrackedFiles.ReadText(file), settingsEvent));
+        }
+
+        foreach (var retiredName in new[]
                  {
-                     "SettingsRequested",
-                     "NotificationSettingsRequested",
-                     "StartupRequested",
+                     "NotificationSettings" + "Requested",
+                     "Startup" + "Requested",
+                     "OnNotifications" + "Click",
+                     "OnStartup" + "Click",
                  })
         {
-            SourceSyntaxContracts.AssertSingleHostSubscription(
-                source,
-                eventName,
-                "popup",
-                "_popup",
-                "OnSettingsRequested");
-            Assert.Equal(1, SourceSyntaxContracts.CountEventInvocations(popup, eventName));
             foreach (var file in TrackedFiles.All().Where(path =>
-                         path.EndsWith(".cs", StringComparison.Ordinal) &&
-                         path.StartsWith("src/BaboJUPulse/", StringComparison.Ordinal)))
+                         path.EndsWith(".cs", StringComparison.Ordinal) ||
+                         path.EndsWith(".xaml", StringComparison.Ordinal) ||
+                         path.EndsWith(".md", StringComparison.Ordinal)))
             {
-                if (string.Equals(file, hostPath, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                Assert.Equal(0, SourceSyntaxContracts.CountEventSubscriptions(
+                Assert.DoesNotContain(
+                    retiredName,
                     TrackedFiles.ReadText(file),
-                    eventName));
+                    StringComparison.Ordinal);
             }
         }
 

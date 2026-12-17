@@ -194,7 +194,8 @@ public sealed class SettingsSliderPointerContractTests
         Assert.Contains("if (e.Handled)", keyHandler, StringComparison.Ordinal);
         AssertOrdered(keyHandler, "e.Key == Key.Escape", "_thresholds.CancelActivePointerGesture()");
         AssertOrdered(keyHandler, "_thresholds.CancelActivePointerGesture()", "_account.CancelActiveGesture()");
-        AssertOrdered(keyHandler, "_account.CancelActiveGesture()", "_dialog.Close();");
+        AssertOrdered(keyHandler, "_account.CancelActiveGesture()", "if (e.IsRepeat)");
+        AssertOrdered(keyHandler, "if (e.IsRepeat)", "_dialog.Close();");
         Assert.DoesNotContain("if (!_isBusy())", keyHandler, StringComparison.Ordinal);
     }
 

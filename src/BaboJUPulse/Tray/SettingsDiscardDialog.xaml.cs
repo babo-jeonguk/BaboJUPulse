@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Input;
 
 namespace BaboJUPulse.Tray;
 
@@ -13,6 +14,7 @@ public partial class SettingsDiscardDialog : Window
         InitializeComponent();
         DialogWorkArea.Attach(this);
         Loaded += OnLoaded;
+        PreviewKeyDown += OnPreviewKeyDown;
     }
 
     internal bool FocusDefaultAction() => KeepEditingButton.Focus();
@@ -23,7 +25,25 @@ public partial class SettingsDiscardDialog : Window
         _ = KeepEditingButton.Focus();
     }
 
-    private void OnKeepEditingClick(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (e.IsRepeat)
+        {
+            return;
+        }
+
+        Decline();
+    }
+
+    private void OnKeepEditingClick(object sender, RoutedEventArgs e) => Decline();
 
     private void OnDiscardClick(object sender, RoutedEventArgs e) => DialogResult = true;
+
+    private void Decline() => DialogResult = false;
 }

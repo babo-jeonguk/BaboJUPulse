@@ -377,6 +377,14 @@ public sealed class DialogVisualContractTests
         Assert.Equal(1, CountOccurrences(source, "DialogResult = false;"));
         Assert.Contains("internal bool FocusDefaultAction() => KeepEditingButton.Focus();", source, StringComparison.Ordinal);
         Assert.Contains("KeepEditingButton.Focus();", SettingsContractSyntax.MethodBody(source, "OnLoaded"), StringComparison.Ordinal);
+        var key = SettingsContractSyntax.MethodBody(source, "OnPreviewKeyDown");
+        Assert.Contains("e.Key != Key.Escape", key, StringComparison.Ordinal);
+        Assert.Contains("if (e.IsRepeat)", key, StringComparison.Ordinal);
+        Assert.Contains("Decline();", key, StringComparison.Ordinal);
+        var declineStart = key.IndexOf("if (e.IsRepeat)", StringComparison.Ordinal);
+        Assert.True(
+            declineStart >= 0 &&
+            key.IndexOf("return;", declineStart, StringComparison.Ordinal) < key.IndexOf("Decline();", declineStart, StringComparison.Ordinal));
     }
 
     private static void AssertSettingsDiscardWindow(XElement? window)

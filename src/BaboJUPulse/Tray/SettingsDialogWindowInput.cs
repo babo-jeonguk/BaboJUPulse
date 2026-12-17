@@ -126,6 +126,11 @@ internal static class SettingsDialogWindowInput
                     return;
                 }
 
+                if (e.IsRepeat)
+                {
+                    return;
+                }
+
                 _dialog.Close();
                 return;
             }

@@ -373,7 +373,8 @@ public sealed class SettingsSurfaceContractTests
         AssertOrdered(keyHandler, "if (e.Key == Key.Escape)", "e.Handled = true;");
         AssertOrdered(keyHandler, "e.Handled = true;", "_thresholds.CancelActivePointerGesture()");
         AssertOrdered(keyHandler, "_thresholds.CancelActivePointerGesture()", "_account.CancelActiveGesture()");
-        AssertOrdered(keyHandler, "_account.CancelActiveGesture()", "_dialog.Close();");
+        AssertOrdered(keyHandler, "_account.CancelActiveGesture()", "if (e.IsRepeat)");
+        AssertOrdered(keyHandler, "if (e.IsRepeat)", "_dialog.Close();");
         Assert.DoesNotContain("if (!_isBusy())", keyHandler, StringComparison.Ordinal);
 
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");

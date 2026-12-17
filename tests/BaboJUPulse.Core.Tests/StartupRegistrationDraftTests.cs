@@ -94,7 +94,8 @@ public sealed class StartupRegistrationDraftTests
     public void StaleRegistrationStagesRepairAndRemovalWithVisibleStatus()
     {
         const string staleExplanation =
-            "Windows is set to start a different copy of BaboJUPulse. Choose Repair, then Apply to use this copy, or turn it off to remove the entry.";
+            "Windows starts a different copy of BaboJUPulse. Choose Repair, then Apply to use this copy. To remove the entry, turn this switch off and choose Apply.";
+        const string removalPending = "Removal pending. Apply to confirm or turn the switch on to cancel.";
         var draft = new StartupRegistrationDraft(
             new StartupRegistrationSnapshot(StartupRegistrationStatus.Stale, RawCommand),
             canRegisterCurrentExecutable: true);
@@ -110,7 +111,8 @@ public sealed class StartupRegistrationDraftTests
         Assert.False(draft.HasStagedStatus);
         Assert.Equal(staleExplanation, draft.WarningTooltip);
         Assert.Contains("different copy of BaboJUPulse", draft.TooltipText, StringComparison.Ordinal);
-        Assert.Contains("turn it off", draft.RepairTooltip, StringComparison.Ordinal);
+        Assert.Contains("turn this switch off", draft.RepairTooltip, StringComparison.Ordinal);
+        Assert.Contains("choose Apply", draft.RepairTooltip, StringComparison.Ordinal);
         Assert.DoesNotContain(RawPath, draft.WarningTooltip, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(RawPath, draft.TooltipText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(RawPath, draft.RepairTooltip, StringComparison.OrdinalIgnoreCase);
@@ -142,9 +144,12 @@ public sealed class StartupRegistrationDraftTests
         Assert.True(draft.HasStagedStatus);
         Assert.True(draft.ShowRepairButton);
         Assert.True(draft.ShowWarningIcon);
+        Assert.Contains("Repair pending", draft.WarningTooltip, StringComparison.Ordinal);
         Assert.Contains("Apply", draft.WarningTooltip, StringComparison.Ordinal);
+        Assert.Contains("different copy of BaboJUPulse", draft.WarningTooltip, StringComparison.Ordinal);
         Assert.Contains("Repair pending", draft.RepairTooltip, StringComparison.Ordinal);
         Assert.Contains("Apply", draft.RepairTooltip, StringComparison.Ordinal);
+        Assert.Contains("turn this switch off", draft.RepairTooltip, StringComparison.Ordinal);
         Assert.False(draft.RequestRepair());
 
         Assert.True(draft.SetEnabled(false));
@@ -155,7 +160,7 @@ public sealed class StartupRegistrationDraftTests
         Assert.Equal(StartupConfirmationRequest.RemoveStale, draft.ConfirmationRequest);
         Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.StagedStatusText);
         Assert.True(draft.HasStagedStatus);
-        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.WarningTooltip);
+        Assert.Equal(removalPending, draft.WarningTooltip);
         Assert.False(draft.CanRequestRepair);
         Assert.False(draft.IsRepairStaged);
 
@@ -176,7 +181,7 @@ public sealed class StartupRegistrationDraftTests
         Assert.Equal(StartupDraftIntent.RemoveStale, draft.Intent);
         Assert.True(draft.ShowWarningIcon);
         Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.StagedStatusText);
-        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.WarningTooltip);
+        Assert.Equal(removalPending, draft.WarningTooltip);
         Assert.False(draft.CanRequestRepair);
         draft.ResetToDefaults();
         Assert.Equal(StartupDraftIntent.RemoveStale, draft.Intent);
@@ -218,7 +223,7 @@ public sealed class StartupRegistrationDraftTests
         Assert.Equal(StartupConfirmationRequest.RemoveStale, draft.ConfirmationRequest);
         Assert.True(draft.ShowWarningIcon);
         Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.StagedStatusText);
-        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.WarningTooltip);
+        Assert.Equal("Removal pending. Apply to confirm or turn the switch on to cancel.", draft.WarningTooltip);
         Assert.DoesNotContain(RawPath, draft.TooltipText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("C:\\Old", draft.WarningTooltip, StringComparison.OrdinalIgnoreCase);
     }

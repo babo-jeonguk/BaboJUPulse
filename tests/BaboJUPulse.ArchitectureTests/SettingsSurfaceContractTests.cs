@@ -692,7 +692,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("Restore default settings", reset.Attribute("AutomationProperties.Name")?.Value);
         Assert.Contains(
             "Apply removes saved overrides where available.",
-            reset.Attribute("ToolTip")?.Value ?? string.Empty,
+            ToolTipContent(reset) ?? string.Empty,
             StringComparison.Ordinal);
         var actions = AssertFooterActions(document, footer, reset, pending);
         Assert.Equal(
@@ -735,7 +735,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("NoWrap", pending.Attribute("TextWrapping")?.Value);
         Assert.Equal("CharacterEllipsis", pending.Attribute("TextTrimming")?.Value);
         Assert.Equal("False", pending.Attribute("Focusable")?.Value);
-        Assert.Equal("Unsaved changes", pending.Attribute("ToolTip")?.Value);
+        Assert.Equal("Unsaved changes", ToolTipContent(pending));
         Assert.Equal("Unsaved changes", pending.Attribute("AutomationProperties.Name")?.Value);
         Assert.Equal(
             "{Binding IsDirty, Converter={StaticResource BooleanToVisibilityConverter}}",
@@ -759,7 +759,9 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("{StaticResource SettingsPrimaryButton}", apply.Attribute("Style")?.Value);
         Assert.Equal("Apply", apply.Attribute("Content")?.Value);
         Assert.Equal("{Binding CanApply}", apply.Attribute("IsEnabled")?.Value);
-        Assert.Equal("{Binding ApplyTooltip}", apply.Attribute("ToolTip")?.Value);
+        Assert.Equal(
+            "{Binding PlacementTarget.DataContext.ApplyTooltip, RelativeSource={RelativeSource Self}}",
+            ToolTipContent(apply));
         Assert.Equal("True", apply.Attribute("ToolTipService.ShowOnDisabled")?.Value);
         Assert.Equal("Apply settings", apply.Attribute("AutomationProperties.Name")?.Value);
         Assert.Equal("{Binding ApplyTooltip}", apply.Attribute("AutomationProperties.HelpText")?.Value);
@@ -769,7 +771,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("0,0,8,0", cancel.Attribute("Margin")?.Value);
         Assert.Equal(
             "Close Settings and discard unsaved changes.",
-            cancel.Attribute("ToolTip")?.Value);
+            ToolTipContent(cancel));
         Assert.Equal(
             "Cancel and close Settings, discarding unsaved changes",
             cancel.Attribute("AutomationProperties.Name")?.Value);
@@ -1035,7 +1037,9 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("Auto", columns[1].Attribute("Width")?.Value);
         var label = row.Elements().Single(element => element.Name.LocalName == "TextBlock");
         Assert.Equal("0", label.Attribute("Grid.Column")?.Value);
-        Assert.Equal("{Binding TooltipText}", label.Attribute("ToolTip")?.Value);
+        Assert.Equal(
+            "{Binding PlacementTarget.DataContext.TooltipText, RelativeSource={RelativeSource Self}}",
+            ToolTipContent(label));
     }
 
     private static IEnumerable<XElement> FocusCueTriggers(XDocument document) =>
@@ -1396,6 +1400,14 @@ public sealed class SettingsSurfaceContractTests
         var toggle = document.Descendants().Single(element => Named(element) == toggleName);
         Assert.Equal(expectedBinding, toggle.Attribute("IsChecked")?.Value);
     }
+
+    private static string? ToolTipContent(XElement owner) =>
+        owner.Elements()
+            .FirstOrDefault(element => element.Name.LocalName.EndsWith(".ToolTip", StringComparison.Ordinal))
+            ?.Elements()
+            .SingleOrDefault(element => element.Name.LocalName == "ToolTip")
+            ?.Attribute("Content")
+            ?.Value;
 
     private static XDocument LoadSettingsDialog() =>
         XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml"));

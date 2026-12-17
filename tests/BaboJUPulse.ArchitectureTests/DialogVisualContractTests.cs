@@ -120,10 +120,103 @@ public sealed class DialogVisualContractTests
         {
             var xaml = ReadDialogXaml(dialogName);
             Assert.Contains("Style=\"{StaticResource PulseWindow}\"", xaml, StringComparison.Ordinal);
-            Assert.Contains("BasedOn=\"{StaticResource PulseToolTip}\"", xaml, StringComparison.Ordinal);
+            var toolTipBase = string.Equals(dialogName, "SettingsDialog", StringComparison.Ordinal)
+                ? "{StaticResource SettingsToolTip}"
+                : "{StaticResource PulseToolTip}";
+            Assert.Contains($"BasedOn=\"{toolTipBase}\"", xaml, StringComparison.Ordinal);
             Assert.DoesNotContain("SystemColors.", xaml, StringComparison.Ordinal);
             Assert.DoesNotContain("HighlightTextBrushKey", xaml, StringComparison.Ordinal);
             Assert.DoesNotContain("StaticResource Brush.", xaml, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void SettingsToolTipsUseLocalWrappingTemplateAndExplicitKeyedToolTips()
+    {
+        AssertSettingsToolTipStyles();
+        AssertSettingsDialogExplicitToolTips();
+    }
+
+    private static void AssertSettingsToolTipStyles()
+    {
+        var styles = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml"));
+        var template = styles.Descendants().Single(element =>
+            element.Name.LocalName == "DataTemplate"
+            && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "SettingsToolTipTextTemplate");
+        var textBlock = template.Elements().Single(element => element.Name.LocalName == "TextBlock");
+        Assert.Equal("{Binding}", textBlock.Attribute("Text")?.Value);
+        Assert.Equal("Wrap", textBlock.Attribute("TextWrapping")?.Value);
+        Assert.Equal("None", textBlock.Attribute("TextTrimming")?.Value);
+        foreach (var attribute in new[] { "Width", "Height", "MaxHeight", "MinHeight", "FontFamily", "FontSize", "Foreground" })
+        {
+            Assert.Null(textBlock.Attribute(attribute));
+        }
+
+        var style = styles.Descendants().Single(element =>
+            element.Name.LocalName == "Style"
+            && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "SettingsToolTip");
+        Assert.Equal("{StaticResource PulseToolTip}", style.Attribute("BasedOn")?.Value);
+        Assert.Contains(
+            style.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "MaxWidth"
+                && setter.Attribute("Value")?.Value == "340");
+        Assert.Contains(
+            style.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "ContentTemplate"
+                && setter.Attribute("Value")?.Value == "{StaticResource SettingsToolTipTextTemplate}");
+        Assert.DoesNotContain(
+            style.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "Template");
+
+        var shared = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Themes/Controls.xaml"));
+        var sharedToolTip = shared.Descendants().Single(element =>
+            element.Name.LocalName == "Style"
+            && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "PulseToolTip");
+        Assert.Contains(
+            sharedToolTip.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "MaxWidth"
+                && setter.Attribute("Value")?.Value == "300");
+        Assert.DoesNotContain(
+            "SettingsToolTip",
+            TrackedFiles.ReadText("src/BaboJUPulse/Themes/Controls.xaml"),
+            StringComparison.Ordinal);
+    }
+
+    private static void AssertSettingsDialogExplicitToolTips()
+    {
+        var dialog = LoadDialogXaml("SettingsDialog");
+        var implicitStyle = dialog.Descendants().Single(element =>
+            element.Name.LocalName == "Style"
+            && element.Attribute("TargetType")?.Value == "{x:Type ToolTip}"
+            && element.Attribute(XName.Get("Key", XamlNamespace)) is null);
+        Assert.Equal("{StaticResource SettingsToolTip}", implicitStyle.Attribute("BasedOn")?.Value);
+
+        var xaml = ReadDialogXaml("SettingsDialog");
+        Assert.DoesNotContain("ToolTip=\"", xaml, StringComparison.Ordinal);
+        var toolTips = dialog.Descendants()
+            .Where(element => element.Name.LocalName == "ToolTip")
+            .ToArray();
+        Assert.Equal(46, toolTips.Length);
+        Assert.All(toolTips, AssertSettingsToolTipElement);
+        Assert.Contains(
+            toolTips,
+            toolTip => (toolTip.Attribute("Content")?.Value ?? string.Empty)
+                .Contains("choose Enable notifications", StringComparison.Ordinal));
+        Assert.Contains(
+            toolTips,
+            toolTip => (toolTip.Attribute("Content")?.Value ?? string.Empty)
+                .Contains("never a provider request", StringComparison.Ordinal));
+    }
+
+    private static void AssertSettingsToolTipElement(XElement toolTip)
+    {
+        Assert.Equal("{StaticResource SettingsToolTip}", toolTip.Attribute("Style")?.Value);
+        var content = toolTip.Attribute("Content")?.Value;
+        Assert.False(string.IsNullOrWhiteSpace(content));
+        if (content?.StartsWith("{Binding ", StringComparison.Ordinal) == true)
+        {
+            Assert.Contains("PlacementTarget.DataContext.", content, StringComparison.Ordinal);
+            Assert.Contains("RelativeSource={RelativeSource Self}", content, StringComparison.Ordinal);
         }
     }
 
@@ -307,7 +400,7 @@ public sealed class DialogVisualContractTests
         Assert.Equal("{Binding Startup.RepairButtonCaption}", repair.Attribute("Content")?.Value);
         Assert.Equal("{Binding Startup.ShowRepairButton, Converter={StaticResource BooleanToVisibilityConverter}}", repair.Attribute("Visibility")?.Value);
         Assert.Equal("{Binding Startup.CanRequestRepair}", repair.Attribute("IsEnabled")?.Value);
-        Assert.Equal("{Binding Startup.RepairTooltip}", repair.Attribute("ToolTip")?.Value);
+        Assert.Equal(BoundToolTip("Startup.RepairTooltip"), ToolTipContent(repair));
         Assert.Equal("True", repair.Attribute("ToolTipService.ShowOnDisabled")?.Value);
         Assert.Equal("{Binding Startup.RepairButtonAccessibleName}", repair.Attribute("AutomationProperties.Name")?.Value);
         Assert.Equal("{Binding Startup.RepairTooltip}", repair.Attribute("AutomationProperties.HelpText")?.Value);
@@ -354,7 +447,7 @@ public sealed class DialogVisualContractTests
         Assert.Equal("CharacterEllipsis", status.Attribute("TextTrimming")?.Value);
         Assert.Equal("False", status.Attribute("Focusable")?.Value);
         Assert.Equal("{Binding StartupStatusText}", status.Attribute("Text")?.Value);
-        Assert.Equal("{Binding StartupStatusText}", status.Attribute("ToolTip")?.Value);
+        Assert.Equal(BoundToolTip("StartupStatusText"), ToolTipContent(status));
         Assert.Equal("{Binding StartupStatusText}", status.Attribute("AutomationProperties.Name")?.Value);
         Assert.Equal(
             "{Binding HasStartupStatus, Converter={StaticResource BooleanToVisibilityConverter}}",
@@ -378,9 +471,12 @@ public sealed class DialogVisualContractTests
         Assert.Equal("350", hitTarget.Attribute("ToolTipService.InitialShowDelay")?.Value);
         Assert.Equal("True", hitTarget.Attribute("ToolTipService.ShowOnDisabled")?.Value);
         Assert.Equal(expectedVisibility, hitTarget.Attribute("Visibility")?.Value);
-        Assert.Equal(expectedTooltip, hitTarget.Attribute("ToolTip")?.Value);
-        Assert.Equal(expectedTooltip, hitTarget.Attribute("AutomationProperties.Name")?.Value);
-        Assert.Equal(expectedTooltip, hitTarget.Attribute("AutomationProperties.HelpText")?.Value);
+        var helpBinding = string.Equals(borderName, "StartupErrorHitTarget", StringComparison.Ordinal)
+            ? "{Binding StartupSectionError}"
+            : "{Binding Startup.WarningTooltip}";
+        Assert.Equal(BoundToolTip(helpBinding["{Binding ".Length..^1]), ToolTipContent(hitTarget));
+        Assert.Equal(helpBinding, hitTarget.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal(helpBinding, hitTarget.Attribute("AutomationProperties.HelpText")?.Value);
 
         var icon = elements.Single(element => Named(element) == pathName);
         Assert.Equal("Path", icon.Name.LocalName);
@@ -452,7 +548,7 @@ public sealed class DialogVisualContractTests
         Assert.DoesNotContain("metric visibility", xaml, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("AutomationProperties.LiveSetting=\"Polite\"", xaml, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.HelpText", xaml, StringComparison.Ordinal);
-        Assert.Contains("ToolTip=", xaml, StringComparison.Ordinal);
+        Assert.Contains("Style=\"{StaticResource SettingsToolTip}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"", xaml, StringComparison.Ordinal);
 
         var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml");
@@ -517,6 +613,17 @@ public sealed class DialogVisualContractTests
             TrackedFiles.ReadText("src/BaboJUPulse/Tray/StartupConfirmationPrompt.cs"),
             StringComparison.Ordinal);
     }
+
+    private static string? ToolTipContent(XElement owner) =>
+        owner.Elements()
+            .FirstOrDefault(element => element.Name.LocalName.EndsWith(".ToolTip", StringComparison.Ordinal))
+            ?.Elements()
+            .SingleOrDefault(element => element.Name.LocalName == "ToolTip")
+            ?.Attribute("Content")
+            ?.Value;
+
+    private static string BoundToolTip(string path) =>
+        $"{{Binding PlacementTarget.DataContext.{path}, RelativeSource={{RelativeSource Self}}}}";
 
     private static XDocument LoadDialogXaml(string dialogName) =>
         XDocument.Parse(ReadDialogXaml(dialogName));

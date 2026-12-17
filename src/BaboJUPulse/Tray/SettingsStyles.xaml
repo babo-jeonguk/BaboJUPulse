@@ -484,5 +484,12 @@
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
   </Style>
+  <DataTemplate x:Key="SettingsToolTipTextTemplate">
+    <TextBlock Text="{Binding}" TextWrapping="Wrap" TextTrimming="None" />
+  </DataTemplate>
 
+  <Style x:Key="SettingsToolTip" TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}">
+    <Setter Property="MaxWidth" Value="340" />
+    <Setter Property="ContentTemplate" Value="{StaticResource SettingsToolTipTextTemplate}" />
+  </Style>
 </ResourceDictionary>

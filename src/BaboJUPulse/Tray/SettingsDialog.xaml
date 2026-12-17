@@ -17,7 +17,7 @@
         <ResourceDictionary Source="/BaboJUPulse;component/Tray/SettingsStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
       <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
-      <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}" />
+      <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource SettingsToolTip}" />
     </ResourceDictionary>
   </Window.Resources>
 
@@ -79,8 +79,11 @@
                   Height="30"
                   MinWidth="30"
                   MinHeight="30"
-                  ToolTip="Close Settings and discard unsaved changes."
+                 
                   AutomationProperties.Name="Close Settings and discard unsaved changes">
+            <Button.ToolTip>
+              <ToolTip Style="{StaticResource SettingsToolTip}" Content="Close Settings and discard unsaved changes." />
+            </Button.ToolTip>
             <Path Data="{StaticResource Icon.Close}"
                   Style="{StaticResource PulseIconPath}"
                   Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
@@ -110,8 +113,11 @@
                   Grid.Column="0"
                   Margin="0,0,7,6"
                   Style="{StaticResource SettingsCard}"
-                  ToolTip="{Binding AccountSectionHelpText}"
+                 
                   AutomationProperties.HelpText="{Binding AccountSectionHelpText}">
+            <Border.ToolTip>
+              <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.AccountSectionHelpText, RelativeSource={RelativeSource Self}}" />
+            </Border.ToolTip>
             <Grid>
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
@@ -137,15 +143,23 @@
                            FontWeight="Bold"
                            Margin="7,0,0,0"
                            VerticalAlignment="Center"
-                           ToolTip="{Binding AccountOrderHelpText}" />
+                           >
+                  <TextBlock.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.AccountOrderHelpText, RelativeSource={RelativeSource Self}}" />
+                  </TextBlock.ToolTip>
+                </TextBlock>
                 <Path x:Name="AccountErrorIcon"
                       Grid.Column="2"
                       Data="{StaticResource Icon.Error}"
                       Style="{StaticResource PulseIconPath}"
                       Stroke="{DynamicResource Brush.Status.Critical.Foreground}"
                       Visibility="{Binding HasAccountSectionError, Converter={StaticResource BooleanToVisibilityConverter}}"
-                      ToolTip="{Binding AccountSectionError}"
-                      AutomationProperties.Name="{Binding AccountSectionError}" />
+                     
+                      AutomationProperties.Name="{Binding AccountSectionError}" >
+                  <Path.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.AccountSectionError, RelativeSource={RelativeSource Self}}" />
+                  </Path.ToolTip>
+                </Path>
               </Grid>
 
               <ScrollViewer x:Name="AccountOrderScroll"
@@ -176,7 +190,10 @@
                               Focusable="True"
                               KeyboardNavigation.IsTabStop="False"
                               AllowDrop="True"
-                              ToolTip="{Binding TooltipText}">
+                             >
+                        <Border.ToolTip>
+                          <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.TooltipText, RelativeSource={RelativeSource Self}}" />
+                        </Border.ToolTip>
                         <Grid>
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -218,8 +235,11 @@
                                   Height="30"
                                   Background="Transparent"
                                   Cursor="SizeAll"
-                                  ToolTip="Drag to reorder"
+                                 
                                   AutomationProperties.Name="Drag to reorder account">
+                            <Border.ToolTip>
+                              <ToolTip Style="{StaticResource SettingsToolTip}" Content="Drag to reorder" />
+                            </Border.ToolTip>
                             <Path Data="{StaticResource Geometry.Grip}"
                                   Width="14"
                                   Height="18"
@@ -267,15 +287,22 @@
                             <TextBlock Text="{Binding StatusTag}"
                                        FontSize="10"
                                        Foreground="{DynamicResource Brush.Text.Secondary}"
-                                       ToolTip="{Binding StatusTooltip}" />
+                                       >
+                              <TextBlock.ToolTip>
+                                <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.StatusTooltip, RelativeSource={RelativeSource Self}}" />
+                              </TextBlock.ToolTip>
+                            </TextBlock>
                           </Border>
                           <StackPanel Grid.Column="4"
                                       Orientation="Horizontal"
                                       VerticalAlignment="Center">
                             <Button x:Name="MoveUpButton"
                                     Style="{StaticResource SettingsRowActionButton}"
-                                    ToolTip="Move up"
+                                   
                                     AutomationProperties.Name="Move up">
+                              <Button.ToolTip>
+                                <ToolTip Style="{StaticResource SettingsToolTip}" Content="Move up" />
+                              </Button.ToolTip>
                               <Path Data="{StaticResource Geometry.ChevronUp}"
                                     Style="{StaticResource PulseIconPath}"
                                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
@@ -283,8 +310,11 @@
                             <Button x:Name="MoveDownButton"
                                     Style="{StaticResource SettingsRowActionButton}"
                                     Margin="2,0,0,0"
-                                    ToolTip="Move down"
+                                   
                                     AutomationProperties.Name="Move down">
+                              <Button.ToolTip>
+                                <ToolTip Style="{StaticResource SettingsToolTip}" Content="Move down" />
+                              </Button.ToolTip>
                               <Path Data="{StaticResource Icon.Chevron}"
                                     Style="{StaticResource PulseIconPath}"
                                     Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
@@ -340,7 +370,11 @@
                            FontWeight="Bold"
                            Margin="7,0,0,0"
                            VerticalAlignment="Center"
-                           ToolTip="Local alerts on this PC; off by default and never a provider request. Uses generic provider and metric labels; never includes aliases, IDs, tokens, paths, or payloads. Windows quiet time is respected; no history is kept and suppressed or failed alerts are not retried. Defaults: resource 90 / 85, quota 10 / 15; sustained ~30 s; five-minute per-condition repeat after rearm; at most one submission per 30 s." />
+                           >
+                  <TextBlock.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="Local notifications on this PC. To use them, choose Enable notifications, then enable a category and set thresholds. Off by default and never a provider request. Uses generic provider and metric labels; never includes aliases, IDs, tokens, paths, or payloads. Windows quiet time is respected; no history is kept and suppressed or failed alerts are not retried. Defaults: resource 90 / 85, quota 10 / 15; sustained ~30 s; five-minute per-condition repeat after rearm; at most one submission per 30 s." />
+                  </TextBlock.ToolTip>
+                </TextBlock>
                 <Path x:Name="NotificationErrorIcon"
                       Grid.Column="2"
                       Data="{StaticResource Icon.Error}"
@@ -348,8 +382,12 @@
                       Stroke="{DynamicResource Brush.Status.Critical.Foreground}"
                       Margin="0,0,6,0"
                       Visibility="{Binding HasNotificationSectionError, Converter={StaticResource BooleanToVisibilityConverter}}"
-                      ToolTip="{Binding NotificationSectionError}"
-                      AutomationProperties.Name="{Binding NotificationSectionError}" />
+                     
+                      AutomationProperties.Name="{Binding NotificationSectionError}" >
+                  <Path.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.NotificationSectionError, RelativeSource={RelativeSource Self}}" />
+                  </Path.ToolTip>
+                </Path>
                 <StackPanel Grid.Column="3"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
@@ -359,13 +397,21 @@
                              FontWeight="Bold"
                              VerticalAlignment="Center"
                              Margin="0,0,7,0"
-                             ToolTip="Enable or disable all local notifications on this PC. Local alerts are off by default and are never a provider request." />
+                             >
+                    <TextBlock.ToolTip>
+                      <ToolTip Style="{StaticResource SettingsToolTip}" Content="Enable or disable all local notifications on this PC. Local alerts are off by default and are never a provider request." />
+                    </TextBlock.ToolTip>
+                  </TextBlock>
                   <ToggleButton x:Name="NotificationsMasterToggle"
                                 Style="{StaticResource SettingsSwitchStyle}"
                                 IsChecked="{Binding Notifications.IsEnabled, Mode=OneWay}"
-                                ToolTip="Enable or disable all local notifications on this PC. Local alerts are off by default and are never a provider request."
+                               
                                 AutomationProperties.Name="Enable notifications"
-                                AutomationProperties.HelpText="Enable or disable all local notifications on this PC. Local alerts are off by default and are never a provider request." />
+                                AutomationProperties.HelpText="Enable or disable all local notifications on this PC. Local alerts are off by default and are never a provider request." >
+                    <ToggleButton.ToolTip>
+                      <ToolTip Style="{StaticResource SettingsToolTip}" Content="Enable or disable all local notifications on this PC. Local alerts are off by default and are never a provider request." />
+                    </ToggleButton.ToolTip>
+                  </ToggleButton>
                 </StackPanel>
               </Grid>
 
@@ -413,7 +459,10 @@
                               Width="14"
                               Height="14"
                               Margin="0,0,5,0"
-                              ToolTip="CPU, RAM, GPU utilization, or dedicated GPU memory sustained at or above the alert threshold for about 30 seconds. Shared GPU memory and temperature are excluded.">
+                             >
+                          <Path.ToolTip>
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="CPU, RAM, GPU utilization, or dedicated GPU memory sustained at or above the alert threshold for about 30 seconds. Shared GPU memory and temperature are excluded." />
+                          </Path.ToolTip>
                           <Path.Style>
                             <Style TargetType="{x:Type Path}"
                                    BasedOn="{StaticResource PulseIconPath}">
@@ -430,7 +479,10 @@
                                    FontSize="12.5"
                                    FontWeight="Bold"
                                    VerticalAlignment="Center"
-                                   ToolTip="CPU, RAM, GPU utilization, or dedicated GPU memory sustained at or above the alert threshold for about 30 seconds. Shared GPU memory and temperature are excluded.">
+                                  >
+                          <TextBlock.ToolTip>
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="CPU, RAM, GPU utilization, or dedicated GPU memory sustained at or above the alert threshold for about 30 seconds. Shared GPU memory and temperature are excluded." />
+                          </TextBlock.ToolTip>
                           <TextBlock.Style>
                             <Style TargetType="{x:Type TextBlock}"
                                    BasedOn="{StaticResource SettingsRowTitle}">
@@ -448,9 +500,13 @@
                                     Style="{StaticResource SettingsSwitchStyle}"
                                     IsChecked="{Binding Notifications.ResourceAlertsEnabled, Mode=OneWay}"
                                     IsEnabled="{Binding Notifications.CategoryTogglesEnabled}"
-                                    ToolTip="Enable resource alerts for CPU, RAM, GPU utilization, and dedicated GPU memory."
+                                   
                                     AutomationProperties.Name="Resource alerts"
-                                    AutomationProperties.HelpText="Enable resource alerts for CPU, RAM, GPU utilization, and dedicated GPU memory; shared GPU memory and temperature are excluded." />
+                                    AutomationProperties.HelpText="Enable resource alerts for CPU, RAM, GPU utilization, and dedicated GPU memory; shared GPU memory and temperature are excluded." >
+                        <ToggleButton.ToolTip>
+                          <ToolTip Style="{StaticResource SettingsToolTip}" Content="Enable resource alerts for CPU, RAM, GPU utilization, and dedicated GPU memory." />
+                        </ToggleButton.ToolTip>
+                      </ToggleButton>
                     </Grid>
 
                     <Grid x:Name="ResourceThresholdsPanel"
@@ -487,7 +543,11 @@
                                      Text="Alert at or above"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
-                                     ToolTip="{Binding TooltipText}" />
+                                     >
+                            <TextBlock.ToolTip>
+                              <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.TooltipText, RelativeSource={RelativeSource Self}}" />
+                            </TextBlock.ToolTip>
+                          </TextBlock>
                           <StackPanel Grid.Column="1"
                                       Orientation="Horizontal"
                                       Margin="6,0,0,0"
@@ -499,15 +559,23 @@
                                   Stroke="{DynamicResource Brush.Status.Caution.Fill}"
                                   Margin="0,0,4,0"
                                   Visibility="{Binding IsInvalid, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                  ToolTip="{Binding ValidationMessage}"
-                                  AutomationProperties.Name="{Binding ValidationMessage}" />
+                                 
+                                  AutomationProperties.Name="{Binding ValidationMessage}" >
+                              <Path.ToolTip>
+                                <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.ValidationMessage, RelativeSource={RelativeSource Self}}" />
+                              </Path.ToolTip>
+                            </Path>
                               <TextBox x:Name="ResourceHighTextBox"
                                        Style="{StaticResource SettingsThresholdTextBox}"
                                        Text="{Binding RawText, Mode=OneWay}"
                                        IsEnabled="{Binding DataContext.Notifications.ResourceThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                       ToolTip="{Binding HelpText}"
+                                      
                                        AutomationProperties.Name="{Binding AccessibleName}"
-                                       AutomationProperties.HelpText="{Binding HelpText}" />
+                                       AutomationProperties.HelpText="{Binding HelpText}" >
+                                <TextBox.ToolTip>
+                                  <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.HelpText, RelativeSource={RelativeSource Self}}" />
+                                </TextBox.ToolTip>
+                              </TextBox>
                           </StackPanel>
                         </Grid>
                         <Slider x:Name="ResourceHighSlider"
@@ -522,9 +590,13 @@
                                 LargeChange="10"
                                 IsMoveToPointEnabled="False"
                                 IsEnabled="{Binding DataContext.Notifications.ResourceThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                ToolTip="{Binding HelpText}"
+                               
                                 AutomationProperties.Name="{Binding AccessibleName}"
-                                AutomationProperties.HelpText="{Binding HelpText}" />
+                                AutomationProperties.HelpText="{Binding HelpText}" >
+                          <Slider.ToolTip>
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.HelpText, RelativeSource={RelativeSource Self}}" />
+                          </Slider.ToolTip>
+                        </Slider>
                       </Grid>
 
                       <Grid Grid.Row="1"
@@ -542,7 +614,11 @@
                                      Text="Clear at or below"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
-                                     ToolTip="{Binding TooltipText}" />
+                                     >
+                            <TextBlock.ToolTip>
+                              <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.TooltipText, RelativeSource={RelativeSource Self}}" />
+                            </TextBlock.ToolTip>
+                          </TextBlock>
                           <StackPanel Grid.Column="1"
                                       Orientation="Horizontal"
                                       Margin="6,0,0,0"
@@ -554,15 +630,23 @@
                                   Stroke="{DynamicResource Brush.Status.Caution.Fill}"
                                   Margin="0,0,4,0"
                                   Visibility="{Binding IsInvalid, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                  ToolTip="{Binding ValidationMessage}"
-                                  AutomationProperties.Name="{Binding ValidationMessage}" />
+                                 
+                                  AutomationProperties.Name="{Binding ValidationMessage}" >
+                              <Path.ToolTip>
+                                <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.ValidationMessage, RelativeSource={RelativeSource Self}}" />
+                              </Path.ToolTip>
+                            </Path>
                               <TextBox x:Name="ResourceClearTextBox"
                                        Style="{StaticResource SettingsThresholdTextBox}"
                                        Text="{Binding RawText, Mode=OneWay}"
                                        IsEnabled="{Binding DataContext.Notifications.ResourceThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                       ToolTip="{Binding HelpText}"
+                                      
                                        AutomationProperties.Name="{Binding AccessibleName}"
-                                       AutomationProperties.HelpText="{Binding HelpText}" />
+                                       AutomationProperties.HelpText="{Binding HelpText}" >
+                                <TextBox.ToolTip>
+                                  <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.HelpText, RelativeSource={RelativeSource Self}}" />
+                                </TextBox.ToolTip>
+                              </TextBox>
                           </StackPanel>
                         </Grid>
                         <Slider x:Name="ResourceClearSlider"
@@ -577,9 +661,13 @@
                                 LargeChange="10"
                                 IsMoveToPointEnabled="False"
                                 IsEnabled="{Binding DataContext.Notifications.ResourceThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                ToolTip="{Binding HelpText}"
+                               
                                 AutomationProperties.Name="{Binding AccessibleName}"
-                                AutomationProperties.HelpText="{Binding HelpText}" />
+                                AutomationProperties.HelpText="{Binding HelpText}" >
+                          <Slider.ToolTip>
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.HelpText, RelativeSource={RelativeSource Self}}" />
+                          </Slider.ToolTip>
+                        </Slider>
                       </Grid>
                     </Grid>
                   </Grid>
@@ -607,7 +695,10 @@
                               Width="14"
                               Height="14"
                               Margin="0,0,5,0"
-                              ToolTip="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset.">
+                             >
+                          <Path.ToolTip>
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset." />
+                          </Path.ToolTip>
                           <Path.Style>
                             <Style TargetType="{x:Type Path}"
                                    BasedOn="{StaticResource PulseIconPath}">
@@ -624,7 +715,10 @@
                                    FontSize="12.5"
                                    FontWeight="Bold"
                                    VerticalAlignment="Center"
-                                   ToolTip="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset.">
+                                  >
+                          <TextBlock.ToolTip>
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset." />
+                          </TextBlock.ToolTip>
                           <TextBlock.Style>
                             <Style TargetType="{x:Type TextBlock}"
                                    BasedOn="{StaticResource SettingsRowTitle}">
@@ -642,9 +736,13 @@
                                     Style="{StaticResource SettingsSwitchStyle}"
                                     IsChecked="{Binding Notifications.QuotaAlertsEnabled, Mode=OneWay}"
                                     IsEnabled="{Binding Notifications.CategoryTogglesEnabled}"
-                                    ToolTip="Enable quota alerts for valid percentage quota windows. Recovery is an observed reading, not a guaranteed reset."
+                                   
                                     AutomationProperties.Name="Quota alerts"
-                                    AutomationProperties.HelpText="Enable quota alerts for valid percentage quota windows. Recovery is an observed reading, not a guaranteed reset." />
+                                    AutomationProperties.HelpText="Enable quota alerts for valid percentage quota windows. Recovery is an observed reading, not a guaranteed reset." >
+                        <ToggleButton.ToolTip>
+                          <ToolTip Style="{StaticResource SettingsToolTip}" Content="Enable quota alerts for valid percentage quota windows. Recovery is an observed reading, not a guaranteed reset." />
+                        </ToggleButton.ToolTip>
+                      </ToggleButton>
                     </Grid>
 
                     <Grid x:Name="QuotaThresholdsPanel"
@@ -681,7 +779,11 @@
                                      Text="Alert at or below"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
-                                     ToolTip="{Binding TooltipText}" />
+                                     >
+                            <TextBlock.ToolTip>
+                              <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.TooltipText, RelativeSource={RelativeSource Self}}" />
+                            </TextBlock.ToolTip>
+                          </TextBlock>
                           <StackPanel Grid.Column="1"
                                       Orientation="Horizontal"
                                       Margin="6,0,0,0"
@@ -693,15 +795,23 @@
                                   Stroke="{DynamicResource Brush.Status.Caution.Fill}"
                                   Margin="0,0,4,0"
                                   Visibility="{Binding IsInvalid, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                  ToolTip="{Binding ValidationMessage}"
-                                  AutomationProperties.Name="{Binding ValidationMessage}" />
+                                 
+                                  AutomationProperties.Name="{Binding ValidationMessage}" >
+                              <Path.ToolTip>
+                                <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.ValidationMessage, RelativeSource={RelativeSource Self}}" />
+                              </Path.ToolTip>
+                            </Path>
                               <TextBox x:Name="QuotaLowTextBox"
                                        Style="{StaticResource SettingsThresholdTextBox}"
                                        Text="{Binding RawText, Mode=OneWay}"
                                        IsEnabled="{Binding DataContext.Notifications.QuotaThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                       ToolTip="{Binding HelpText}"
+                                      
                                        AutomationProperties.Name="{Binding AccessibleName}"
-                                       AutomationProperties.HelpText="{Binding HelpText}" />
+                                       AutomationProperties.HelpText="{Binding HelpText}" >
+                                <TextBox.ToolTip>
+                                  <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.HelpText, RelativeSource={RelativeSource Self}}" />
+                                </TextBox.ToolTip>
+                              </TextBox>
                           </StackPanel>
                         </Grid>
                         <Slider x:Name="QuotaLowSlider"
@@ -716,9 +826,13 @@
                                 LargeChange="10"
                                 IsMoveToPointEnabled="False"
                                 IsEnabled="{Binding DataContext.Notifications.QuotaThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                ToolTip="{Binding HelpText}"
+                               
                                 AutomationProperties.Name="{Binding AccessibleName}"
-                                AutomationProperties.HelpText="{Binding HelpText}" />
+                                AutomationProperties.HelpText="{Binding HelpText}" >
+                          <Slider.ToolTip>
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.HelpText, RelativeSource={RelativeSource Self}}" />
+                          </Slider.ToolTip>
+                        </Slider>
                       </Grid>
 
                       <Grid Grid.Row="1"
@@ -736,7 +850,11 @@
                                      Text="Clear at or above"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
-                                     ToolTip="{Binding TooltipText}" />
+                                     >
+                            <TextBlock.ToolTip>
+                              <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.TooltipText, RelativeSource={RelativeSource Self}}" />
+                            </TextBlock.ToolTip>
+                          </TextBlock>
                           <StackPanel Grid.Column="1"
                                       Orientation="Horizontal"
                                       Margin="6,0,0,0"
@@ -748,15 +866,23 @@
                                   Stroke="{DynamicResource Brush.Status.Caution.Fill}"
                                   Margin="0,0,4,0"
                                   Visibility="{Binding IsInvalid, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                  ToolTip="{Binding ValidationMessage}"
-                                  AutomationProperties.Name="{Binding ValidationMessage}" />
+                                 
+                                  AutomationProperties.Name="{Binding ValidationMessage}" >
+                              <Path.ToolTip>
+                                <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.ValidationMessage, RelativeSource={RelativeSource Self}}" />
+                              </Path.ToolTip>
+                            </Path>
                               <TextBox x:Name="QuotaClearTextBox"
                                        Style="{StaticResource SettingsThresholdTextBox}"
                                        Text="{Binding RawText, Mode=OneWay}"
                                        IsEnabled="{Binding DataContext.Notifications.QuotaThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                       ToolTip="{Binding HelpText}"
+                                      
                                        AutomationProperties.Name="{Binding AccessibleName}"
-                                       AutomationProperties.HelpText="{Binding HelpText}" />
+                                       AutomationProperties.HelpText="{Binding HelpText}" >
+                                <TextBox.ToolTip>
+                                  <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.HelpText, RelativeSource={RelativeSource Self}}" />
+                                </TextBox.ToolTip>
+                              </TextBox>
                           </StackPanel>
                         </Grid>
                         <Slider x:Name="QuotaClearSlider"
@@ -771,9 +897,13 @@
                                 LargeChange="10"
                                 IsMoveToPointEnabled="False"
                                 IsEnabled="{Binding DataContext.Notifications.QuotaThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                ToolTip="{Binding HelpText}"
+                               
                                 AutomationProperties.Name="{Binding AccessibleName}"
-                                AutomationProperties.HelpText="{Binding HelpText}" />
+                                AutomationProperties.HelpText="{Binding HelpText}" >
+                          <Slider.ToolTip>
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.HelpText, RelativeSource={RelativeSource Self}}" />
+                          </Slider.ToolTip>
+                        </Slider>
                       </Grid>
                     </Grid>
                   </Grid>
@@ -826,11 +956,19 @@
                              Style="{StaticResource SettingsRowTitle}"
                              FontSize="12.8"
                              FontWeight="Bold"
-                             ToolTip="{Binding Startup.TooltipText}" />
+                             >
+                    <TextBlock.ToolTip>
+                      <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.Startup.TooltipText, RelativeSource={RelativeSource Self}}" />
+                    </TextBlock.ToolTip>
+                  </TextBlock>
                   <TextBlock Text="Launch automatically at sign-in"
                              Style="{StaticResource PulseCaptionText}"
                              FontSize="10"
-                             ToolTip="{Binding Startup.HelpText}" />
+                             >
+                    <TextBlock.ToolTip>
+                      <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.Startup.HelpText, RelativeSource={RelativeSource Self}}" />
+                    </TextBlock.ToolTip>
+                  </TextBlock>
                 </StackPanel>
               </StackPanel>
               <StackPanel Grid.Column="1"
@@ -842,12 +980,15 @@
                         Margin="0,0,2,0"
                         Background="Transparent"
                         Focusable="False"
-                        ToolTip="{Binding StartupSectionError}"
+                       
                         ToolTipService.InitialShowDelay="350"
                         ToolTipService.ShowOnDisabled="True"
                         Visibility="{Binding HasStartupSectionError, Converter={StaticResource BooleanToVisibilityConverter}}"
                         AutomationProperties.Name="{Binding StartupSectionError}"
                         AutomationProperties.HelpText="{Binding StartupSectionError}">
+                  <Border.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.StartupSectionError, RelativeSource={RelativeSource Self}}" />
+                  </Border.ToolTip>
                   <Path x:Name="StartupErrorIcon"
                         Data="{StaticResource Icon.Error}"
                         Style="{StaticResource PulseIconPath}"
@@ -863,12 +1004,15 @@
                         Margin="0,0,2,0"
                         Background="Transparent"
                         Focusable="False"
-                        ToolTip="{Binding Startup.WarningTooltip}"
+                       
                         ToolTipService.InitialShowDelay="350"
                         ToolTipService.ShowOnDisabled="True"
                         Visibility="{Binding Startup.ShowWarningIcon, Converter={StaticResource BooleanToVisibilityConverter}}"
                         AutomationProperties.Name="{Binding Startup.WarningTooltip}"
                         AutomationProperties.HelpText="{Binding Startup.WarningTooltip}">
+                  <Border.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.Startup.WarningTooltip, RelativeSource={RelativeSource Self}}" />
+                  </Border.ToolTip>
                   <Path x:Name="StartupWarningIcon"
                         Data="{StaticResource Icon.Warning}"
                         Style="{StaticResource PulseIconPath}"
@@ -889,28 +1033,40 @@
                            MaxWidth="230"
                            TextWrapping="NoWrap"
                            TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding StartupStatusText}"
+                          
                            Visibility="{Binding HasStartupStatus, Converter={StaticResource BooleanToVisibilityConverter}}"
                            Focusable="False"
-                           AutomationProperties.Name="{Binding StartupStatusText}" />
+                           AutomationProperties.Name="{Binding StartupStatusText}" >
+                  <TextBlock.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.StartupStatusText, RelativeSource={RelativeSource Self}}" />
+                  </TextBlock.ToolTip>
+                </TextBlock>
                 <Button x:Name="StartupRepairButton"
                         Style="{StaticResource SettingsMiniButton}"
                         Content="{Binding Startup.RepairButtonCaption}"
                         Margin="0,0,10,0"
                         Visibility="{Binding Startup.ShowRepairButton, Converter={StaticResource BooleanToVisibilityConverter}}"
                         IsEnabled="{Binding Startup.CanRequestRepair}"
-                        ToolTip="{Binding Startup.RepairTooltip}"
+                       
                         ToolTipService.ShowOnDisabled="True"
                         AutomationProperties.Name="{Binding Startup.RepairButtonAccessibleName}"
-                        AutomationProperties.HelpText="{Binding Startup.RepairTooltip}" />
+                        AutomationProperties.HelpText="{Binding Startup.RepairTooltip}" >
+                  <Button.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.Startup.RepairTooltip, RelativeSource={RelativeSource Self}}" />
+                  </Button.ToolTip>
+                </Button>
                 <ToggleButton x:Name="StartupToggle"
                               Style="{StaticResource SettingsSwitchStyle}"
                               IsChecked="{Binding Startup.IsToggleOn, Mode=OneWay}"
                               IsEnabled="{Binding Startup.IsToggleEnabled}"
-                              ToolTip="{Binding Startup.TooltipText}"
+                             
                               ToolTipService.ShowOnDisabled="True"
                               AutomationProperties.Name="Start with Windows — launch automatically at sign-in"
-                              AutomationProperties.HelpText="{Binding Startup.HelpText}" />
+                              AutomationProperties.HelpText="{Binding Startup.HelpText}" >
+                  <ToggleButton.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.Startup.TooltipText, RelativeSource={RelativeSource Self}}" />
+                  </ToggleButton.ToolTip>
+                </ToggleButton>
               </StackPanel>
             </Grid>
           </Border>
@@ -935,8 +1091,12 @@
                   HorizontalAlignment="Left"
                   VerticalAlignment="Center"
                   Content="Restore defaults"
-                  ToolTip="Restore defaults: account order reset, notifications off; resource 90 / 85; quota 10 / 15; Start with Windows off. Apply removes saved overrides where available."
-                  AutomationProperties.Name="Restore default settings" />
+                 
+                  AutomationProperties.Name="Restore default settings" >
+            <Button.ToolTip>
+              <ToolTip Style="{StaticResource SettingsToolTip}" Content="Restore defaults: account order reset, notifications off; resource 90 / 85; quota 10 / 15; Start with Windows off. Apply removes saved overrides where available." />
+            </Button.ToolTip>
+          </Button>
           <TextBlock x:Name="PendingChangesText"
                      Grid.Column="1"
                      Text="Unsaved changes"
@@ -951,8 +1111,12 @@
                      TextTrimming="CharacterEllipsis"
                      Focusable="False"
                      Visibility="{Binding IsDirty, Converter={StaticResource BooleanToVisibilityConverter}}"
-                     ToolTip="Unsaved changes"
-                     AutomationProperties.Name="Unsaved changes" />
+                    
+                     AutomationProperties.Name="Unsaved changes" >
+            <TextBlock.ToolTip>
+              <ToolTip Style="{StaticResource SettingsToolTip}" Content="Unsaved changes" />
+            </TextBlock.ToolTip>
+          </TextBlock>
           <StackPanel Grid.Column="2"
                       Orientation="Horizontal"
                       VerticalAlignment="Center">
@@ -960,16 +1124,24 @@
                     Style="{StaticResource SettingsStandardButton}"
                     Content="Cancel"
                     Margin="0,0,8,0"
-                    ToolTip="Close Settings and discard unsaved changes."
-                    AutomationProperties.Name="Cancel and close Settings, discarding unsaved changes" />
+                   
+                    AutomationProperties.Name="Cancel and close Settings, discarding unsaved changes" >
+              <Button.ToolTip>
+                <ToolTip Style="{StaticResource SettingsToolTip}" Content="Close Settings and discard unsaved changes." />
+              </Button.ToolTip>
+            </Button>
             <Button x:Name="ApplyButton"
                     Style="{StaticResource SettingsPrimaryButton}"
                     Content="Apply"
                     IsEnabled="{Binding CanApply}"
-                    ToolTip="{Binding ApplyTooltip}"
+                   
                     ToolTipService.ShowOnDisabled="True"
                     AutomationProperties.Name="Apply settings"
-                    AutomationProperties.HelpText="{Binding ApplyTooltip}" />
+                    AutomationProperties.HelpText="{Binding ApplyTooltip}" >
+              <Button.ToolTip>
+                <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.ApplyTooltip, RelativeSource={RelativeSource Self}}" />
+              </Button.ToolTip>
+            </Button>
           </StackPanel>
         </Grid>
       </Border>

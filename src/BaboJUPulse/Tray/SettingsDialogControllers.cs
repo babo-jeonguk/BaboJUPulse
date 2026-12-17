@@ -110,8 +110,23 @@ internal sealed class SettingsDialogToggleController
             return;
         }
 
-        _ = _draft.Startup.SetEnabled(toggle.IsChecked == true);
+        var wasRemovalStaged = _draft.Startup.IsRemovalStaged;
+        var changed = _draft.Startup.SetEnabled(toggle.IsChecked == true);
         SyncAll();
+        if (!changed)
+        {
+            return;
+        }
+
+        var announcement = _draft.Startup.IsRemovalStaged
+            ? "Removal pending. Apply to confirm."
+            : wasRemovalStaged
+                ? "Removal canceled."
+                : null;
+        if (announcement is not null)
+        {
+            _announce(announcement);
+        }
     }
 
     private void OnStartupRepairClick(object? sender, RoutedEventArgs e)
@@ -124,7 +139,7 @@ internal sealed class SettingsDialogToggleController
                 _ = _dialog.StartupToggle.Focus();
             }
 
-            _announce("Repair pending \u00b7 Apply to confirm.");
+            _announce("Repair pending. Apply to confirm.");
         }
     }
 

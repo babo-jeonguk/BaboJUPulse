@@ -1033,28 +1033,60 @@
                            MaxWidth="230"
                            TextWrapping="NoWrap"
                            TextTrimming="CharacterEllipsis"
-                          
                            Visibility="{Binding HasStartupStatus, Converter={StaticResource BooleanToVisibilityConverter}}"
                            Focusable="False"
-                           AutomationProperties.Name="{Binding StartupStatusText}" >
+                           AutomationProperties.Name="{Binding StartupStatusText}">
                   <TextBlock.ToolTip>
                     <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.StartupStatusText, RelativeSource={RelativeSource Self}}" />
                   </TextBlock.ToolTip>
                 </TextBlock>
                 <Button x:Name="StartupRepairButton"
-                        Style="{StaticResource SettingsMiniButton}"
-                        Content="{Binding Startup.RepairButtonCaption}"
+                        Style="{StaticResource SettingsStartupActionButton}"
+                        Content="Repair"
                         Margin="0,0,10,0"
                         Visibility="{Binding Startup.ShowRepairButton, Converter={StaticResource BooleanToVisibilityConverter}}"
                         IsEnabled="{Binding Startup.CanRequestRepair}"
-                       
                         ToolTipService.ShowOnDisabled="True"
                         AutomationProperties.Name="{Binding Startup.RepairButtonAccessibleName}"
-                        AutomationProperties.HelpText="{Binding Startup.RepairTooltip}" >
+                        AutomationProperties.HelpText="{Binding Startup.RepairTooltip}">
                   <Button.ToolTip>
                     <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.Startup.RepairTooltip, RelativeSource={RelativeSource Self}}" />
                   </Button.ToolTip>
                 </Button>
+                <Border x:Name="StartupRemovalAction"
+                        Style="{StaticResource SettingsStagedActionSlot}"
+                        Margin="0,0,10,0"
+                        Focusable="False"
+                        Visibility="{Binding Startup.IsRemovalStaged, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        AutomationProperties.Name="{Binding Startup.RemovalActionAccessibleName}"
+                        AutomationProperties.HelpText="{Binding Startup.RemovalActionTooltip}">
+                  <Border.ToolTip>
+                    <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.Startup.RemovalActionTooltip, RelativeSource={RelativeSource Self}}" />
+                  </Border.ToolTip>
+                  <StackPanel Orientation="Horizontal"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center">
+                    <Path Data="{StaticResource Geometry.StagedClock}"
+                          Width="14"
+                          Height="14"
+                          Stretch="Uniform"
+                          Fill="Transparent"
+                          Stroke="{DynamicResource Brush.Text.Selected}"
+                          StrokeThickness="1.4"
+                          StrokeStartLineCap="Round"
+                          StrokeEndLineCap="Round"
+                          StrokeLineJoin="Round"
+                          VerticalAlignment="Center"
+                          Focusable="False"
+                          IsHitTestVisible="False" />
+                    <TextBlock Text="Remove"
+                               Foreground="{DynamicResource Brush.Text.Selected}"
+                               FontSize="11"
+                               FontWeight="SemiBold"
+                               Margin="5,0,0,0"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Border>
                 <ToggleButton x:Name="StartupToggle"
                               Style="{StaticResource SettingsSwitchStyle}"
                               IsChecked="{Binding Startup.IsToggleOn, Mode=OneWay}"

@@ -7,6 +7,7 @@
   <Geometry x:Key="Geometry.AccountOrder">M6.5,3.5 H14 M6.5,8 H14 M6.5,12.5 H14 M2.5,4.5 V1.8 M1.4,3 L2.5,1.8 L3.6,3 M2.5,11.5 V14.2 M1.4,13 L2.5,14.2 L3.6,13</Geometry>
   <Geometry x:Key="Geometry.Pulse">M1,8 H4 L5.5,4 L8.5,12 L10.5,8 H15</Geometry>
   <Geometry x:Key="Geometry.Quota">M2,12 A6.4,6.4 0 1 1 14,12 M8,10.5 L11,6.4 M8,11 V11.1</Geometry>
+  <Geometry x:Key="Geometry.StagedClock">M8,2 A6,6 0 1 1 7.99,2 M8,4.5 V8 L10.5,9.5</Geometry>
 
   <Style x:Key="SettingsCard" TargetType="{x:Type Border}" BasedOn="{StaticResource PulseCard}">
     <Setter Property="Padding" Value="13,12,14,14" />
@@ -484,6 +485,60 @@
     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
   </Style>
+  <ControlTemplate x:Key="SettingsStagedActionTemplate" TargetType="{x:Type Button}">
+    <Border Background="{DynamicResource Brush.Surface.CardSelected}"
+            BorderBrush="{DynamicResource Brush.Border.Hairline}"
+            BorderThickness="1"
+            CornerRadius="{StaticResource Radius.Control}"
+            Padding="{TemplateBinding Padding}"
+            SnapsToDevicePixels="True">
+      <StackPanel Orientation="Horizontal"
+                  HorizontalAlignment="Center"
+                  VerticalAlignment="Center">
+        <Path Data="{StaticResource Geometry.StagedClock}"
+              Width="14"
+              Height="14"
+              Stretch="Uniform"
+              Fill="Transparent"
+              Stroke="{DynamicResource Brush.Text.Selected}"
+              StrokeThickness="1.4"
+              StrokeStartLineCap="Round"
+              StrokeEndLineCap="Round"
+              StrokeLineJoin="Round"
+              VerticalAlignment="Center"
+              Focusable="False"
+              IsHitTestVisible="False" />
+        <TextBlock Text="Repair"
+                   Foreground="{DynamicResource Brush.Text.Selected}"
+                   FontSize="11"
+                   FontWeight="SemiBold"
+                   Margin="5,0,0,0"
+                   VerticalAlignment="Center" />
+      </StackPanel>
+    </Border>
+  </ControlTemplate>
+
+  <Style x:Key="SettingsStagedActionSlot" TargetType="{x:Type Border}">
+    <Setter Property="MinWidth" Value="84" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="10,2" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.CardSelected}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+  </Style>
+
+  <Style x:Key="SettingsStartupActionButton" TargetType="{x:Type Button}" BasedOn="{StaticResource SettingsMiniButton}">
+    <Setter Property="MinWidth" Value="84" />
+    <Setter Property="Height" Value="26" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding Startup.IsRepairStaged}" Value="True">
+        <Setter Property="Template" Value="{StaticResource SettingsStagedActionTemplate}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
   <DataTemplate x:Key="SettingsToolTipTextTemplate">
     <TextBlock Text="{Binding}" TextWrapping="Wrap" TextTrimming="None" />
   </DataTemplate>

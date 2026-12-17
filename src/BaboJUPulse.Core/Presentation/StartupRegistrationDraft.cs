@@ -49,8 +49,6 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
         "Repair pending. Apply to confirm; turning the switch off stages removal instead.";
     private const string RemovalPendingGuidance =
         "Removal pending. Apply to confirm or turn the switch on to cancel.";
-    private const string RepairPendingStatus = "Repair pending \u00b7 Apply to confirm";
-    private const string RemovalPendingStatus = "Removal pending \u00b7 Apply to confirm";
 
     private readonly bool _canRegisterCurrentExecutable;
     private readonly string? _currentExecutableFailureMessage;
@@ -100,20 +98,17 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
 
     public bool IsRepairStaged => _intent == StartupDraftIntent.Repair;
 
-    public string RepairButtonCaption => IsRepairStaged ? "Repair pending" : "Repair";
+    public bool IsRemovalStaged => _intent == StartupDraftIntent.RemoveStale;
 
     public string RepairButtonAccessibleName => IsRepairStaged
         ? "Repair pending; apply to confirm"
         : "Repair startup registration";
 
-    public string StagedStatusText => _intent switch
-    {
-        StartupDraftIntent.Repair => RepairPendingStatus,
-        StartupDraftIntent.RemoveStale => RemovalPendingStatus,
-        _ => string.Empty,
-    };
+    public string RemovalActionAccessibleName => IsRemovalStaged
+        ? "Removal pending; apply to confirm"
+        : "Removal action";
 
-    public bool HasStagedStatus => StagedStatusText.Length > 0;
+    public string RemovalActionTooltip => IsRemovalStaged ? RemovalPendingGuidance : string.Empty;
 
     public bool ShowWarningIcon =>
         Status == StartupRegistrationStatus.Stale ||
@@ -282,10 +277,10 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
         Raise(nameof(CanRepair));
         Raise(nameof(CanRequestRepair));
         Raise(nameof(IsRepairStaged));
-        Raise(nameof(RepairButtonCaption));
+        Raise(nameof(IsRemovalStaged));
         Raise(nameof(RepairButtonAccessibleName));
-        Raise(nameof(StagedStatusText));
-        Raise(nameof(HasStagedStatus));
+        Raise(nameof(RemovalActionAccessibleName));
+        Raise(nameof(RemovalActionTooltip));
         Raise(nameof(ShowWarningIcon));
         Raise(nameof(Intent));
         Raise(nameof(HasPendingIntent));

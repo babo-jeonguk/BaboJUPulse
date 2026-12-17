@@ -127,7 +127,7 @@ public sealed class SettingsDraft : INotifyPropertyChanged
 
     public bool HasStartupSectionError => !string.IsNullOrEmpty(_startupSectionError);
 
-    public bool HasStartupStatus => HasStartupSectionError || Startup.HasStagedStatus;
+    public bool HasStartupStatus => StartupStatusText.Length > 0;
 
     public string StartupStatusText
     {
@@ -140,9 +140,9 @@ public sealed class SettingsDraft : INotifyPropertyChanged
                     : "Check startup setting";
             }
 
-            if (Startup.HasStagedStatus)
+            if (Startup.HasPendingIntent)
             {
-                return Startup.StagedStatusText;
+                return string.Empty;
             }
 
             return HasStartupSectionError ? "Check startup setting" : string.Empty;

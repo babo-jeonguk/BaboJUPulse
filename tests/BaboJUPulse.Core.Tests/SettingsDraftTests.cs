@@ -228,7 +228,7 @@ public sealed class SettingsDraftTests
     }
 
     [Fact]
-    public void StartupStatusShowsStagedCaptionsAndSectionErrorCaptionsIndependentlyOfDirty()
+    public void StartupStatusShowsOnlyAttemptErrorCaptionsAndKeepsIndependentErrorState()
     {
         var draft = CreateDraft(
             startupState: new StartupRegistrationSnapshot(
@@ -236,6 +236,8 @@ public sealed class SettingsDraftTests
                 "\"C:\\Old\\BaboJUPulse.exe\""));
         Assert.False(draft.HasStartupStatus);
         Assert.Equal(string.Empty, draft.StartupStatusText);
+        Assert.False(draft.Startup.IsRepairStaged);
+        Assert.False(draft.Startup.IsRemovalStaged);
 
         var changed = new HashSet<string>(StringComparer.Ordinal);
         draft.PropertyChanged += (_, args) =>
@@ -258,21 +260,36 @@ public sealed class SettingsDraftTests
 
         Assert.True(draft.Startup.RequestRepair());
         Assert.True(draft.IsDirty);
-        Assert.True(draft.HasStartupStatus);
-        Assert.Equal("Repair pending \u00b7 Apply to confirm", draft.StartupStatusText);
+        Assert.True(draft.Startup.IsRepairStaged);
+        Assert.False(draft.Startup.IsRemovalStaged);
+        Assert.False(draft.HasStartupStatus);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
         draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
         Assert.True(draft.HasStartupSectionError);
         Assert.True(draft.HasStartupStatus);
         Assert.Equal("Repair not applied", draft.StartupStatusText);
         draft.ClearSectionError(SettingsSection.Startup);
-        Assert.Equal("Repair pending \u00b7 Apply to confirm", draft.StartupStatusText);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
+        Assert.False(draft.HasStartupStatus);
+        Assert.True(draft.Startup.IsRepairStaged);
+        Assert.True(draft.IsDirty);
 
         Assert.True(draft.Startup.SetEnabled(false));
-        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.StartupStatusText);
-        draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.VerificationUnavailable);
-        Assert.Equal("Check startup setting", draft.StartupStatusText);
-        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.Startup.IsRemovalStaged);
         Assert.False(draft.Startup.IsRepairStaged);
+        Assert.False(draft.HasStartupStatus);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
+        draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.VerificationUnavailable);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Check startup setting", draft.StartupStatusText);
+
+        Assert.True(draft.Startup.SetEnabled(true));
+        Assert.Equal(StartupDraftIntent.None, draft.Startup.Intent);
+        Assert.False(draft.Startup.IsRemovalStaged);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Check startup setting", draft.StartupStatusText);
     }
 
     [Fact]
@@ -288,10 +305,13 @@ public sealed class SettingsDraftTests
             "\"C:\\Other\\BaboJUPulse.exe\""));
         rejected.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.StateChanged);
         Assert.Equal("Check startup setting", rejected.StartupStatusText);
+        Assert.True(rejected.HasStartupStatus);
         Assert.True(rejected.HasStartupSectionError);
 
         Assert.True(rejected.Startup.RequestRepair());
-        Assert.Equal("Repair pending \u00b7 Apply to confirm", rejected.StartupStatusText);
+        Assert.True(rejected.Startup.IsRepairStaged);
+        Assert.False(rejected.HasStartupStatus);
+        Assert.Equal(string.Empty, rejected.StartupStatusText);
         Assert.NotEqual("Repair not applied", rejected.StartupStatusText);
         Assert.True(rejected.HasStartupSectionError);
         Assert.Equal(StartupRegistrationMessages.StateChanged, rejected.StartupSectionError);
@@ -303,16 +323,20 @@ public sealed class SettingsDraftTests
         Assert.True(failedRepair.Startup.RequestRepair());
         failedRepair.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
         Assert.Equal("Repair not applied", failedRepair.StartupStatusText);
+        Assert.True(failedRepair.HasStartupStatus);
         Assert.True(failedRepair.HasStartupSectionError);
 
         Assert.True(failedRepair.Startup.SetEnabled(false));
-        Assert.Equal("Removal pending \u00b7 Apply to confirm", failedRepair.StartupStatusText);
+        Assert.True(failedRepair.Startup.IsRemovalStaged);
+        Assert.False(failedRepair.HasStartupStatus);
+        Assert.Equal(string.Empty, failedRepair.StartupStatusText);
         Assert.NotEqual("Check startup setting", failedRepair.StartupStatusText);
         Assert.True(failedRepair.HasStartupSectionError);
         Assert.Equal(StartupRegistrationMessages.MutationUnchanged, failedRepair.StartupSectionError);
 
         failedRepair.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
         Assert.Equal("Check startup setting", failedRepair.StartupStatusText);
+        Assert.True(failedRepair.HasStartupStatus);
         Assert.True(failedRepair.HasStartupSectionError);
         Assert.Equal(StartupRegistrationMessages.MutationUnchanged, failedRepair.StartupSectionError);
     }

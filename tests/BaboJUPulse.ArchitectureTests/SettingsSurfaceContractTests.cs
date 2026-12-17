@@ -70,6 +70,115 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
+    public void StartupToggleAnnouncesRemovalAndCancellationOnlyForUserChanges()
+    {
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var toggle = MethodBody(controllers, "OnStartupToggleChanged");
+        Assert.Contains("if (_syncing || sender is not ToggleButton toggle)", toggle, StringComparison.Ordinal);
+        Assert.Contains("var wasRemovalStaged = _draft.Startup.IsRemovalStaged;", toggle, StringComparison.Ordinal);
+        Assert.Contains("var changed = _draft.Startup.SetEnabled(toggle.IsChecked == true);", toggle, StringComparison.Ordinal);
+        AssertOrdered(toggle, "var changed = _draft.Startup.SetEnabled(toggle.IsChecked == true);", "SyncAll();");
+        AssertOrdered(toggle, "SyncAll();", "if (!changed)");
+        Assert.Contains("if (announcement is not null)", toggle, StringComparison.Ordinal);
+        Assert.Contains("Removal pending. Apply to confirm.", toggle, StringComparison.Ordinal);
+        Assert.Contains("Removal canceled.", toggle, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(toggle, "_announce("));
+
+        var draftChanged = SettingsContractSyntax.MethodText(controllers, "OnDraftPropertyChanged");
+        Assert.DoesNotContain("_announce", draftChanged, StringComparison.Ordinal);
+        Assert.Contains("SyncAll()", draftChanged, StringComparison.Ordinal);
+
+        var resetClick = MethodBody(controllers, "OnResetClick");
+        Assert.Equal(1, CountOccurrences(resetClick, "_announce("));
+        Assert.Contains("Defaults staged. Apply to save.", resetClick, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StagedStartupActionSlotsUseFlatClockTemplatesAndLocalMiniButtonStyle()
+    {
+        var styles = LoadSettingsStyles();
+        AssertStagedStartupActionButtonStyle(styles);
+        AssertStagedStartupActionTemplate(styles);
+        AssertStagedStartupActionSlotStyle(styles);
+        Assert.Contains(
+            styles.Descendants(),
+            element => element.Name.LocalName == "Geometry"
+                && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "Geometry.StagedClock");
+    }
+
+    private static void AssertStagedStartupActionButtonStyle(XDocument styles)
+    {
+        var buttonStyle = FindStyle(styles, "SettingsStartupActionButton");
+        Assert.Equal("{StaticResource SettingsMiniButton}", buttonStyle.Attribute("BasedOn")?.Value);
+        Assert.Contains(
+            buttonStyle.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "MinWidth"
+                && setter.Attribute("Value")?.Value == "84");
+        Assert.Contains(
+            buttonStyle.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "Height"
+                && setter.Attribute("Value")?.Value == "26");
+        var trigger = buttonStyle.Elements()
+            .Single(element => element.Name.LocalName == "Style.Triggers")
+            .Elements()
+            .Single();
+        Assert.Equal("DataTrigger", trigger.Name.LocalName);
+        Assert.Equal("{Binding Startup.IsRepairStaged}", trigger.Attribute("Binding")?.Value);
+        Assert.Equal("True", trigger.Attribute("Value")?.Value);
+        AssertHasSetter(trigger, null, "Template", "{StaticResource SettingsStagedActionTemplate}");
+    }
+
+    private static void AssertStagedStartupActionTemplate(XDocument styles)
+    {
+        var template = styles.Descendants().Single(element =>
+            element.Name.LocalName == "ControlTemplate"
+            && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "SettingsStagedActionTemplate");
+        Assert.Equal("{x:Type Button}", template.Attribute("TargetType")?.Value);
+        Assert.DoesNotContain(
+            template.Descendants(),
+            element => element.Name.LocalName is
+                "ControlTemplate.Triggers" or "Trigger" or "MultiDataTrigger" or
+                "DataTrigger" or "EventTrigger" or "Storyboard" or "DoubleAnimation" or
+                "Button" or "ToggleButton");
+        var border = template.Elements().Single(element => element.Name.LocalName == "Border");
+        Assert.Equal("{DynamicResource Brush.Surface.CardSelected}", border.Attribute("Background")?.Value);
+        Assert.Equal("{DynamicResource Brush.Border.Hairline}", border.Attribute("BorderBrush")?.Value);
+        Assert.Equal("{StaticResource Radius.Control}", border.Attribute("CornerRadius")?.Value);
+        var clock = template.Descendants().Single(element => element.Name.LocalName == "Path");
+        Assert.Equal("{StaticResource Geometry.StagedClock}", clock.Attribute("Data")?.Value);
+        Assert.Equal("14", clock.Attribute("Width")?.Value);
+        Assert.Equal("14", clock.Attribute("Height")?.Value);
+        Assert.Equal("False", clock.Attribute("Focusable")?.Value);
+        Assert.Equal("False", clock.Attribute("IsHitTestVisible")?.Value);
+        Assert.Equal("{DynamicResource Brush.Text.Selected}", clock.Attribute("Stroke")?.Value);
+        var label = template.Descendants().Single(element => element.Name.LocalName == "TextBlock");
+        Assert.Equal("Repair", label.Attribute("Text")?.Value);
+        Assert.Equal("{DynamicResource Brush.Text.Selected}", label.Attribute("Foreground")?.Value);
+    }
+
+    private static void AssertStagedStartupActionSlotStyle(XDocument styles)
+    {
+        var slot = FindStyle(styles, "SettingsStagedActionSlot");
+        foreach (var (property, value) in new[]
+                 {
+                     ("MinWidth", "84"),
+                     ("Height", "26"),
+                     ("Padding", "10,2"),
+                     ("Background", "{DynamicResource Brush.Surface.CardSelected}"),
+                     ("BorderBrush", "{DynamicResource Brush.Border.Hairline}"),
+                     ("BorderThickness", "1"),
+                     ("CornerRadius", "{StaticResource Radius.Control}"),
+                     ("SnapsToDevicePixels", "True"),
+                 })
+        {
+            Assert.Contains(
+                slot.Elements().Where(element => element.Name.LocalName == "Setter"),
+                setter => setter.Attribute("Property")?.Value == property
+                    && setter.Attribute("Value")?.Value == value);
+        }
+    }
+
+    [Fact]
     public void AccountOrderArrowsAndKeyboardShortcutsRespectBoundariesAndFocusFallback()
     {
         var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
@@ -268,7 +377,7 @@ public sealed class SettingsSurfaceContractTests
     {
         var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
         Assert.Contains(
-            "_ = _draft.Startup.SetEnabled(toggle.IsChecked == true);",
+            "_draft.Startup.SetEnabled(toggle.IsChecked == true);",
             controllers,
             StringComparison.Ordinal);
         Assert.Contains("_draft.Startup.RequestRepair()", controllers, StringComparison.Ordinal);
@@ -587,7 +696,7 @@ public sealed class SettingsSurfaceContractTests
             ["CloseButton"] = "SettingsIconButton",
             ["MoveUpButton"] = "SettingsRowActionButton",
             ["MoveDownButton"] = "SettingsRowActionButton",
-            ["StartupRepairButton"] = "SettingsMiniButton",
+            ["StartupRepairButton"] = "SettingsStartupActionButton",
             ["ResetButton"] = "SettingsStandardButton",
             ["CancelButton"] = "SettingsStandardButton",
             ["ApplyButton"] = "SettingsPrimaryButton",

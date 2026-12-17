@@ -59,6 +59,7 @@ public sealed class DialogVisualContractTests
             "StartupWarningHitTarget",
             "StartupStatusText",
             "StartupRepairButton",
+            "StartupRemovalAction",
             "StartupToggle",
             "ResetButton",
             "PendingChangesText",
@@ -196,7 +197,7 @@ public sealed class DialogVisualContractTests
         var toolTips = dialog.Descendants()
             .Where(element => element.Name.LocalName == "ToolTip")
             .ToArray();
-        Assert.Equal(46, toolTips.Length);
+        Assert.Equal(47, toolTips.Length);
         Assert.All(toolTips, AssertSettingsToolTipElement);
         Assert.Contains(
             toolTips,
@@ -395,17 +396,9 @@ public sealed class DialogVisualContractTests
         Assert.Contains("Drop +=", dragSource, StringComparison.Ordinal);
         Assert.Contains("OnPreviewMouseLeftButtonDown", dragSource, StringComparison.Ordinal);
         var repair = elements.Single(element => Named(element) == "StartupRepairButton");
-        Assert.Equal("Button", repair.Name.LocalName);
-        Assert.Equal("{StaticResource SettingsMiniButton}", repair.Attribute("Style")?.Value);
-        Assert.Equal("{Binding Startup.RepairButtonCaption}", repair.Attribute("Content")?.Value);
-        Assert.Equal("{Binding Startup.ShowRepairButton, Converter={StaticResource BooleanToVisibilityConverter}}", repair.Attribute("Visibility")?.Value);
-        Assert.Equal("{Binding Startup.CanRequestRepair}", repair.Attribute("IsEnabled")?.Value);
-        Assert.Equal(BoundToolTip("Startup.RepairTooltip"), ToolTipContent(repair));
-        Assert.Equal("True", repair.Attribute("ToolTipService.ShowOnDisabled")?.Value);
-        Assert.Equal("{Binding Startup.RepairButtonAccessibleName}", repair.Attribute("AutomationProperties.Name")?.Value);
-        Assert.Equal("{Binding Startup.RepairTooltip}", repair.Attribute("AutomationProperties.HelpText")?.Value);
+        var removal = elements.Single(element => Named(element) == "StartupRemovalAction");
         var startupToggle = elements.Single(element => Named(element) == "StartupToggle");
-        Assert.Equal("True", startupToggle.Attribute("ToolTipService.ShowOnDisabled")?.Value);
+        AssertStartupActionSlots(repair, removal, startupToggle);
         Assert.Contains(
             "StartupRepairButton.Click += OnStartupRepairClick",
             TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs"),
@@ -418,6 +411,51 @@ public sealed class DialogVisualContractTests
             elements,
             element => element.Name.LocalName == "TextBlock"
                 && element.Attribute("Text")?.Value == "Launch automatically at sign-in");
+    }
+
+    private static void AssertStartupActionSlots(
+        XElement repair,
+        XElement removal,
+        XElement startupToggle)
+    {
+        Assert.Equal("Button", repair.Name.LocalName);
+        Assert.Equal("{StaticResource SettingsStartupActionButton}", repair.Attribute("Style")?.Value);
+        Assert.Equal("Repair", repair.Attribute("Content")?.Value);
+        Assert.Equal("{Binding Startup.ShowRepairButton, Converter={StaticResource BooleanToVisibilityConverter}}", repair.Attribute("Visibility")?.Value);
+        Assert.Equal("{Binding Startup.CanRequestRepair}", repair.Attribute("IsEnabled")?.Value);
+        Assert.Equal(BoundToolTip("Startup.RepairTooltip"), ToolTipContent(repair));
+        Assert.Equal("True", repair.Attribute("ToolTipService.ShowOnDisabled")?.Value);
+        Assert.Equal("{Binding Startup.RepairButtonAccessibleName}", repair.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal("{Binding Startup.RepairTooltip}", repair.Attribute("AutomationProperties.HelpText")?.Value);
+
+        Assert.Equal("Border", removal.Name.LocalName);
+        Assert.Equal("{StaticResource SettingsStagedActionSlot}", removal.Attribute("Style")?.Value);
+        Assert.Equal("False", removal.Attribute("Focusable")?.Value);
+        Assert.Equal(
+            "{Binding Startup.IsRemovalStaged, Converter={StaticResource BooleanToVisibilityConverter}}",
+            removal.Attribute("Visibility")?.Value);
+        Assert.Equal(BoundToolTip("Startup.RemovalActionTooltip"), ToolTipContent(removal));
+        Assert.Equal("{Binding Startup.RemovalActionAccessibleName}", removal.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal("{Binding Startup.RemovalActionTooltip}", removal.Attribute("AutomationProperties.HelpText")?.Value);
+        Assert.DoesNotContain(
+            removal.Descendants(),
+            element => element.Name.LocalName is "Button" or "ToggleButton");
+        var removalClock = removal.Descendants().Single(element => element.Name.LocalName == "Path");
+        Assert.Equal("{StaticResource Geometry.StagedClock}", removalClock.Attribute("Data")?.Value);
+        Assert.Equal("14", removalClock.Attribute("Width")?.Value);
+        Assert.Equal("14", removalClock.Attribute("Height")?.Value);
+        Assert.Equal("False", removalClock.Attribute("Focusable")?.Value);
+        Assert.Equal("False", removalClock.Attribute("IsHitTestVisible")?.Value);
+        Assert.Equal("{DynamicResource Brush.Text.Selected}", removalClock.Attribute("Stroke")?.Value);
+        Assert.Contains(
+            removal.Descendants(),
+            element => element.Name.LocalName == "TextBlock"
+                && element.Attribute("Text")?.Value == "Remove"
+                && element.Attribute("Foreground")?.Value == "{DynamicResource Brush.Text.Selected}");
+
+        Assert.Same(repair.Parent, removal.Parent);
+        Assert.Same(repair.Parent, startupToggle.Parent);
+        Assert.Equal("True", startupToggle.Attribute("ToolTipService.ShowOnDisabled")?.Value);
     }
 
     [Fact]

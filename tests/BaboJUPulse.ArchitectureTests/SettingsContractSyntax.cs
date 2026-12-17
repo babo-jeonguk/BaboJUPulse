@@ -43,13 +43,29 @@ internal static class SettingsContractSyntax
             _ => null,
         };
 
-    internal static string Compact(SyntaxNode? node) =>
-        node is null
-            ? string.Empty
-            : string.Concat(
-                node.DescendantTokens(descendIntoTrivia: false)
-                    .SelectMany(token => token.Text)
-                    .Where(character => !char.IsWhiteSpace(character)));
+    internal static string Compact(SyntaxNode? node)
+    {
+        if (node is null)
+        {
+            return string.Empty;
+        }
+
+        return string.Concat(
+            node.DescendantTokens(descendIntoTrivia: false)
+                .SelectMany(token => PreservesLiteralWhitespace(token)
+                    ? token.Text
+                    : token.Text.Where(character => !char.IsWhiteSpace(character))));
+    }
+
+    private static bool PreservesLiteralWhitespace(SyntaxToken token) =>
+        token.IsKind(SyntaxKind.StringLiteralToken) ||
+        token.IsKind(SyntaxKind.Utf8StringLiteralToken) ||
+        token.IsKind(SyntaxKind.SingleLineRawStringLiteralToken) ||
+        token.IsKind(SyntaxKind.MultiLineRawStringLiteralToken) ||
+        token.IsKind(SyntaxKind.Utf8SingleLineRawStringLiteralToken) ||
+        token.IsKind(SyntaxKind.Utf8MultiLineRawStringLiteralToken) ||
+        token.IsKind(SyntaxKind.CharacterLiteralToken) ||
+        token.IsKind(SyntaxKind.InterpolatedStringTextToken);
 
     private static void AssertApplyCoreReturnsPreflight(string coordinatorSource)
     {

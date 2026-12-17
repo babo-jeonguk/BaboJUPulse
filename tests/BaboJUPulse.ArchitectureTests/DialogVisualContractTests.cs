@@ -488,6 +488,7 @@ public sealed class DialogVisualContractTests
             "Discard unsaved changes and close Settings?",
             elements.Single(element => Named(element) == "MessageText").Attribute("Text")?.Value);
         AssertSettingsDiscardButtons(elements);
+        AssertSingleDiscardClickBinding(document);
         Assert.DoesNotContain(
             document.Descendants().Attributes("AutomationProperties.LiveSetting"),
             attribute => !string.IsNullOrEmpty(attribute.Value));
@@ -512,6 +513,59 @@ public sealed class DialogVisualContractTests
         Assert.Equal("NoResize", window.Attribute("ResizeMode")?.Value);
         Assert.Equal("False", window.Attribute("ShowInTaskbar")?.Value);
         Assert.Equal("CenterOwner", window.Attribute("WindowStartupLocation")?.Value);
+    }
+
+    [Fact]
+    public void SettingsDiscardPromptHasExactlyOneOnDiscardClickWiring()
+    {
+        var xaml = ReadDialogXaml("SettingsDiscardDialog");
+        AssertSingleDiscardClickBinding(XDocument.Parse(xaml));
+        var commentAndWhitespace = XDocument.Parse(
+            xaml.Replace(
+                "<Window.Resources>",
+                "<!-- <Button Click=\"OnDiscardClick\" /> -->\n  <Window.Resources>",
+                StringComparison.Ordinal)
+            .Replace(
+                "Click=\"OnDiscardClick\"",
+                "Click=\"  OnDiscardClick  \"",
+                StringComparison.Ordinal));
+        AssertSingleDiscardClickBinding(commentAndWhitespace);
+
+        var duplicate = XDocument.Parse(
+            xaml.Replace(
+                "Click=\"OnKeepEditingClick\"",
+                "Click=\"OnDiscardClick\"",
+                StringComparison.Ordinal));
+        var duplicateFailure = Record.Exception(() => AssertSingleDiscardClickBinding(duplicate));
+        Assert.NotNull(duplicateFailure);
+        Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(duplicateFailure);
+
+        var alternateEvent = XDocument.Parse(
+            xaml.Replace(
+                "Click=\"OnKeepEditingClick\"",
+                "Click=\"OnKeepEditingClick\" PreviewMouseDown=\"OnDiscardClick\"",
+                StringComparison.Ordinal));
+        var alternateFailure = Record.Exception(() => AssertSingleDiscardClickBinding(alternateEvent));
+        Assert.NotNull(alternateFailure);
+        Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(alternateFailure);
+    }
+
+    private static void AssertSingleDiscardClickBinding(XDocument document)
+    {
+        var attributeBindings = document.Descendants()
+            .OfType<XElement>()
+            .SelectMany(element => element.Attributes().Select(attribute => (element, attribute)))
+            .Where(binding => string.Equals(binding.attribute.Value.Trim(), "OnDiscardClick", StringComparison.Ordinal))
+            .ToArray();
+        Assert.DoesNotContain(document.Descendants()
+            .OfType<XElement>(),
+            element =>
+                !element.HasElements &&
+                string.Equals(element.Value.Trim(), "OnDiscardClick", StringComparison.Ordinal));
+        var binding = Assert.Single(attributeBindings);
+        Assert.Equal("Click", binding.attribute.Name.LocalName);
+        Assert.Equal("DiscardButton", Named(binding.element));
+        Assert.Equal("Button", binding.element.Name.LocalName);
     }
 
     private static void AssertSettingsDiscardButtons(List<XElement> elements)

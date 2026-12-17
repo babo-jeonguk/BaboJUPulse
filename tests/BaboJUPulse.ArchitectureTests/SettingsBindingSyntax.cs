@@ -21,17 +21,18 @@ internal static class SettingsBindingSyntax
             .OfType<AssignmentExpressionSyntax>()
             .Where(assignment =>
                 assignment.IsKind(SyntaxKind.AddAssignmentExpression) &&
-                NormalizeMemberPath(assignment.Left) == eventPathCompact &&
-                NormalizeMemberPath(assignment.Right) == handlerPathCompact)
+                SettingsPathSyntax.NormalizeMemberPath(assignment.Left) == eventPathCompact &&
+                SettingsPathSyntax.NormalizeMemberPath(assignment.Right) == handlerPathCompact)
             .ToArray();
         var assignment = Assert.Single(exactAdds);
         AssertDirectMemberStatement(assignment, body);
+        AssertBareParameterReceiver(assignment.Left, eventPathCompact);
 
         var eventAdds = root.DescendantNodes()
             .OfType<AssignmentExpressionSyntax>()
             .Where(candidate =>
                 candidate.IsKind(SyntaxKind.AddAssignmentExpression) &&
-                NormalizeMemberPath(candidate.Left) == eventPathCompact)
+                SettingsPathSyntax.NormalizeMemberPath(candidate.Left) == eventPathCompact)
             .ToArray();
         Assert.Single(eventAdds);
 
@@ -39,7 +40,7 @@ internal static class SettingsBindingSyntax
             .OfType<AssignmentExpressionSyntax>()
             .Where(candidate =>
                 candidate.IsKind(SyntaxKind.AddAssignmentExpression) &&
-                NormalizeMemberPath(candidate.Right) == handlerPathCompact)
+                SettingsPathSyntax.NormalizeMemberPath(candidate.Right) == handlerPathCompact)
             .ToArray();
         Assert.Equal(expectedHandlerTotal, handlerAdds.Length);
 
@@ -47,7 +48,7 @@ internal static class SettingsBindingSyntax
             .OfType<AssignmentExpressionSyntax>()
             .Where(candidate =>
                 candidate.IsKind(SyntaxKind.SubtractAssignmentExpression) &&
-                NormalizeMemberPath(candidate.Right) == handlerPathCompact)
+                SettingsPathSyntax.NormalizeMemberPath(candidate.Right) == handlerPathCompact)
             .ToArray();
         Assert.Empty(unsubscribes);
 
@@ -97,27 +98,6 @@ internal static class SettingsBindingSyntax
         return method.ParameterList.Parameters;
     }
 
-    internal static string NormalizeMemberPath(SyntaxNode node)
-    {
-        if (node is not ExpressionSyntax expression)
-        {
-            return SettingsContractSyntax.Compact(node);
-        }
-
-        while (expression is ParenthesizedExpressionSyntax parenthesized)
-        {
-            expression = parenthesized.Expression;
-        }
-
-        return expression switch
-        {
-            IdentifierNameSyntax identifier => identifier.Identifier.ValueText,
-            ThisExpressionSyntax => "this",
-            MemberAccessExpressionSyntax member => JoinMemberPath(member),
-            _ => SettingsContractSyntax.Compact(expression),
-        };
-    }
-
     internal static void AssertDirectMemberStatement(SyntaxNode node, BlockSyntax body)
     {
         var statement = Assert.IsType<ExpressionStatementSyntax>(node.Parent);
@@ -125,6 +105,31 @@ internal static class SettingsBindingSyntax
         Assert.DoesNotContain(
             node.Ancestors(),
             ancestor => ancestor is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax);
+        SettingsFlowSyntax.AssertNoSkippingControlFlowBefore(body, statement);
+    }
+
+    private static void AssertBareParameterReceiver(SyntaxNode node, string eventPathCompact)
+    {
+        var dot = eventPathCompact.IndexOf('.', StringComparison.Ordinal);
+        if (dot < 0)
+        {
+            return;
+        }
+
+        var receiver = eventPathCompact[..dot];
+        if (string.Equals(receiver, "this", StringComparison.Ordinal) ||
+            node is not ExpressionSyntax expression)
+        {
+            return;
+        }
+
+        while (expression is MemberAccessExpressionSyntax member)
+        {
+            expression = member.Expression;
+        }
+
+        Assert.True(SettingsPathSyntax.TryGetBareIdentifier(expression, out var identifier));
+        Assert.Equal(receiver, identifier);
     }
 
     private static void AssertReceiverIdentity(
@@ -188,18 +193,5 @@ internal static class SettingsBindingSyntax
         Assert.Contains(
             nestedType.Members.OfType<MethodDeclarationSyntax>(),
             method => method.Identifier.ValueText == methodName);
-    }
-
-    private static string JoinMemberPath(MemberAccessExpressionSyntax member)
-    {
-        var left = NormalizeMemberPath(member.Expression);
-        var right = member.Name.Identifier.ValueText;
-        if (string.Equals(left, "this", StringComparison.Ordinal) ||
-            string.IsNullOrEmpty(left))
-        {
-            return right;
-        }
-
-        return $"{left}.{right}";
     }
 }

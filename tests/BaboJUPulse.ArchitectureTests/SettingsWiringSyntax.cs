@@ -18,7 +18,7 @@ internal static class SettingsWiringSyntax
         var invocations = root.DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
             .Where(invocation =>
-                SettingsBindingSyntax.NormalizeMemberPath(invocation.Expression) == invocationPathCompact)
+                SettingsPathSyntax.NormalizeMemberPath(invocation.Expression) == invocationPathCompact)
             .ToArray();
         var invocation = Assert.Single(invocations);
         SettingsBindingSyntax.AssertDirectMemberStatement(invocation, body);
@@ -37,9 +37,9 @@ internal static class SettingsWiringSyntax
         var type = SettingsBindingSyntax.FindType(root, typeName);
         var body = SettingsBindingSyntax.FindMemberBody(type, typeName, typeName);
         var creation = Assert.Single(root.DescendantNodes()
-            .OfType<ObjectCreationExpressionSyntax>()
-, candidate =>
-                SettingsBindingSyntax.NormalizeMemberPath(candidate.Type) == createdType);
+            .OfType<ObjectCreationExpressionSyntax>(),
+            candidate =>
+                SettingsPathSyntax.NormalizeMemberPath(candidate.Type) == createdType);
         AssertDirectCreation(creation, body, expectedTarget);
         var arguments = Assert.IsType<ArgumentListSyntax>(creation.ArgumentList);
         AssertFirstArgument(arguments, expectedFirstArgument);
@@ -51,13 +51,11 @@ internal static class SettingsWiringSyntax
         BlockSyntax body,
         string expectedTarget)
     {
-        var statement = Assert.IsType<ExpressionStatementSyntax>(
-            creation.Ancestors().OfType<ExpressionStatementSyntax>().First());
-        Assert.Same(body, statement.Parent);
-        var assignment = Assert.IsType<AssignmentExpressionSyntax>(statement.Expression);
+        var assignment = Assert.IsType<AssignmentExpressionSyntax>(creation.Parent);
         Assert.True(assignment.IsKind(SyntaxKind.SimpleAssignmentExpression));
-        Assert.Equal(expectedTarget, SettingsBindingSyntax.NormalizeMemberPath(assignment.Left));
+        Assert.Equal(expectedTarget, SettingsPathSyntax.NormalizeMemberPath(assignment.Left));
         Assert.Same(creation, assignment.Right);
+        SettingsBindingSyntax.AssertDirectMemberStatement(assignment, body);
     }
 
     private static void AssertFirstArgument(ArgumentListSyntax arguments, string expected)
@@ -65,7 +63,8 @@ internal static class SettingsWiringSyntax
         Assert.NotEmpty(arguments.Arguments);
         var first = arguments.Arguments[0];
         Assert.Null(first.NameColon);
-        Assert.Equal(expected, SettingsBindingSyntax.NormalizeMemberPath(first.Expression));
+        Assert.True(SettingsPathSyntax.TryGetBareIdentifier(first.Expression, out var identifier));
+        Assert.Equal(expected, identifier);
     }
 
     private static void AssertParameterIdentity(
@@ -73,8 +72,8 @@ internal static class SettingsWiringSyntax
         string memberName,
         string parameterName)
     {
-        var parameter = Assert.Single(SettingsBindingSyntax.FindParameters(type, memberName)
-, candidate => candidate.Identifier.ValueText == parameterName);
+        var parameter = Assert.Single(SettingsBindingSyntax.FindParameters(type, memberName),
+            candidate => candidate.Identifier.ValueText == parameterName);
         Assert.Equal("SettingsDialog", SettingsContractSyntax.Compact(parameter.Type));
     }
 }

@@ -33,9 +33,6 @@
         <Setter Property="Background" Value="{DynamicResource Brush.Surface.CardHover}" />
         <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Control}" />
       </Trigger>
-      <Trigger Property="IsKeyboardFocused" Value="True">
-        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Focus}" />
-      </Trigger>
     </Style.Triggers>
   </Style>
 
@@ -206,18 +203,31 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type Thumb}">
-          <Border x:Name="ThumbChrome"
-                  Width="14"
-                  Height="14"
-                  CornerRadius="7"
-                  Background="{DynamicResource Brush.Action.Primary}"
-                  BorderBrush="{DynamicResource Brush.Surface.Card}"
-                  BorderThickness="2"
-                  SnapsToDevicePixels="True" />
+          <Grid>
+            <Border x:Name="ThumbChrome"
+                    Width="14"
+                    Height="14"
+                    CornerRadius="7"
+                    Background="{DynamicResource Brush.Action.Primary}"
+                    BorderBrush="{DynamicResource Brush.Surface.Card}"
+                    BorderThickness="2"
+                    SnapsToDevicePixels="True" />
+            <Ellipse x:Name="FocusDot"
+                     Width="4"
+                     Height="4"
+                     Fill="{DynamicResource Brush.Text.OnAccent}"
+                     Visibility="Collapsed"
+                     IsHitTestVisible="False"
+                     Focusable="False" />
+          </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="ThumbChrome" Property="BorderBrush" Value="{DynamicResource Brush.Border.Focus}" />
             </Trigger>
+            <DataTrigger Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}"
+                         Value="True">
+              <Setter TargetName="FocusDot" Property="Visibility" Value="Visible" />
+            </DataTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
@@ -232,12 +242,6 @@
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type Slider}">
           <Grid Background="Transparent">
-            <Border x:Name="FocusRing"
-                    Margin="-2"
-                    CornerRadius="{StaticResource Radius.Card}"
-                    BorderBrush="{DynamicResource Brush.Border.Focus}"
-                    BorderThickness="2"
-                    Visibility="Collapsed" />
             <Border Height="4"
                     VerticalAlignment="Center"
                     Background="{DynamicResource Brush.Meter.Track}"
@@ -275,17 +279,63 @@
               </Track.IncreaseRepeatButton>
             </Track>
           </Grid>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsKeyboardFocused" Value="True">
-              <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
-            </Trigger>
-          </ControlTemplate.Triggers>
         </ControlTemplate>
       </Setter.Value>
     </Setter>
   </Style>
 
-  <Style x:Key="SettingsMiniButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseStandardButton}">
+  <ControlTemplate x:Key="SettingsButtonTemplate" TargetType="{x:Type Button}">
+    <Grid>
+      <Border x:Name="Chrome"
+              Background="{TemplateBinding Background}"
+              BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}"
+              CornerRadius="{StaticResource Radius.Control}"
+              SnapsToDevicePixels="True">
+        <ContentPresenter Margin="{TemplateBinding Padding}"
+                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                          RecognizesAccessKey="True"
+                          Focusable="False" />
+      </Border>
+      <Rectangle x:Name="FocusLine"
+                 Height="2"
+                 Margin="6,0,6,3"
+                 RadiusX="1"
+                 RadiusY="1"
+                 VerticalAlignment="Bottom"
+                 Fill="{TemplateBinding Foreground}"
+                 Visibility="Collapsed"
+                 IsHitTestVisible="False"
+                 Focusable="False" />
+    </Grid>
+    <ControlTemplate.Triggers>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter TargetName="FocusLine" Property="Visibility" Value="Visible" />
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter TargetName="FocusLine" Property="Visibility" Value="Collapsed" />
+      </Trigger>
+    </ControlTemplate.Triggers>
+  </ControlTemplate>
+
+  <Style x:Key="SettingsStandardButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseStandardButton}">
+    <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
+  </Style>
+
+  <Style x:Key="SettingsPrimaryButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulsePrimaryButton}">
+    <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
+  </Style>
+
+  <Style x:Key="SettingsIconButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseIconButton}">
+    <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
+  </Style>
+
+  <Style x:Key="SettingsRowActionButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseRowActionButton}">
+    <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
+  </Style>
+
+  <Style x:Key="SettingsMiniButton" TargetType="{x:Type Button}" BasedOn="{StaticResource SettingsStandardButton}">
     <Setter Property="MinHeight" Value="26" />
     <Setter Property="Height" Value="26" />
     <Setter Property="Padding" Value="10,2" />

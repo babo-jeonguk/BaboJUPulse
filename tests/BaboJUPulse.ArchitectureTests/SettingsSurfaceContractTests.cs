@@ -347,6 +347,155 @@ public sealed class SettingsSurfaceContractTests
             StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void SettingsStylesReplaceProtrudingFocusRingsWithInBoundsGeometry()
+    {
+        var styles = LoadSettingsStyles();
+        var text = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml");
+
+        Assert.DoesNotContain("FocusRing", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Margin=\"-", text, StringComparison.Ordinal);
+        Assert.All(
+            styles.Descendants().Attributes("Margin"),
+            attribute => Assert.False(attribute.Value.StartsWith('-')));
+        Assert.Contains(
+            "IsHitTestVisible=\"False\"",
+            text,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SettingsButtonsUseOneLocalTemplateAndSettingsOnlyStyles()
+    {
+        var styles = LoadSettingsStyles();
+        var template = styles.Descendants().Single(element =>
+            element.Name.LocalName == "ControlTemplate"
+            && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "SettingsButtonTemplate");
+        var chrome = template.Descendants().Single(element => Named(element) == "Chrome");
+        Assert.Equal("{TemplateBinding Background}", chrome.Attribute("Background")?.Value);
+        Assert.Equal("{TemplateBinding BorderBrush}", chrome.Attribute("BorderBrush")?.Value);
+        Assert.Equal("{TemplateBinding BorderThickness}", chrome.Attribute("BorderThickness")?.Value);
+
+        var presenter = chrome.Elements().Single(element => element.Name.LocalName == "ContentPresenter");
+        Assert.Equal("{TemplateBinding Padding}", presenter.Attribute("Margin")?.Value);
+        Assert.Equal("{TemplateBinding HorizontalContentAlignment}", presenter.Attribute("HorizontalAlignment")?.Value);
+        Assert.Equal("{TemplateBinding VerticalContentAlignment}", presenter.Attribute("VerticalAlignment")?.Value);
+        Assert.Equal("True", presenter.Attribute("RecognizesAccessKey")?.Value);
+
+        var focusLine = template.Descendants().Single(element => Named(element) == "FocusLine");
+        Assert.Equal("2", focusLine.Attribute("Height")?.Value);
+        Assert.Equal("Bottom", focusLine.Attribute("VerticalAlignment")?.Value);
+        Assert.Equal("{TemplateBinding Foreground}", focusLine.Attribute("Fill")?.Value);
+        Assert.Equal("Collapsed", focusLine.Attribute("Visibility")?.Value);
+        Assert.Equal("False", focusLine.Attribute("IsHitTestVisible")?.Value);
+        Assert.DoesNotContain("-", focusLine.Attribute("Margin")?.Value ?? string.Empty, StringComparison.Ordinal);
+        var triggers = template.Elements()
+            .Single(element => element.Name.LocalName == "ControlTemplate.Triggers")
+            .Elements().ToArray();
+        var focusTrigger = triggers.Single(trigger =>
+            trigger.Attribute("Property")?.Value == "IsKeyboardFocused");
+        AssertHasSetter(focusTrigger, "FocusLine", "Visibility", "Visible");
+        var disabled = triggers.Last();
+        Assert.Equal("IsEnabled", disabled.Attribute("Property")?.Value);
+        AssertHasSetter(disabled, "FocusLine", "Visibility", "Collapsed");
+
+        AssertLocalButtonStyle(styles, "SettingsStandardButton", "PulseStandardButton");
+        AssertLocalButtonStyle(styles, "SettingsPrimaryButton", "PulsePrimaryButton");
+        AssertLocalButtonStyle(styles, "SettingsIconButton", "PulseIconButton");
+        AssertLocalButtonStyle(styles, "SettingsRowActionButton", "PulseRowActionButton");
+        var mini = FindStyle(styles, "SettingsMiniButton");
+        Assert.Equal("{StaticResource SettingsStandardButton}", mini.Attribute("BasedOn")?.Value);
+    }
+
+    [Fact]
+    public void SettingsDialogAppliesLocalButtonStylesToEveryButton()
+    {
+        var document = LoadSettingsDialog();
+        var expected = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["CloseButton"] = "SettingsIconButton",
+            ["MoveUpButton"] = "SettingsRowActionButton",
+            ["MoveDownButton"] = "SettingsRowActionButton",
+            ["StartupRepairButton"] = "SettingsMiniButton",
+            ["ResetButton"] = "SettingsStandardButton",
+            ["CancelButton"] = "SettingsStandardButton",
+            ["ApplyButton"] = "SettingsPrimaryButton",
+        };
+        foreach (var (name, styleKey) in expected)
+        {
+            var button = document.Descendants().Single(element => Named(element) == name);
+            Assert.Equal($"{{StaticResource {styleKey}}}", button.Attribute("Style")?.Value);
+        }
+
+        Assert.All(
+            document.Descendants().Where(element => element.Name.LocalName == "Button"),
+            button => Assert.StartsWith(
+                "{StaticResource Settings",
+                button.Attribute("Style")?.Value ?? string.Empty,
+                StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SettingsSliderUsesInsetThumbFocusMarkAndKeepsParts()
+    {
+        var styles = LoadSettingsStyles();
+        var thumbStyle = FindStyle(styles, "SettingsSliderThumbStyle");
+        Assert.Equal("False", thumbStyle.Elements()
+            .Single(element => element.Name.LocalName == "Setter"
+                && element.Attribute("Property")?.Value == "Focusable")
+            .Attribute("Value")?.Value);
+        var focusDot = thumbStyle.Descendants().Single(element => Named(element) == "FocusDot");
+        Assert.Equal("False", focusDot.Attribute("IsHitTestVisible")?.Value);
+        Assert.Equal("{DynamicResource Brush.Text.OnAccent}", focusDot.Attribute("Fill")?.Value);
+        var focusTrigger = thumbStyle.Descendants()
+            .Single(element => element.Name.LocalName == "DataTrigger");
+        Assert.Equal(
+            "{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}",
+            focusTrigger.Attribute("Binding")?.Value);
+        AssertHasSetter(focusTrigger, "FocusDot", "Visibility", "Visible");
+
+        var sliderStyle = FindStyle(styles, "SettingsSliderStyle");
+        var template = StyleTemplate(sliderStyle);
+        Assert.DoesNotContain(template.Descendants(), element => Named(element) == "FocusRing");
+        Assert.Contains(template.Descendants(), element => Named(element) == "PART_Track");
+        Assert.Equal(2, template.Descendants()
+            .Count(element => element.Name.LocalName == "RepeatButton"));
+        Assert.Contains(
+            template.Descendants(),
+            element => element.Attribute("Command")?.Value == "{x:Static Slider.DecreaseLarge}");
+        Assert.Contains(
+            template.Descendants(),
+            element => element.Attribute("Command")?.Value == "{x:Static Slider.IncreaseLarge}");
+    }
+
+    [Fact]
+    public void AccountRowUsesInsetMarkerOnlyForItsOwnKeyboardFocus()
+    {
+        var document = LoadSettingsDialog();
+        var row = document.Descendants().Single(element => Named(element) == "AccountRow");
+        Assert.Equal("True", row.Attribute("Focusable")?.Value);
+        Assert.Equal("False", row.Attribute("KeyboardNavigation.IsTabStop")?.Value);
+        var marker = row.Descendants().Single(element => Named(element) == "AccountRowFocusMarker");
+        Assert.Equal("False", marker.Attribute("IsHitTestVisible")?.Value);
+        Assert.Equal("{DynamicResource Brush.Border.Focus}", marker.Attribute("Fill")?.Value);
+        Assert.DoesNotContain("-", marker.Attribute("Margin")?.Value ?? string.Empty, StringComparison.Ordinal);
+        var trigger = marker.Descendants()
+            .Single(element => element.Name.LocalName == "DataTrigger");
+        Assert.Equal(
+            "{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
+            trigger.Attribute("Binding")?.Value);
+        AssertHasSetter(trigger, null, "Visibility", "Visible");
+
+        var rowStyle = FindStyle(LoadSettingsStyles(), "SettingsAccountRow");
+        Assert.DoesNotContain(
+            rowStyle.Descendants().Where(element => element.Name.LocalName == "Trigger"),
+            element => element.Attribute("Property")?.Value == "IsKeyboardFocused");
+        Assert.DoesNotContain(
+            "IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType={x:Type Border}}",
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml"),
+            StringComparison.Ordinal);
+    }
+
     private static void AssertSwitchBoundsAndThumb(XElement style, XElement root)
     {
         Assert.Equal("38", root.Attribute("Width")?.Value);
@@ -494,7 +643,7 @@ public sealed class SettingsSurfaceContractTests
 
     private static void AssertHasSetter(
         XElement scope,
-        string targetName,
+        string? targetName,
         string property,
         string value)
     {
@@ -503,6 +652,16 @@ public sealed class SettingsSurfaceContractTests
             setter => setter.Attribute("TargetName")?.Value == targetName
                 && setter.Attribute("Property")?.Value == property
                 && setter.Attribute("Value")?.Value == value);
+    }
+
+    private static void AssertLocalButtonStyle(XDocument styles, string styleKey, string sharedKey)
+    {
+        var style = FindStyle(styles, styleKey);
+        Assert.Equal($"{{StaticResource {sharedKey}}}", style.Attribute("BasedOn")?.Value);
+        Assert.Contains(
+            style.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "Template"
+                && setter.Attribute("Value")?.Value == "{StaticResource SettingsButtonTemplate}");
     }
 
     private static void AssertSwitchFocusIndicator(XElement root)
@@ -623,6 +782,13 @@ public sealed class SettingsSurfaceContractTests
 
     private static XDocument LoadSettingsStyles() =>
         XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml"));
+
+    private static XElement StyleTemplate(XElement style) =>
+        style.Elements()
+            .Single(element => element.Name.LocalName == "Setter"
+                && element.Attribute("Property")?.Value == "Template")
+            .Elements().Single(element => element.Name.LocalName == "Setter.Value")
+            .Elements().Single(element => element.Name.LocalName == "ControlTemplate");
 
     private static XElement FindStyle(XDocument document, string key) =>
         document.Descendants().Single(element =>

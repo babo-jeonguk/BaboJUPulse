@@ -34,6 +34,8 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
         _sliderValue = initialValue;
         _minimum = IntrinsicMinimum(kind);
         _maximum = IntrinsicMaximum(kind);
+        TrackMinimum = IntrinsicMinimum(kind);
+        TrackMaximum = IntrinsicMaximum(kind);
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -49,6 +51,10 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
     public double Minimum => _minimum;
 
     public double Maximum => _maximum;
+
+    public double TrackMinimum { get; }
+
+    public double TrackMaximum { get; }
 
     public bool IsInvalid => _isInvalid;
 

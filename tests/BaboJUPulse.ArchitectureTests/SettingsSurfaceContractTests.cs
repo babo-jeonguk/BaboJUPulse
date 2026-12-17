@@ -497,6 +497,31 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
+    public void SettingsSliderTrackBindsFixedScaleAndEffectiveValue()
+    {
+        var styles = LoadSettingsStyles();
+        var template = StyleTemplate(FindStyle(styles, "SettingsSliderStyle"));
+        var track = template.Descendants().Single(element => Named(element) == "PART_Track");
+
+        Assert.Equal("Horizontal", track.Attribute("Orientation")?.Value);
+        Assert.Equal(
+            "{Binding DataContext.TrackMinimum, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}",
+            track.Attribute("Minimum")?.Value);
+        Assert.Equal(
+            "{Binding DataContext.TrackMaximum, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}",
+            track.Attribute("Maximum")?.Value);
+        Assert.Equal(
+            "{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}",
+            track.Attribute("Value")?.Value);
+        Assert.Equal(
+            "{Binding IsDirectionReversed, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}",
+            track.Attribute("IsDirectionReversed")?.Value);
+        Assert.Contains(
+            track.Descendants().Where(element => element.Name.LocalName == "Thumb"),
+            thumb => thumb.Attribute("Style")?.Value == "{StaticResource SettingsSliderThumbStyle}");
+    }
+
+    [Fact]
     public void SettingsSliderUsesInsetThumbFocusMarkAndKeepsParts()
     {
         var styles = LoadSettingsStyles();
@@ -977,12 +1002,10 @@ public sealed class SettingsSurfaceContractTests
         var slider = document.Descendants().Single(element => Named(element) == sliderName);
         Assert.Equal(expectedDataContext, NearestThresholdDataContext(textBox));
         Assert.Equal(expectedDataContext, NearestThresholdDataContext(slider));
-        Assert.Contains("RawText", textBox.Attribute("Text")?.Value ?? string.Empty, StringComparison.Ordinal);
-        Assert.Contains("Mode=OneWay", textBox.Attribute("Text")?.Value ?? string.Empty, StringComparison.Ordinal);
-        Assert.Contains("SliderValue", slider.Attribute("Value")?.Value ?? string.Empty, StringComparison.Ordinal);
-        Assert.Contains("Mode=OneWay", slider.Attribute("Value")?.Value ?? string.Empty, StringComparison.Ordinal);
-        Assert.Contains("Minimum", slider.Attribute("Minimum")?.Value ?? string.Empty, StringComparison.Ordinal);
-        Assert.Contains("Maximum", slider.Attribute("Maximum")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal("{Binding RawText, Mode=OneWay}", textBox.Attribute("Text")?.Value);
+        Assert.Equal("{Binding SliderValue, Mode=OneWay}", slider.Attribute("Value")?.Value);
+        Assert.Equal("{Binding Minimum, Mode=OneWay}", slider.Attribute("Minimum")?.Value);
+        Assert.Equal("{Binding Maximum, Mode=OneWay}", slider.Attribute("Maximum")?.Value);
     }
 
     private static string? NearestThresholdDataContext(XElement element) =>

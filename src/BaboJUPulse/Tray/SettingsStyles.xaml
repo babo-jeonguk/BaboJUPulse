@@ -341,7 +341,13 @@
                     BorderThickness="1"
                     CornerRadius="{StaticResource Radius.Meter}"
                     SnapsToDevicePixels="True" />
-            <Track x:Name="PART_Track" Orientation="Horizontal" VerticalAlignment="Center">
+            <Track x:Name="PART_Track"
+                   Orientation="Horizontal"
+                   VerticalAlignment="Center"
+                   Minimum="{Binding DataContext.TrackMinimum, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                   Maximum="{Binding DataContext.TrackMaximum, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                   Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
+                   IsDirectionReversed="{Binding IsDirectionReversed, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}">
               <Track.DecreaseRepeatButton>
                 <RepeatButton Command="{x:Static Slider.DecreaseLarge}"
                               CommandTarget="{Binding RelativeSource={RelativeSource TemplatedParent}}"

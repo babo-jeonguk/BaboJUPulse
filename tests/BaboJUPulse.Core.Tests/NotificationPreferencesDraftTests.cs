@@ -394,4 +394,174 @@ public sealed class NotificationPreferencesDraftTests
         Assert.Null(validationError);
         Assert.False(Assert.IsType<NotificationPreferences>(preferences).IsEnabled);
     }
+
+    [Fact]
+    public void ThresholdTrackScalesAreFixedByKindAndIgnoreLegalBoundChanges()
+    {
+        var draft = new NotificationPreferencesDraft(Configured);
+        AssertTrackScale(draft.ResourceHigh, 1, 100);
+        AssertTrackScale(draft.ResourceClear, 0, 99);
+        AssertTrackScale(draft.QuotaLow, 0, 99);
+        AssertTrackScale(draft.QuotaClear, 1, 100);
+
+        draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "75");
+        Assert.Equal(75d, draft.ResourceHigh.SliderValue);
+        Assert.Equal(0d, draft.ResourceClear.Minimum);
+        Assert.Equal(74d, draft.ResourceClear.Maximum);
+        AssertTrackScale(draft.ResourceHigh, 1, 100);
+        AssertTrackScale(draft.ResourceClear, 0, 99);
+
+        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "10");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "16");
+        Assert.Equal(15d, draft.QuotaLow.Maximum);
+        Assert.Equal(11d, draft.QuotaClear.Minimum);
+        AssertTrackScale(draft.QuotaLow, 0, 99);
+        AssertTrackScale(draft.QuotaClear, 1, 100);
+    }
+
+    [Fact]
+    public void PartnerSliderMotionKeepsUnchangedPartnerValueAndEmitsNoSliderValueChange()
+    {
+        var draft = new NotificationPreferencesDraft(Configured);
+        draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "75");
+        var clearSliderValueEvents = 0;
+        draft.ResourceClear.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(NotificationThresholdDraft.SliderValue))
+            {
+                clearSliderValueEvents++;
+            }
+        };
+        Assert.Equal(70d, draft.ResourceClear.SliderValue);
+        Assert.Equal(74d, draft.ResourceClear.Maximum);
+
+        Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.ResourceHigh, 100));
+        Assert.Equal(70d, draft.ResourceClear.SliderValue);
+        Assert.Equal(99d, draft.ResourceClear.Maximum);
+        Assert.Equal(0, clearSliderValueEvents);
+
+        Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.ResourceHigh, 71));
+        Assert.Equal(70d, draft.ResourceClear.SliderValue);
+        Assert.Equal(70d, draft.ResourceClear.Maximum);
+        Assert.Equal(0, clearSliderValueEvents);
+        AssertTrackScale(draft.ResourceClear, 0, 99);
+    }
+
+    [Fact]
+    public void SingletonAndAlternatingEndpointMotionKeepFixedTrackScales()
+    {
+        var draft = new NotificationPreferencesDraft(Configured);
+        draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "100");
+        draft.SetThresholdText(NotificationThresholdKind.ResourceClear, "99");
+        Assert.True(draft.IsValid);
+        Assert.Equal(100d, draft.ResourceHigh.Minimum);
+        Assert.Equal(100d, draft.ResourceHigh.Maximum);
+        Assert.Equal(100d, draft.ResourceHigh.SliderValue);
+        AssertTrackScale(draft.ResourceHigh, 1, 100);
+        AssertTrackScale(draft.ResourceClear, 0, 99);
+
+        var highSliderValueEvents = 0;
+        draft.ResourceHigh.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(NotificationThresholdDraft.SliderValue))
+            {
+                highSliderValueEvents++;
+            }
+        };
+        for (var index = 0; index < 2; index++)
+        {
+            Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.ResourceClear, 0));
+            Assert.Equal(100d, draft.ResourceHigh.SliderValue);
+            Assert.Equal(0d, draft.ResourceClear.SliderValue);
+            Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.ResourceClear, 99));
+            Assert.Equal(100d, draft.ResourceHigh.SliderValue);
+            Assert.Equal(99d, draft.ResourceClear.SliderValue);
+        }
+
+        Assert.Equal(0, highSliderValueEvents);
+        AssertTrackScale(draft.ResourceHigh, 1, 100);
+        AssertTrackScale(draft.ResourceClear, 0, 99);
+
+        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "0");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "1");
+        Assert.True(draft.IsValid);
+        Assert.Equal(0d, draft.QuotaLow.Minimum);
+        Assert.Equal(0d, draft.QuotaLow.Maximum);
+        Assert.Equal(0d, draft.QuotaLow.SliderValue);
+        AssertTrackScale(draft.QuotaLow, 0, 99);
+        AssertTrackScale(draft.QuotaClear, 1, 100);
+    }
+
+    [Fact]
+    public void TypedCrossingAndBlankRecoveryKeepFixedTrackScales()
+    {
+        var draft = new NotificationPreferencesDraft(Configured);
+        draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "80");
+        draft.SetThresholdText(NotificationThresholdKind.ResourceClear, "85");
+        Assert.False(draft.IsValid);
+        Assert.Equal("80", draft.ResourceHigh.RawText);
+        Assert.Equal("85", draft.ResourceClear.RawText);
+        Assert.Equal(86d, draft.ResourceHigh.SliderValue);
+        Assert.Equal(79d, draft.ResourceClear.SliderValue);
+        AssertTrackScale(draft.ResourceHigh, 1, 100);
+        AssertTrackScale(draft.ResourceClear, 0, 99);
+
+        draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "86");
+        Assert.True(draft.IsValid);
+        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "");
+        Assert.False(draft.IsValid);
+        Assert.Equal(string.Empty, draft.QuotaLow.RawText);
+        Assert.True(draft.NormalizeThreshold(NotificationThresholdKind.QuotaLow));
+        Assert.True(draft.IsValid);
+        Assert.Equal("29", draft.QuotaLow.RawText);
+        Assert.Equal(29d, draft.QuotaLow.SliderValue);
+        AssertTrackScale(draft.QuotaLow, 0, 99);
+    }
+
+    [Fact]
+    public void DisabledResetAndReapplyKeepFixedTrackScales()
+    {
+        var draft = new NotificationPreferencesDraft(Configured);
+        draft.SetNotificationsEnabled(false);
+        AssertTrackScale(draft.ResourceHigh, 1, 100);
+        AssertTrackScale(draft.ResourceClear, 0, 99);
+        AssertTrackScale(draft.QuotaLow, 0, 99);
+        AssertTrackScale(draft.QuotaClear, 1, 100);
+
+        draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "95");
+        draft.ResetToDefaults();
+        Assert.False(draft.IsEnabled);
+        Assert.Equal("90", draft.ResourceHigh.RawText);
+        Assert.Equal("85", draft.ResourceClear.RawText);
+        Assert.Equal("10", draft.QuotaLow.RawText);
+        Assert.Equal("15", draft.QuotaClear.RawText);
+        Assert.Equal(90d, draft.ResourceHigh.SliderValue);
+        Assert.Equal(85d, draft.ResourceClear.SliderValue);
+        Assert.Equal(10d, draft.QuotaLow.SliderValue);
+        Assert.Equal(15d, draft.QuotaClear.SliderValue);
+        AssertTrackScale(draft.ResourceHigh, 1, 100);
+        AssertTrackScale(draft.ResourceClear, 0, 99);
+        AssertTrackScale(draft.QuotaLow, 0, 99);
+        AssertTrackScale(draft.QuotaClear, 1, 100);
+
+        draft.ResetToApplied(Configured);
+        Assert.True(draft.IsEnabled);
+        Assert.Equal("80", draft.ResourceHigh.RawText);
+        Assert.Equal("70", draft.ResourceClear.RawText);
+        Assert.Equal("20", draft.QuotaLow.RawText);
+        Assert.Equal("30", draft.QuotaClear.RawText);
+        AssertTrackScale(draft.ResourceHigh, 1, 100);
+        AssertTrackScale(draft.ResourceClear, 0, 99);
+        AssertTrackScale(draft.QuotaLow, 0, 99);
+        AssertTrackScale(draft.QuotaClear, 1, 100);
+    }
+
+    private static void AssertTrackScale(
+        NotificationThresholdDraft threshold,
+        double minimum,
+        double maximum)
+    {
+        Assert.Equal(minimum, threshold.TrackMinimum);
+        Assert.Equal(maximum, threshold.TrackMaximum);
+    }
 }

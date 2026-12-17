@@ -34,6 +34,21 @@ public sealed class NotificationPreferencesDraftTests
     }
 
     [Fact]
+    public void ThresholdAccessibleNamesCarryTheDisplayedUnit()
+    {
+        var draft = new NotificationPreferencesDraft(NotificationPreferences.Default);
+
+        Assert.Equal(NotificationThresholdKind.ResourceHigh, draft.ResourceHigh.Kind);
+        Assert.Equal(NotificationThresholdKind.ResourceClear, draft.ResourceClear.Kind);
+        Assert.Equal(NotificationThresholdKind.QuotaLow, draft.QuotaLow.Kind);
+        Assert.Equal(NotificationThresholdKind.QuotaClear, draft.QuotaClear.Kind);
+        Assert.EndsWith("percent", draft.ResourceHigh.AccessibleName, StringComparison.Ordinal);
+        Assert.EndsWith("percent", draft.ResourceClear.AccessibleName, StringComparison.Ordinal);
+        Assert.EndsWith("percent remaining", draft.QuotaLow.AccessibleName, StringComparison.Ordinal);
+        Assert.EndsWith("percent remaining", draft.QuotaClear.AccessibleName, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TextEntryStripsNonDigitsCapsIntrinsicBoundsAndAllowsTemporaryBlank()
     {
         var draft = new NotificationPreferencesDraft(Configured);

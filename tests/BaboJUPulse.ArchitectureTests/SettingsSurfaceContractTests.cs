@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml.Linq;
 
 namespace BaboJUPulse.ArchitectureTests;
@@ -348,6 +349,42 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
+    public void ThresholdTemplateUsesOneChromeIntegratedUnitAndInsetFocus()
+    {
+        var style = FindStyle(LoadSettingsStyles(), "SettingsThresholdTextBox");
+        var template = StyleTemplate(style);
+
+        AssertThresholdStyle(style);
+        var chrome = AssertThresholdChrome(template);
+        AssertThresholdSuffix(chrome, template);
+        AssertThresholdFocus(template, chrome);
+    }
+
+    [Fact]
+    public void ThresholdRowsUseStarLabelAutoEditorAndNoNestedUnitBox()
+    {
+        var document = LoadSettingsDialog();
+        var xaml = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml");
+        Assert.DoesNotContain("SettingsThresholdUnit", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Text=\"%\"", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Text=\"% left\"", xaml, StringComparison.Ordinal);
+
+        Assert.Equal(4, document.Descendants().Count(element =>
+            element.Name.LocalName == "TextBox"
+            && (element.Attribute("Style")?.Value.Contains("SettingsThresholdTextBox", StringComparison.Ordinal) ?? false)));
+        foreach (var name in new[]
+                 {
+                     "ResourceHighTextBox",
+                     "ResourceClearTextBox",
+                     "QuotaLowTextBox",
+                     "QuotaClearTextBox",
+                 })
+        {
+            AssertThresholdRow(document, name);
+        }
+    }
+
+    [Fact]
     public void SettingsStylesReplaceProtrudingFocusRingsWithInBoundsGeometry()
     {
         var styles = LoadSettingsStyles();
@@ -494,6 +531,164 @@ public sealed class SettingsSurfaceContractTests
             "IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType={x:Type Border}}",
             TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml"),
             StringComparison.Ordinal);
+    }
+
+    private static void AssertThresholdStyle(XElement style)
+    {
+        Assert.DoesNotContain(
+            style.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "Width");
+        Assert.Contains(
+            style.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "Height"
+                && setter.Attribute("Value")?.Value == "26");
+        Assert.Contains(
+            style.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "MinHeight"
+                && setter.Attribute("Value")?.Value == "26");
+        var invalid = style.Elements()
+            .Single(element => element.Name.LocalName == "Style.Triggers")
+            .Elements().Single(element => element.Name.LocalName == "DataTrigger");
+        Assert.Equal("{Binding IsInvalid}", invalid.Attribute("Binding")?.Value);
+        AssertHasSetter(invalid, null, "BorderBrush", "{DynamicResource Brush.Status.Caution.Fill}");
+        AssertHasSetter(invalid, null, "Background", "{DynamicResource Brush.Status.Caution.Background}");
+        AssertHasSetter(invalid, null, "Foreground", "{DynamicResource Brush.Status.Caution.Foreground}");
+    }
+
+    private static XElement AssertThresholdChrome(XElement template)
+    {
+        var border = Assert.Single(template.Descendants()
+, element => element.Name.LocalName == "Border");
+        Assert.Equal("Chrome", Named(border));
+        Assert.Equal("{StaticResource Radius.Control}", border.Attribute("CornerRadius")?.Value);
+        Assert.Equal("{TemplateBinding Background}", border.Attribute("Background")?.Value);
+        Assert.Equal("{TemplateBinding BorderBrush}", border.Attribute("BorderBrush")?.Value);
+        Assert.Equal("{TemplateBinding BorderThickness}", border.Attribute("BorderThickness")?.Value);
+        Assert.DoesNotContain(
+            template.Descendants(),
+            element => element.Name.LocalName == "StackPanel");
+
+        var grid = border.Elements().Single(element => element.Name.LocalName == "Grid");
+        var columns = grid.Elements()
+            .Single(element => element.Name.LocalName == "Grid.ColumnDefinitions")
+            .Elements().ToArray();
+        Assert.Equal(2, columns.Length);
+        Assert.Equal("*", columns[0].Attribute("Width")?.Value);
+        var minWidth = int.Parse(columns[0].Attribute("MinWidth")?.Value ?? "0", CultureInfo.InvariantCulture);
+        Assert.InRange(minWidth, 34, 40);
+        Assert.Equal("Auto", columns[1].Attribute("Width")?.Value);
+
+        var host = grid.Elements().Single(element => Named(element) == "PART_ContentHost");
+        Assert.Equal("ScrollViewer", host.Name.LocalName);
+        Assert.Equal("0", host.Attribute("Grid.Column")?.Value);
+        Assert.Equal("False", host.Attribute("Focusable")?.Value);
+        Assert.Equal("Hidden", host.Attribute("HorizontalScrollBarVisibility")?.Value);
+        Assert.Equal("Hidden", host.Attribute("VerticalScrollBarVisibility")?.Value);
+        Assert.Empty(host.Elements());
+        return border;
+    }
+
+    private static void AssertThresholdSuffix(XElement chrome, XElement template)
+    {
+        var grid = chrome.Elements().Single(element => element.Name.LocalName == "Grid");
+        var suffix = grid.Elements().Single(element => Named(element) == "UnitSuffix");
+        Assert.Equal("TextBlock", suffix.Name.LocalName);
+        Assert.Equal("1", suffix.Attribute("Grid.Column")?.Value);
+        Assert.Equal("False", suffix.Attribute("IsHitTestVisible")?.Value);
+        Assert.Equal("False", suffix.Attribute("Focusable")?.Value);
+        Assert.Null(suffix.Attribute("AutomationProperties.Name"));
+        var suffixStyle = suffix.Elements()
+            .Single(element => element.Name.LocalName == "TextBlock.Style")
+            .Elements().Single(element => element.Name.LocalName == "Style");
+        var setters = suffixStyle.Elements()
+            .Where(element => element.Name.LocalName == "Setter")
+            .ToArray();
+        Assert.Contains(setters, setter => setter.Attribute("Property")?.Value == "Text"
+            && setter.Attribute("Value")?.Value == "%");
+        var triggers = suffixStyle.Elements()
+            .Single(element => element.Name.LocalName == "Style.Triggers")
+            .Elements().Where(element => element.Name.LocalName == "DataTrigger").ToArray();
+        Assert.Equal(2, triggers.Count(trigger =>
+            trigger.Attribute("Binding")?.Value == "{Binding Kind}"
+            && trigger.Attribute("Value")?.Value is "QuotaLow" or "QuotaClear"
+            && trigger.Elements().Any(setter =>
+                setter.Attribute("Property")?.Value == "Text"
+                && setter.Attribute("Value")?.Value == "% left")));
+        Assert.DoesNotContain(
+            triggers,
+            trigger => (trigger.Attribute("Binding")?.Value ?? string.Empty)
+                .Contains("RawText", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            template.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => (setter.Attribute("Property")?.Value ?? string.Empty)
+                == "Text" && setter.Attribute("TargetName")?.Value == "PART_ContentHost");
+    }
+
+    private static void AssertThresholdFocus(XElement template, XElement chrome)
+    {
+        var templateRoot = template.Elements().First(element => element.Name.LocalName == "Grid");
+        var baseline = templateRoot.Elements().Single(element => Named(element) == "FocusBaseline");
+        Assert.Equal("False", baseline.Attribute("IsHitTestVisible")?.Value);
+        Assert.Equal("Collapsed", baseline.Attribute("Visibility")?.Value);
+        Assert.Equal("{DynamicResource Brush.Border.Focus}", baseline.Attribute("Fill")?.Value);
+        Assert.DoesNotContain("-", baseline.Attribute("Margin")?.Value ?? string.Empty, StringComparison.Ordinal);
+
+        var triggers = template.Elements()
+            .Single(element => element.Name.LocalName == "ControlTemplate.Triggers")
+            .Elements().ToArray();
+        var focusTrigger = triggers.Single(trigger =>
+            trigger.Name.LocalName == "Trigger"
+            && trigger.Attribute("Property")?.Value == "IsKeyboardFocused");
+        AssertHasSetter(focusTrigger, "FocusBaseline", "Visibility", "Visible");
+        Assert.Contains(
+            triggers,
+            trigger => trigger.Name.LocalName == "MultiDataTrigger"
+                && trigger.Descendants().Any(condition =>
+                    condition.Attribute("Binding")?.Value
+                        == "{Binding IsKeyboardFocused, RelativeSource={RelativeSource TemplatedParent}}"));
+        var disabled = triggers.Last();
+        Assert.Equal("Trigger", disabled.Name.LocalName);
+        Assert.Equal("IsEnabled", disabled.Attribute("Property")?.Value);
+        AssertHasSetter(disabled, "Chrome", "Background", "{DynamicResource Brush.Surface.SubtleFill}");
+        AssertHasSetter(disabled, "Chrome", "BorderBrush", "{DynamicResource Brush.Border.Hairline}");
+        AssertHasSetter(disabled, "FocusBaseline", "Visibility", "Collapsed");
+        Assert.Equal("{TemplateBinding Background}", chrome.Attribute("Background")?.Value);
+    }
+
+    private static void AssertThresholdRow(XDocument document, string textBoxName)
+    {
+        var textBox = document.Descendants().Single(element => Named(element) == textBoxName);
+        Assert.Null(textBox.Attribute("Width"));
+        Assert.Contains("RawText", textBox.Attribute("Text")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains("AccessibleName", textBox.Attribute("AutomationProperties.Name")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains("HelpText", textBox.Attribute("AutomationProperties.HelpText")?.Value ?? string.Empty, StringComparison.Ordinal);
+
+        var editor = textBox.Parent;
+        Assert.NotNull(editor);
+        Assert.Equal("StackPanel", editor.Name.LocalName);
+        Assert.Equal("1", editor.Attribute("Grid.Column")?.Value);
+        Assert.Contains("6,0,0,0", editor.Attribute("Margin")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            editor.Descendants(),
+            element => element.Name.LocalName == "TextBlock");
+        Assert.Contains(
+            editor.Elements(),
+            element => element.Name.LocalName == "Path"
+                && element.Attribute("Visibility")?.Value
+                    == "{Binding IsInvalid, Converter={StaticResource BooleanToVisibilityConverter}}");
+
+        var row = editor.Parent;
+        Assert.NotNull(row);
+        Assert.Equal("Grid", row.Name.LocalName);
+        var columns = row.Elements()
+            .Single(element => element.Name.LocalName == "Grid.ColumnDefinitions")
+            .Elements().ToArray();
+        Assert.Equal(2, columns.Length);
+        Assert.Equal("*", columns[0].Attribute("Width")?.Value);
+        Assert.Equal("Auto", columns[1].Attribute("Width")?.Value);
+        var label = row.Elements().Single(element => element.Name.LocalName == "TextBlock");
+        Assert.Equal("0", label.Attribute("Grid.Column")?.Value);
+        Assert.Equal("{Binding TooltipText}", label.Attribute("ToolTip")?.Value);
     }
 
     private static void AssertSwitchBoundsAndThumb(XElement style, XElement root)

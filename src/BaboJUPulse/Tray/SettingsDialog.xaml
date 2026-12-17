@@ -474,12 +474,18 @@
                           <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Height="26">
-                          <TextBlock Text="Alert at or above"
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="0"
+                                     Text="Alert at or above"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
                                      ToolTip="{Binding TooltipText}" />
-                          <StackPanel Orientation="Horizontal"
-                                      HorizontalAlignment="Right"
+                          <StackPanel Grid.Column="1"
+                                      Orientation="Horizontal"
+                                      Margin="6,0,0,0"
                                       VerticalAlignment="Center">
                             <Path Data="{StaticResource Icon.Warning}"
                                   Style="{StaticResource PulseIconPath}"
@@ -490,22 +496,13 @@
                                   Visibility="{Binding IsInvalid, Converter={StaticResource BooleanToVisibilityConverter}}"
                                   ToolTip="{Binding ValidationMessage}"
                                   AutomationProperties.Name="{Binding ValidationMessage}" />
-                            <Border BorderBrush="{DynamicResource Brush.Border.Control}"
-                                    BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Control}"
-                                    Background="{DynamicResource Brush.Surface.Card}"
-                                    Padding="0,0,4,0">
-                              <StackPanel Orientation="Horizontal">
-                                <TextBox x:Name="ResourceHighTextBox"
-                                         Style="{StaticResource SettingsThresholdTextBox}"
-                                         Text="{Binding RawText, Mode=OneWay}"
-                                         IsEnabled="{Binding DataContext.Notifications.ResourceThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                         ToolTip="{Binding HelpText}"
-                                         AutomationProperties.Name="{Binding AccessibleName}"
-                                         AutomationProperties.HelpText="{Binding HelpText}" />
-                                <TextBlock Text="%" Style="{StaticResource SettingsThresholdUnit}" />
-                              </StackPanel>
-                            </Border>
+                              <TextBox x:Name="ResourceHighTextBox"
+                                       Style="{StaticResource SettingsThresholdTextBox}"
+                                       Text="{Binding RawText, Mode=OneWay}"
+                                       IsEnabled="{Binding DataContext.Notifications.ResourceThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                       ToolTip="{Binding HelpText}"
+                                       AutomationProperties.Name="{Binding AccessibleName}"
+                                       AutomationProperties.HelpText="{Binding HelpText}" />
                           </StackPanel>
                         </Grid>
                         <Slider x:Name="ResourceHighSlider"
@@ -532,12 +529,18 @@
                           <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Height="26">
-                          <TextBlock Text="Clear at or below"
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="0"
+                                     Text="Clear at or below"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
                                      ToolTip="{Binding TooltipText}" />
-                          <StackPanel Orientation="Horizontal"
-                                      HorizontalAlignment="Right"
+                          <StackPanel Grid.Column="1"
+                                      Orientation="Horizontal"
+                                      Margin="6,0,0,0"
                                       VerticalAlignment="Center">
                             <Path Data="{StaticResource Icon.Warning}"
                                   Style="{StaticResource PulseIconPath}"
@@ -548,22 +551,13 @@
                                   Visibility="{Binding IsInvalid, Converter={StaticResource BooleanToVisibilityConverter}}"
                                   ToolTip="{Binding ValidationMessage}"
                                   AutomationProperties.Name="{Binding ValidationMessage}" />
-                            <Border BorderBrush="{DynamicResource Brush.Border.Control}"
-                                    BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Control}"
-                                    Background="{DynamicResource Brush.Surface.Card}"
-                                    Padding="0,0,4,0">
-                              <StackPanel Orientation="Horizontal">
-                                <TextBox x:Name="ResourceClearTextBox"
-                                         Style="{StaticResource SettingsThresholdTextBox}"
-                                         Text="{Binding RawText, Mode=OneWay}"
-                                         IsEnabled="{Binding DataContext.Notifications.ResourceThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                         ToolTip="{Binding HelpText}"
-                                         AutomationProperties.Name="{Binding AccessibleName}"
-                                         AutomationProperties.HelpText="{Binding HelpText}" />
-                                <TextBlock Text="%" Style="{StaticResource SettingsThresholdUnit}" />
-                              </StackPanel>
-                            </Border>
+                              <TextBox x:Name="ResourceClearTextBox"
+                                       Style="{StaticResource SettingsThresholdTextBox}"
+                                       Text="{Binding RawText, Mode=OneWay}"
+                                       IsEnabled="{Binding DataContext.Notifications.ResourceThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                       ToolTip="{Binding HelpText}"
+                                       AutomationProperties.Name="{Binding AccessibleName}"
+                                       AutomationProperties.HelpText="{Binding HelpText}" />
                           </StackPanel>
                         </Grid>
                         <Slider x:Name="ResourceClearSlider"
@@ -674,12 +668,18 @@
                           <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Height="26">
-                          <TextBlock Text="Alert at or below"
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="0"
+                                     Text="Alert at or below"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
                                      ToolTip="{Binding TooltipText}" />
-                          <StackPanel Orientation="Horizontal"
-                                      HorizontalAlignment="Right"
+                          <StackPanel Grid.Column="1"
+                                      Orientation="Horizontal"
+                                      Margin="6,0,0,0"
                                       VerticalAlignment="Center">
                             <Path Data="{StaticResource Icon.Warning}"
                                   Style="{StaticResource PulseIconPath}"
@@ -690,22 +690,13 @@
                                   Visibility="{Binding IsInvalid, Converter={StaticResource BooleanToVisibilityConverter}}"
                                   ToolTip="{Binding ValidationMessage}"
                                   AutomationProperties.Name="{Binding ValidationMessage}" />
-                            <Border BorderBrush="{DynamicResource Brush.Border.Control}"
-                                    BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Control}"
-                                    Background="{DynamicResource Brush.Surface.Card}"
-                                    Padding="0,0,4,0">
-                              <StackPanel Orientation="Horizontal">
-                                <TextBox x:Name="QuotaLowTextBox"
-                                         Style="{StaticResource SettingsThresholdTextBox}"
-                                         Text="{Binding RawText, Mode=OneWay}"
-                                         IsEnabled="{Binding DataContext.Notifications.QuotaThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                         ToolTip="{Binding HelpText}"
-                                         AutomationProperties.Name="{Binding AccessibleName}"
-                                         AutomationProperties.HelpText="{Binding HelpText}" />
-                                <TextBlock Text="% left" Style="{StaticResource SettingsThresholdUnit}" />
-                              </StackPanel>
-                            </Border>
+                              <TextBox x:Name="QuotaLowTextBox"
+                                       Style="{StaticResource SettingsThresholdTextBox}"
+                                       Text="{Binding RawText, Mode=OneWay}"
+                                       IsEnabled="{Binding DataContext.Notifications.QuotaThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                       ToolTip="{Binding HelpText}"
+                                       AutomationProperties.Name="{Binding AccessibleName}"
+                                       AutomationProperties.HelpText="{Binding HelpText}" />
                           </StackPanel>
                         </Grid>
                         <Slider x:Name="QuotaLowSlider"
@@ -732,12 +723,18 @@
                           <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <Grid Grid.Row="0" Height="26">
-                          <TextBlock Text="Clear at or above"
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="0"
+                                     Text="Clear at or above"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
                                      ToolTip="{Binding TooltipText}" />
-                          <StackPanel Orientation="Horizontal"
-                                      HorizontalAlignment="Right"
+                          <StackPanel Grid.Column="1"
+                                      Orientation="Horizontal"
+                                      Margin="6,0,0,0"
                                       VerticalAlignment="Center">
                             <Path Data="{StaticResource Icon.Warning}"
                                   Style="{StaticResource PulseIconPath}"
@@ -748,22 +745,13 @@
                                   Visibility="{Binding IsInvalid, Converter={StaticResource BooleanToVisibilityConverter}}"
                                   ToolTip="{Binding ValidationMessage}"
                                   AutomationProperties.Name="{Binding ValidationMessage}" />
-                            <Border BorderBrush="{DynamicResource Brush.Border.Control}"
-                                    BorderThickness="1"
-                                    CornerRadius="{StaticResource Radius.Control}"
-                                    Background="{DynamicResource Brush.Surface.Card}"
-                                    Padding="0,0,4,0">
-                              <StackPanel Orientation="Horizontal">
-                                <TextBox x:Name="QuotaClearTextBox"
-                                         Style="{StaticResource SettingsThresholdTextBox}"
-                                         Text="{Binding RawText, Mode=OneWay}"
-                                         IsEnabled="{Binding DataContext.Notifications.QuotaThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
-                                         ToolTip="{Binding HelpText}"
-                                         AutomationProperties.Name="{Binding AccessibleName}"
-                                         AutomationProperties.HelpText="{Binding HelpText}" />
-                                <TextBlock Text="% left" Style="{StaticResource SettingsThresholdUnit}" />
-                              </StackPanel>
-                            </Border>
+                              <TextBox x:Name="QuotaClearTextBox"
+                                       Style="{StaticResource SettingsThresholdTextBox}"
+                                       Text="{Binding RawText, Mode=OneWay}"
+                                       IsEnabled="{Binding DataContext.Notifications.QuotaThresholdsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                                       ToolTip="{Binding HelpText}"
+                                       AutomationProperties.Name="{Binding AccessibleName}"
+                                       AutomationProperties.HelpText="{Binding HelpText}" />
                           </StackPanel>
                         </Grid>
                         <Slider x:Name="QuotaClearSlider"

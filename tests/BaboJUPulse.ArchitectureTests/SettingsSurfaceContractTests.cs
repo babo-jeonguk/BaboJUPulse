@@ -352,8 +352,18 @@ public sealed class SettingsSurfaceContractTests
         Assert.DoesNotContain("RequestExplicitCancel", closeClick, StringComparison.Ordinal);
         Assert.Contains("_dialog.RequestExplicitCancel()", cancelClick, StringComparison.Ordinal);
         Assert.DoesNotContain("CloseDialog", controllers, StringComparison.Ordinal);
-        SettingsBindingSyntax.AssertSingleEventSubscription(controllers, "dialog.CloseButton.Click", "OnCloseClick");
-        SettingsBindingSyntax.AssertSingleEventSubscription(controllers, "dialog.CancelButton.Click", "OnCancelClick");
+        SettingsBindingSyntax.AssertSingleEventSubscription(
+            controllers,
+            "SettingsDialogActionController",
+            "SettingsDialogActionController",
+            "dialog.CloseButton.Click",
+            "OnCloseClick");
+        SettingsBindingSyntax.AssertSingleEventSubscription(
+            controllers,
+            "SettingsDialogActionController",
+            "SettingsDialogActionController",
+            "dialog.CancelButton.Click",
+            "OnCancelClick");
         Assert.DoesNotContain("RevertToApplied", controllers, StringComparison.Ordinal);
         Assert.DoesNotContain("_restoreAccountOrderPreview", controllers, StringComparison.Ordinal);
         Assert.DoesNotContain("Changes discarded.", controllers, StringComparison.Ordinal);
@@ -372,11 +382,25 @@ public sealed class SettingsSurfaceContractTests
         var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
         CloseContractSyntax.AssertSettingsWindowEscFlow(input);
         Assert.DoesNotContain("if (!_isBusy())", MethodBody(input, "OnWindowPreviewKeyDown"), StringComparison.Ordinal);
-        SettingsBindingSyntax.AssertSingleEventSubscription(input, "dialog.PreviewKeyDown", "handler.OnWindowPreviewKeyDown");
+        SettingsBindingSyntax.AssertSingleEventSubscription(
+            input,
+            "SettingsDialogWindowInput",
+            "Attach",
+            "dialog.PreviewKeyDown",
+            "handler.OnWindowPreviewKeyDown");
 
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
-        SettingsBindingSyntax.AssertSingleEventSubscription(view, "dialog.Closing", "OnClosing");
-        SettingsBindingSyntax.AssertConstructorInvokes(view, "SettingsDialogView", "AttachWindow");
+        SettingsBindingSyntax.AssertSingleEventSubscription(
+            view,
+            "SettingsDialogView",
+            "AttachWindow",
+            "dialog.Closing",
+            "OnClosing");
+        SettingsWiringSyntax.AssertConstructorInvokes(
+            view,
+            "SettingsDialogView",
+            "AttachWindow",
+            "dialog");
         var closing = MethodBody(view, "OnClosing");
         AssertOrdered(closing, "_account.ResetDrag();", "_thresholds.CancelActivePointerGesture();");
         AssertOrdered(closing, "_thresholds.CancelActivePointerGesture();", "e.Cancel = _close.RequestWindowDismiss();");
@@ -461,12 +485,15 @@ public sealed class SettingsSurfaceContractTests
         var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
         var onApply = MethodBody(coordinator, "OnApplyRequested");
         Assert.Contains("draft = _activeDraft;", onApply, StringComparison.Ordinal);
-        Assert.Contains("if (!draft.CanApply)", onApply, StringComparison.Ordinal);
-        _ = CloseContractSyntax.AssertIfReturnsOnly(coordinator, "OnApplyRequested", "!draft.CanApply");
-        AssertOrdered(onApply, "if (!draft.CanApply)", "dialog = _activeDialog;");
-        AssertOrdered(onApply, "if (!draft.CanApply)", "_applyActive = true;");
-        AssertOrdered(onApply, "if (!draft.CanApply)", "_workGate.TryEnter()");
-        AssertOrdered(onApply, "if (!draft.CanApply)", "!dialog.TryBeginBusy()");
+        SettingsGuardSyntax.AssertDirectGuardDominatesEffects(
+            coordinator,
+            "OnApplyRequested",
+            "draft=_activeDraft",
+            "!draft.CanApply",
+            "dialog=_activeDialog",
+            "_applyActive=true",
+            "_workGate.TryEnter()",
+            "dialog.TryBeginBusy()");
         Assert.DoesNotContain("dialog.Close()", onApply, StringComparison.Ordinal);
         Assert.DoesNotContain("Close()", onApply, StringComparison.Ordinal);
         Assert.Contains("if (busy && !_workGate.IsStopping && IsActiveDialog(dialog))", onApply, StringComparison.Ordinal);
@@ -637,6 +664,9 @@ public sealed class SettingsSurfaceContractTests
             StringComparison.Ordinal);
 
         var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogCloseController.cs");
+        Assert.DoesNotContain("NormalizeThreshold", close, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetThresholdText", close, StringComparison.Ordinal);
+        Assert.DoesNotContain("NormalizeThreshold", view, StringComparison.Ordinal);
         Assert.Contains("internal bool IsWindowDismissalPending =>", close, StringComparison.Ordinal);
         AssertContainsAll(
             close,
@@ -646,8 +676,20 @@ public sealed class SettingsSurfaceContractTests
             "SettingsCloseState.AuthorizedClose or",
             "SettingsCloseState.Stopping or",
             "SettingsCloseState.Closed");
-        SettingsBindingSyntax.AssertSingleEventSubscription(close, "dialog.PreviewKeyDown", "OnWindowInput", expectedHandlerTotal: 2);
-        SettingsBindingSyntax.AssertSingleEventSubscription(close, "dialog.PreviewMouseDown", "OnWindowInput", expectedHandlerTotal: 2);
+        SettingsBindingSyntax.AssertSingleEventSubscription(
+            close,
+            "SettingsDialogCloseController",
+            "SettingsDialogCloseController",
+            "dialog.PreviewKeyDown",
+            "OnWindowInput",
+            expectedHandlerTotal: 2);
+        SettingsBindingSyntax.AssertSingleEventSubscription(
+            close,
+            "SettingsDialogCloseController",
+            "SettingsDialogCloseController",
+            "dialog.PreviewMouseDown",
+            "OnWindowInput",
+            expectedHandlerTotal: 2);
         var input = MethodBody(close, "OnWindowInput");
         Assert.Contains("_inputEpoch++;", input, StringComparison.Ordinal);
         Assert.Contains("ChangedButton: MouseButton.Left", input, StringComparison.Ordinal);
@@ -680,6 +722,29 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("newSettingsDialogCloseController(dialog,draft,promptHost,()=>_busy)", compactView, StringComparison.Ordinal);
         Assert.Contains("if(_busy||!_close.CanBeginBusy)", compactView, StringComparison.Ordinal);
         Assert.Contains("_close.RequestExplicitCancel()", compactView, StringComparison.Ordinal);
+        SettingsWiringSyntax.AssertConstructorCreatesObject(
+            view,
+            "SettingsDialogView",
+            "SettingsDialogCloseController",
+            "_close",
+            "dialog");
+        SettingsWiringSyntax.AssertConstructorCreatesObject(
+            view,
+            "SettingsDialogView",
+            "SettingsDialogThresholdController",
+            "_thresholds",
+            "dialog");
+        SettingsWiringSyntax.AssertConstructorCreatesObject(
+            view,
+            "SettingsDialogView",
+            "SettingsDialogActionController",
+            "_",
+            "dialog");
+        SettingsWiringSyntax.AssertConstructorInvokes(
+            view,
+            "SettingsDialogView",
+            "SettingsDialogWindowInput.Attach",
+            "dialog");
 
         var dialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml.cs");
         Assert.Contains("ArgumentNullException.ThrowIfNull(promptHost);", dialog, StringComparison.Ordinal);
@@ -704,8 +769,8 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("lock (_gate)", focus, StringComparison.Ordinal);
         Assert.Contains("promptHost.FocusActivePrompt()", focus, StringComparison.Ordinal);
         AssertOrdered(focus, "promptHost.FocusActivePrompt()", "SettingsDialogWindowInput.Focus(dialog)");
-        SettingsBindingSyntax.AssertInvocationNotInsideLock(coordinator, "FocusActiveDialog", "FocusActivePrompt");
-        SettingsBindingSyntax.AssertInvocationNotInsideLock(coordinator, "FocusActiveDialog", "Focus");
+        SettingsGuardSyntax.AssertInvocationNotInsideLock(coordinator, "FocusActiveDialog", "FocusActivePrompt");
+        SettingsGuardSyntax.AssertInvocationNotInsideLock(coordinator, "FocusActiveDialog", "Focus");
 
         var shutdown = MethodBody(coordinator, "CloseDialogForShutdown");
         AssertOrdered(shutdown, "_viewModel.AccountList.ClearAccountOrderPreview();", "dialog.CloseForShutdown();");
@@ -723,7 +788,7 @@ public sealed class SettingsSurfaceContractTests
         AssertOrdered(show, "_activePrompt = prompt;", "try");
         AssertOrdered(show, "return prompt.ShowDialog();", "_activePrompt = null;");
         Assert.Contains("finally", show, StringComparison.Ordinal);
-        SettingsBindingSyntax.AssertInvocationNotInsideLock(host, "TryShow", "ShowDialog");
+        SettingsGuardSyntax.AssertInvocationNotInsideLock(host, "TryShow", "ShowDialog");
 
         var focus = MethodBody(host, "FocusActivePrompt");
         Assert.Contains("prompt is null || !prompt.IsVisible || prompt.Dispatcher.HasShutdownStarted", focus, StringComparison.Ordinal);
@@ -1123,10 +1188,9 @@ public sealed class SettingsSurfaceContractTests
         var pending = AssertFooterGeometryAndLabel(document, footer);
         Assert.Equal("Restore defaults", reset.Attribute("Content")?.Value);
         Assert.Equal("Restore default settings", reset.Attribute("AutomationProperties.Name")?.Value);
-        Assert.Contains(
-            "Apply removes saved overrides where available.",
-            ToolTipContent(reset) ?? string.Empty,
-            StringComparison.Ordinal);
+        Assert.Equal(
+            "Restore defaults: account order reset, notifications off; resource 90 / 85; quota 10 / 15; Start with Windows off. Apply removes saved overrides where available.",
+            ToolTipContent(reset));
         var actions = AssertFooterActions(document, footer, reset, pending);
         Assert.Equal(
             1,

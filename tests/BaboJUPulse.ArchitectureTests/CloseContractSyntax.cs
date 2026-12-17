@@ -26,6 +26,7 @@ internal static class CloseContractSyntax
     internal static void AssertIfReturnsOnly(IfStatementSyntax ifStatement, string conditionCompact)
     {
         Assert.Equal(conditionCompact, SettingsContractSyntax.Compact(ifStatement.Condition));
+        Assert.Null(ifStatement.Else);
         var statements = ifStatement.Statement is BlockSyntax block
             ? block.Statements.ToArray()
             : [ifStatement.Statement];
@@ -58,6 +59,11 @@ internal static class CloseContractSyntax
         var trueAssignment = Assert.Single(trueAssignments);
         var falseAssignment = Assert.Single(falseAssignments);
         Assert.Equal(2, assignments.Length);
+        Assert.True(trueAssignment.IsKind(SyntaxKind.SimpleAssignmentExpression));
+        Assert.True(falseAssignment.IsKind(SyntaxKind.SimpleAssignmentExpression));
+        Assert.DoesNotContain(
+            root.DescendantNodes().OfType<IdentifierNameSyntax>(),
+            identifier => identifier.Identifier.ValueText == "OnDiscardClick");
 
         var discard = SettingsContractSyntax.FindMethod(root, "OnDiscardClick");
         var decline = SettingsContractSyntax.FindMethod(root, "Decline");
@@ -103,13 +109,14 @@ internal static class CloseContractSyntax
 
         var escapeIf = Assert.IsType<IfStatementSyntax>(body.Statements[1]);
         Assert.Equal("e.Key==Key.Escape", SettingsContractSyntax.Compact(escapeIf.Condition));
+        Assert.Null(escapeIf.Else);
         AssertEscapeBody(method, Assert.IsType<BlockSyntax>(escapeIf.Statement));
     }
 
     private static void AssertEscapeBody(MethodDeclarationSyntax method, BlockSyntax escapeBody)
     {
         var statements = escapeBody.Statements;
-        Assert.True(statements.Count >= 6);
+        Assert.Equal(6, statements.Count);
         AssertHandledAssignment(Assert.IsType<ExpressionStatementSyntax>(statements[0]));
         AssertNoFalseHandledAssignment(method);
         AssertIfReturnsOnly(
@@ -152,6 +159,7 @@ internal static class CloseContractSyntax
     private static void AssertHandledAssignment(ExpressionStatementSyntax statement)
     {
         var handled = Assert.IsType<AssignmentExpressionSyntax>(statement.Expression);
+        Assert.True(handled.IsKind(SyntaxKind.SimpleAssignmentExpression));
         Assert.Equal("e.Handled", SettingsContractSyntax.Compact(handled.Left));
         Assert.True(TryGetBooleanLiteral(handled.Right, out var handledValue) && handledValue);
     }

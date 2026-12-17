@@ -313,11 +313,9 @@ public sealed class DialogVisualContractTests
         Assert.Equal("True", apply.Attribute("ToolTipService.ShowOnDisabled")?.Value);
 
         var reset = Owner(dialog, "ResetButton");
-        Assert.StartsWith(
-            "Restore defaults: account order reset, notifications off; resource 90 / 85; quota 10 / 15;",
-            ToolTipContent(reset),
-            StringComparison.Ordinal);
-        Assert.Contains("Apply removes saved overrides where available.", ToolTipContent(reset), StringComparison.Ordinal);
+        Assert.Equal(
+            "Restore defaults: account order reset, notifications off; resource 90 / 85; quota 10 / 15; Start with Windows off. Apply removes saved overrides where available.",
+            ToolTipContent(reset));
 
         var pending = Owner(dialog, "PendingChangesText");
         Assert.Equal(
@@ -337,12 +335,9 @@ public sealed class DialogVisualContractTests
             BoundToolTip("Startup.HelpText"),
             ToolTipContent(TextOwner(dialog, "Launch automatically at sign-in")));
 
-        var notifications = ToolTipContent(TextOwner(dialog, "Notifications"));
-        Assert.StartsWith(
-            "Local notifications on this PC. To use them, choose Enable notifications, then enable a category and set thresholds.",
-            notifications,
-            StringComparison.Ordinal);
-        Assert.Contains("never a provider request", notifications, StringComparison.Ordinal);
+        Assert.Equal(
+            "Local notifications on this PC. To use them, choose Enable notifications, then enable a category and set thresholds. Off by default and never a provider request. Uses generic provider and metric labels; never includes aliases, IDs, tokens, paths, or payloads. Windows quiet time is respected; no history is kept and suppressed or failed alerts are not retried. Defaults: resource 90 / 85, quota 10 / 15; sustained ~30 s; five-minute per-condition repeat after rearm; at most one submission per 30 s.",
+            ToolTipContent(TextOwner(dialog, "Notifications")));
     }
 
     private static XElement Owner(XDocument document, string name) =>
@@ -499,6 +494,12 @@ public sealed class DialogVisualContractTests
 
         var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDiscardDialog.xaml.cs");
         CloseContractSyntax.AssertDiscardDialogConsentFlow(source);
+        SettingsBindingSyntax.AssertSingleEventSubscription(
+            source,
+            "SettingsDiscardDialog",
+            "SettingsDiscardDialog",
+            "PreviewKeyDown",
+            "OnPreviewKeyDown");
         Assert.Contains("internal bool FocusDefaultAction() => KeepEditingButton.Focus();", source, StringComparison.Ordinal);
         Assert.Contains("KeepEditingButton.Focus();", SettingsContractSyntax.MethodBody(source, "OnLoaded"), StringComparison.Ordinal);
     }

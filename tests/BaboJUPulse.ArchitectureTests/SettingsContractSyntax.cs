@@ -46,7 +46,10 @@ internal static class SettingsContractSyntax
     internal static string Compact(SyntaxNode? node) =>
         node is null
             ? string.Empty
-            : string.Concat(node.WithoutTrivia().ToFullString().Where(character => !char.IsWhiteSpace(character)));
+            : string.Concat(
+                node.DescendantTokens(descendIntoTrivia: false)
+                    .SelectMany(token => token.Text)
+                    .Where(character => !char.IsWhiteSpace(character)));
 
     private static void AssertApplyCoreReturnsPreflight(string coordinatorSource)
     {

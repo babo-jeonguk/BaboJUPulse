@@ -160,6 +160,36 @@ public sealed class SettingsClosePolicyTests
         Assert.True(blank.IsValid);
     }
 
+    [Fact]
+    public void DismissalPreservesRawTransientDraftWhileExplicitFocusLossNormalizes()
+    {
+        var keepEditing = new NotificationPreferencesDraft(EnabledNotifications());
+        keepEditing.SetThresholdText(NotificationThresholdKind.ResourceHigh, "0");
+        Assert.Equal("0", keepEditing.ResourceHigh.RawText);
+        Assert.True(keepEditing.IsDirty);
+        Assert.False(keepEditing.IsValid);
+
+        var blankKeepEditing = new NotificationPreferencesDraft(EnabledNotifications());
+        blankKeepEditing.SetThresholdText(NotificationThresholdKind.ResourceHigh, string.Empty);
+        Assert.Equal(string.Empty, blankKeepEditing.ResourceHigh.RawText);
+        Assert.True(blankKeepEditing.IsDirty);
+        Assert.False(blankKeepEditing.IsValid);
+
+        var explicitFocusLoss = new NotificationPreferencesDraft(EnabledNotifications());
+        explicitFocusLoss.SetThresholdText(NotificationThresholdKind.ResourceHigh, "0");
+        Assert.True(explicitFocusLoss.NormalizeThreshold(NotificationThresholdKind.ResourceHigh));
+        Assert.Equal("1", explicitFocusLoss.ResourceHigh.RawText);
+
+        var noncanonicalValid = new NotificationPreferencesDraft(EnabledNotifications());
+        noncanonicalValid.ResourceHigh.SetRawText("080", 80);
+        Assert.Equal("080", noncanonicalValid.ResourceHigh.RawText);
+        Assert.True(noncanonicalValid.IsValid);
+        Assert.True(noncanonicalValid.IsDirty);
+        Assert.True(noncanonicalValid.NormalizeThreshold(NotificationThresholdKind.ResourceHigh));
+        Assert.Equal("80", noncanonicalValid.ResourceHigh.RawText);
+        Assert.False(noncanonicalValid.IsDirty);
+    }
+
     private static SettingsDraft CreateStagedPartial()
     {
         var display = DisplayPreferences.Default with

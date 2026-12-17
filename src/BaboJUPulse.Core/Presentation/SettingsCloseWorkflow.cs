@@ -433,7 +433,16 @@ public sealed class SettingsCloseWorkflow
         {
             try
             {
-                InvokeCloseOwner();
+                var ownerAlreadyClosed = false;
+                lock (_gate)
+                {
+                    ownerAlreadyClosed = _state == SettingsCloseState.Closed;
+                }
+
+                if (!ownerAlreadyClosed)
+                {
+                    InvokeCloseOwner();
+                }
             }
             finally
             {

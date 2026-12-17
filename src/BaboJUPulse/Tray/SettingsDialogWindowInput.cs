@@ -108,6 +108,11 @@ internal static class SettingsDialogWindowInput
 
         internal void OnWindowPreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Handled)
+            {
+                return;
+            }
+
             if (e.Key == Key.Escape)
             {
                 e.Handled = true;
@@ -116,11 +121,12 @@ internal static class SettingsDialogWindowInput
                     return;
                 }
 
-                if (!_isBusy())
+                if (_account.CancelActiveGesture())
                 {
-                    _dialog.Close();
+                    return;
                 }
 
+                _dialog.Close();
                 return;
             }
 

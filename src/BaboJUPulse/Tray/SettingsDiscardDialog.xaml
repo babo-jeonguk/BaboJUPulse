@@ -1,0 +1,43 @@
+<Window x:Class="BaboJUPulse.Tray.SettingsDiscardDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="BaboJUPulse Settings"
+        Width="420"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Style="{StaticResource PulseWindow}">
+  <Window.Resources>
+    <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}" />
+  </Window.Resources>
+  <ScrollViewer Style="{StaticResource PulseScrollViewer}"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalScrollBarVisibility="Disabled">
+    <Border Padding="20">
+      <StackPanel>
+        <TextBlock x:Name="MessageText"
+                   Text="Discard unsaved changes and close Settings?"
+                   Style="{StaticResource PulseTitleText}" />
+        <Border Style="{StaticResource PulseDivider}" Margin="0,16,0,0" />
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,12,0,0">
+          <Button x:Name="KeepEditingButton"
+                  Style="{StaticResource PulsePrimaryButton}"
+                  Content="Keep editing"
+                  Margin="0,0,8,0"
+                  IsDefault="True"
+                  IsCancel="True"
+                  Click="OnKeepEditingClick"
+                  AutomationProperties.Name="Keep editing" />
+          <Button x:Name="DiscardButton"
+                  Style="{StaticResource PulseDangerButton}"
+                  Content="Discard"
+                  Click="OnDiscardClick"
+                  AutomationProperties.Name="Discard unsaved changes and close Settings" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </ScrollViewer>
+</Window>

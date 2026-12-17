@@ -282,6 +282,8 @@ internal sealed class SettingsAccountOrderController
         set => _busy = value;
     }
 
+    internal bool CancelActiveGesture() => _dragController.CancelActiveGesture();
+
     internal void ResetDrag() => _dragController.Reset();
 
     internal void Detach() => _dragController.Detach();

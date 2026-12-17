@@ -188,7 +188,7 @@ internal sealed class SettingsDialogActionController
         dialog.ApplyButton.Click += OnApplyClick;
     }
 
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => CloseDialog();
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => _dialog.Close();
 
     private void OnResetClick(object? sender, RoutedEventArgs e)
     {
@@ -204,9 +204,8 @@ internal sealed class SettingsDialogActionController
         _announce("Defaults staged. Apply to save.");
     }
 
-    private void OnCancelClick(object? sender, RoutedEventArgs e) => CloseDialog();
-
-    private void CloseDialog() => _dialog.Close();
+    private void OnCancelClick(object? sender, RoutedEventArgs e) =>
+        _dialog.RequestExplicitCancel();
 
     private void OnApplyClick(object? sender, RoutedEventArgs e) =>
         _dialog.RaiseApplyRequested();

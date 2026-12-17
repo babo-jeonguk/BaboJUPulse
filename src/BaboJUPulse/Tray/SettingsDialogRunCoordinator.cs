@@ -26,6 +26,7 @@ internal sealed class SettingsDialogRunCoordinator
     private readonly object _gate = new();
     private SettingsDialog? _activeDialog;
     private SettingsDraft? _activeDraft;
+    private SettingsDiscardPromptHost? _activePromptHost;
     private bool _applyActive;
 
     internal SettingsDialogRunCoordinator(
@@ -113,8 +114,23 @@ internal sealed class SettingsDialogRunCoordinator
         }
     }
 
-    internal void FocusActiveDialog() =>
-        SettingsDialogWindowInput.Focus(GetActiveDialog());
+    internal void FocusActiveDialog()
+    {
+        SettingsDialog? dialog;
+        SettingsDiscardPromptHost? promptHost;
+        lock (_gate)
+        {
+            dialog = _activeDialog;
+            promptHost = _activePromptHost;
+        }
+
+        if (promptHost is not null && promptHost.FocusActivePrompt())
+        {
+            return;
+        }
+
+        SettingsDialogWindowInput.Focus(dialog);
+    }
 
     internal void CloseActiveDialogForShutdown()
     {
@@ -163,9 +179,13 @@ internal sealed class SettingsDialogRunCoordinator
             return;
         }
 
+        var promptHost = new SettingsDiscardPromptHost(
+            _attachDialogTheme,
+            () => _workGate.IsStopping);
         var dialog = new SettingsDialog(
             draft,
-            PreviewAccountOrder)
+            PreviewAccountOrder,
+            promptHost)
         {
             Owner = _popup,
         };
@@ -181,6 +201,7 @@ internal sealed class SettingsDialogRunCoordinator
 
             _activeDialog = dialog;
             _activeDraft = draft;
+            _activePromptHost = promptHost;
         }
 
         try
@@ -201,6 +222,7 @@ internal sealed class SettingsDialogRunCoordinator
                 {
                     _activeDialog = null;
                     _activeDraft = null;
+                    _activePromptHost = null;
                 }
             }
 

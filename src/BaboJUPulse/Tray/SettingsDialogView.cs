@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Threading;
 using BaboJUPulse.Core.Presentation;
 
@@ -9,25 +8,31 @@ namespace BaboJUPulse.Tray;
 internal sealed class SettingsDialogView
 {
     private readonly SettingsDialog _dialog;
+    private readonly SettingsDialogCloseController _close;
     private readonly SettingsAccountOrderController _account;
     private readonly SettingsDialogThresholdController _thresholds;
     private readonly SettingsDialogLayoutController _layout;
     private readonly SettingsDialogToggleController _toggles;
     private bool _initializing = true;
     private bool _busy;
-    private bool _shutdownClose;
-    private bool _restoreApplyFocus;
 
     internal SettingsDialogView(
         SettingsDialog dialog,
         SettingsDraft draft,
-        Action<IReadOnlyList<Guid>> previewAccountOrder)
+        Action<IReadOnlyList<Guid>> previewAccountOrder,
+        SettingsDiscardPromptHost promptHost)
     {
         ArgumentNullException.ThrowIfNull(dialog);
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(previewAccountOrder);
+        ArgumentNullException.ThrowIfNull(promptHost);
 
         _dialog = dialog;
+        _close = new SettingsDialogCloseController(
+            dialog,
+            draft,
+            promptHost,
+            () => _busy);
         _thresholds = new SettingsDialogThresholdController(dialog, draft);
         _account = new SettingsAccountOrderController(
             dialog,
@@ -57,12 +62,12 @@ internal sealed class SettingsDialogView
 
     internal bool TryBeginBusy()
     {
-        if (_busy)
+        if (_busy || !_close.CanBeginBusy)
         {
             return false;
         }
 
-        _restoreApplyFocus = _dialog.ApplyButton.IsKeyboardFocused;
+        _close.CaptureApplyFocus();
         _busy = true;
         _account.IsBusy = true;
         _account.ResetDrag();
@@ -82,56 +87,17 @@ internal sealed class SettingsDialogView
         _account.IsBusy = false;
         _dialog.RootGrid.IsEnabled = true;
         _account.UpdateRows();
-        RestoreFocusAfterBusy();
+        _close.RestoreFocusAfterBusy();
         Announce(announcement);
     }
 
-    private void RestoreFocusAfterBusy()
-    {
-        var restore = _restoreApplyFocus;
-        _restoreApplyFocus = false;
-        if (!restore ||
-            _busy ||
-            _shutdownClose ||
-            !_dialog.IsLoaded ||
-            !_dialog.IsVisible ||
-            !_dialog.IsActive ||
-            _dialog.Dispatcher.HasShutdownStarted ||
-            HasValidKeyboardFocus())
-        {
-            return;
-        }
-
-        var target = _dialog.ApplyButton is { IsEnabled: true, IsVisible: true }
-            ? _dialog.ApplyButton
-            : _dialog.CancelButton;
-        if (target is { IsEnabled: true, IsVisible: true })
-        {
-            _ = target.Focus();
-        }
-    }
-
-    private bool HasValidKeyboardFocus()
-    {
-        if (Keyboard.FocusedElement is not DependencyObject focused ||
-            ReferenceEquals(focused, _dialog))
-        {
-            return false;
-        }
-
-        return focused is UIElement { IsEnabled: true, IsVisible: true } &&
-            _dialog.RootGrid.IsAncestorOf(focused);
-    }
+    internal void RequestExplicitCancel() => _close.RequestExplicitCancel();
 
     internal void CloseForShutdown()
     {
-        _shutdownClose = true;
         _account.ResetDrag();
         _ = _thresholds.CancelActivePointerGesture();
-        if (_dialog.IsLoaded)
-        {
-            _dialog.Close();
-        }
+        _close.BeginShutdown();
     }
 
     internal void Announce(string? message) =>
@@ -150,6 +116,11 @@ internal sealed class SettingsDialogView
     {
         _initializing = false;
         _thresholds.IsInitializing = false;
+        if (_close.CompleteDeferredClose())
+        {
+            return;
+        }
+
         _layout.Update(_dialog.ActualWidth, _dialog.Width);
         _account.UpdateRows();
         _ = _dialog.Dispatcher.InvokeAsync(
@@ -189,14 +160,12 @@ internal sealed class SettingsDialogView
     {
         _account.ResetDrag();
         _ = _thresholds.CancelActivePointerGesture();
-        if (!_shutdownClose && _busy)
-        {
-            e.Cancel = true;
-        }
+        e.Cancel = _close.RequestWindowDismiss();
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        _close.OnClosed();
         _account.Detach();
         _thresholds.Detach();
     }

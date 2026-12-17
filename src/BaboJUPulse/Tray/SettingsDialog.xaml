@@ -79,10 +79,10 @@
                   Height="30"
                   MinWidth="30"
                   MinHeight="30"
-                 
-                  AutomationProperties.Name="Close Settings and discard unsaved changes">
+                  AutomationProperties.Name="Close Settings"
+                  AutomationProperties.HelpText="Close Settings. You'll be asked before unsaved changes are discarded.">
             <Button.ToolTip>
-              <ToolTip Style="{StaticResource SettingsToolTip}" Content="Close Settings and discard unsaved changes." />
+              <ToolTip Style="{StaticResource SettingsToolTip}" Content="Close Settings. You'll be asked before unsaved changes are discarded." />
             </Button.ToolTip>
             <Path Data="{StaticResource Icon.Close}"
                   Style="{StaticResource PulseIconPath}"
@@ -1156,10 +1156,10 @@
                     Style="{StaticResource SettingsStandardButton}"
                     Content="Cancel"
                     Margin="0,0,8,0"
-                   
-                    AutomationProperties.Name="Cancel and close Settings, discarding unsaved changes" >
+                    AutomationProperties.Name="Cancel and close Settings without asking"
+                    AutomationProperties.HelpText="Discard unsaved changes and close Settings without asking.">
               <Button.ToolTip>
-                <ToolTip Style="{StaticResource SettingsToolTip}" Content="Close Settings and discard unsaved changes." />
+                <ToolTip Style="{StaticResource SettingsToolTip}" Content="Discard unsaved changes and close Settings without asking." />
               </Button.ToolTip>
             </Button>
             <Button x:Name="ApplyButton"

@@ -13,10 +13,12 @@ public partial class SettingsDialog : Window
 
     internal SettingsDialog(
         SettingsDraft draft,
-        Action<IReadOnlyList<Guid>> previewAccountOrder)
+        Action<IReadOnlyList<Guid>> previewAccountOrder,
+        SettingsDiscardPromptHost promptHost)
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(previewAccountOrder);
+        ArgumentNullException.ThrowIfNull(promptHost);
 
         InitializeComponent();
         SettingsFocusCues.Attach(this);
@@ -25,7 +27,8 @@ public partial class SettingsDialog : Window
         _view = new SettingsDialogView(
             this,
             draft,
-            previewAccountOrder);
+            previewAccountOrder,
+            promptHost);
     }
 
     internal event EventHandler? ApplyRequested;
@@ -35,6 +38,8 @@ public partial class SettingsDialog : Window
     internal void EndBusy(string? announcement) => _view.EndBusy(announcement);
 
     internal void CloseForShutdown() => _view.CloseForShutdown();
+
+    internal void RequestExplicitCancel() => _view.RequestExplicitCancel();
 
     internal void Announce(string? message) => _view.Announce(message);
 

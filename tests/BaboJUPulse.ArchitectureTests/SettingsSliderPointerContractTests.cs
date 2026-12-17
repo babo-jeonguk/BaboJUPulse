@@ -191,9 +191,27 @@ public sealed class SettingsSliderPointerContractTests
 
         var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
         var keyHandler = MethodBody(input, "OnWindowPreviewKeyDown");
+        Assert.Contains("if (e.Handled)", keyHandler, StringComparison.Ordinal);
         AssertOrdered(keyHandler, "e.Key == Key.Escape", "_thresholds.CancelActivePointerGesture()");
-        AssertOrdered(keyHandler, "_thresholds.CancelActivePointerGesture()", "if (!_isBusy())");
-        AssertOrdered(keyHandler, "if (!_isBusy())", "_dialog.Close();");
+        AssertOrdered(keyHandler, "_thresholds.CancelActivePointerGesture()", "_account.CancelActiveGesture()");
+        AssertOrdered(keyHandler, "_account.CancelActiveGesture()", "_dialog.Close();");
+        Assert.DoesNotContain("if (!_isBusy())", keyHandler, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EscapeCancelsPendingOrActiveAccountGestureBeforeClosing()
+    {
+        var drag = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs");
+        var cancel = MethodBody(drag, "CancelActiveGesture");
+        Assert.Contains("var wasActive = _pendingSource is not null || _draggedEntryId is not null;", cancel, StringComparison.Ordinal);
+        Assert.Contains("Reset();", cancel, StringComparison.Ordinal);
+        Assert.Contains("return wasActive;", cancel, StringComparison.Ordinal);
+
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        Assert.Contains(
+            "internal bool CancelActiveGesture() => _dragController.CancelActiveGesture();",
+            interaction,
+            StringComparison.Ordinal);
     }
 
     private static string? Named(XElement element) =>

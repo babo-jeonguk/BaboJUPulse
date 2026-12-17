@@ -22,6 +22,7 @@ public sealed class DialogVisualContractTests
         "AntigravityAccountDialog",
         "AccountAliasDialog",
         "AntigravityManualRefreshDialog",
+        "SettingsDiscardDialog",
     ];
 
     private static readonly string[] ErrorDialogNames =
@@ -111,6 +112,12 @@ public sealed class DialogVisualContractTests
         [
             "SessionsClosedCheckBox",
             "ErrorTextBlock",
+        ],
+        ["SettingsDiscardDialog"] =
+        [
+            "MessageText",
+            "KeepEditingButton",
+            "DiscardButton",
         ],
     };
 
@@ -288,6 +295,7 @@ public sealed class DialogVisualContractTests
                      "AccountAddFlow",
                      "ProviderEnrollmentFlow",
                      "SettingsDialogRunCoordinator",
+                     "SettingsDiscardPromptHost",
                  })
         {
             var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{hostName}.cs");
@@ -325,7 +333,7 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void UnifiedSettingsIsTheOnlyCenterScreenDialogAndHasTheApprovedFixedSize()
     {
-        Assert.Equal(8, DialogNames.Length);
+        Assert.Equal(9, DialogNames.Length);
         var settings = LoadDialogXaml("SettingsDialog");
         var window = settings.Root;
         Assert.NotNull(window);
@@ -348,6 +356,56 @@ public sealed class DialogVisualContractTests
                 ReadDialogXaml(dialogName),
                 StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void SettingsDiscardPromptUsesOwnedWrappedSafeDefaultActions()
+    {
+        var document = LoadDialogXaml("SettingsDiscardDialog");
+        AssertSettingsDiscardWindow(document.Root);
+        var elements = document.Descendants().ToList();
+        Assert.Equal(
+            "Discard unsaved changes and close Settings?",
+            elements.Single(element => Named(element) == "MessageText").Attribute("Text")?.Value);
+        AssertSettingsDiscardButtons(elements);
+        Assert.DoesNotContain(
+            document.Descendants().Attributes("AutomationProperties.LiveSetting"),
+            attribute => !string.IsNullOrEmpty(attribute.Value));
+
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDiscardDialog.xaml.cs");
+        Assert.Equal(1, CountOccurrences(source, "DialogResult = true;"));
+        Assert.Equal(1, CountOccurrences(source, "DialogResult = false;"));
+        Assert.Contains("internal bool FocusDefaultAction() => KeepEditingButton.Focus();", source, StringComparison.Ordinal);
+        Assert.Contains("KeepEditingButton.Focus();", SettingsContractSyntax.MethodBody(source, "OnLoaded"), StringComparison.Ordinal);
+    }
+
+    private static void AssertSettingsDiscardWindow(XElement? window)
+    {
+        Assert.NotNull(window);
+        Assert.Equal("BaboJUPulse Settings", window.Attribute("Title")?.Value);
+        Assert.Equal("Height", window.Attribute("SizeToContent")?.Value);
+        Assert.Equal("NoResize", window.Attribute("ResizeMode")?.Value);
+        Assert.Equal("False", window.Attribute("ShowInTaskbar")?.Value);
+        Assert.Equal("CenterOwner", window.Attribute("WindowStartupLocation")?.Value);
+    }
+
+    private static void AssertSettingsDiscardButtons(List<XElement> elements)
+    {
+        var keepEditing = elements.Single(element => Named(element) == "KeepEditingButton");
+        Assert.Equal("Button", keepEditing.Name.LocalName);
+        Assert.Equal("Keep editing", keepEditing.Attribute("Content")?.Value);
+        Assert.Equal("True", keepEditing.Attribute("IsDefault")?.Value);
+        Assert.Equal("True", keepEditing.Attribute("IsCancel")?.Value);
+        Assert.Equal("OnKeepEditingClick", keepEditing.Attribute("Click")?.Value);
+        Assert.Equal("Keep editing", keepEditing.Attribute("AutomationProperties.Name")?.Value);
+
+        var discard = elements.Single(element => Named(element) == "DiscardButton");
+        Assert.Equal("Button", discard.Name.LocalName);
+        Assert.Equal("Discard", discard.Attribute("Content")?.Value);
+        Assert.Null(discard.Attribute("IsDefault"));
+        Assert.Null(discard.Attribute("IsCancel"));
+        Assert.Equal("OnDiscardClick", discard.Attribute("Click")?.Value);
+        Assert.Equal("Discard unsaved changes and close Settings", discard.Attribute("AutomationProperties.Name")?.Value);
     }
 
     [Fact]

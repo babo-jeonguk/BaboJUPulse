@@ -300,6 +300,13 @@ internal sealed class AccountOrderDragController
         _ = _moveAccount(draggedId, slot);
     }
 
+    internal bool CancelActiveGesture()
+    {
+        var wasActive = _pendingSource is not null || _draggedEntryId is not null;
+        Reset();
+        return wasActive;
+    }
+
     internal void Reset()
     {
         ClearPendingAttempt();

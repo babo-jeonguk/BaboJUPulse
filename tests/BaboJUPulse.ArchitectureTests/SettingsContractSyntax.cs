@@ -35,20 +35,6 @@ internal static class SettingsContractSyntax
         return method.ExpressionBody?.Expression.ToString() ?? string.Empty;
     }
 
-    internal static void AssertInvocationNotInsideLock(
-        string source,
-        string methodName,
-        string invocationName)
-    {
-        var method = FindMethod(CSharpSyntaxTree.ParseText(source).GetRoot(), methodName);
-        var invocation = method.DescendantNodes()
-            .OfType<InvocationExpressionSyntax>()
-            .Single(candidate => InvocationName(candidate) == invocationName);
-        Assert.DoesNotContain(
-            invocation.Ancestors().OfType<LockStatementSyntax>(),
-            _ => true);
-    }
-
     internal static string? InvocationName(InvocationExpressionSyntax invocation) =>
         invocation.Expression switch
         {

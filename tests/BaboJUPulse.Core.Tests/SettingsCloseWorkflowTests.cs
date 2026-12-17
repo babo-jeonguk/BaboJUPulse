@@ -206,12 +206,11 @@ public sealed class SettingsCloseWorkflowTests
     public void ShutdownBeforeQueuedPromptShowsInvalidatesGenerationAndClosesOnce()
     {
         var harness = new Harness();
-        harness.CloseOwnerAction = () => { };
 
         Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
         harness.Workflow.BeginShutdown();
 
-        Assert.Equal(SettingsCloseState.Stopping, harness.Workflow.State);
+        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
         Assert.True(harness.Workflow.IsStoppingOrClosed);
         Assert.Equal(1, harness.CloseOwnerCount);
         Assert.Equal(0, harness.DismissCount);
@@ -225,10 +224,10 @@ public sealed class SettingsCloseWorkflowTests
         harness.Workflow.BeginShutdown();
         Assert.Equal(1, harness.CloseOwnerCount);
         harness.Workflow.MarkClosed();
-        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
         Assert.False(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
         harness.Workflow.BeginShutdown();
         Assert.Equal(1, harness.CloseOwnerCount);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
     }
 
     [Theory]
@@ -290,6 +289,7 @@ public sealed class SettingsCloseWorkflowTests
             if (consent)
             {
                 harness.Workflow.BeginShutdown();
+                harness.Workflow.BeginShutdown();
             }
         };
 
@@ -301,6 +301,223 @@ public sealed class SettingsCloseWorkflowTests
         Assert.Equal(1, harness.CloseOwnerCount);
         Assert.Equal(0, harness.DismissCount);
         Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+    }
+
+    [Fact]
+    public void PromptQueuedHookExceptionAbandonsQueueRestoresIdleAndAllowsRetry()
+    {
+        var harness = new Harness();
+        harness.PromptQueuedAction = () => throw new InvalidOperationException("queued hook failed");
+
+        Assert.Throws<InvalidOperationException>(() =>
+            harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+
+        Assert.Equal(SettingsCloseState.Idle, harness.Workflow.State);
+        Assert.True(harness.Workflow.CanBeginBusy);
+        Assert.Equal(1, harness.PromptQueuedCount);
+        Assert.Equal(1, harness.PromptEndedCount);
+        Assert.False(harness.LastPromptEndedConsent);
+        Assert.Equal(0, harness.PostedCount);
+        Assert.Equal(0, harness.ShowPromptCount);
+        Assert.Equal(0, harness.CloseOwnerCount);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+
+        harness.PromptQueuedAction = null;
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        harness.RunNext();
+        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
+        Assert.Equal(1, harness.CloseOwnerCount);
+    }
+
+    [Fact]
+    public void UnexpectedPostExceptionAbandonsQueueAndAllowsRetry()
+    {
+        var harness = new Harness
+        {
+            UnexpectedPostException = new ArgumentException("unexpected post failure"),
+        };
+
+        Assert.Throws<ArgumentException>(() =>
+            harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+
+        Assert.Equal(SettingsCloseState.Idle, harness.Workflow.State);
+        Assert.Equal(1, harness.PromptEndedCount);
+        Assert.False(harness.LastPromptEndedConsent);
+        Assert.Equal(0, harness.PostedCount);
+        Assert.Equal(0, harness.ShowPromptCount);
+        Assert.Equal(0, harness.CloseOwnerCount);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+
+        harness.UnexpectedPostException = null;
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        harness.RunNext();
+        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
+        Assert.Equal(1, harness.CloseOwnerCount);
+    }
+
+    [Fact]
+    public void CanShowPromptExceptionAbandonsQueuedPromptAndAllowsRetry()
+    {
+        var harness = new Harness
+        {
+            CanShowPrompt = () => throw new InvalidOperationException("recheck failed"),
+        };
+
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        Assert.Throws<InvalidOperationException>(harness.RunNext);
+
+        Assert.Equal(SettingsCloseState.Idle, harness.Workflow.State);
+        Assert.Equal(0, harness.ShowPromptCount);
+        Assert.Equal(1, harness.PromptEndedCount);
+        Assert.False(harness.LastPromptEndedConsent);
+        Assert.Equal(0, harness.CloseOwnerCount);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+
+        harness.CanShowPrompt = () => true;
+        harness.ShowPromptResult = () => false;
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        harness.RunNext();
+        Assert.Equal(1, harness.ShowPromptCount);
+        Assert.Equal(2, harness.PromptEndedCount);
+        Assert.Equal(SettingsCloseState.Idle, harness.Workflow.State);
+    }
+
+    [Fact]
+    public void UnexpectedPromptExceptionCleansPromptStateAndAllowsRetry()
+    {
+        var harness = new Harness
+        {
+            ShowPromptResult = () => throw new ArgumentException("prompt crashed"),
+        };
+
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        Assert.Throws<ArgumentException>(harness.RunNext);
+
+        Assert.Equal(SettingsCloseState.Idle, harness.Workflow.State);
+        Assert.True(harness.Workflow.CanBeginBusy);
+        Assert.Equal(1, harness.ShowPromptCount);
+        Assert.Equal(1, harness.PromptEndedCount);
+        Assert.False(harness.LastPromptEndedConsent);
+        Assert.Equal(0, harness.CloseOwnerCount);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+
+        harness.ShowPromptResult = () => true;
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        harness.RunNext();
+        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
+        Assert.Equal(1, harness.CloseOwnerCount);
+    }
+
+    [Fact]
+    public void UnexpectedPromptExceptionDuringShutdownClosesOwnerAndRethrows()
+    {
+        var harness = new Harness();
+        harness.ShowPromptResult = () =>
+        {
+            harness.Workflow.BeginShutdown();
+            throw new ArgumentException("prompt crashed after stop");
+        };
+
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        Assert.Throws<ArgumentException>(harness.RunNext);
+
+        Assert.Equal(1, harness.DismissCount);
+        Assert.Equal(1, harness.CloseOwnerCount);
+        Assert.Equal(0, harness.PromptEndedCount);
+        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+    }
+
+    [Fact]
+    public void PromptEndedConsentHookExceptionStillClosesOnceAndResetsPermission()
+    {
+        var harness = new Harness();
+        harness.PromptEndedAction = _ => throw new InvalidOperationException("ended hook failed");
+
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        Assert.Throws<InvalidOperationException>(harness.RunNext);
+
+        Assert.Equal(1, harness.PromptEndedCount);
+        Assert.Equal(1, harness.CloseOwnerCount);
+        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+    }
+
+    [Fact]
+    public void PromptEndedVetoHookExceptionLeavesIdleAndAllowsRetry()
+    {
+        var harness = new Harness
+        {
+            ShowPromptResult = () => false,
+            PromptEndedAction = _ => throw new InvalidOperationException("ended hook failed"),
+        };
+
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        Assert.Throws<InvalidOperationException>(harness.RunNext);
+
+        Assert.Equal(SettingsCloseState.Idle, harness.Workflow.State);
+        Assert.Equal(1, harness.PromptEndedCount);
+        Assert.Equal(0, harness.CloseOwnerCount);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+
+        harness.PromptEndedAction = null;
+        harness.ShowPromptResult = () => true;
+        Assert.True(harness.Workflow.RequestWindowDismiss(isDirty: true, isBusy: false));
+        harness.RunNext();
+        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
+        Assert.Equal(1, harness.CloseOwnerCount);
+    }
+
+    [Fact]
+    public void ShutdownReentryDuringOwnerCloseCallbackDoesNotCloseTwice()
+    {
+        var harness = new Harness();
+        harness.CloseOwnerAction = () =>
+        {
+            harness.Workflow.BeginShutdown();
+            harness.Workflow.BeginShutdown();
+            Assert.Equal(1, harness.CloseOwnerCount);
+            harness.Workflow.MarkClosed();
+        };
+
+        harness.Workflow.BeginShutdown();
+
+        Assert.Equal(1, harness.CloseOwnerCount);
+        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ShutdownCloseFailureOrVetoAllowsLaterRetry(bool throwClose)
+    {
+        var harness = new Harness();
+        harness.CloseOwnerAction = () =>
+        {
+            if (throwClose)
+            {
+                throw new InvalidOperationException("owner close failed");
+            }
+        };
+
+        harness.Workflow.BeginShutdown();
+
+        Assert.Equal(SettingsCloseState.Stopping, harness.Workflow.State);
+        Assert.True(harness.Workflow.IsStoppingOrClosed);
+        Assert.Equal(1, harness.CloseOwnerCount);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+
+        harness.CloseOwnerAction = null;
+        harness.Workflow.BeginShutdown();
+
+        Assert.Equal(2, harness.CloseOwnerCount);
+        Assert.Equal(SettingsCloseState.Closed, harness.Workflow.State);
+        Assert.False(harness.Workflow.ConsumeAuthorizedClose());
+
+        harness.Workflow.BeginShutdown();
+        Assert.Equal(2, harness.CloseOwnerCount);
     }
 
     [Fact]
@@ -421,6 +638,11 @@ public sealed class SettingsCloseWorkflowTests
                 action =>
                 {
                     Events.Add("post");
+                    if (UnexpectedPostException is { } unexpected)
+                    {
+                        throw unexpected;
+                    }
+
                     if (ThrowOnPost)
                     {
                         throw new InvalidOperationException("post failed");
@@ -463,6 +685,7 @@ public sealed class SettingsCloseWorkflowTests
                 {
                     Events.Add("queued");
                     PromptQueuedCount++;
+                    PromptQueuedAction?.Invoke();
                 },
                 consent =>
                 {
@@ -495,6 +718,10 @@ public sealed class SettingsCloseWorkflowTests
         internal bool PostResult { get; set; } = true;
 
         internal bool ThrowOnPost { get; set; }
+
+        internal Exception? UnexpectedPostException { get; set; }
+
+        internal Action? PromptQueuedAction { get; set; }
 
         internal Func<bool> CanShowPrompt { get; set; } = () => true;
 

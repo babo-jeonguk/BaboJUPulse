@@ -352,6 +352,8 @@ public sealed class SettingsSurfaceContractTests
         Assert.DoesNotContain("RequestExplicitCancel", closeClick, StringComparison.Ordinal);
         Assert.Contains("_dialog.RequestExplicitCancel()", cancelClick, StringComparison.Ordinal);
         Assert.DoesNotContain("CloseDialog", controllers, StringComparison.Ordinal);
+        SettingsBindingSyntax.AssertSingleEventSubscription(controllers, "dialog.CloseButton.Click", "OnCloseClick");
+        SettingsBindingSyntax.AssertSingleEventSubscription(controllers, "dialog.CancelButton.Click", "OnCancelClick");
         Assert.DoesNotContain("RevertToApplied", controllers, StringComparison.Ordinal);
         Assert.DoesNotContain("_restoreAccountOrderPreview", controllers, StringComparison.Ordinal);
         Assert.DoesNotContain("Changes discarded.", controllers, StringComparison.Ordinal);
@@ -368,16 +370,13 @@ public sealed class SettingsSurfaceContractTests
     private static void AssertWindowDismissInputAndView()
     {
         var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
-        var keyHandler = MethodBody(input, "OnWindowPreviewKeyDown");
-        Assert.Contains("if (e.Handled)", keyHandler, StringComparison.Ordinal);
-        AssertOrdered(keyHandler, "if (e.Key == Key.Escape)", "e.Handled = true;");
-        AssertOrdered(keyHandler, "e.Handled = true;", "_thresholds.CancelActivePointerGesture()");
-        AssertOrdered(keyHandler, "_thresholds.CancelActivePointerGesture()", "_account.CancelActiveGesture()");
-        AssertOrdered(keyHandler, "_account.CancelActiveGesture()", "if (e.IsRepeat)");
-        AssertOrdered(keyHandler, "if (e.IsRepeat)", "_dialog.Close();");
-        Assert.DoesNotContain("if (!_isBusy())", keyHandler, StringComparison.Ordinal);
+        CloseContractSyntax.AssertSettingsWindowEscFlow(input);
+        Assert.DoesNotContain("if (!_isBusy())", MethodBody(input, "OnWindowPreviewKeyDown"), StringComparison.Ordinal);
+        SettingsBindingSyntax.AssertSingleEventSubscription(input, "dialog.PreviewKeyDown", "handler.OnWindowPreviewKeyDown");
 
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        SettingsBindingSyntax.AssertSingleEventSubscription(view, "dialog.Closing", "OnClosing");
+        SettingsBindingSyntax.AssertConstructorInvokes(view, "SettingsDialogView", "AttachWindow");
         var closing = MethodBody(view, "OnClosing");
         AssertOrdered(closing, "_account.ResetDrag();", "_thresholds.CancelActivePointerGesture();");
         AssertOrdered(closing, "_thresholds.CancelActivePointerGesture();", "e.Cancel = _close.RequestWindowDismiss();");
@@ -463,6 +462,7 @@ public sealed class SettingsSurfaceContractTests
         var onApply = MethodBody(coordinator, "OnApplyRequested");
         Assert.Contains("draft = _activeDraft;", onApply, StringComparison.Ordinal);
         Assert.Contains("if (!draft.CanApply)", onApply, StringComparison.Ordinal);
+        _ = CloseContractSyntax.AssertIfReturnsOnly(coordinator, "OnApplyRequested", "!draft.CanApply");
         AssertOrdered(onApply, "if (!draft.CanApply)", "dialog = _activeDialog;");
         AssertOrdered(onApply, "if (!draft.CanApply)", "_applyActive = true;");
         AssertOrdered(onApply, "if (!draft.CanApply)", "_workGate.TryEnter()");
@@ -585,9 +585,10 @@ public sealed class SettingsSurfaceContractTests
     {
         var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogCloseController.cs");
         var queued = MethodBody(close, "OnPromptQueued");
-        AssertOrdered(queued, "_prePromptFocus = Keyboard.FocusedElement;", "_promptInputEpoch = _inputEpoch;");
+        AssertOrdered(queued, "_prePromptFocus = _pendingDismissFocus ?? Keyboard.FocusedElement;", "_pendingDismissFocus = null;");
+        AssertOrdered(queued, "_pendingDismissFocus = null;", "_promptInputEpoch = _inputEpoch;");
         AssertOrdered(queued, "_promptInputEpoch = _inputEpoch;", "_dialog.RootGrid.IsEnabled = false;");
-        Assert.Contains("_inputEpoch++", SettingsContractSyntax.MethodText(close, "OnWindowInput"), StringComparison.Ordinal);
+        Assert.Contains("_inputEpoch++", MethodBody(close, "OnWindowInput"), StringComparison.Ordinal);
 
         var ended = MethodBody(close, "OnPromptEnded");
         Assert.Contains("if (_stopping || _promptHost.IsStopping || _workflow.IsStoppingOrClosed)", ended, StringComparison.Ordinal);
@@ -627,6 +628,51 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
+    public void DismissalFocusLossSkipsThresholdNormalizationWhileExplicitLossNormalizes()
+    {
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        Assert.Contains(
+            "newSettingsDialogThresholdController(dialog,draft,()=>_close.IsWindowDismissalPending)",
+            Compact(view),
+            StringComparison.Ordinal);
+
+        var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogCloseController.cs");
+        Assert.Contains("internal bool IsWindowDismissalPending =>", close, StringComparison.Ordinal);
+        AssertContainsAll(
+            close,
+            "_stopping ||",
+            "_workflow.State is SettingsCloseState.PromptQueued or",
+            "SettingsCloseState.PromptOpen or",
+            "SettingsCloseState.AuthorizedClose or",
+            "SettingsCloseState.Stopping or",
+            "SettingsCloseState.Closed");
+        SettingsBindingSyntax.AssertSingleEventSubscription(close, "dialog.PreviewKeyDown", "OnWindowInput", expectedHandlerTotal: 2);
+        SettingsBindingSyntax.AssertSingleEventSubscription(close, "dialog.PreviewMouseDown", "OnWindowInput", expectedHandlerTotal: 2);
+        var input = MethodBody(close, "OnWindowInput");
+        Assert.Contains("_inputEpoch++;", input, StringComparison.Ordinal);
+        Assert.Contains("ChangedButton: MouseButton.Left", input, StringComparison.Ordinal);
+        Assert.Contains("IsCloseButtonSource(mouse.OriginalSource)", input, StringComparison.Ordinal);
+        Assert.Contains("_pendingDismissFocus =", input, StringComparison.Ordinal);
+        Assert.Contains("Keyboard.FocusedElement", input, StringComparison.Ordinal);
+        var source = SettingsContractSyntax.MethodText(close, "IsCloseButtonSource");
+        Assert.Contains("SettingsVisualTree.FindAncestor<Button>(dependency)", source, StringComparison.Ordinal);
+        Assert.Contains("_dialog.CloseButton", source, StringComparison.Ordinal);
+
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        var lost = MethodBody(interaction, "HandleLostKeyboardFocus");
+        Assert.Contains("IsDismissalFocusLoss(e)", lost, StringComparison.Ordinal);
+        AssertOrdered(lost, "IsDismissalFocusLoss(e)", "Normalize(threshold);");
+        Assert.Equal(1, CountOccurrences(lost, "Normalize(threshold);"));
+        var guard = MethodBody(interaction, "IsDismissalFocusLoss");
+        Assert.Contains("_isWindowDismissalPending()", guard, StringComparison.Ordinal);
+        Assert.Contains("e.NewFocus is DependencyObject focused", guard, StringComparison.Ordinal);
+        Assert.Contains(
+            "ReferenceEquals(SettingsVisualTree.FindAncestor<Button>(focused), _dialog.CloseButton)",
+            guard,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SettingsCoordinatorOwnsPromptHostFocusAndShutdownPreviewCleanup()
     {
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
@@ -658,7 +704,8 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("lock (_gate)", focus, StringComparison.Ordinal);
         Assert.Contains("promptHost.FocusActivePrompt()", focus, StringComparison.Ordinal);
         AssertOrdered(focus, "promptHost.FocusActivePrompt()", "SettingsDialogWindowInput.Focus(dialog)");
-        Assert.DoesNotContain("lock (_gate)", focus[(focus.IndexOf("promptHost.FocusActivePrompt()", StringComparison.Ordinal))..], StringComparison.Ordinal);
+        SettingsBindingSyntax.AssertInvocationNotInsideLock(coordinator, "FocusActiveDialog", "FocusActivePrompt");
+        SettingsBindingSyntax.AssertInvocationNotInsideLock(coordinator, "FocusActiveDialog", "Focus");
 
         var shutdown = MethodBody(coordinator, "CloseDialogForShutdown");
         AssertOrdered(shutdown, "_viewModel.AccountList.ClearAccountOrderPreview();", "dialog.CloseForShutdown();");
@@ -676,7 +723,7 @@ public sealed class SettingsSurfaceContractTests
         AssertOrdered(show, "_activePrompt = prompt;", "try");
         AssertOrdered(show, "return prompt.ShowDialog();", "_activePrompt = null;");
         Assert.Contains("finally", show, StringComparison.Ordinal);
-        SettingsContractSyntax.AssertInvocationNotInsideLock(host, "TryShow", "ShowDialog");
+        SettingsBindingSyntax.AssertInvocationNotInsideLock(host, "TryShow", "ShowDialog");
 
         var focus = MethodBody(host, "FocusActivePrompt");
         Assert.Contains("prompt is null || !prompt.IsVisible || prompt.Dispatcher.HasShutdownStarted", focus, StringComparison.Ordinal);

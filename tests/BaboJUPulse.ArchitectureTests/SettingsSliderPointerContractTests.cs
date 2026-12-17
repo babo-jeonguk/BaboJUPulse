@@ -190,13 +190,8 @@ public sealed class SettingsSliderPointerContractTests
         Assert.Contains("_thresholds.Detach();", MethodBody(view, "OnClosed"), StringComparison.Ordinal);
 
         var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
-        var keyHandler = MethodBody(input, "OnWindowPreviewKeyDown");
-        Assert.Contains("if (e.Handled)", keyHandler, StringComparison.Ordinal);
-        AssertOrdered(keyHandler, "e.Key == Key.Escape", "_thresholds.CancelActivePointerGesture()");
-        AssertOrdered(keyHandler, "_thresholds.CancelActivePointerGesture()", "_account.CancelActiveGesture()");
-        AssertOrdered(keyHandler, "_account.CancelActiveGesture()", "if (e.IsRepeat)");
-        AssertOrdered(keyHandler, "if (e.IsRepeat)", "_dialog.Close();");
-        Assert.DoesNotContain("if (!_isBusy())", keyHandler, StringComparison.Ordinal);
+        CloseContractSyntax.AssertSettingsWindowEscFlow(input);
+        Assert.DoesNotContain("if (!_isBusy())", MethodBody(input, "OnWindowPreviewKeyDown"), StringComparison.Ordinal);
     }
 
     [Fact]

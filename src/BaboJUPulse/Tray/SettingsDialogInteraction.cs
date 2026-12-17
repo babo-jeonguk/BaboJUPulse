@@ -37,16 +37,22 @@ internal sealed class SettingsDialogThresholdController
     private readonly TextBox _resourceClear;
     private readonly TextBox _quotaLow;
     private readonly TextBox _quotaClear;
+    private readonly Func<bool> _isWindowDismissalPending;
     private readonly List<SettingsSliderPointerDragBehavior> _sliderDrags = [];
     private bool _syncing;
 
-    internal SettingsDialogThresholdController(SettingsDialog dialog, SettingsDraft draft)
+    internal SettingsDialogThresholdController(
+        SettingsDialog dialog,
+        SettingsDraft draft,
+        Func<bool> isWindowDismissalPending)
     {
         ArgumentNullException.ThrowIfNull(dialog);
         ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(isWindowDismissalPending);
 
         _dialog = dialog;
         _draft = draft;
+        _isWindowDismissalPending = isWindowDismissalPending;
         _resourceHigh = dialog.ResourceHighTextBox;
         _resourceClear = dialog.ResourceClearTextBox;
         _quotaLow = dialog.QuotaLowTextBox;
@@ -137,12 +143,25 @@ internal sealed class SettingsDialogThresholdController
 
     private void HandleLostKeyboardFocus(object? sender, KeyboardFocusChangedEventArgs e)
     {
-        if (!IsReady || sender is not TextBox { DataContext: NotificationThresholdDraft threshold })
+        if (!IsReady ||
+            sender is not TextBox { DataContext: NotificationThresholdDraft threshold } ||
+            IsDismissalFocusLoss(e))
         {
             return;
         }
 
         Normalize(threshold);
+    }
+
+    private bool IsDismissalFocusLoss(KeyboardFocusChangedEventArgs e)
+    {
+        if (_isWindowDismissalPending())
+        {
+            return true;
+        }
+
+        return e.NewFocus is DependencyObject focused &&
+            ReferenceEquals(SettingsVisualTree.FindAncestor<Button>(focused), _dialog.CloseButton);
     }
 
     private void HandleSliderValueChanged(object? sender, RoutedPropertyChangedEventArgs<double> e)

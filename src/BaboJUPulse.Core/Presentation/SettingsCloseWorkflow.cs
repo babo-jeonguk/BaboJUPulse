@@ -1,3 +1,5 @@
+using System.Runtime.ExceptionServices;
+
 namespace BaboJUPulse.Core.Presentation;
 
 public enum SettingsCloseState
@@ -30,7 +32,7 @@ public sealed class SettingsCloseWorkflow
     private int _generation;
     private bool _allowNextClosing;
     private bool _promptModalOpen;
-    private bool _shutdownCloseIssued;
+    private bool _ownerCloseInFlight;
 
     public SettingsCloseWorkflow(
         Func<Action, bool> post,
@@ -132,7 +134,16 @@ public sealed class SettingsCloseWorkflow
             generation = ++_generation;
         }
 
-        _onPromptQueued();
+        try
+        {
+            _onPromptQueued();
+        }
+        catch (Exception)
+        {
+            AbandonQueuedPrompt(generation);
+            throw;
+        }
+
         if (!TryPostPrompt(generation))
         {
             AbandonQueuedPrompt(generation);
@@ -173,6 +184,13 @@ public sealed class SettingsCloseWorkflow
         }
     }
 
+    /// <summary>
+    /// Marks the owner closing terminal state and attempts a forced close without waiting.
+    /// The Tray host's close callback is expected to close a loaded window synchronously
+    /// (raising <see cref="MarkClosed"/>) or defer until it loads. If a close attempt
+    /// throws, is vetoed, or remains deferred, the state stays <see cref="SettingsCloseState.Stopping"/>
+    /// with no close in flight so a later explicit shutdown request can retry once.
+    /// </summary>
     public void BeginShutdown()
     {
         var dismiss = false;
@@ -192,7 +210,7 @@ public sealed class SettingsCloseWorkflow
                 }
                 else
                 {
-                    closeNow = !_shutdownCloseIssued;
+                    closeNow = true;
                 }
             }
             else
@@ -200,12 +218,12 @@ public sealed class SettingsCloseWorkflow
                 var previous = _state;
                 _state = SettingsCloseState.Stopping;
                 _generation++;
-                _allowNextClosing = false;
                 if (_promptModalOpen)
                 {
                     dismiss = true;
                 }
-                else if (previous is SettingsCloseState.PromptQueued or SettingsCloseState.Idle)
+                else if (previous is SettingsCloseState.PromptQueued or SettingsCloseState.Idle ||
+                         previous == SettingsCloseState.AuthorizedClose && !_ownerCloseInFlight)
                 {
                     closeNow = true;
                 }
@@ -236,6 +254,7 @@ public sealed class SettingsCloseWorkflow
             _generation++;
             _allowNextClosing = false;
             _promptModalOpen = false;
+            _ownerCloseInFlight = false;
         }
     }
 
@@ -253,6 +272,11 @@ public sealed class SettingsCloseWorkflow
         catch (InvalidOperationException)
         {
             return false;
+        }
+        catch (Exception)
+        {
+            AbandonQueuedPrompt(generation);
+            throw;
         }
     }
 
@@ -282,7 +306,18 @@ public sealed class SettingsCloseWorkflow
             }
         }
 
-        if (!_canShowPrompt())
+        bool canShow;
+        try
+        {
+            canShow = _canShowPrompt();
+        }
+        catch (Exception)
+        {
+            AbandonQueuedPrompt(generation);
+            throw;
+        }
+
+        if (!canShow)
         {
             AbandonQueuedPrompt(generation);
             return;
@@ -299,19 +334,25 @@ public sealed class SettingsCloseWorkflow
             _promptModalOpen = true;
         }
 
-        var result = InvokePrompt();
-        HandlePromptResult(generation, result == true);
-    }
-
-    private bool? InvokePrompt()
-    {
+        bool? result = null;
+        Exception? failure = null;
         try
         {
-            return _showPrompt();
+            result = _showPrompt();
         }
         catch (InvalidOperationException)
         {
-            return null;
+            result = null;
+        }
+        catch (Exception exception) when (IsUnexpectedPromptFailure(exception))
+        {
+            failure = exception;
+        }
+
+        HandlePromptResult(generation, result == true);
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Capture(failure).Throw();
         }
     }
 
@@ -370,24 +411,41 @@ public sealed class SettingsCloseWorkflow
 
     private void CompleteAuthorizedClose(bool notifyPromptEnded)
     {
+        lock (_gate)
+        {
+            if (_state != SettingsCloseState.AuthorizedClose || _ownerCloseInFlight)
+            {
+                return;
+            }
+
+            _allowNextClosing = true;
+            _ownerCloseInFlight = true;
+        }
+
         try
         {
             if (notifyPromptEnded)
             {
                 _onPromptEnded(true);
             }
-
-            InvokeCloseOwner();
         }
         finally
         {
-            lock (_gate)
+            try
             {
-                _allowNextClosing = false;
-                if (_state == SettingsCloseState.AuthorizedClose)
+                InvokeCloseOwner();
+            }
+            finally
+            {
+                lock (_gate)
                 {
-                    _state = SettingsCloseState.Idle;
-                    _generation++;
+                    _allowNextClosing = false;
+                    _ownerCloseInFlight = false;
+                    if (_state == SettingsCloseState.AuthorizedClose)
+                    {
+                        _state = SettingsCloseState.Idle;
+                        _generation++;
+                    }
                 }
             }
         }
@@ -399,12 +457,12 @@ public sealed class SettingsCloseWorkflow
         {
             if (_state != SettingsCloseState.Stopping ||
                 _promptModalOpen ||
-                _shutdownCloseIssued)
+                _ownerCloseInFlight)
             {
                 return;
             }
 
-            _shutdownCloseIssued = true;
+            _ownerCloseInFlight = true;
             _allowNextClosing = true;
         }
 
@@ -417,9 +475,13 @@ public sealed class SettingsCloseWorkflow
             lock (_gate)
             {
                 _allowNextClosing = false;
+                _ownerCloseInFlight = false;
             }
         }
     }
+
+    private static bool IsUnexpectedPromptFailure(Exception exception) =>
+        exception is not OutOfMemoryException;
 
     private void DismissPromptSafely()
     {

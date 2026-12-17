@@ -61,6 +61,7 @@ public sealed class DialogVisualContractTests
             "StartupStatusText",
             "StartupRepairButton",
             "StartupRemovalAction",
+            "StartupRemovalActionLabel",
             "StartupToggle",
             "ResetButton",
             "PendingChangesText",
@@ -206,14 +207,7 @@ public sealed class DialogVisualContractTests
             .ToArray();
         Assert.Equal(47, toolTips.Length);
         Assert.All(toolTips, AssertSettingsToolTipElement);
-        Assert.Contains(
-            toolTips,
-            toolTip => (toolTip.Attribute("Content")?.Value ?? string.Empty)
-                .Contains("choose Enable notifications", StringComparison.Ordinal));
-        Assert.Contains(
-            toolTips,
-            toolTip => (toolTip.Attribute("Content")?.Value ?? string.Empty)
-                .Contains("never a provider request", StringComparison.Ordinal));
+        AssertSettingsToolTipOwners(dialog);
     }
 
     private static void AssertSettingsToolTipElement(XElement toolTip)
@@ -223,10 +217,141 @@ public sealed class DialogVisualContractTests
         Assert.False(string.IsNullOrWhiteSpace(content));
         if (content?.StartsWith("{Binding ", StringComparison.Ordinal) == true)
         {
-            Assert.Contains("PlacementTarget.DataContext.", content, StringComparison.Ordinal);
-            Assert.Contains("RelativeSource={RelativeSource Self}", content, StringComparison.Ordinal);
+            Assert.Matches(
+                @"^\{Binding PlacementTarget\.DataContext\.[A-Za-z][A-Za-z0-9_.]*, RelativeSource=\{RelativeSource Self\}\}$",
+                content);
         }
     }
+
+    private static void AssertSettingsToolTipOwners(XDocument dialog)
+    {
+        AssertBoundToolTipOwners(dialog);
+        AssertNamedLiteralToolTips(dialog);
+        AssertDialogAndFooterToolTips(dialog);
+        AssertTextOwnerToolTips(dialog);
+    }
+
+    private static void AssertBoundToolTipOwners(XDocument dialog)
+    {
+        foreach (var (ownerName, path) in new[]
+                 {
+                     ("AccountCard", "AccountSectionHelpText"),
+                     ("AccountErrorIcon", "AccountSectionError"),
+                     ("AccountRow", "TooltipText"),
+                     ("NotificationErrorIcon", "NotificationSectionError"),
+                     ("ResourceHighTextBox", "HelpText"),
+                     ("ResourceHighSlider", "HelpText"),
+                     ("ResourceClearTextBox", "HelpText"),
+                     ("ResourceClearSlider", "HelpText"),
+                     ("QuotaLowTextBox", "HelpText"),
+                     ("QuotaLowSlider", "HelpText"),
+                     ("QuotaClearTextBox", "HelpText"),
+                     ("QuotaClearSlider", "HelpText"),
+                     ("StartupErrorHitTarget", "StartupSectionError"),
+                     ("StartupWarningHitTarget", "Startup.WarningTooltip"),
+                     ("StartupStatusText", "StartupStatusText"),
+                     ("StartupRepairButton", "Startup.RepairTooltip"),
+                     ("StartupRemovalAction", "Startup.RemovalActionTooltip"),
+                     ("StartupToggle", "Startup.TooltipText"),
+                     ("ApplyButton", "ApplyTooltip"),
+                 })
+        {
+            Assert.Equal(BoundToolTip(path), ToolTipContent(Owner(dialog, ownerName)));
+        }
+    }
+
+    private static void AssertNamedLiteralToolTips(XDocument dialog)
+    {
+        Assert.Equal("Drag to reorder", ToolTipContent(Owner(dialog, "AccountDragGrip")));
+        Assert.Equal("Move up", ToolTipContent(Owner(dialog, "MoveUpButton")));
+        Assert.Equal("Move down", ToolTipContent(Owner(dialog, "MoveDownButton")));
+        Assert.Equal("Unsaved changes", ToolTipContent(Owner(dialog, "PendingChangesText")));
+
+        var master = Owner(dialog, "NotificationsMasterToggle");
+        Assert.Equal(
+            "Enable or disable all local notifications on this PC. Local alerts are off by default and are never a provider request.",
+            ToolTipContent(master));
+        Assert.Equal(ToolTipContent(master), master.Attribute("AutomationProperties.HelpText")?.Value);
+
+        var resource = Owner(dialog, "ResourceAlertsToggle");
+        Assert.Equal(
+            "Enable resource alerts for CPU, RAM, GPU utilization, and dedicated GPU memory.",
+            ToolTipContent(resource));
+        Assert.Equal(
+            "Enable resource alerts for CPU, RAM, GPU utilization, and dedicated GPU memory; shared GPU memory and temperature are excluded.",
+            resource.Attribute("AutomationProperties.HelpText")?.Value);
+
+        var quota = Owner(dialog, "QuotaAlertsToggle");
+        Assert.Equal(
+            "Enable quota alerts for valid percentage quota windows. Recovery is an observed reading, not a guaranteed reset.",
+            ToolTipContent(quota));
+        Assert.Equal(ToolTipContent(quota), quota.Attribute("AutomationProperties.HelpText")?.Value);
+    }
+
+    private static void AssertDialogAndFooterToolTips(XDocument dialog)
+    {
+        const string closeHelp =
+            "Close Settings. You'll be asked before unsaved changes are discarded.";
+        var close = Owner(dialog, "CloseButton");
+        Assert.Equal(closeHelp, ToolTipContent(close));
+        Assert.Equal("Close Settings", close.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal(closeHelp, close.Attribute("AutomationProperties.HelpText")?.Value);
+
+        const string cancelHelp =
+            "Discard unsaved changes and close Settings without asking.";
+        var cancel = Owner(dialog, "CancelButton");
+        Assert.Equal(cancelHelp, ToolTipContent(cancel));
+        Assert.Equal(cancelHelp, cancel.Attribute("AutomationProperties.HelpText")?.Value);
+        Assert.Equal(
+            "Cancel and close Settings without asking",
+            cancel.Attribute("AutomationProperties.Name")?.Value);
+
+        var apply = Owner(dialog, "ApplyButton");
+        Assert.Equal(BoundToolTip("ApplyTooltip"), ToolTipContent(apply));
+        Assert.Equal("{Binding ApplyTooltip}", apply.Attribute("AutomationProperties.HelpText")?.Value);
+        Assert.Equal("{Binding CanApply}", apply.Attribute("IsEnabled")?.Value);
+        Assert.Equal("True", apply.Attribute("ToolTipService.ShowOnDisabled")?.Value);
+
+        var reset = Owner(dialog, "ResetButton");
+        Assert.StartsWith(
+            "Restore defaults: account order reset, notifications off; resource 90 / 85; quota 10 / 15;",
+            ToolTipContent(reset),
+            StringComparison.Ordinal);
+        Assert.Contains("Apply removes saved overrides where available.", ToolTipContent(reset), StringComparison.Ordinal);
+
+        var pending = Owner(dialog, "PendingChangesText");
+        Assert.Equal(
+            "{Binding IsDirty, Converter={StaticResource BooleanToVisibilityConverter}}",
+            pending.Attribute("Visibility")?.Value);
+    }
+
+    private static void AssertTextOwnerToolTips(XDocument dialog)
+    {
+        Assert.Equal(
+            BoundToolTip("AccountOrderHelpText"),
+            ToolTipContent(TextOwner(dialog, "Account order")));
+        Assert.Equal(
+            BoundToolTip("Startup.TooltipText"),
+            ToolTipContent(TextOwner(dialog, "Start with Windows")));
+        Assert.Equal(
+            BoundToolTip("Startup.HelpText"),
+            ToolTipContent(TextOwner(dialog, "Launch automatically at sign-in")));
+
+        var notifications = ToolTipContent(TextOwner(dialog, "Notifications"));
+        Assert.StartsWith(
+            "Local notifications on this PC. To use them, choose Enable notifications, then enable a category and set thresholds.",
+            notifications,
+            StringComparison.Ordinal);
+        Assert.Contains("never a provider request", notifications, StringComparison.Ordinal);
+    }
+
+    private static XElement Owner(XDocument document, string name) =>
+        document.Descendants().Single(element => Named(element) == name);
+
+    private static XElement TextOwner(XDocument document, string text) =>
+        document.Descendants().Single(element =>
+            element.Name.LocalName == "TextBlock" &&
+            element.Attribute("Text")?.Value == text);
 
     [Fact]
     public void EveryDialogScrollsWithPulseScrollViewer()
@@ -373,18 +498,9 @@ public sealed class DialogVisualContractTests
             attribute => !string.IsNullOrEmpty(attribute.Value));
 
         var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDiscardDialog.xaml.cs");
-        Assert.Equal(1, CountOccurrences(source, "DialogResult = true;"));
-        Assert.Equal(1, CountOccurrences(source, "DialogResult = false;"));
+        CloseContractSyntax.AssertDiscardDialogConsentFlow(source);
         Assert.Contains("internal bool FocusDefaultAction() => KeepEditingButton.Focus();", source, StringComparison.Ordinal);
         Assert.Contains("KeepEditingButton.Focus();", SettingsContractSyntax.MethodBody(source, "OnLoaded"), StringComparison.Ordinal);
-        var key = SettingsContractSyntax.MethodBody(source, "OnPreviewKeyDown");
-        Assert.Contains("e.Key != Key.Escape", key, StringComparison.Ordinal);
-        Assert.Contains("if (e.IsRepeat)", key, StringComparison.Ordinal);
-        Assert.Contains("Decline();", key, StringComparison.Ordinal);
-        var declineStart = key.IndexOf("if (e.IsRepeat)", StringComparison.Ordinal);
-        Assert.True(
-            declineStart >= 0 &&
-            key.IndexOf("return;", declineStart, StringComparison.Ordinal) < key.IndexOf("Decline();", declineStart, StringComparison.Ordinal));
     }
 
     private static void AssertSettingsDiscardWindow(XElement? window)
@@ -501,8 +617,8 @@ public sealed class DialogVisualContractTests
             "{Binding Startup.IsRemovalStaged, Converter={StaticResource BooleanToVisibilityConverter}}",
             removal.Attribute("Visibility")?.Value);
         Assert.Equal(BoundToolTip("Startup.RemovalActionTooltip"), ToolTipContent(removal));
-        Assert.Equal("{Binding Startup.RemovalActionAccessibleName}", removal.Attribute("AutomationProperties.Name")?.Value);
-        Assert.Equal("{Binding Startup.RemovalActionTooltip}", removal.Attribute("AutomationProperties.HelpText")?.Value);
+        Assert.Null(removal.Attribute("AutomationProperties.Name"));
+        Assert.Null(removal.Attribute("AutomationProperties.HelpText"));
         Assert.DoesNotContain(
             removal.Descendants(),
             element => element.Name.LocalName is "Button" or "ToggleButton");
@@ -513,11 +629,17 @@ public sealed class DialogVisualContractTests
         Assert.Equal("False", removalClock.Attribute("Focusable")?.Value);
         Assert.Equal("False", removalClock.Attribute("IsHitTestVisible")?.Value);
         Assert.Equal("{DynamicResource Brush.Text.Selected}", removalClock.Attribute("Stroke")?.Value);
-        Assert.Contains(
-            removal.Descendants(),
-            element => element.Name.LocalName == "TextBlock"
-                && element.Attribute("Text")?.Value == "Remove"
-                && element.Attribute("Foreground")?.Value == "{DynamicResource Brush.Text.Selected}");
+        var removalLabel = removal.Descendants()
+            .Single(element => Named(element) == "StartupRemovalActionLabel");
+        Assert.Equal("TextBlock", removalLabel.Name.LocalName);
+        Assert.Equal("Remove", removalLabel.Attribute("Text")?.Value);
+        Assert.Equal("{DynamicResource Brush.Text.Selected}", removalLabel.Attribute("Foreground")?.Value);
+        Assert.Equal(
+            "{Binding Startup.RemovalActionAccessibleName}",
+            removalLabel.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal(
+            "{Binding Startup.RemovalActionTooltip}",
+            removalLabel.Attribute("AutomationProperties.HelpText")?.Value);
 
         Assert.Same(repair.Parent, removal.Parent);
         Assert.Same(repair.Parent, startupToggle.Parent);

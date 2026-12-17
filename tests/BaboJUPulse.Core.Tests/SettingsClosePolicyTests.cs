@@ -132,6 +132,34 @@ public sealed class SettingsClosePolicyTests
             SettingsClosePolicy.Decide(SettingsCloseIntent.WindowDismiss, partial.IsDirty, isBusy: true, isConfirming: false));
     }
 
+    [Fact]
+    public void TransientInvalidThresholdDraftChangesOnlyUnderExplicitNormalization()
+    {
+        var preserved = new NotificationPreferencesDraft(EnabledNotifications());
+        preserved.SetThresholdText(NotificationThresholdKind.ResourceHigh, "0");
+        Assert.Equal("0", preserved.ResourceHigh.RawText);
+        Assert.True(preserved.IsDirty);
+        Assert.False(preserved.IsValid);
+        Assert.True(preserved.ResourceHigh.IsInvalid);
+
+        var blank = new NotificationPreferencesDraft(EnabledNotifications());
+        blank.SetThresholdText(NotificationThresholdKind.ResourceHigh, string.Empty);
+        Assert.Equal(string.Empty, blank.ResourceHigh.RawText);
+        Assert.True(blank.IsDirty);
+        Assert.False(blank.IsValid);
+
+        var normalized = new NotificationPreferencesDraft(EnabledNotifications());
+        normalized.SetThresholdText(NotificationThresholdKind.ResourceHigh, "0");
+        Assert.True(normalized.NormalizeThreshold(NotificationThresholdKind.ResourceHigh));
+        Assert.Equal("1", normalized.ResourceHigh.RawText);
+        Assert.True(normalized.IsDirty);
+        Assert.False(normalized.IsValid);
+
+        Assert.True(blank.NormalizeThreshold(NotificationThresholdKind.ResourceHigh));
+        Assert.Equal("71", blank.ResourceHigh.RawText);
+        Assert.True(blank.IsValid);
+    }
+
     private static SettingsDraft CreateStagedPartial()
     {
         var display = DisplayPreferences.Default with

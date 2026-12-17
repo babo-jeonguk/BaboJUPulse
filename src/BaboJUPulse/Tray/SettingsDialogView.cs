@@ -33,7 +33,10 @@ internal sealed class SettingsDialogView
             draft,
             promptHost,
             () => _busy);
-        _thresholds = new SettingsDialogThresholdController(dialog, draft);
+        _thresholds = new SettingsDialogThresholdController(
+            dialog,
+            draft,
+            () => _close.IsWindowDismissalPending);
         _account = new SettingsAccountOrderController(
             dialog,
             draft,

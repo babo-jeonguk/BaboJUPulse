@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using BaboJUPulse.Core.Presentation;
@@ -20,6 +21,7 @@ internal sealed class SettingsDialogCloseController
     private bool _closeOwnerWhenLoaded;
     private bool _restoreApplyFocus;
     private IInputElement? _prePromptFocus;
+    private IInputElement? _pendingDismissFocus;
     private int _inputEpoch;
     private int _promptInputEpoch;
 
@@ -51,6 +53,14 @@ internal sealed class SettingsDialogCloseController
     }
 
     internal bool CanBeginBusy => _workflow.CanBeginBusy;
+
+    internal bool IsWindowDismissalPending =>
+        _stopping ||
+        _workflow.State is SettingsCloseState.PromptQueued or
+            SettingsCloseState.PromptOpen or
+            SettingsCloseState.AuthorizedClose or
+            SettingsCloseState.Stopping or
+            SettingsCloseState.Closed;
 
     internal void CaptureApplyFocus() =>
         _restoreApplyFocus = _dialog.ApplyButton.IsKeyboardFocused;
@@ -157,13 +167,15 @@ internal sealed class SettingsDialogCloseController
 
     private void OnPromptQueued()
     {
-        _prePromptFocus = Keyboard.FocusedElement;
+        _prePromptFocus = _pendingDismissFocus ?? Keyboard.FocusedElement;
+        _pendingDismissFocus = null;
         _promptInputEpoch = _inputEpoch;
         _dialog.RootGrid.IsEnabled = false;
     }
 
     private void OnPromptEnded(bool consent)
     {
+        _pendingDismissFocus = null;
         if (_stopping || _promptHost.IsStopping || _workflow.IsStoppingOrClosed)
         {
             return;
@@ -234,5 +246,19 @@ internal sealed class SettingsDialogCloseController
         }
     }
 
-    private void OnWindowInput(object sender, InputEventArgs e) => _inputEpoch++;
+    private void OnWindowInput(object sender, InputEventArgs e)
+    {
+        _inputEpoch++;
+        _pendingDismissFocus = e is MouseButtonEventArgs
+        {
+            ChangedButton: MouseButton.Left,
+        } mouse &&
+            IsCloseButtonSource(mouse.OriginalSource)
+            ? Keyboard.FocusedElement
+            : null;
+    }
+
+    private bool IsCloseButtonSource(object? source) =>
+        source is DependencyObject dependency &&
+        ReferenceEquals(SettingsVisualTree.FindAncestor<Button>(dependency), _dialog.CloseButton);
 }

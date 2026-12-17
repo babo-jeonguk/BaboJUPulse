@@ -1057,9 +1057,7 @@
                         Style="{StaticResource SettingsStagedActionSlot}"
                         Margin="0,0,10,0"
                         Focusable="False"
-                        Visibility="{Binding Startup.IsRemovalStaged, Converter={StaticResource BooleanToVisibilityConverter}}"
-                        AutomationProperties.Name="{Binding Startup.RemovalActionAccessibleName}"
-                        AutomationProperties.HelpText="{Binding Startup.RemovalActionTooltip}">
+                        Visibility="{Binding Startup.IsRemovalStaged, Converter={StaticResource BooleanToVisibilityConverter}}">
                   <Border.ToolTip>
                     <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding PlacementTarget.DataContext.Startup.RemovalActionTooltip, RelativeSource={RelativeSource Self}}" />
                   </Border.ToolTip>
@@ -1079,12 +1077,15 @@
                           VerticalAlignment="Center"
                           Focusable="False"
                           IsHitTestVisible="False" />
-                    <TextBlock Text="Remove"
+                    <TextBlock x:Name="StartupRemovalActionLabel"
+                               Text="Remove"
                                Foreground="{DynamicResource Brush.Text.Selected}"
                                FontSize="11"
                                FontWeight="SemiBold"
                                Margin="5,0,0,0"
-                               VerticalAlignment="Center" />
+                               VerticalAlignment="Center"
+                               AutomationProperties.Name="{Binding Startup.RemovalActionAccessibleName}"
+                               AutomationProperties.HelpText="{Binding Startup.RemovalActionTooltip}" />
                   </StackPanel>
                 </Border>
                 <ToggleButton x:Name="StartupToggle"

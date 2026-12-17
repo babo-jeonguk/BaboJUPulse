@@ -19,13 +19,11 @@ internal sealed class SettingsDialogView
     internal SettingsDialogView(
         SettingsDialog dialog,
         SettingsDraft draft,
-        Action<IReadOnlyList<Guid>> previewAccountOrder,
-        Action restoreAccountOrderPreview)
+        Action<IReadOnlyList<Guid>> previewAccountOrder)
     {
         ArgumentNullException.ThrowIfNull(dialog);
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(previewAccountOrder);
-        ArgumentNullException.ThrowIfNull(restoreAccountOrderPreview);
 
         _dialog = dialog;
         _thresholds = new SettingsDialogThresholdController(dialog, draft);
@@ -43,7 +41,6 @@ internal sealed class SettingsDialogView
             _account,
             _thresholds,
             previewAccountOrder,
-            restoreAccountOrderPreview,
             Announce);
         SettingsDialogWindowInput.Attach(dialog, _account, _thresholds, () => _busy);
         AttachWindow(dialog);

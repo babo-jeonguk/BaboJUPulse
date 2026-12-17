@@ -76,6 +76,8 @@ public sealed class SettingsDraftTests
         Assert.True(draft.IsNotificationSectionPending);
         Assert.True(draft.AccountResetRequested);
         Assert.True(draft.Notifications.ResetRequested);
+        Assert.True(draft.DisplayRecoveryPending);
+        Assert.True(draft.NotificationRecoveryPending);
 
         draft.AcceptDisplayApplied(
             Display,

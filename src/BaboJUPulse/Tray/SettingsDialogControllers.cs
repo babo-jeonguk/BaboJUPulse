@@ -138,7 +138,6 @@ internal sealed class SettingsDialogActionController
     private readonly SettingsAccountOrderController _account;
     private readonly SettingsDialogThresholdController _thresholds;
     private readonly Action<IReadOnlyList<Guid>> _previewAccountOrder;
-    private readonly Action _restoreAccountOrderPreview;
     private readonly Action<string> _announce;
 
     internal SettingsDialogActionController(
@@ -147,7 +146,6 @@ internal sealed class SettingsDialogActionController
         SettingsAccountOrderController account,
         SettingsDialogThresholdController thresholds,
         Action<IReadOnlyList<Guid>> previewAccountOrder,
-        Action restoreAccountOrderPreview,
         Action<string> announce)
     {
         ArgumentNullException.ThrowIfNull(dialog);
@@ -155,7 +153,6 @@ internal sealed class SettingsDialogActionController
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(thresholds);
         ArgumentNullException.ThrowIfNull(previewAccountOrder);
-        ArgumentNullException.ThrowIfNull(restoreAccountOrderPreview);
         ArgumentNullException.ThrowIfNull(announce);
 
         _dialog = dialog;
@@ -163,7 +160,6 @@ internal sealed class SettingsDialogActionController
         _account = account;
         _thresholds = thresholds;
         _previewAccountOrder = previewAccountOrder;
-        _restoreAccountOrderPreview = restoreAccountOrderPreview;
         _announce = announce;
         dialog.CloseButton.Click += OnCloseClick;
         dialog.ResetButton.Click += OnResetClick;
@@ -171,7 +167,7 @@ internal sealed class SettingsDialogActionController
         dialog.ApplyButton.Click += OnApplyClick;
     }
 
-    private void OnCloseClick(object? sender, RoutedEventArgs e) => _dialog.Close();
+    private void OnCloseClick(object? sender, RoutedEventArgs e) => CloseDialog();
 
     private void OnResetClick(object? sender, RoutedEventArgs e)
     {
@@ -183,17 +179,12 @@ internal sealed class SettingsDialogActionController
         }
 
         _account.ScheduleUpdate();
-        _announce("Defaults restored. Apply to save.");
+        _announce("Defaults staged. Apply to save.");
     }
 
-    private void OnCancelClick(object? sender, RoutedEventArgs e)
-    {
-        _account.ResetDrag();
-        _thresholds.RunWithoutSync(_draft.RevertToApplied);
-        _restoreAccountOrderPreview();
-        _account.ScheduleUpdate();
-        _announce("Changes discarded.");
-    }
+    private void OnCancelClick(object? sender, RoutedEventArgs e) => CloseDialog();
+
+    private void CloseDialog() => _dialog.Close();
 
     private void OnApplyClick(object? sender, RoutedEventArgs e) =>
         _dialog.RaiseApplyRequested();

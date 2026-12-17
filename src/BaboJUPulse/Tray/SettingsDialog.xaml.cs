@@ -13,12 +13,10 @@ public partial class SettingsDialog : Window
 
     internal SettingsDialog(
         SettingsDraft draft,
-        Action<IReadOnlyList<Guid>> previewAccountOrder,
-        Action restoreAccountOrderPreview)
+        Action<IReadOnlyList<Guid>> previewAccountOrder)
     {
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(previewAccountOrder);
-        ArgumentNullException.ThrowIfNull(restoreAccountOrderPreview);
 
         InitializeComponent();
         SettingsFocusCues.Attach(this);
@@ -27,8 +25,7 @@ public partial class SettingsDialog : Window
         _view = new SettingsDialogView(
             this,
             draft,
-            previewAccountOrder,
-            restoreAccountOrderPreview);
+            previewAccountOrder);
     }
 
     internal event EventHandler? ApplyRequested;

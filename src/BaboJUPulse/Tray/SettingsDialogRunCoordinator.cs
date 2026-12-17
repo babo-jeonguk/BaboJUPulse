@@ -165,8 +165,7 @@ internal sealed class SettingsDialogRunCoordinator
 
         var dialog = new SettingsDialog(
             draft,
-            PreviewAccountOrder,
-            RestoreAccountOrderPreview)
+            PreviewAccountOrder)
         {
             Owner = _popup,
         };
@@ -336,14 +335,6 @@ internal sealed class SettingsDialogRunCoordinator
         if (!_workGate.IsStopping)
         {
             _viewModel.AccountList.PreviewAccountOrder(accountOrder);
-        }
-    }
-
-    private void RestoreAccountOrderPreview()
-    {
-        if (!_workGate.IsStopping)
-        {
-            _viewModel.AccountList.ClearAccountOrderPreview();
         }
     }
 

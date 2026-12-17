@@ -79,7 +79,7 @@
                   Height="30"
                   MinWidth="30"
                   MinHeight="30"
-                  ToolTip="Close Settings (discards unsaved changes)"
+                  ToolTip="Close Settings and discard unsaved changes."
                   AutomationProperties.Name="Close Settings and discard unsaved changes">
             <Path Data="{StaticResource Icon.Close}"
                   Style="{StaticResource PulseIconPath}"
@@ -891,9 +891,9 @@
                   Style="{StaticResource SettingsStandardButton}"
                   HorizontalAlignment="Left"
                   VerticalAlignment="Center"
-                  Content="Reset"
-                  ToolTip="Reset to defaults: notifications off; resource 90 / 85; quota 10 / 15; Start with Windows off."
-                  AutomationProperties.Name="Reset settings to defaults" />
+                  Content="Restore defaults"
+                  ToolTip="Restore defaults: account order reset, notifications off; resource 90 / 85; quota 10 / 15; Start with Windows off. Apply removes saved overrides where available."
+                  AutomationProperties.Name="Restore default settings" />
           <TextBlock x:Name="PendingChangesText"
                      Grid.Column="1"
                      Text="Unsaved changes"
@@ -901,9 +901,9 @@
                      FontSize="12"
                      FontWeight="Normal"
                      Foreground="{DynamicResource Brush.Text.Secondary}"
-                     HorizontalAlignment="Center"
+                     HorizontalAlignment="Right"
                      VerticalAlignment="Center"
-                     Margin="12,0"
+                     Margin="12,0,16,0"
                      TextWrapping="NoWrap"
                      TextTrimming="CharacterEllipsis"
                      Focusable="False"
@@ -917,8 +917,8 @@
                     Style="{StaticResource SettingsStandardButton}"
                     Content="Cancel"
                     Margin="0,0,8,0"
-                    ToolTip="Discard unsaved changes."
-                    AutomationProperties.Name="Discard unsaved changes" />
+                    ToolTip="Close Settings and discard unsaved changes."
+                    AutomationProperties.Name="Cancel and close Settings, discarding unsaved changes" />
             <Button x:Name="ApplyButton"
                     Style="{StaticResource SettingsPrimaryButton}"
                     Content="Apply"

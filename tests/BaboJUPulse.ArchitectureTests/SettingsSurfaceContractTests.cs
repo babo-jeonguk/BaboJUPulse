@@ -191,13 +191,59 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
-    public void SettingsCoordinatorRestoresAccountOrderPreviewOnFailureAndClose()
+    public void SettingsCoordinatorClearsAccountOrderPreviewOnFailureAndDialogClose()
     {
         var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
         Assert.Contains("if (!result.AccountApplied)", coordinator, StringComparison.Ordinal);
         Assert.Contains("_viewModel.AccountList.ClearAccountOrderPreview();", coordinator, StringComparison.Ordinal);
         Assert.Contains("_viewModel.AccountList.PreviewAccountOrder(accountOrder);", coordinator, StringComparison.Ordinal);
-        Assert.Contains("RestoreAccountOrderPreview", coordinator, StringComparison.Ordinal);
+        Assert.DoesNotContain("RestoreAccountOrderPreview", coordinator, StringComparison.Ordinal);
+        var showDialog = MethodBody(coordinator, "ShowDialogAsync");
+        Assert.Contains("newSettingsDialog(draft,PreviewAccountOrder)", Compact(showDialog), StringComparison.Ordinal);
+        AssertOrdered(showDialog, "finally", "_viewModel.AccountList.ClearAccountOrderPreview();");
+    }
+
+    [Fact]
+    public void FooterCancelAndCloseShareClosePathAndRestoreDefaultsStagesDefaults()
+    {
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var closeClick = SettingsContractSyntax.MethodText(controllers, "OnCloseClick");
+        var cancelClick = SettingsContractSyntax.MethodText(controllers, "OnCancelClick");
+        Assert.Contains("CloseDialog()", closeClick, StringComparison.Ordinal);
+        Assert.Contains("CloseDialog()", cancelClick, StringComparison.Ordinal);
+        Assert.Contains(
+            "_dialog.Close()",
+            SettingsContractSyntax.MethodText(controllers, "CloseDialog"),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("RevertToApplied", controllers, StringComparison.Ordinal);
+        Assert.DoesNotContain("_restoreAccountOrderPreview", controllers, StringComparison.Ordinal);
+        Assert.DoesNotContain("Changes discarded.", controllers, StringComparison.Ordinal);
+
+        var resetClick = MethodBody(controllers, "OnResetClick");
+        Assert.Contains("_account.ResetDrag();", resetClick, StringComparison.Ordinal);
+        Assert.Contains("_thresholds.RunWithoutSync(_draft.ResetToDefaults);", resetClick, StringComparison.Ordinal);
+        Assert.Contains("_previewAccountOrder(_draft.AccountOrderIds);", resetClick, StringComparison.Ordinal);
+        Assert.Contains("_account.ScheduleUpdate();", resetClick, StringComparison.Ordinal);
+        Assert.Contains("Defaults staged. Apply to save.", resetClick, StringComparison.Ordinal);
+        Assert.DoesNotContain("Startup.RequestRepair", resetClick, StringComparison.Ordinal);
+
+        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
+        var keyHandler = MethodBody(input, "OnWindowPreviewKeyDown");
+        Assert.Contains("if (e.Key == Key.Escape)", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("if (!_isBusy())", keyHandler, StringComparison.Ordinal);
+        Assert.Contains("_dialog.Close();", keyHandler, StringComparison.Ordinal);
+
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var closing = MethodBody(view, "OnClosing");
+        Assert.Contains("_account.ResetDrag();", closing, StringComparison.Ordinal);
+        Assert.Contains("if (!_shutdownClose && _busy)", closing, StringComparison.Ordinal);
+        Assert.Contains("e.Cancel = true;", closing, StringComparison.Ordinal);
+        var shutdown = MethodBody(view, "CloseForShutdown");
+        Assert.Contains("_shutdownClose = true;", shutdown, StringComparison.Ordinal);
+        Assert.Contains("_dialog.Close();", shutdown, StringComparison.Ordinal);
+
+        var dialogXaml = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml");
+        Assert.DoesNotContain("IsCancel=", dialogXaml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -625,6 +671,12 @@ public sealed class SettingsSurfaceContractTests
         var footer = reset.Ancestors().First(element =>
             element.Name.LocalName == "Border" && element.Attribute("Grid.Row")?.Value == "2");
         var pending = AssertFooterGeometryAndLabel(document, footer);
+        Assert.Equal("Restore defaults", reset.Attribute("Content")?.Value);
+        Assert.Equal("Restore default settings", reset.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Contains(
+            "Apply removes saved overrides where available.",
+            reset.Attribute("ToolTip")?.Value ?? string.Empty,
+            StringComparison.Ordinal);
         var actions = AssertFooterActions(document, footer, reset, pending);
         Assert.Equal(
             1,
@@ -660,9 +712,9 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("12", pending.Attribute("FontSize")?.Value);
         Assert.Equal("Normal", pending.Attribute("FontWeight")?.Value);
         Assert.Equal("{DynamicResource Brush.Text.Secondary}", pending.Attribute("Foreground")?.Value);
-        Assert.Equal("Center", pending.Attribute("HorizontalAlignment")?.Value);
+        Assert.Equal("Right", pending.Attribute("HorizontalAlignment")?.Value);
         Assert.Equal("Center", pending.Attribute("VerticalAlignment")?.Value);
-        Assert.Equal("12,0", pending.Attribute("Margin")?.Value);
+        Assert.Equal("12,0,16,0", pending.Attribute("Margin")?.Value);
         Assert.Equal("NoWrap", pending.Attribute("TextWrapping")?.Value);
         Assert.Equal("CharacterEllipsis", pending.Attribute("TextTrimming")?.Value);
         Assert.Equal("False", pending.Attribute("Focusable")?.Value);
@@ -698,6 +750,12 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("{StaticResource SettingsStandardButton}", cancel.Attribute("Style")?.Value);
         Assert.Equal("Cancel", cancel.Attribute("Content")?.Value);
         Assert.Equal("0,0,8,0", cancel.Attribute("Margin")?.Value);
+        Assert.Equal(
+            "Close Settings and discard unsaved changes.",
+            cancel.Attribute("ToolTip")?.Value);
+        Assert.Equal(
+            "Cancel and close Settings, discarding unsaved changes",
+            cancel.Attribute("AutomationProperties.Name")?.Value);
         Assert.Equal("CancelButton", Named(cancel));
         Assert.Equal("ApplyButton", Named(apply));
         Assert.Equal(2, document.Descendants().Count(element => element.Name.LocalName == "Button"

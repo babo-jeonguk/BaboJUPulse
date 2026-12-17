@@ -315,9 +315,9 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
-    public void SwitchMotionHonorsReducedMotionWithoutStaticSubscriptionsOrDisabledGate()
+    public void SwitchVisualStateManagerHonorsReducedMotionWithoutSubscriptionsOrDisabledGate()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsSwitchMotion.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsSwitchVisualStateManager.cs");
         var compact = Compact(source);
 
         Assert.Contains("SettingsSwitchVisualStateManager:VisualStateManager", compact, StringComparison.Ordinal);
@@ -330,22 +330,8 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("stateGroupsRoot.IsVisible", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("StaticPropertyChanged", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("IsEnabled", compact, StringComparison.Ordinal);
-        Assert.Contains("toggle.Loaded+=OnToggleLoaded", compact, StringComparison.Ordinal);
-        Assert.Contains("toggle.Checked+=OnToggleStateChanged", compact, StringComparison.Ordinal);
-        Assert.Contains("toggle.Unchecked+=OnToggleStateChanged", compact, StringComparison.Ordinal);
-        Assert.Contains("toggle.Loaded-=OnToggleLoaded", compact, StringComparison.Ordinal);
-        Assert.Contains("toggle.Checked-=OnToggleStateChanged", compact, StringComparison.Ordinal);
-        Assert.Contains("toggle.Unchecked-=OnToggleStateChanged", compact, StringComparison.Ordinal);
-        var loaded = Compact(MethodBody(source, "OnToggleLoaded"));
-        Assert.Contains("ApplyState(toggle,useTransitions:false);", loaded, StringComparison.Ordinal);
-        var changed = Compact(MethodBody(source, "OnToggleStateChanged"));
-        Assert.Contains("IsLoaded:true", changed, StringComparison.Ordinal);
-        Assert.Contains("ApplyState(toggle,useTransitions:true);", changed, StringComparison.Ordinal);
-        var apply = Compact(MethodBody(source, "ApplyState"));
-        Assert.Contains(
-            "VisualStateManager.GoToState(toggle,toggle.IsChecked==true?\"Checked\":\"Unchecked\",useTransitions);",
-            apply,
-            StringComparison.Ordinal);
+        Assert.DoesNotContain("+=", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("-=", source, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -696,12 +682,6 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal("38", root.Attribute("Width")?.Value);
         Assert.Equal("20", root.Attribute("Height")?.Value);
         Assert.Equal("Transparent", root.Attribute("Background")?.Value);
-        Assert.Contains(
-            style.Descendants().Where(element => element.Name.LocalName == "Setter"),
-            setter => (setter.Attribute("Property")?.Value ?? string.Empty)
-                .Contains("SettingsSwitchMotion.IsAttached", StringComparison.Ordinal)
-                && setter.Attribute("Value")?.Value == "True");
-
         var track = root.Elements().Single(element => Named(element) == "Track");
         Assert.Equal("1", track.Attribute("BorderThickness")?.Value);
         var thumb = root.Descendants().Single(element => Named(element) == "Thumb");

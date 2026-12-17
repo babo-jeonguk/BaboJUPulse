@@ -99,6 +99,25 @@ public sealed class CloseContractRegressionTests
             view,
             closing,
             "        this.dialog.Closing += OnClosing;");
+        AssertSubscriptionRejected(
+            view,
+            closing,
+            "        CancelEventHandler OnClosing = (_, _) => { };\n"
+            + closing);
+        AssertSubscriptionRejected(
+            view,
+            "    private void AttachWindow(SettingsDialog dialog)",
+            "    private void AttachWindow(SettingsDialog dialog, CancelEventHandler OnClosing)");
+        AssertSubscriptionRejected(
+            view,
+            "    private void AttachWindow(SettingsDialog dialog)",
+            "    private readonly CancelEventHandler OnClosing = (_, _) => { };\n\n"
+            + "    private void AttachWindow(SettingsDialog dialog)");
+        AssertSubscriptionRejected(
+            view,
+            closing,
+            "        void OnClosing(object? sender, CancelEventArgs e)\n        {\n        }\n\n"
+            + closing);
 
         var movedToDeadMethod = Mutate(view, closing, string.Empty);
         movedToDeadMethod = Mutate(
@@ -142,6 +161,28 @@ public sealed class CloseContractRegressionTests
             "SettingsDialogView",
             "AttachWindow",
             "dialog");
+
+        SettingsBindingSyntax.AssertSingleEventSubscription(
+            view,
+            "SettingsDialogView",
+            "AttachWindow",
+            "dialog.Closing",
+            "OnClosing");
+        var deferred = Mutate(
+            view,
+            "        dialog.Closing += OnClosing;",
+            "        System.Action deferred = () =>\n        {\n"
+            + "            if (dialog is null)\n            {\n                return;\n            }\n        };\n"
+            + "        void DeferredLocal()\n        {\n"
+            + "            if (dialog is null)\n            {\n                return;\n            }\n        }\n\n"
+            + "        dialog.Closing += OnClosing;");
+        AssertValidCSharp(deferred);
+        SettingsBindingSyntax.AssertSingleEventSubscription(
+            deferred,
+            "SettingsDialogView",
+            "AttachWindow",
+            "dialog.Closing",
+            "OnClosing");
     }
 
     [Fact]
@@ -173,6 +214,10 @@ public sealed class CloseContractRegressionTests
             view,
             attach,
             "        if (dialog is null)\n        {\n            return;\n        }\n" + attach);
+        AssertConstructorInvocationRejected(
+            view,
+            attach,
+            "        System.Action<SettingsDialog> AttachWindow = _ => { };\n" + attach);
     }
 
     [Fact]

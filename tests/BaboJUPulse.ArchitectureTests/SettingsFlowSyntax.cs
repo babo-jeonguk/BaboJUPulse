@@ -13,7 +13,7 @@ internal static class SettingsFlowSyntax
         Assert.True(index >= 0);
         for (var statementIndex = 0; statementIndex < index; statementIndex++)
         {
-            var nodes = body.Statements[statementIndex].DescendantNodesAndSelf().ToArray();
+            var nodes = EnclosingFlowNodes(body.Statements[statementIndex]).ToArray();
             Assert.DoesNotContain(nodes.OfType<ReturnStatementSyntax>(), _ => true);
             Assert.DoesNotContain(nodes.OfType<ThrowStatementSyntax>(), _ => true);
             Assert.DoesNotContain(nodes.OfType<GotoStatementSyntax>(), _ => true);
@@ -23,6 +23,23 @@ internal static class SettingsFlowSyntax
             Assert.DoesNotContain(
                 nodes.OfType<StatementSyntax>(),
                 IsBranchingStatement);
+        }
+    }
+
+    private static IEnumerable<SyntaxNode> EnclosingFlowNodes(SyntaxNode node)
+    {
+        yield return node;
+        if (node is AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax)
+        {
+            yield break;
+        }
+
+        foreach (var child in node.ChildNodes())
+        {
+            foreach (var descendant in EnclosingFlowNodes(child))
+            {
+                yield return descendant;
+            }
         }
     }
 

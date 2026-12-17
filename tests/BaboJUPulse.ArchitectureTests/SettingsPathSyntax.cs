@@ -82,4 +82,68 @@ internal static class SettingsPathSyntax
 
         return null;
     }
+
+    internal static void AssertMethodResolvesToTypeMember(
+        TypeDeclarationSyntax type,
+        BlockSyntax body,
+        StatementSyntax target,
+        string methodName)
+    {
+        Assert.Contains(
+            type.Members.OfType<MethodDeclarationSyntax>(),
+            method => method.Identifier.ValueText == methodName);
+        AssertNoParameterShadow(body, methodName);
+        AssertNoFieldShadow(type, methodName);
+        AssertNoLocalShadow(body, target, methodName);
+    }
+
+    private static void AssertNoParameterShadow(BlockSyntax body, string methodName)
+    {
+        switch (body.Parent)
+        {
+            case ConstructorDeclarationSyntax constructor:
+                Assert.DoesNotContain(
+                    constructor.ParameterList.Parameters,
+                    parameter => parameter.Identifier.ValueText == methodName);
+                break;
+            case MethodDeclarationSyntax method:
+                Assert.DoesNotContain(
+                    method.ParameterList.Parameters,
+                    parameter => parameter.Identifier.ValueText == methodName);
+                break;
+        }
+    }
+
+    private static void AssertNoFieldShadow(TypeDeclarationSyntax type, string methodName)
+    {
+        Assert.DoesNotContain(
+            type.Members
+                .OfType<FieldDeclarationSyntax>()
+                .SelectMany(field => field.Declaration.Variables),
+            variable => variable.Identifier.ValueText == methodName);
+    }
+
+    private static void AssertNoLocalShadow(
+        BlockSyntax body,
+        StatementSyntax target,
+        string methodName)
+    {
+        var targetIndex = body.Statements.IndexOf(target);
+        Assert.True(targetIndex >= 0);
+        for (var statementIndex = 0; statementIndex < targetIndex; statementIndex++)
+        {
+            if (body.Statements[statementIndex] is not LocalDeclarationStatementSyntax declaration)
+            {
+                continue;
+            }
+
+            Assert.DoesNotContain(
+                declaration.Declaration.Variables,
+                variable => variable.Identifier.ValueText == methodName);
+        }
+
+        Assert.DoesNotContain(
+            body.Statements.OfType<LocalFunctionStatementSyntax>(),
+            function => function.Identifier.ValueText == methodName);
+    }
 }

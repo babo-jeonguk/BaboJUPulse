@@ -22,8 +22,28 @@ internal static class SettingsWiringSyntax
             .ToArray();
         var invocation = Assert.Single(invocations);
         SettingsBindingSyntax.AssertDirectMemberStatement(invocation, body);
+        AssertInvocationTarget(type, body, invocation, invocationPathCompact);
         AssertFirstArgument(invocation.ArgumentList, expectedFirstArgument);
         AssertParameterIdentity(type, typeName, expectedFirstArgument);
+    }
+
+    private static void AssertInvocationTarget(
+        TypeDeclarationSyntax type,
+        BlockSyntax body,
+        InvocationExpressionSyntax invocation,
+        string invocationPathCompact)
+    {
+        if (invocationPathCompact.Contains('.', StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var statement = Assert.IsType<ExpressionStatementSyntax>(invocation.Parent);
+        SettingsPathSyntax.AssertMethodResolvesToTypeMember(
+            type,
+            body,
+            statement,
+            invocationPathCompact);
     }
 
     internal static void AssertConstructorCreatesObject(

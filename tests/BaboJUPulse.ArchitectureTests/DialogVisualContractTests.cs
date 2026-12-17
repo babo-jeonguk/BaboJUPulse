@@ -518,36 +518,55 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void SettingsDiscardPromptHasExactlyOneOnDiscardClickWiring()
     {
-        var xaml = ReadDialogXaml("SettingsDiscardDialog");
-        AssertSingleDiscardClickBinding(XDocument.Parse(xaml));
-        var commentAndWhitespace = XDocument.Parse(
-            xaml.Replace(
-                "<Window.Resources>",
-                "<!-- <Button Click=\"OnDiscardClick\" /> -->\n  <Window.Resources>",
-                StringComparison.Ordinal)
-            .Replace(
-                "Click=\"OnDiscardClick\"",
-                "Click=\"  OnDiscardClick  \"",
-                StringComparison.Ordinal));
-        AssertSingleDiscardClickBinding(commentAndWhitespace);
+        AssertSingleDiscardClickBinding(MutateDiscardXaml());
+        AssertSingleDiscardClickBinding(MutateDiscardXaml(
+            ("                  Click=\"OnDiscardClick\"",
+             "                  Click=\"  OnDiscardClick  \""),
+            ("<Window.Resources>", "<!-- <Button Click=\"OnDiscardClick\" /> -->\n  <Window.Resources>")));
 
-        var duplicate = XDocument.Parse(
-            xaml.Replace(
-                "Click=\"OnKeepEditingClick\"",
-                "Click=\"OnDiscardClick\"",
-                StringComparison.Ordinal));
+        var duplicate = MutateDiscardXaml(
+            ("                  Click=\"OnKeepEditingClick\"",
+             "                  Click=\"OnDiscardClick\""));
         var duplicateFailure = Record.Exception(() => AssertSingleDiscardClickBinding(duplicate));
         Assert.NotNull(duplicateFailure);
         Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(duplicateFailure);
 
-        var alternateEvent = XDocument.Parse(
-            xaml.Replace(
-                "Click=\"OnKeepEditingClick\"",
-                "Click=\"OnKeepEditingClick\" PreviewMouseDown=\"OnDiscardClick\"",
-                StringComparison.Ordinal));
+        var alternateEvent = MutateDiscardXaml(
+            ("                  Click=\"OnKeepEditingClick\"",
+             "                  Click=\"OnKeepEditingClick\"\n"
+             + "                  PreviewMouseDown=\"OnDiscardClick\""));
         var alternateFailure = Record.Exception(() => AssertSingleDiscardClickBinding(alternateEvent));
         Assert.NotNull(alternateFailure);
         Assert.IsAssignableFrom<Xunit.Sdk.XunitException>(alternateFailure);
+        Assert.Throws<InvalidOperationException>(() => MutateDiscardXaml(("missing-anchor", "x")));
+    }
+
+    private static XDocument MutateDiscardXaml(
+        params (string Anchor, string Replacement)[] mutations)
+    {
+        var source = ReadDialogXaml("SettingsDiscardDialog");
+        foreach (var (anchor, replacement) in mutations)
+        {
+            if (anchor.Length == 0)
+            {
+                throw new InvalidOperationException("XAML mutation anchor must not be empty.");
+            }
+
+            var index = source.IndexOf(anchor, StringComparison.Ordinal);
+            if (index < 0)
+            {
+                throw new InvalidOperationException("XAML mutation anchor not found.");
+            }
+
+            if (source.IndexOf(anchor, index + anchor.Length, StringComparison.Ordinal) >= 0)
+            {
+                throw new InvalidOperationException("XAML mutation anchor must be unique.");
+            }
+
+            source = source[..index] + replacement + source[(index + anchor.Length)..];
+        }
+
+        return XDocument.Parse(source);
     }
 
     private static void AssertSingleDiscardClickBinding(XDocument document)

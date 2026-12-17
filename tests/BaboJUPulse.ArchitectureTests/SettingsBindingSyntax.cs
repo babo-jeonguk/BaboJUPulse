@@ -26,6 +26,7 @@ internal static class SettingsBindingSyntax
             .ToArray();
         var assignment = Assert.Single(exactAdds);
         AssertDirectMemberStatement(assignment, body);
+        var assignmentStatement = Assert.IsType<ExpressionStatementSyntax>(assignment.Parent);
         AssertBareParameterReceiver(assignment.Left, eventPathCompact);
 
         var eventAdds = root.DescendantNodes()
@@ -53,7 +54,11 @@ internal static class SettingsBindingSyntax
         Assert.Empty(unsubscribes);
 
         AssertReceiverIdentity(type, memberName, eventPathCompact);
-        AssertHandlerIdentity(type, body, handlerPathCompact);
+        AssertHandlerIdentity(
+            type,
+            body,
+            assignmentStatement,
+            handlerPathCompact);
     }
 
     internal static TypeDeclarationSyntax FindType(SyntaxNode root, string typeName) =>
@@ -157,14 +162,17 @@ internal static class SettingsBindingSyntax
     private static void AssertHandlerIdentity(
         TypeDeclarationSyntax type,
         BlockSyntax body,
+        ExpressionStatementSyntax targetStatement,
         string handlerPathCompact)
     {
         var dot = handlerPathCompact.IndexOf('.', StringComparison.Ordinal);
         if (dot < 0)
         {
-            Assert.Contains(
-                type.Members.OfType<MethodDeclarationSyntax>(),
-                method => method.Identifier.ValueText == handlerPathCompact);
+            SettingsPathSyntax.AssertMethodResolvesToTypeMember(
+                type,
+                body,
+                targetStatement,
+                handlerPathCompact);
             return;
         }
 

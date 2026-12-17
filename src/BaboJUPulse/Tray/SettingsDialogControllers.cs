@@ -116,9 +116,15 @@ internal sealed class SettingsDialogToggleController
 
     private void OnStartupRepairClick(object? sender, RoutedEventArgs e)
     {
+        var moveFocus = _dialog.StartupRepairButton.IsKeyboardFocused;
         if (_draft.Startup.RequestRepair())
         {
-            _announce("Repair staged. Apply to confirm.");
+            if (moveFocus)
+            {
+                _ = _dialog.StartupToggle.Focus();
+            }
+
+            _announce("Repair pending \u00b7 Apply to confirm.");
         }
     }
 

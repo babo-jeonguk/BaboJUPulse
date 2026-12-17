@@ -53,6 +53,23 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
+    public void StartupRepairStagesVisiblyAnnouncesOnceAndMovesFocusFromDisabledButton()
+    {
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var handler = MethodBody(controllers, "OnStartupRepairClick");
+        Assert.Contains(
+            "var moveFocus = _dialog.StartupRepairButton.IsKeyboardFocused;",
+            handler,
+            StringComparison.Ordinal);
+        Assert.Contains("if (_draft.Startup.RequestRepair())", handler, StringComparison.Ordinal);
+        Assert.Contains("if (moveFocus)", handler, StringComparison.Ordinal);
+        Assert.Contains("_ = _dialog.StartupToggle.Focus();", handler, StringComparison.Ordinal);
+        Assert.Contains("Repair pending", handler, StringComparison.Ordinal);
+        Assert.Contains("Apply to confirm.", handler, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(handler, "_announce("));
+    }
+
+    [Fact]
     public void AccountOrderArrowsAndKeyboardShortcutsRespectBoundariesAndFocusFallback()
     {
         var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");

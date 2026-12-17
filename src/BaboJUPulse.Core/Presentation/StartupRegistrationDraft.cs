@@ -43,6 +43,10 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
 {
     private const string GeneralCaveat =
         "Launch BaboJUPulse automatically when this Windows user signs in. A registered entry does not guarantee launch: Windows or policy may delay or disable startup apps in Settings > Apps > Startup.";
+    private const string StaleExplanation =
+        "Windows is set to start a different copy of BaboJUPulse. Choose Repair, then Apply to use this copy, or turn it off to remove the entry.";
+    private const string RepairPendingStatus = "Repair pending \u00b7 Apply to confirm";
+    private const string RemovalPendingStatus = "Removal pending \u00b7 Apply to confirm";
 
     private readonly bool _canRegisterCurrentExecutable;
     private readonly string? _currentExecutableFailureMessage;
@@ -88,10 +92,27 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
     public bool CanRepair =>
         ShowRepairButton && _canRegisterCurrentExecutable;
 
+    public bool CanRequestRepair => CanRepair && !IsRepairStaged;
+
     public bool IsRepairStaged => _intent == StartupDraftIntent.Repair;
 
+    public string RepairButtonCaption => IsRepairStaged ? "Repair pending" : "Repair";
+
+    public string RepairButtonAccessibleName => IsRepairStaged
+        ? "Repair pending; apply to confirm"
+        : "Repair startup registration";
+
+    public string StagedStatusText => _intent switch
+    {
+        StartupDraftIntent.Repair => RepairPendingStatus,
+        StartupDraftIntent.RemoveStale => RemovalPendingStatus,
+        _ => string.Empty,
+    };
+
+    public bool HasStagedStatus => StagedStatusText.Length > 0;
+
     public bool ShowWarningIcon =>
-        (Status == StartupRegistrationStatus.Stale && _isToggleOn) ||
+        Status == StartupRegistrationStatus.Stale ||
         Status is StartupRegistrationStatus.Conflicting or StartupRegistrationStatus.Unavailable;
 
     public StartupDraftIntent Intent => _intent;
@@ -123,10 +144,10 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
             : FailureMessage,
         StartupRegistrationStatus.Registered => $"{GeneralCaveat} Registered for this executable.",
         StartupRegistrationStatus.Stale when _isToggleOn => _canRegisterCurrentExecutable
-            ? $"{GeneralCaveat} The app-owned entry points to a different BaboJUPulse executable path. Select Repair to use this executable, or turn off to remove the stale app-owned entry."
+            ? $"{GeneralCaveat} {StaleExplanation}"
             : $"{FailureMessage} Turn off to remove the stale app-owned entry.",
         StartupRegistrationStatus.Stale =>
-            "Removal of the stale app-owned BaboJUPulse startup entry is staged. Apply confirms before deleting it. Turning the toggle back on cancels removal without automatically repairing.",
+            $"{RemovalPendingStatus}. Turning the Start with Windows switch back on cancels removal without automatically repairing.",
         StartupRegistrationStatus.Conflicting => StartupRegistrationMessages.ConflictingEntry,
         StartupRegistrationStatus.Unavailable =>
             StartupRegistrationMessages.DescribeUnavailable(_observedState.Failure),
@@ -137,11 +158,10 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
 
     public string WarningTooltip => Status switch
     {
-        StartupRegistrationStatus.Stale when _isToggleOn => _canRegisterCurrentExecutable
-            ? _intent == StartupDraftIntent.Repair
-                ? "Repair is staged. Apply to confirm replacing the app-owned startup entry with the current executable."
-                : "Startup registration needs repair. Select Repair to fix the app-owned startup entry for this Windows user."
-            : FailureMessage,
+        StartupRegistrationStatus.Stale when !_isToggleOn => RemovalPendingStatus,
+        StartupRegistrationStatus.Stale => _canRegisterCurrentExecutable
+            ? StaleExplanation
+            : $"{FailureMessage} Turn off to remove the stale app-owned entry.",
         StartupRegistrationStatus.Conflicting => StartupRegistrationMessages.ConflictingEntry,
         StartupRegistrationStatus.Unavailable =>
             StartupRegistrationMessages.DescribeUnavailable(_observedState.Failure),
@@ -150,9 +170,9 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
 
     public string RepairTooltip => !_canRegisterCurrentExecutable
         ? FailureMessage
-        : _intent == StartupDraftIntent.Repair
-            ? "Repair is staged. Apply to confirm."
-            : "Repair the app-owned startup registration for this Windows user.";
+        : IsRepairStaged
+            ? $"{RepairPendingStatus}. Turning the Start with Windows switch off removes the stale entry instead."
+            : StaleExplanation;
 
     public string ExecutableFailureText => FailureMessage;
 
@@ -193,7 +213,7 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
 
     public bool RequestRepair()
     {
-        if (!CanRepair || _intent == StartupDraftIntent.Repair)
+        if (!CanRequestRepair)
         {
             return false;
         }
@@ -254,7 +274,12 @@ public sealed class StartupRegistrationDraft : INotifyPropertyChanged
         Raise(nameof(IsToggleEnabled));
         Raise(nameof(ShowRepairButton));
         Raise(nameof(CanRepair));
+        Raise(nameof(CanRequestRepair));
         Raise(nameof(IsRepairStaged));
+        Raise(nameof(RepairButtonCaption));
+        Raise(nameof(RepairButtonAccessibleName));
+        Raise(nameof(StagedStatusText));
+        Raise(nameof(HasStagedStatus));
         Raise(nameof(ShowWarningIcon));
         Raise(nameof(Intent));
         Raise(nameof(HasPendingIntent));

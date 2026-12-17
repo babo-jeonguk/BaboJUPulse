@@ -125,6 +125,14 @@ public sealed class SettingsDraft : INotifyPropertyChanged
 
     public bool HasStartupSectionError => !string.IsNullOrEmpty(_startupSectionError);
 
+    public bool HasStartupStatus => HasStartupSectionError || Startup.HasStagedStatus;
+
+    public string StartupStatusText => HasStartupSectionError
+        ? Startup.IsRepairStaged
+            ? "Repair not applied"
+            : "Check startup setting"
+        : Startup.StagedStatusText;
+
     public string AccountSectionHelpText => AccountSectionAvailable
         ? "Account order applies to the Tray Popup only; it does not change monitoring, quota access, or reset behavior."
         : "Configured accounts could not be read for the account order. Other settings can still be applied.";
@@ -271,6 +279,8 @@ public sealed class SettingsDraft : INotifyPropertyChanged
                 _startupSectionError = message;
                 Raise(nameof(StartupSectionError));
                 Raise(nameof(HasStartupSectionError));
+                Raise(nameof(HasStartupStatus));
+                Raise(nameof(StartupStatusText));
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(section));
@@ -299,6 +309,8 @@ public sealed class SettingsDraft : INotifyPropertyChanged
         Raise(nameof(CanApply));
         Raise(nameof(ApplyTooltip));
         Raise(nameof(AccountResetRequested));
+        Raise(nameof(HasStartupStatus));
+        Raise(nameof(StartupStatusText));
         Raise(nameof(DisplayRecoveryPending));
         Raise(nameof(DisplayRecoveryMessage));
         Raise(nameof(NotificationRecoveryPending));

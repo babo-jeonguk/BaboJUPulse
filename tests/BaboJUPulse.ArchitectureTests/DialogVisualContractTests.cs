@@ -54,7 +54,10 @@ public sealed class DialogVisualContractTests
             "QuotaClearTextBox",
             "QuotaClearSlider",
             "StartupErrorIcon",
+            "StartupErrorHitTarget",
             "StartupWarningIcon",
+            "StartupWarningHitTarget",
+            "StartupStatusText",
             "StartupRepairButton",
             "StartupToggle",
             "ResetButton",
@@ -298,11 +301,15 @@ public sealed class DialogVisualContractTests
         Assert.Contains("DragOver +=", dragSource, StringComparison.Ordinal);
         Assert.Contains("Drop +=", dragSource, StringComparison.Ordinal);
         Assert.Contains("OnPreviewMouseLeftButtonDown", dragSource, StringComparison.Ordinal);
-        Assert.Contains(
-            elements,
-            element => element.Name.LocalName == "Button"
-                && element.Attribute("Content")?.Value == "Repair"
-                && element.Attribute("AutomationProperties.Name")?.Value == "Repair startup registration");
+        var repair = elements.Single(element => Named(element) == "StartupRepairButton");
+        Assert.Equal("Button", repair.Name.LocalName);
+        Assert.Equal("{StaticResource SettingsMiniButton}", repair.Attribute("Style")?.Value);
+        Assert.Equal("{Binding Startup.RepairButtonCaption}", repair.Attribute("Content")?.Value);
+        Assert.Equal("{Binding Startup.ShowRepairButton, Converter={StaticResource BooleanToVisibilityConverter}}", repair.Attribute("Visibility")?.Value);
+        Assert.Equal("{Binding Startup.CanRequestRepair}", repair.Attribute("IsEnabled")?.Value);
+        Assert.Equal("{Binding Startup.RepairTooltip}", repair.Attribute("ToolTip")?.Value);
+        Assert.Equal("{Binding Startup.RepairButtonAccessibleName}", repair.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal("{Binding Startup.RepairTooltip}", repair.Attribute("AutomationProperties.HelpText")?.Value);
         Assert.Contains(
             "StartupRepairButton.Click += OnStartupRepairClick",
             TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs"),
@@ -315,6 +322,68 @@ public sealed class DialogVisualContractTests
             elements,
             element => element.Name.LocalName == "TextBlock"
                 && element.Attribute("Text")?.Value == "Launch automatically at sign-in");
+    }
+
+    [Fact]
+    public void StartupWarningAndErrorTargetsProvideHoverAreasAndAccessibleHelp()
+    {
+        var elements = LoadDialogXaml("SettingsDialog").Descendants().ToList();
+        AssertStartupHitTarget(
+            elements,
+            "StartupErrorHitTarget",
+            "StartupErrorIcon",
+            "{Binding HasStartupSectionError, Converter={StaticResource BooleanToVisibilityConverter}}",
+            "{Binding StartupSectionError}");
+        AssertStartupHitTarget(
+            elements,
+            "StartupWarningHitTarget",
+            "StartupWarningIcon",
+            "{Binding Startup.ShowWarningIcon, Converter={StaticResource BooleanToVisibilityConverter}}",
+            "{Binding Startup.WarningTooltip}");
+
+        var status = elements.Single(element => Named(element) == "StartupStatusText");
+        Assert.Equal("TextBlock", status.Name.LocalName);
+        Assert.Equal("{StaticResource PulseCaptionText}", status.Attribute("Style")?.Value);
+        Assert.Equal("11", status.Attribute("FontSize")?.Value);
+        Assert.Equal("SemiBold", status.Attribute("FontWeight")?.Value);
+        Assert.Equal("{DynamicResource Brush.Text.Secondary}", status.Attribute("Foreground")?.Value);
+        Assert.Equal("NoWrap", status.Attribute("TextWrapping")?.Value);
+        Assert.Equal("CharacterEllipsis", status.Attribute("TextTrimming")?.Value);
+        Assert.Equal("False", status.Attribute("Focusable")?.Value);
+        Assert.Equal("{Binding StartupStatusText}", status.Attribute("Text")?.Value);
+        Assert.Equal("{Binding StartupStatusText}", status.Attribute("ToolTip")?.Value);
+        Assert.Equal("{Binding StartupStatusText}", status.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal(
+            "{Binding HasStartupStatus, Converter={StaticResource BooleanToVisibilityConverter}}",
+            status.Attribute("Visibility")?.Value);
+        Assert.Null(status.Attribute("AutomationProperties.LiveSetting"));
+    }
+
+    private static void AssertStartupHitTarget(
+        List<XElement> elements,
+        string borderName,
+        string pathName,
+        string expectedVisibility,
+        string expectedTooltip)
+    {
+        var hitTarget = elements.Single(element => Named(element) == borderName);
+        Assert.Equal("Border", hitTarget.Name.LocalName);
+        Assert.Equal("28", hitTarget.Attribute("Width")?.Value);
+        Assert.Equal("28", hitTarget.Attribute("Height")?.Value);
+        Assert.Equal("Transparent", hitTarget.Attribute("Background")?.Value);
+        Assert.Equal("False", hitTarget.Attribute("Focusable")?.Value);
+        Assert.Equal("350", hitTarget.Attribute("ToolTipService.InitialShowDelay")?.Value);
+        Assert.Equal("True", hitTarget.Attribute("ToolTipService.ShowOnDisabled")?.Value);
+        Assert.Equal(expectedVisibility, hitTarget.Attribute("Visibility")?.Value);
+        Assert.Equal(expectedTooltip, hitTarget.Attribute("ToolTip")?.Value);
+        Assert.Equal(expectedTooltip, hitTarget.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal(expectedTooltip, hitTarget.Attribute("AutomationProperties.HelpText")?.Value);
+
+        var icon = elements.Single(element => Named(element) == pathName);
+        Assert.Equal("Path", icon.Name.LocalName);
+        Assert.Equal("False", icon.Attribute("Focusable")?.Value);
+        Assert.Equal("False", icon.Attribute("IsHitTestVisible")?.Value);
+        Assert.Equal(hitTarget, icon.Parent);
     }
 
     [Fact]

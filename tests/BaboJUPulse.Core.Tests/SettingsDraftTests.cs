@@ -228,6 +228,54 @@ public sealed class SettingsDraftTests
     }
 
     [Fact]
+    public void StartupStatusShowsStagedCaptionsAndSectionErrorCaptionsIndependentlyOfDirty()
+    {
+        var draft = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Stale,
+                "\"C:\\Old\\BaboJUPulse.exe\""));
+        Assert.False(draft.HasStartupStatus);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
+
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        draft.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+            {
+                changed.Add(args.PropertyName);
+            }
+        };
+        draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.StateChanged);
+        Assert.False(draft.IsDirty);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Check startup setting", draft.StartupStatusText);
+        Assert.Contains(nameof(SettingsDraft.StartupStatusText), changed);
+        Assert.Contains(nameof(SettingsDraft.HasStartupStatus), changed);
+        draft.ClearSectionError(SettingsSection.Startup);
+        Assert.False(draft.HasStartupStatus);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
+
+        Assert.True(draft.Startup.RequestRepair());
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Repair pending \u00b7 Apply to confirm", draft.StartupStatusText);
+        draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Repair not applied", draft.StartupStatusText);
+        draft.ClearSectionError(SettingsSection.Startup);
+        Assert.Equal("Repair pending \u00b7 Apply to confirm", draft.StartupStatusText);
+
+        Assert.True(draft.Startup.SetEnabled(false));
+        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.StartupStatusText);
+        draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.VerificationUnavailable);
+        Assert.Equal("Check startup setting", draft.StartupStatusText);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.False(draft.Startup.IsRepairStaged);
+    }
+
+    [Fact]
     public void AcceptDisplayAppliedDeduplicatesSnapshotAccountsWithoutThrowing()
     {
         var draft = CreateDraft();

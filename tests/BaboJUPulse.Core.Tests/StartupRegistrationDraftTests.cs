@@ -91,8 +91,10 @@ public sealed class StartupRegistrationDraftTests
     }
 
     [Fact]
-    public void StaleRegistrationShowsRepairStagesRemoveOnOffAndCancelsRemovalOn()
+    public void StaleRegistrationStagesRepairAndRemovalWithVisibleStatus()
     {
+        const string staleExplanation =
+            "Windows is set to start a different copy of BaboJUPulse. Choose Repair, then Apply to use this copy, or turn it off to remove the entry.";
         var draft = new StartupRegistrationDraft(
             new StartupRegistrationSnapshot(StartupRegistrationStatus.Stale, RawCommand),
             canRegisterCurrentExecutable: true);
@@ -100,42 +102,95 @@ public sealed class StartupRegistrationDraftTests
         Assert.True(draft.IsToggleOn);
         Assert.True(draft.ShowRepairButton);
         Assert.True(draft.CanRepair);
+        Assert.True(draft.CanRequestRepair);
         Assert.True(draft.ShowWarningIcon);
-        Assert.Contains("needs repair", draft.WarningTooltip, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("Repair", draft.RepairButtonCaption);
+        Assert.Equal("Repair startup registration", draft.RepairButtonAccessibleName);
+        Assert.Equal(string.Empty, draft.StagedStatusText);
+        Assert.False(draft.HasStagedStatus);
+        Assert.Equal(staleExplanation, draft.WarningTooltip);
+        Assert.Contains("different copy of BaboJUPulse", draft.TooltipText, StringComparison.Ordinal);
+        Assert.Contains("turn it off", draft.RepairTooltip, StringComparison.Ordinal);
+        Assert.DoesNotContain(RawPath, draft.WarningTooltip, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(RawPath, draft.TooltipText, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(RawPath, draft.RepairTooltip, StringComparison.OrdinalIgnoreCase);
         Assert.False(draft.IsDirty);
 
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        draft.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+            {
+                changed.Add(args.PropertyName);
+            }
+        };
         Assert.True(draft.RequestRepair());
+        Assert.Contains(nameof(StartupRegistrationDraft.CanRequestRepair), changed);
+        Assert.Contains(nameof(StartupRegistrationDraft.RepairButtonCaption), changed);
+        Assert.Contains(nameof(StartupRegistrationDraft.RepairButtonAccessibleName), changed);
+        Assert.Contains(nameof(StartupRegistrationDraft.StagedStatusText), changed);
+        Assert.Contains(nameof(StartupRegistrationDraft.HasStagedStatus), changed);
         Assert.Equal(StartupDraftIntent.Repair, draft.Intent);
         Assert.Equal(StartupConfirmationRequest.Repair, draft.ConfirmationRequest);
         Assert.Equal(StartupRegistrationOperation.Repair, draft.PendingOperation);
         Assert.True(draft.IsRepairStaged);
         Assert.True(draft.IsDirty);
+        Assert.False(draft.CanRequestRepair);
+        Assert.Equal("Repair pending", draft.RepairButtonCaption);
+        Assert.Equal("Repair pending; apply to confirm", draft.RepairButtonAccessibleName);
+        Assert.Equal("Repair pending \u00b7 Apply to confirm", draft.StagedStatusText);
+        Assert.True(draft.HasStagedStatus);
+        Assert.True(draft.ShowRepairButton);
+        Assert.True(draft.ShowWarningIcon);
         Assert.Contains("Apply", draft.WarningTooltip, StringComparison.Ordinal);
+        Assert.Contains("Repair pending", draft.RepairTooltip, StringComparison.Ordinal);
+        Assert.Contains("Apply", draft.RepairTooltip, StringComparison.Ordinal);
+        Assert.False(draft.RequestRepair());
 
         Assert.True(draft.SetEnabled(false));
         Assert.False(draft.IsToggleOn);
         Assert.False(draft.ShowRepairButton);
-        Assert.False(draft.ShowWarningIcon);
+        Assert.True(draft.ShowWarningIcon);
         Assert.Equal(StartupDraftIntent.RemoveStale, draft.Intent);
         Assert.Equal(StartupConfirmationRequest.RemoveStale, draft.ConfirmationRequest);
+        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.StagedStatusText);
+        Assert.True(draft.HasStagedStatus);
+        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.WarningTooltip);
+        Assert.False(draft.CanRequestRepair);
+        Assert.False(draft.IsRepairStaged);
 
         Assert.True(draft.SetEnabled(true));
         Assert.True(draft.IsToggleOn);
         Assert.Equal(StartupDraftIntent.None, draft.Intent);
         Assert.False(draft.IsRepairStaged);
         Assert.True(draft.ShowRepairButton);
+        Assert.True(draft.ShowWarningIcon);
+        Assert.True(draft.CanRequestRepair);
+        Assert.Equal(string.Empty, draft.StagedStatusText);
+        Assert.False(draft.HasStagedStatus);
+        Assert.Equal(staleExplanation, draft.WarningTooltip);
         Assert.False(draft.IsDirty);
 
         draft.ResetToDefaults();
         Assert.False(draft.IsToggleOn);
         Assert.Equal(StartupDraftIntent.RemoveStale, draft.Intent);
+        Assert.True(draft.ShowWarningIcon);
+        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.StagedStatusText);
+        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.WarningTooltip);
+        Assert.False(draft.CanRequestRepair);
         draft.ResetToDefaults();
         Assert.Equal(StartupDraftIntent.RemoveStale, draft.Intent);
+        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.StagedStatusText);
 
         draft.ResetToApplied();
         Assert.True(draft.IsToggleOn);
         Assert.Equal(StartupDraftIntent.None, draft.Intent);
         Assert.True(draft.ShowRepairButton);
+        Assert.True(draft.ShowWarningIcon);
+        Assert.True(draft.CanRequestRepair);
+        Assert.Equal(string.Empty, draft.StagedStatusText);
+        Assert.False(draft.HasStagedStatus);
+        Assert.Equal(staleExplanation, draft.WarningTooltip);
     }
 
     [Fact]
@@ -148,14 +203,22 @@ public sealed class StartupRegistrationDraftTests
 
         Assert.True(draft.ShowRepairButton);
         Assert.False(draft.CanRepair);
+        Assert.False(draft.CanRequestRepair);
+        Assert.Equal("Repair", draft.RepairButtonCaption);
+        Assert.Equal(string.Empty, draft.StagedStatusText);
+        Assert.True(draft.ShowWarningIcon);
         Assert.False(draft.RequestRepair());
         Assert.Equal(StartupDraftIntent.None, draft.Intent);
         Assert.Contains(ExecutableFailure, draft.RepairTooltip, StringComparison.Ordinal);
         Assert.Contains(ExecutableFailure, draft.WarningTooltip, StringComparison.Ordinal);
+        Assert.Contains("Turn off to remove", draft.WarningTooltip, StringComparison.Ordinal);
 
         Assert.True(draft.SetEnabled(false));
         Assert.Equal(StartupDraftIntent.RemoveStale, draft.Intent);
         Assert.Equal(StartupConfirmationRequest.RemoveStale, draft.ConfirmationRequest);
+        Assert.True(draft.ShowWarningIcon);
+        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.StagedStatusText);
+        Assert.Equal("Removal pending \u00b7 Apply to confirm", draft.WarningTooltip);
         Assert.DoesNotContain(RawPath, draft.TooltipText, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("C:\\Old", draft.WarningTooltip, StringComparison.OrdinalIgnoreCase);
     }
@@ -178,6 +241,10 @@ public sealed class StartupRegistrationDraftTests
             Assert.False(draft.IsToggleEnabled);
             Assert.True(draft.ShowWarningIcon);
             Assert.False(draft.ShowRepairButton);
+            Assert.False(draft.CanRequestRepair);
+            Assert.Equal("Repair", draft.RepairButtonCaption);
+            Assert.Equal(string.Empty, draft.StagedStatusText);
+            Assert.False(draft.HasStagedStatus);
             Assert.False(draft.SetEnabled(true));
             Assert.False(draft.SetEnabled(false));
             Assert.False(draft.RequestRepair());

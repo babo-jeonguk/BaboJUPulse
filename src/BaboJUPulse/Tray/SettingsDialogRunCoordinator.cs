@@ -274,8 +274,13 @@ internal sealed class SettingsDialogRunCoordinator
                 return;
             }
 
-            dialog = _activeDialog;
             draft = _activeDraft;
+            if (!draft.CanApply)
+            {
+                return;
+            }
+
+            dialog = _activeDialog;
             _applyActive = true;
         }
 

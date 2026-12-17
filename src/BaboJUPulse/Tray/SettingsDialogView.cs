@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Threading;
 using BaboJUPulse.Core.Presentation;
 
@@ -15,6 +16,7 @@ internal sealed class SettingsDialogView
     private bool _initializing = true;
     private bool _busy;
     private bool _shutdownClose;
+    private bool _restoreApplyFocus;
 
     internal SettingsDialogView(
         SettingsDialog dialog,
@@ -60,6 +62,7 @@ internal sealed class SettingsDialogView
             return false;
         }
 
+        _restoreApplyFocus = _dialog.ApplyButton.IsKeyboardFocused;
         _busy = true;
         _account.IsBusy = true;
         _account.ResetDrag();
@@ -79,7 +82,45 @@ internal sealed class SettingsDialogView
         _account.IsBusy = false;
         _dialog.RootGrid.IsEnabled = true;
         _account.UpdateRows();
+        RestoreFocusAfterBusy();
         Announce(announcement);
+    }
+
+    private void RestoreFocusAfterBusy()
+    {
+        var restore = _restoreApplyFocus;
+        _restoreApplyFocus = false;
+        if (!restore ||
+            _busy ||
+            _shutdownClose ||
+            !_dialog.IsLoaded ||
+            !_dialog.IsVisible ||
+            !_dialog.IsActive ||
+            _dialog.Dispatcher.HasShutdownStarted ||
+            HasValidKeyboardFocus())
+        {
+            return;
+        }
+
+        var target = _dialog.ApplyButton is { IsEnabled: true, IsVisible: true }
+            ? _dialog.ApplyButton
+            : _dialog.CancelButton;
+        if (target is { IsEnabled: true, IsVisible: true })
+        {
+            _ = target.Focus();
+        }
+    }
+
+    private bool HasValidKeyboardFocus()
+    {
+        if (Keyboard.FocusedElement is not DependencyObject focused ||
+            ReferenceEquals(focused, _dialog))
+        {
+            return false;
+        }
+
+        return focused is UIElement { IsEnabled: true, IsVisible: true } &&
+            _dialog.RootGrid.IsAncestorOf(focused);
     }
 
     internal void CloseForShutdown()

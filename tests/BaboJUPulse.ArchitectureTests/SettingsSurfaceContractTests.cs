@@ -423,6 +423,85 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
+    public void ApplyStaysOpenGuardsCleanDraftAndDoesNotClearErrorsOnStaleNoOp()
+    {
+        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
+        var onApply = MethodBody(coordinator, "OnApplyRequested");
+        Assert.Contains("draft = _activeDraft;", onApply, StringComparison.Ordinal);
+        Assert.Contains("if (!draft.CanApply)", onApply, StringComparison.Ordinal);
+        AssertOrdered(onApply, "if (!draft.CanApply)", "dialog = _activeDialog;");
+        AssertOrdered(onApply, "if (!draft.CanApply)", "_applyActive = true;");
+        AssertOrdered(onApply, "if (!draft.CanApply)", "_workGate.TryEnter()");
+        AssertOrdered(onApply, "if (!draft.CanApply)", "!dialog.TryBeginBusy()");
+        Assert.DoesNotContain("dialog.Close()", onApply, StringComparison.Ordinal);
+        Assert.DoesNotContain("Close()", onApply, StringComparison.Ordinal);
+        Assert.Contains("if (busy && !_workGate.IsStopping && IsActiveDialog(dialog))", onApply, StringComparison.Ordinal);
+        AssertOrdered(onApply, "var result = await _applyCoordinator", "announcement = result.Announcement;");
+        AssertOrdered(onApply, "announcement = result.Announcement;", "dialog.EndBusy(announcement);");
+        Assert.DoesNotContain("_announce", onApply, StringComparison.Ordinal);
+
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var onApplyClick = SettingsContractSyntax.MethodText(controllers, "OnApplyClick");
+        Assert.Contains("_dialog.RaiseApplyRequested()", onApplyClick, StringComparison.Ordinal);
+        Assert.DoesNotContain("Close", onApplyClick, StringComparison.Ordinal);
+        Assert.DoesNotContain("Revert", onApplyClick, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApplyFocusIsCapturedBeforeFreezeAndRestoredOnceWhenSafe()
+    {
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var begin = MethodBody(view, "TryBeginBusy");
+        Assert.Contains("_restoreApplyFocus = _dialog.ApplyButton.IsKeyboardFocused;", begin, StringComparison.Ordinal);
+        AssertOrdered(begin, "_restoreApplyFocus = _dialog.ApplyButton.IsKeyboardFocused;", "_busy = true;");
+        AssertOrdered(begin, "_restoreApplyFocus = _dialog.ApplyButton.IsKeyboardFocused;", "_dialog.RootGrid.IsEnabled = false;");
+
+        var end = MethodBody(view, "EndBusy");
+        AssertOrdered(end, "_dialog.RootGrid.IsEnabled = true;", "_account.UpdateRows();");
+        AssertOrdered(end, "_account.UpdateRows();", "RestoreFocusAfterBusy();");
+        AssertOrdered(end, "RestoreFocusAfterBusy();", "Announce(announcement);");
+
+        var restore = MethodBody(view, "RestoreFocusAfterBusy");
+        Assert.Contains("var restore = _restoreApplyFocus;", restore, StringComparison.Ordinal);
+        Assert.Contains("_restoreApplyFocus = false;", restore, StringComparison.Ordinal);
+        AssertOrdered(restore, "var restore = _restoreApplyFocus;", "_restoreApplyFocus = false;");
+        AssertRestoreFocusGuards(restore);
+        Assert.Contains(
+            "var target = _dialog.ApplyButton is { IsEnabled: true, IsVisible: true }",
+            restore,
+            StringComparison.Ordinal);
+        Assert.Contains("_dialog.CancelButton", restore, StringComparison.Ordinal);
+        Assert.Contains("_ = target.Focus();", restore, StringComparison.Ordinal);
+        Assert.DoesNotContain("SettingsFocusCues", restore, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowCues", restore, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dispatcher.InvokeAsync", restore, StringComparison.Ordinal);
+
+        var valid = MethodBody(view, "HasValidKeyboardFocus");
+        Assert.Contains("Keyboard.FocusedElement is not DependencyObject focused", valid, StringComparison.Ordinal);
+        Assert.Contains("ReferenceEquals(focused, _dialog)", valid, StringComparison.Ordinal);
+        Assert.Contains("focused is UIElement { IsEnabled: true, IsVisible: true }", valid, StringComparison.Ordinal);
+        Assert.Contains("_dialog.RootGrid.IsAncestorOf(focused)", valid, StringComparison.Ordinal);
+    }
+
+    private static void AssertRestoreFocusGuards(string restore)
+    {
+        Assert.Contains("if (!restore ||", restore, StringComparison.Ordinal);
+        foreach (var guard in new[]
+                 {
+                     "_busy",
+                     "_shutdownClose",
+                     "!_dialog.IsLoaded",
+                     "!_dialog.IsVisible",
+                     "!_dialog.IsActive",
+                     "_dialog.Dispatcher.HasShutdownStarted",
+                     "HasValidKeyboardFocus()",
+                 })
+        {
+            Assert.Contains(guard, restore, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void CanceledInitialLoadsAreEvictedAndShutdownTracksCancellationSeparately()
     {
         var initialLoad = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsInitialLoadCoordinator.cs");

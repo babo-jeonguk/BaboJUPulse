@@ -104,7 +104,9 @@ public sealed class SettingsDraftTests
         Assert.True(draft.IsDirty);
         draft.RevertToApplied();
         Assert.True(draft.IsValid);
-        Assert.True(draft.CanApply);
+        Assert.False(draft.IsDirty);
+        Assert.False(draft.CanApply);
+        Assert.Equal("No changes to apply.", draft.ApplyTooltip);
 
         Assert.True(draft.Startup.SetEnabled(true));
         Assert.True(draft.IsStartupSectionPending);
@@ -223,6 +225,80 @@ public sealed class SettingsDraftTests
 
         Assert.Contains(nameof(SettingsDraft.IsDirty), changed);
         Assert.Contains(nameof(SettingsDraft.IsValid), changed);
+        Assert.Contains(nameof(SettingsDraft.CanApply), changed);
+        Assert.Contains(nameof(SettingsDraft.ApplyTooltip), changed);
+    }
+
+    [Fact]
+    public void ApplyActionabilityCombinesDirtyAndValidityAndUsesPrecedenceTooltip()
+    {
+        var clean = CreateDraft();
+        Assert.False(clean.IsDirty);
+        Assert.True(clean.IsValid);
+        Assert.False(clean.CanApply);
+        Assert.Equal("No changes to apply.", clean.ApplyTooltip);
+
+        var recovery = CreateDraft(
+            displayRecoveryPending: true,
+            notificationRecoveryPending: true);
+        Assert.True(recovery.DisplayRecoveryPending);
+        Assert.True(recovery.NotificationRecoveryPending);
+        Assert.False(recovery.IsDirty);
+        Assert.True(recovery.IsValid);
+        Assert.False(recovery.CanApply);
+        Assert.Equal("No changes to apply.", recovery.ApplyTooltip);
+
+        var cleanDefaults = CreateDraft(
+            accountSnapshot: null,
+            accountSnapshotSpecified: true,
+            notifications: NotificationPreferences.Default,
+            startupState: new StartupRegistrationSnapshot(StartupRegistrationStatus.Absent));
+        Assert.False(cleanDefaults.IsDirty);
+        Assert.False(cleanDefaults.CanApply);
+        Assert.Equal("No changes to apply.", cleanDefaults.ApplyTooltip);
+        cleanDefaults.ResetToDefaults();
+        Assert.True(cleanDefaults.Notifications.ResetRequested);
+        Assert.True(cleanDefaults.IsDirty);
+        Assert.True(cleanDefaults.IsValid);
+        Assert.True(cleanDefaults.CanApply);
+        Assert.Equal("Apply changes.", cleanDefaults.ApplyTooltip);
+
+        Assert.True(clean.Notifications.SetNotificationsEnabled(false));
+        Assert.True(clean.IsDirty);
+        Assert.True(clean.IsValid);
+        Assert.True(clean.CanApply);
+        Assert.Equal("Apply changes.", clean.ApplyTooltip);
+
+        clean.Notifications.SetThresholdText(NotificationThresholdKind.ResourceHigh, "70");
+        clean.Notifications.SetThresholdText(NotificationThresholdKind.ResourceClear, "70");
+        Assert.True(clean.IsDirty);
+        Assert.False(clean.IsValid);
+        Assert.False(clean.CanApply);
+        Assert.Equal("Fix invalid thresholds to apply.", clean.ApplyTooltip);
+
+        clean.Notifications.SetThresholdText(NotificationThresholdKind.ResourceHigh, "80");
+        clean.Notifications.SetThresholdText(NotificationThresholdKind.ResourceClear, "70");
+        Assert.True(clean.IsDirty);
+        Assert.True(clean.IsValid);
+        Assert.True(clean.CanApply);
+        Assert.Equal("Apply changes.", clean.ApplyTooltip);
+
+        clean.RevertToApplied();
+        Assert.False(clean.IsDirty);
+        Assert.True(clean.IsValid);
+        Assert.False(clean.CanApply);
+        Assert.Equal("No changes to apply.", clean.ApplyTooltip);
+
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        clean.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+            {
+                changed.Add(args.PropertyName);
+            }
+        };
+        Assert.True(clean.Notifications.SetNotificationsEnabled(false));
+        Assert.Contains(nameof(SettingsDraft.IsDirty), changed);
         Assert.Contains(nameof(SettingsDraft.CanApply), changed);
         Assert.Contains(nameof(SettingsDraft.ApplyTooltip), changed);
     }

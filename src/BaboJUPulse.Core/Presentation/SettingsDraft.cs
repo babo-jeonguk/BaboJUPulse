@@ -110,10 +110,13 @@ public sealed class SettingsDraft : INotifyPropertyChanged
 
     public bool IsValid => Notifications.IsValid;
 
-    public bool CanApply => IsValid;
+    public bool CanApply => IsDirty && IsValid;
 
-    public string ApplyTooltip =>
-        IsValid ? "Apply changes." : "Fix invalid thresholds to apply.";
+    public string ApplyTooltip => !IsValid
+        ? "Fix invalid thresholds to apply."
+        : !IsDirty
+            ? "No changes to apply."
+            : "Apply changes.";
 
     public string? AccountSectionError => _accountSectionError;
 

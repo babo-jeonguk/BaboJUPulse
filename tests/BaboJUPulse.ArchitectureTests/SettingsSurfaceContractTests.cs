@@ -1066,6 +1066,7 @@ public sealed class SettingsSurfaceContractTests
 
         AssertLocalButtonStyle(styles, "SettingsStandardButton", "PulseStandardButton");
         AssertLocalButtonStyle(styles, "SettingsPrimaryButton", "PulsePrimaryButton");
+        AssertLocalButtonStyle(styles, "SettingsDangerButton", "PulseDangerButton");
         AssertLocalButtonStyle(styles, "SettingsIconButton", "PulseIconButton");
         AssertLocalButtonStyle(styles, "SettingsRowActionButton", "PulseRowActionButton");
         var mini = FindStyle(styles, "SettingsMiniButton");

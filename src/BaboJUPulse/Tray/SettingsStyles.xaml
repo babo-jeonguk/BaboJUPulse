@@ -449,6 +449,11 @@
     <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
   </Style>
 
+  <Style x:Key="SettingsDangerButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseDangerButton}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />
+  </Style>
+
   <Style x:Key="SettingsIconButton" TargetType="{x:Type Button}" BasedOn="{StaticResource PulseIconButton}">
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
     <Setter Property="Template" Value="{StaticResource SettingsButtonTemplate}" />

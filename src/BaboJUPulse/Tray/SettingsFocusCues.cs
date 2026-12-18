@@ -45,7 +45,7 @@ public static class SettingsFocusCues
         element.SetValue(ShowCuesProperty, value);
     }
 
-    internal static void Attach(SettingsDialog dialog)
+    internal static void Attach(Window dialog)
     {
         ArgumentNullException.ThrowIfNull(dialog);
 
@@ -56,7 +56,7 @@ public static class SettingsFocusCues
         controller.Refresh();
     }
 
-    internal static void SuppressForProgrammaticFocus(SettingsDialog dialog)
+    internal static void SuppressForProgrammaticFocus(Window dialog)
     {
         ArgumentNullException.ThrowIfNull(dialog);
         if (dialog.GetValue(ControllerProperty) is Controller controller)
@@ -67,7 +67,7 @@ public static class SettingsFocusCues
 
     private static void OnHighContrastChanged(DependencyObject element, DependencyPropertyChangedEventArgs e)
     {
-        if (element is SettingsDialog dialog &&
+        if (element is Window dialog &&
             dialog.GetValue(ControllerProperty) is Controller controller)
         {
             controller.Refresh();
@@ -76,7 +76,7 @@ public static class SettingsFocusCues
 
     private sealed class Controller
     {
-        private readonly SettingsDialog _dialog;
+        private readonly Window _dialog;
         private readonly FocusCueModality _modality = new();
         private readonly KeyEventHandler _keyDownHandler;
         private readonly MouseButtonEventHandler _mouseDownHandler;
@@ -84,7 +84,7 @@ public static class SettingsFocusCues
         private readonly EventHandler<TouchEventArgs> _touchDownHandler;
         private bool _detached;
 
-        internal Controller(SettingsDialog dialog)
+        internal Controller(Window dialog)
         {
             _dialog = dialog;
             _keyDownHandler = OnPreviewKeyDown;

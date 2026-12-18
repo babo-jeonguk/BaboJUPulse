@@ -116,6 +116,8 @@ public sealed class DialogVisualContractTests
         ],
         ["SettingsDiscardDialog"] =
         [
+            "HeaderBar",
+            "CloseButton",
             "MessageText",
             "KeepEditingButton",
             "DiscardButton",
@@ -129,7 +131,7 @@ public sealed class DialogVisualContractTests
         {
             var xaml = ReadDialogXaml(dialogName);
             Assert.Contains("Style=\"{StaticResource PulseWindow}\"", xaml, StringComparison.Ordinal);
-            var toolTipBase = string.Equals(dialogName, "SettingsDialog", StringComparison.Ordinal)
+            var toolTipBase = dialogName is "SettingsDialog" or "SettingsDiscardDialog"
                 ? "{StaticResource SettingsToolTip}"
                 : "{StaticResource PulseToolTip}";
             Assert.Contains($"BasedOn=\"{toolTipBase}\"", xaml, StringComparison.Ordinal);
@@ -503,12 +505,22 @@ public sealed class DialogVisualContractTests
             "OnPreviewKeyDown");
         Assert.Contains("internal bool FocusDefaultAction() => KeepEditingButton.Focus();", source, StringComparison.Ordinal);
         Assert.Contains("KeepEditingButton.Focus();", SettingsContractSyntax.MethodBody(source, "OnLoaded"), StringComparison.Ordinal);
+        Assert.Contains("SettingsFocusCues.Attach(this);", source, StringComparison.Ordinal);
+        Assert.Contains(
+            "SettingsFocusCues.SuppressForProgrammaticFocus(this);",
+            SettingsContractSyntax.MethodBody(source, "OnLoaded"),
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "private void OnCloseClick(object sender, RoutedEventArgs e) => Decline();",
+            source,
+            StringComparison.Ordinal);
     }
 
     private static void AssertSettingsDiscardWindow(XElement? window)
     {
         Assert.NotNull(window);
         Assert.Equal("BaboJUPulse Settings", window.Attribute("Title")?.Value);
+        Assert.Equal("None", window.Attribute("WindowStyle")?.Value);
         Assert.Equal("Height", window.Attribute("SizeToContent")?.Value);
         Assert.Equal("NoResize", window.Attribute("ResizeMode")?.Value);
         Assert.Equal("False", window.Attribute("ShowInTaskbar")?.Value);
@@ -591,6 +603,7 @@ public sealed class DialogVisualContractTests
     {
         var keepEditing = elements.Single(element => Named(element) == "KeepEditingButton");
         Assert.Equal("Button", keepEditing.Name.LocalName);
+        Assert.Equal("{StaticResource SettingsPrimaryButton}", keepEditing.Attribute("Style")?.Value);
         Assert.Equal("Keep editing", keepEditing.Attribute("Content")?.Value);
         Assert.Equal("True", keepEditing.Attribute("IsDefault")?.Value);
         Assert.Equal("True", keepEditing.Attribute("IsCancel")?.Value);
@@ -599,11 +612,23 @@ public sealed class DialogVisualContractTests
 
         var discard = elements.Single(element => Named(element) == "DiscardButton");
         Assert.Equal("Button", discard.Name.LocalName);
+        Assert.Equal("{StaticResource SettingsDangerButton}", discard.Attribute("Style")?.Value);
         Assert.Equal("Discard", discard.Attribute("Content")?.Value);
         Assert.Null(discard.Attribute("IsDefault"));
         Assert.Null(discard.Attribute("IsCancel"));
         Assert.Equal("OnDiscardClick", discard.Attribute("Click")?.Value);
         Assert.Equal("Discard unsaved changes and close Settings", discard.Attribute("AutomationProperties.Name")?.Value);
+
+        var close = elements.Single(element => Named(element) == "CloseButton");
+        Assert.Equal("Button", close.Name.LocalName);
+        Assert.Equal("{StaticResource SettingsIconButton}", close.Attribute("Style")?.Value);
+        Assert.Equal("OnCloseClick", close.Attribute("Click")?.Value);
+        Assert.Equal("Keep editing and close prompt", close.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal("Keep editing and close this prompt.", close.Attribute("AutomationProperties.HelpText")?.Value);
+        Assert.Contains(
+            "Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"",
+            ReadDialogXaml("SettingsDiscardDialog"),
+            StringComparison.Ordinal);
     }
 
     [Fact]

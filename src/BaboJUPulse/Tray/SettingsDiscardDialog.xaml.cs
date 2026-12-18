@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 
 namespace BaboJUPulse.Tray;
@@ -13,8 +14,10 @@ public partial class SettingsDiscardDialog : Window
     {
         InitializeComponent();
         DialogWorkArea.Attach(this);
+        SettingsFocusCues.Attach(this);
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
+        HeaderBar.MouseLeftButtonDown += OnHeaderBarMouseLeftButtonDown;
     }
 
     internal bool FocusDefaultAction() => KeepEditingButton.Focus();
@@ -22,7 +25,29 @@ public partial class SettingsDiscardDialog : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
+        SettingsFocusCues.SuppressForProgrammaticFocus(this);
         _ = KeepEditingButton.Focus();
+    }
+
+    private void OnHeaderBarMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || e.ClickCount != 1)
+        {
+            return;
+        }
+
+        if (SettingsVisualTree.FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
+        {
+            return;
+        }
+
+        try
+        {
+            DragMove();
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -40,6 +65,8 @@ public partial class SettingsDiscardDialog : Window
 
         Decline();
     }
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => Decline();
 
     private void OnKeepEditingClick(object sender, RoutedEventArgs e) => Decline();
 

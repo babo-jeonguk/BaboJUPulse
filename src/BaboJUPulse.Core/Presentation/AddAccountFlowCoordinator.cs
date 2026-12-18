@@ -62,13 +62,13 @@ public static class AddAccountFlowCoordinator
                 var availability = await host
                     .GetAvailabilityAsync(cancellationToken)
                     .ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (availability.EligibleProviders.Count == 0)
                 {
                     host.ShowUnavailable(availability);
                     return;
                 }
 
-                cancellationToken.ThrowIfCancellationRequested();
                 var effectiveRemembered = remembered is { } rememberedId &&
                     Contains(availability.EligibleProviders, rememberedId)
                         ? remembered
@@ -85,6 +85,7 @@ public static class AddAccountFlowCoordinator
                 var refreshed = await host
                     .GetAvailabilityAsync(cancellationToken)
                     .ConfigureAwait(true);
+                cancellationToken.ThrowIfCancellationRequested();
                 if (refreshed.EligibleProviders.Count == 0)
                 {
                     host.ShowUnavailable(refreshed);

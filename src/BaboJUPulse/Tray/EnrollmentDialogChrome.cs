@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -99,7 +100,9 @@ internal sealed class EnrollmentDialogChrome
 
     private void OnHeaderMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != MouseButton.Left || e.ClickCount != 1)
+        if (e.ChangedButton != MouseButton.Left ||
+            e.ClickCount != 1 ||
+            e.LeftButton != MouseButtonState.Pressed)
         {
             return;
         }
@@ -113,8 +116,14 @@ internal sealed class EnrollmentDialogChrome
         {
             _window.DragMove();
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException exception)
         {
+            Trace.TraceWarning(
+                "BaboJUPulse dialog header drag was not started for " +
+                _window.GetType().Name +
+                " because the pointer button was released or the window was not ready (" +
+                exception.GetType().Name +
+                "); the dialog remains open.");
         }
     }
 

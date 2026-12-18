@@ -243,6 +243,87 @@ public sealed class AddAccountFlowCoordinatorTests
         Assert.Empty(host.Enrollments);
     }
 
+    [Fact]
+    public async Task CancellationAfterFirstAvailabilityAwaitSuppressesUnavailableNotice()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var host = new FakeFlowHost([Unavailable("read-only recovery", isReadOnly: true)])
+        {
+            BeforeReturningAvailability = cancellation.Cancel,
+        };
+
+        await AddAccountFlowCoordinator.RunAsync(host, cancellation.Token);
+
+        Assert.Empty(host.Unavailable);
+        Assert.Empty(host.ChooserCalls);
+        Assert.Empty(host.CreatedDrafts);
+        Assert.Empty(host.Enrollments);
+    }
+
+    [Fact]
+    public async Task CancellationAfterSecondAvailabilityAwaitSuppressesDraftCreationAndShow()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var calls = 0;
+        var host = new FakeFlowHost(
+            [
+                Available(Codex),
+                Available(Codex),
+            ],
+            Codex)
+        {
+            BeforeReturningAvailability = () =>
+            {
+                calls++;
+                if (calls == 2)
+                {
+                    cancellation.Cancel();
+                }
+            },
+        };
+        host.OnShow(Codex, _ => EnrollmentExit.Confirm);
+
+        await AddAccountFlowCoordinator.RunAsync(host, cancellation.Token);
+
+        Assert.Single(host.ChooserCalls);
+        Assert.Empty(host.CreatedDrafts);
+        Assert.Empty(host.Enrollments);
+    }
+
+    [Fact]
+    public async Task CancellationAfterAvailabilityAwaitOnReentryCleansVisitedDraftOnceWithoutNewEnrollment()
+    {
+        using var cancellation = new CancellationTokenSource();
+        var calls = 0;
+        var host = new FakeFlowHost(
+            [
+                Available(Codex),
+                Available(Codex),
+                Available(Codex),
+            ],
+            Codex,
+            Codex)
+        {
+            BeforeReturningAvailability = () =>
+            {
+                calls++;
+                if (calls == 3)
+                {
+                    cancellation.Cancel();
+                }
+            },
+        };
+        host.OnShow(Codex, _ => EnrollmentExit.Back);
+
+        await AddAccountFlowCoordinator.RunAsync(host, cancellation.Token);
+
+        Assert.Single(host.ChooserCalls);
+        var draft = host.FindDraft(Codex);
+        Assert.Equal(1, draft.ShowCount);
+        Assert.Equal(1, draft.CleanupCount);
+        Assert.Empty(host.Enrollments);
+    }
+
     private static AddAccountProviderAvailability Available(params ProviderId[] providerIds) =>
         new(
             providerIds
@@ -279,6 +360,8 @@ public sealed class AddAccountFlowCoordinatorTests
 
         internal List<(ProviderId ProviderId, FakeDraft Draft)> Enrollments { get; } = [];
 
+        internal Action? BeforeReturningAvailability { get; set; }
+
         internal void OnShow(ProviderId providerId, Func<FakeDraft, EnrollmentExit> behavior) =>
             _behaviors.Add(providerId, behavior);
 
@@ -286,8 +369,12 @@ public sealed class AddAccountFlowCoordinatorTests
             CreatedDrafts.Single(draft => draft.ProviderId == providerId);
 
         public Task<AddAccountProviderAvailability> GetAvailabilityAsync(
-            CancellationToken cancellationToken) =>
-            Task.FromResult(_availability.Dequeue());
+            CancellationToken cancellationToken)
+        {
+            var availability = _availability.Dequeue();
+            BeforeReturningAvailability?.Invoke();
+            return Task.FromResult(availability);
+        }
 
         public void ShowUnavailable(AddAccountProviderAvailability availability) =>
             Unavailable.Add(availability);

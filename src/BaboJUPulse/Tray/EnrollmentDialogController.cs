@@ -43,12 +43,17 @@ internal sealed class EnrollmentDialogControls
 internal sealed class EnrollmentDialogController
 {
     private readonly EnrollmentDialogControls _controls;
+    private readonly Window _window;
     private readonly EnrollmentDialogChrome _chrome;
     private readonly bool _isRebind;
     private readonly bool _allowBack;
     private readonly Func<bool> _hasRequiredFields;
+    private readonly List<TextBox> _textBoxes = [];
+    private readonly List<PasswordBox> _passwordBoxes = [];
+    private readonly List<CheckBox> _consentBoxes = [];
     private EnrollmentExit _exit = EnrollmentExit.Cancel;
     private bool _hasError;
+    private bool _detached;
 
     internal EnrollmentDialogController(
         EnrollmentDialogControls controls,
@@ -64,10 +69,12 @@ internal sealed class EnrollmentDialogController
         ArgumentNullException.ThrowIfNull(hasRequiredFields);
 
         _controls = controls;
+        _window = controls.Window;
         _isRebind = isRebind;
         _allowBack = allowBack;
         _hasRequiredFields = hasRequiredFields;
         _controls.BackButton.Visibility = allowBack ? Visibility.Visible : Visibility.Collapsed;
+        _window.Closed += OnWindowClosed;
         _chrome = new EnrollmentDialogChrome(
             controls.Window,
             controls.HeaderBar,
@@ -90,18 +97,36 @@ internal sealed class EnrollmentDialogController
     internal void AttachText(TextBox textBox)
     {
         ArgumentNullException.ThrowIfNull(textBox);
+        if (_detached || _textBoxes.Contains(textBox))
+        {
+            return;
+        }
+
+        _textBoxes.Add(textBox);
         textBox.TextChanged += OnTextChanged;
     }
 
     internal void AttachPassword(PasswordBox passwordBox)
     {
         ArgumentNullException.ThrowIfNull(passwordBox);
+        if (_detached || _passwordBoxes.Contains(passwordBox))
+        {
+            return;
+        }
+
+        _passwordBoxes.Add(passwordBox);
         passwordBox.PasswordChanged += OnPasswordChanged;
     }
 
     internal void AttachConsent(CheckBox checkBox)
     {
         ArgumentNullException.ThrowIfNull(checkBox);
+        if (_detached || _consentBoxes.Contains(checkBox))
+        {
+            return;
+        }
+
+        _consentBoxes.Add(checkBox);
         checkBox.Checked += OnConsentChanged;
         checkBox.Unchecked += OnConsentChanged;
     }
@@ -182,6 +207,41 @@ internal sealed class EnrollmentDialogController
         {
             _controls.Window.DialogResult = false;
         }
+    }
+
+    internal void Detach()
+    {
+        if (_detached)
+        {
+            return;
+        }
+
+        _detached = true;
+        foreach (var textBox in _textBoxes)
+        {
+            textBox.TextChanged -= OnTextChanged;
+        }
+
+        foreach (var passwordBox in _passwordBoxes)
+        {
+            passwordBox.PasswordChanged -= OnPasswordChanged;
+        }
+
+        foreach (var checkBox in _consentBoxes)
+        {
+            checkBox.Checked -= OnConsentChanged;
+            checkBox.Unchecked -= OnConsentChanged;
+        }
+
+        _textBoxes.Clear();
+        _passwordBoxes.Clear();
+        _consentBoxes.Clear();
+    }
+
+    private void OnWindowClosed(object? sender, EventArgs e)
+    {
+        _window.Closed -= OnWindowClosed;
+        Detach();
     }
 
     private void OnTextChanged(object sender, TextChangedEventArgs e) => OnInputChanged();

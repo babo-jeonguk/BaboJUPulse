@@ -132,6 +132,59 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("DragMove()", chrome, StringComparison.Ordinal);
         Assert.Contains("FindAncestor<Button>", chrome, StringComparison.Ordinal);
         Assert.Contains("SettingsFocusCues.SuppressForProgrammaticFocus(_window);", chrome, StringComparison.Ordinal);
+        var headerDrag = SettingsContractSyntax.MethodBody(chrome, "OnHeaderMouseLeftButtonDown");
+        Assert.Contains("e.ChangedButton != MouseButton.Left", headerDrag, StringComparison.Ordinal);
+        Assert.Contains("e.ClickCount != 1", headerDrag, StringComparison.Ordinal);
+        Assert.Contains("e.LeftButton != MouseButtonState.Pressed", headerDrag, StringComparison.Ordinal);
+        Assert.Contains("FindAncestor<Button>", headerDrag, StringComparison.Ordinal);
+        Assert.Contains("catch (InvalidOperationException exception)", headerDrag, StringComparison.Ordinal);
+        Assert.Contains("Trace.TraceWarning(", headerDrag, StringComparison.Ordinal);
+        Assert.Contains("exception.GetType().Name", headerDrag, StringComparison.Ordinal);
+        Assert.Contains("the dialog remains open", headerDrag, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EnrollmentDialogControllerDetachesInputHandlersOnFinalCloseAndGuardsDuplicates()
+    {
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDialogController.cs");
+        Assert.Contains("_window.Closed += OnWindowClosed;", controller, StringComparison.Ordinal);
+        var attachText = SettingsContractSyntax.MethodBody(controller, "AttachText");
+        Assert.Contains("_detached || _textBoxes.Contains(textBox)", attachText, StringComparison.Ordinal);
+        Assert.Contains("_textBoxes.Add(textBox);", attachText, StringComparison.Ordinal);
+        Assert.Contains("textBox.TextChanged += OnTextChanged;", attachText, StringComparison.Ordinal);
+        var attachPassword = SettingsContractSyntax.MethodBody(controller, "AttachPassword");
+        Assert.Contains("_detached || _passwordBoxes.Contains(passwordBox)", attachPassword, StringComparison.Ordinal);
+        Assert.Contains("_passwordBoxes.Add(passwordBox);", attachPassword, StringComparison.Ordinal);
+        Assert.Contains("passwordBox.PasswordChanged += OnPasswordChanged;", attachPassword, StringComparison.Ordinal);
+        var attachConsent = SettingsContractSyntax.MethodBody(controller, "AttachConsent");
+        Assert.Contains("_detached || _consentBoxes.Contains(checkBox)", attachConsent, StringComparison.Ordinal);
+        Assert.Contains("_consentBoxes.Add(checkBox);", attachConsent, StringComparison.Ordinal);
+        Assert.Contains("checkBox.Checked += OnConsentChanged;", attachConsent, StringComparison.Ordinal);
+        Assert.Contains("checkBox.Unchecked += OnConsentChanged;", attachConsent, StringComparison.Ordinal);
+
+        var detach = SettingsContractSyntax.MethodBody(controller, "Detach");
+        Assert.Contains("if (_detached)", detach, StringComparison.Ordinal);
+        Assert.Contains("textBox.TextChanged -= OnTextChanged;", detach, StringComparison.Ordinal);
+        Assert.Contains("passwordBox.PasswordChanged -= OnPasswordChanged;", detach, StringComparison.Ordinal);
+        Assert.Contains("checkBox.Checked -= OnConsentChanged;", detach, StringComparison.Ordinal);
+        Assert.Contains("checkBox.Unchecked -= OnConsentChanged;", detach, StringComparison.Ordinal);
+        Assert.Contains("_textBoxes.Clear();", detach, StringComparison.Ordinal);
+        Assert.Contains("_passwordBoxes.Clear();", detach, StringComparison.Ordinal);
+        Assert.Contains("_consentBoxes.Clear();", detach, StringComparison.Ordinal);
+        var onClosed = SettingsContractSyntax.MethodBody(controller, "OnWindowClosed");
+        Assert.Contains("_window.Closed -= OnWindowClosed;", onClosed, StringComparison.Ordinal);
+        Assert.Contains("Detach();", onClosed, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "Detach(",
+            SettingsContractSyntax.MethodBody(controller, "Back"),
+            StringComparison.Ordinal);
+        var prepare = SettingsContractSyntax.MethodBody(controller, "PrepareForShow");
+        Assert.Equal(1, CountOccurrences(prepare, "UpdateFooterState();"));
+        Assert.DoesNotContain("Detach(", prepare, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "Detach(",
+            SettingsContractSyntax.MethodBody(controller, "Cancel"),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -171,6 +224,11 @@ public sealed class EnrollmentVisualContractTests
                 confirm.IndexOf("if (!ValidateInput())", StringComparison.Ordinal) <
                 confirm.IndexOf("_controller.Confirm();", StringComparison.Ordinal));
             Assert.Contains("_controller.Back();", source, StringComparison.Ordinal);
+            var createController = SettingsContractSyntax.MethodBody(source, "CreateController");
+            Assert.Equal(
+                1,
+                CountOccurrences(createController, "controller.AttachConsent(ConsentCheckBox);"));
+            Assert.Contains("controller.UpdateFooterState();", createController, StringComparison.Ordinal);
         }
 
         var codex = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CodexAccountDialog.xaml.cs");
@@ -633,21 +691,35 @@ public sealed class EnrollmentVisualContractTests
                     && setter.Attribute("TargetName")?.Value == "FocusOutline"
                     && setter.Attribute("Property")?.Value == "Visibility"
                     && setter.Attribute("Value")?.Value == "Visible"));
+        AssertFocusTriggerConditions(focusTrigger);
+        AssertSelectedFocusBrush(template);
+    }
+
+    private static void AssertFocusTriggerConditions(XElement focusTrigger)
+    {
         var conditions = focusTrigger.Descendants()
             .Where(element => element.Name.LocalName == "Condition")
-            .Select(element => element.Attribute("Binding")?.Value ?? string.Empty)
             .ToArray();
-        Assert.Contains(conditions, binding =>
-            binding.Contains("IsKeyboardFocused", StringComparison.Ordinal)
+        Assert.Equal(3, conditions.Length);
+        Assert.All(conditions, condition => Assert.Equal("True", condition.Attribute("Value")?.Value));
+        var bindings = conditions
+            .Select(condition => condition.Attribute("Binding")?.Value ?? string.Empty)
+            .ToArray();
+        AssertSelfTrueBinding(bindings, "IsKeyboardFocused");
+        AssertSelfTrueBinding(bindings, "SettingsFocusCues.ShowCues");
+        AssertSelfTrueBinding(bindings, "IsEnabled");
+        Assert.DoesNotContain(
+            bindings,
+            binding => binding.Contains("TemplatedParent", StringComparison.Ordinal));
+    }
+
+    private static void AssertSelfTrueBinding(string[] bindings, string property) =>
+        Assert.Contains(bindings, binding =>
+            binding.Contains(property, StringComparison.Ordinal)
             && binding.Contains("RelativeSource={RelativeSource Self}", StringComparison.Ordinal));
-        Assert.Contains(conditions, binding =>
-            binding.Contains("SettingsFocusCues.ShowCues", StringComparison.Ordinal)
-            && binding.Contains("RelativeSource={RelativeSource Self}", StringComparison.Ordinal));
-        Assert.Contains(conditions, binding =>
-            binding.Contains("IsEnabled", StringComparison.Ordinal)
-            && binding.Contains("RelativeSource={RelativeSource Self}", StringComparison.Ordinal));
-        Assert.DoesNotContain(conditions, binding =>
-            binding.Contains("TemplatedParent", StringComparison.Ordinal));
+
+    private static void AssertSelectedFocusBrush(XElement template)
+    {
         var selectedTrigger = template.Descendants()
             .Single(element =>
                 element.Name.LocalName == "Trigger"

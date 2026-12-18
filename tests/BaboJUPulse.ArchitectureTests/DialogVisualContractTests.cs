@@ -69,7 +69,19 @@ public sealed class DialogVisualContractTests
             "ApplyButton",
             "LiveRegion",
         ],
-        ["ProviderChooserDialog"] = ["ProviderComboBox"],
+        ["ProviderChooserDialog"] =
+        [
+            "HeaderBar",
+            "CloseButton",
+            "BodyScrollViewer",
+            "ProviderListBox",
+            "DetailsExpander",
+            "DetailsScrollViewer",
+            "DetailsOverflowHint",
+            "CancelButton",
+            "ContinueButton",
+            "StepCaptionText",
+        ],
         ["CodexAccountDialog"] =
         [
             "HeadingText",
@@ -131,7 +143,7 @@ public sealed class DialogVisualContractTests
         {
             var xaml = ReadDialogXaml(dialogName);
             Assert.Contains("Style=\"{StaticResource PulseWindow}\"", xaml, StringComparison.Ordinal);
-            var toolTipBase = dialogName is "SettingsDialog" or "SettingsDiscardDialog"
+            var toolTipBase = dialogName is "SettingsDialog" or "SettingsDiscardDialog" or "ProviderChooserDialog"
                 ? "{StaticResource SettingsToolTip}"
                 : "{StaticResource PulseToolTip}";
             Assert.Contains($"BasedOn=\"{toolTipBase}\"", xaml, StringComparison.Ordinal);
@@ -359,11 +371,127 @@ public sealed class DialogVisualContractTests
             var scrollViewer = document.Descendants()
                 .Single(element =>
                     element.Name.LocalName == "ScrollViewer"
+                    && Named(element) != "DetailsScrollViewer"
                     && (element.Attribute("Style")?.Value.Contains("PulseScrollViewer", StringComparison.Ordinal) ?? false));
 
             Assert.Equal("Auto", scrollViewer.Attribute("VerticalScrollBarVisibility")?.Value);
             Assert.Equal("Disabled", scrollViewer.Attribute("HorizontalScrollBarVisibility")?.Value);
         }
+    }
+
+    [Fact]
+    public void ProviderChooserUsesSplitRailNeutralPresentationAndGuardsContinue()
+    {
+        var document = LoadDialogXaml("ProviderChooserDialog");
+        var root = document.Root;
+        Assert.NotNull(root);
+        Assert.Equal("680", root.Attribute("Width")?.Value);
+        Assert.Equal("Height", root.Attribute("SizeToContent")?.Value);
+        Assert.Equal("None", root.Attribute("WindowStyle")?.Value);
+        Assert.Equal("NoResize", root.Attribute("ResizeMode")?.Value);
+        Assert.Equal("False", root.Attribute("ShowInTaskbar")?.Value);
+        Assert.Equal("CenterScreen", root.Attribute("WindowStartupLocation")?.Value);
+        Assert.Equal("Add account", root.Attribute("Title")?.Value);
+        Assert.Contains(
+            "Source=\"/BaboJUPulse;component/Tray/EnrollmentStyles.xaml\"",
+            ReadDialogXaml("ProviderChooserDialog"),
+            StringComparison.Ordinal);
+
+        var names = document.Descendants()
+            .Select(Named)
+            .Where(name => !string.IsNullOrEmpty(name))
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.DoesNotContain("ProviderComboBox", names);
+        Assert.DoesNotContain("BackButton", names);
+        var list = document.Descendants().Single(element => Named(element) == "ProviderListBox");
+        Assert.Equal("ListBox", list.Name.LocalName);
+        Assert.Equal("Single", list.Attribute("SelectionMode")?.Value);
+        Assert.Equal("Providers", list.Attribute("AutomationProperties.Name")?.Value);
+
+        var continueButton = document.Descendants().Single(element => Named(element) == "ContinueButton");
+        Assert.Equal("{StaticResource SettingsPrimaryButton}", continueButton.Attribute("Style")?.Value);
+        Assert.Equal("True", continueButton.Attribute("IsDefault")?.Value);
+        var cancelButton = document.Descendants().Single(element => Named(element) == "CancelButton");
+        Assert.Equal("{StaticResource SettingsStandardButton}", cancelButton.Attribute("Style")?.Value);
+        Assert.Equal("True", cancelButton.Attribute("IsCancel")?.Value);
+
+        foreach (var text in new[] { "Add account", "Providers", "Step 1 of 2", "Details" })
+        {
+            Assert.Contains(
+                document.Descendants(),
+                element => element.Name.LocalName == "TextBlock" && element.Attribute("Text")?.Value == text);
+        }
+
+        Assert.Equal("Cancel", cancelButton.Attribute("Content")?.Value);
+        Assert.Equal("Continue", continueButton.Attribute("Content")?.Value);
+
+        AssertChooserDetails(document);
+        AssertChooserPresentationBindings(document);
+        AssertChooserCodeBehind();
+        var xaml = ReadDialogXaml("ProviderChooserDialog");
+        Assert.DoesNotContain("Status.Caution", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Icon.Warning", xaml, StringComparison.Ordinal);
+    }
+
+    private static void AssertChooserDetails(XDocument document)
+    {
+        var expander = document.Descendants().Single(element => Named(element) == "DetailsExpander");
+        Assert.Equal("Expander", expander.Name.LocalName);
+        Assert.Equal("{StaticResource EnrollmentDetailsExpander}", expander.Attribute("Style")?.Value);
+        Assert.Equal("False", expander.Attribute("IsExpanded")?.Value);
+        var scroll = expander.Descendants().Single(element => Named(element) == "DetailsScrollViewer");
+        Assert.Contains("PulseScrollViewer", scroll.Attribute("Style")?.Value ?? string.Empty, StringComparison.Ordinal);
+        Assert.Equal("160", scroll.Attribute("MaxHeight")?.Value);
+        Assert.Equal("Auto", scroll.Attribute("VerticalScrollBarVisibility")?.Value);
+        Assert.Equal("Disabled", scroll.Attribute("HorizontalScrollBarVisibility")?.Value);
+        var hint = expander.Descendants().Single(element => Named(element) == "DetailsOverflowHint");
+        Assert.Equal("Scroll for full text", hint.Attribute("Text")?.Value);
+        Assert.Equal("Collapsed", hint.Attribute("Visibility")?.Value);
+        var toolTips = document.Descendants().Where(element => element.Name.LocalName == "ToolTip").ToArray();
+        Assert.NotEmpty(toolTips);
+        Assert.All(toolTips, toolTip => Assert.Equal("{StaticResource SettingsToolTip}", toolTip.Attribute("Style")?.Value));
+    }
+
+    private static void AssertChooserPresentationBindings(XDocument document)
+    {
+        var xaml = ReadDialogXaml("ProviderChooserDialog");
+        Assert.Contains("{Binding DisplayName}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding RowSubline}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding CardinalityPill}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding NoticeTitle}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding NoticeSupport}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding Facts}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding ChooserDetailsBlocks}", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Choose a provider", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Providers that reached their limit are not listed.", xaml, StringComparison.Ordinal);
+    }
+
+    private static void AssertChooserCodeBehind()
+    {
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderChooserDialog.xaml.cs");
+        Assert.Contains("SettingsFocusCues.Attach(this);", source, StringComparison.Ordinal);
+        Assert.Contains("new EnrollmentDialogChrome(", source, StringComparison.Ordinal);
+        Assert.Contains("new ProviderChooserCatalog(providers);", source, StringComparison.Ordinal);
+        Assert.Contains("_catalog.FindInitialIndex(rememberedProvider);", source, StringComparison.Ordinal);
+        Assert.Contains("_chrome.ResetDetailsForProviderChange();", source, StringComparison.Ordinal);
+        var catalog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderChooserCatalog.cs");
+        Assert.Contains("EnrollmentPresentation.Project(choices);", catalog, StringComparison.Ordinal);
+        Assert.Contains("EnrollmentPresentation.FindInitialSelectionIndex(", catalog, StringComparison.Ordinal);
+        Assert.Contains(
+            "ContinueButton.IsEnabled = ProviderListBox.SelectedItem is ProviderEnrollmentPresentation;",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains("if (SelectedProvider is null)", source, StringComparison.Ordinal);
+        var onContinue = SettingsContractSyntax.MethodBody(source, "OnContinueClick");
+        AssertOrderedMethod(onContinue, "if (SelectedProvider is null)", "DialogResult = true;");
+    }
+
+    private static void AssertOrderedMethod(string body, string first, string second)
+    {
+        var firstIndex = body.IndexOf(first, StringComparison.Ordinal);
+        var secondIndex = body.IndexOf(second, StringComparison.Ordinal);
+        Assert.True(firstIndex >= 0);
+        Assert.True(secondIndex > firstIndex);
     }
 
     [Fact]

@@ -11,7 +11,7 @@ namespace BaboJUPulse.Tray;
 /// cues and initial focus, and the Details disclosure lifetime. One instance is attached
 /// per dialog and disposed when the window closes.
 /// </summary>
-internal sealed class EnrollmentDialogChrome : IDisposable
+internal sealed class EnrollmentDialogChrome
 {
     private readonly Window _window;
     private readonly Border _headerBar;
@@ -24,7 +24,7 @@ internal sealed class EnrollmentDialogChrome : IDisposable
     private readonly DependencyPropertyChangedEventHandler _visibleChangedHandler;
     private readonly EventHandler _closedHandler;
     private bool _focusScheduled;
-    private bool _disposed;
+    private bool _detached;
 
     internal EnrollmentDialogChrome(
         Window window,
@@ -65,20 +65,20 @@ internal sealed class EnrollmentDialogChrome : IDisposable
 
     internal void CollapseDetails() => _details.Collapse();
 
-    public void Dispose()
+    internal void Detach()
     {
-        if (_disposed)
+        if (_detached)
         {
             return;
         }
 
-        _disposed = true;
+        _detached = true;
         _window.PreviewKeyDown -= _previewKeyDown;
         _window.Loaded -= _loadedHandler;
         _window.IsVisibleChanged -= _visibleChangedHandler;
         _window.Closed -= _closedHandler;
         _headerBar.MouseLeftButtonDown -= _headerMouseDown;
-        _details.Dispose();
+        _details.Detach();
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -140,7 +140,7 @@ internal sealed class EnrollmentDialogChrome : IDisposable
             () =>
             {
                 _focusScheduled = false;
-                if (_disposed || !_window.IsVisible)
+                if (_detached || !_window.IsVisible)
                 {
                     return;
                 }
@@ -152,5 +152,5 @@ internal sealed class EnrollmentDialogChrome : IDisposable
             DispatcherPriority.Input);
     }
 
-    private void OnClosed(object? sender, EventArgs e) => Dispose();
+    private void OnClosed(object? sender, EventArgs e) => Detach();
 }

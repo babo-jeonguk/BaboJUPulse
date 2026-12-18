@@ -11,7 +11,7 @@ namespace BaboJUPulse.Tray;
 /// Owns the inline Details disclosure behavior: bounded scroll-overflow hint visibility
 /// and focus restoration to the disclosure header when a focused Details area collapses.
 /// </summary>
-internal sealed class EnrollmentDetailsController : IDisposable
+internal sealed class EnrollmentDetailsController
 {
     private readonly Expander _expander;
     private readonly ScrollViewer _scrollViewer;
@@ -20,7 +20,7 @@ internal sealed class EnrollmentDetailsController : IDisposable
     private readonly RoutedEventHandler _collapsedHandler;
     private readonly ScrollChangedEventHandler _scrollChangedHandler;
     private readonly SizeChangedEventHandler _sizeChangedHandler;
-    private bool _disposed;
+    private bool _detached;
 
     internal EnrollmentDetailsController(
         Expander expander,
@@ -57,14 +57,14 @@ internal sealed class EnrollmentDetailsController : IDisposable
         _expander.IsExpanded = false;
     }
 
-    public void Dispose()
+    internal void Detach()
     {
-        if (_disposed)
+        if (_detached)
         {
             return;
         }
 
-        _disposed = true;
+        _detached = true;
         _expander.Expanded -= _expandedHandler;
         _expander.Collapsed -= _collapsedHandler;
         _scrollViewer.ScrollChanged -= _scrollChangedHandler;

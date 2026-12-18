@@ -30,6 +30,8 @@ public sealed class SettingsDraft : INotifyPropertyChanged
     private string? _accountSectionError;
     private string? _notificationSectionError;
     private string? _startupSectionError;
+    private long _startupErrorRevision = -1;
+    private StartupDraftIntent _startupErrorIntent;
 
     public SettingsDraft(
         DisplayPreferences appliedDisplay,
@@ -108,10 +110,13 @@ public sealed class SettingsDraft : INotifyPropertyChanged
 
     public bool IsValid => Notifications.IsValid;
 
-    public bool CanApply => IsValid;
+    public bool CanApply => IsDirty && IsValid;
 
-    public string ApplyTooltip =>
-        IsValid ? "Apply changes." : "Fix invalid thresholds to apply.";
+    public string ApplyTooltip => !IsValid
+        ? "Fix invalid thresholds to apply."
+        : !IsDirty
+            ? "No changes to apply."
+            : "Apply changes.";
 
     public string? AccountSectionError => _accountSectionError;
 
@@ -124,6 +129,33 @@ public sealed class SettingsDraft : INotifyPropertyChanged
     public bool HasNotificationSectionError => !string.IsNullOrEmpty(_notificationSectionError);
 
     public bool HasStartupSectionError => !string.IsNullOrEmpty(_startupSectionError);
+
+    public bool HasStartupStatus => StartupStatusText.Length > 0;
+
+    public string StartupStatusText
+    {
+        get
+        {
+            if (IsStartupErrorCurrent)
+            {
+                return Startup.IsRepairStaged
+                    ? "Repair not applied"
+                    : "Check startup setting";
+            }
+
+            if (Startup.HasPendingIntent)
+            {
+                return string.Empty;
+            }
+
+            return HasStartupSectionError ? "Check startup setting" : string.Empty;
+        }
+    }
+
+    private bool IsStartupErrorCurrent =>
+        HasStartupSectionError &&
+        Startup.Revision == _startupErrorRevision &&
+        Startup.Intent == _startupErrorIntent;
 
     public string AccountSectionHelpText => AccountSectionAvailable
         ? "Account order applies to the Tray Popup only; it does not change monitoring, quota access, or reset behavior."
@@ -263,14 +295,32 @@ public sealed class SettingsDraft : INotifyPropertyChanged
                 Raise(nameof(HasNotificationSectionError));
                 break;
             case SettingsSection.Startup:
-                if (string.Equals(_startupSectionError, message, StringComparison.Ordinal))
+                var hasError = !string.IsNullOrEmpty(message);
+                var messageSame = string.Equals(_startupSectionError, message, StringComparison.Ordinal);
+                var attemptChanged = hasError &&
+                    (Startup.Revision != _startupErrorRevision || Startup.Intent != _startupErrorIntent);
+                if (messageSame && !attemptChanged)
                 {
                     return;
                 }
 
+                var previousStatus = StartupStatusText;
                 _startupSectionError = message;
-                Raise(nameof(StartupSectionError));
-                Raise(nameof(HasStartupSectionError));
+                _startupErrorRevision = hasError ? Startup.Revision : -1;
+                _startupErrorIntent = hasError ? Startup.Intent : StartupDraftIntent.None;
+                if (!messageSame)
+                {
+                    Raise(nameof(StartupSectionError));
+                    Raise(nameof(HasStartupSectionError));
+                }
+
+                if (!messageSame ||
+                    !string.Equals(previousStatus, StartupStatusText, StringComparison.Ordinal))
+                {
+                    Raise(nameof(HasStartupStatus));
+                    Raise(nameof(StartupStatusText));
+                }
+
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(section));
@@ -299,6 +349,8 @@ public sealed class SettingsDraft : INotifyPropertyChanged
         Raise(nameof(CanApply));
         Raise(nameof(ApplyTooltip));
         Raise(nameof(AccountResetRequested));
+        Raise(nameof(HasStartupStatus));
+        Raise(nameof(StartupStatusText));
         Raise(nameof(DisplayRecoveryPending));
         Raise(nameof(DisplayRecoveryMessage));
         Raise(nameof(NotificationRecoveryPending));

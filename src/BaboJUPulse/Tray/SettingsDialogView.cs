@@ -8,27 +8,35 @@ namespace BaboJUPulse.Tray;
 internal sealed class SettingsDialogView
 {
     private readonly SettingsDialog _dialog;
+    private readonly SettingsDialogCloseController _close;
     private readonly SettingsAccountOrderController _account;
     private readonly SettingsDialogThresholdController _thresholds;
     private readonly SettingsDialogLayoutController _layout;
     private readonly SettingsDialogToggleController _toggles;
     private bool _initializing = true;
     private bool _busy;
-    private bool _shutdownClose;
 
     internal SettingsDialogView(
         SettingsDialog dialog,
         SettingsDraft draft,
         Action<IReadOnlyList<Guid>> previewAccountOrder,
-        Action restoreAccountOrderPreview)
+        SettingsDiscardPromptHost promptHost)
     {
         ArgumentNullException.ThrowIfNull(dialog);
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(previewAccountOrder);
-        ArgumentNullException.ThrowIfNull(restoreAccountOrderPreview);
+        ArgumentNullException.ThrowIfNull(promptHost);
 
         _dialog = dialog;
-        _thresholds = new SettingsDialogThresholdController(dialog, draft);
+        _close = new SettingsDialogCloseController(
+            dialog,
+            draft,
+            promptHost,
+            () => _busy);
+        _thresholds = new SettingsDialogThresholdController(
+            dialog,
+            draft,
+            () => _close.IsWindowDismissalPending);
         _account = new SettingsAccountOrderController(
             dialog,
             draft,
@@ -43,7 +51,6 @@ internal sealed class SettingsDialogView
             _account,
             _thresholds,
             previewAccountOrder,
-            restoreAccountOrderPreview,
             Announce);
         SettingsDialogWindowInput.Attach(dialog, _account, _thresholds, () => _busy);
         AttachWindow(dialog);
@@ -58,14 +65,16 @@ internal sealed class SettingsDialogView
 
     internal bool TryBeginBusy()
     {
-        if (_busy)
+        if (_busy || !_close.CanBeginBusy)
         {
             return false;
         }
 
+        _close.CaptureApplyFocus();
         _busy = true;
         _account.IsBusy = true;
         _account.ResetDrag();
+        _ = _thresholds.CancelActivePointerGesture();
         _dialog.RootGrid.IsEnabled = false;
         return true;
     }
@@ -81,17 +90,17 @@ internal sealed class SettingsDialogView
         _account.IsBusy = false;
         _dialog.RootGrid.IsEnabled = true;
         _account.UpdateRows();
+        _close.RestoreFocusAfterBusy();
         Announce(announcement);
     }
 
+    internal void RequestExplicitCancel() => _close.RequestExplicitCancel();
+
     internal void CloseForShutdown()
     {
-        _shutdownClose = true;
         _account.ResetDrag();
-        if (_dialog.IsLoaded)
-        {
-            _dialog.Close();
-        }
+        _ = _thresholds.CancelActivePointerGesture();
+        _close.BeginShutdown();
     }
 
     internal void Announce(string? message) =>
@@ -110,11 +119,17 @@ internal sealed class SettingsDialogView
     {
         _initializing = false;
         _thresholds.IsInitializing = false;
+        if (_close.CompleteDeferredClose())
+        {
+            return;
+        }
+
         _layout.Update(_dialog.ActualWidth, _dialog.Width);
         _account.UpdateRows();
         _ = _dialog.Dispatcher.InvokeAsync(
             new Action(ClampWindowHeightToWorkArea),
             DispatcherPriority.Loaded);
+        SettingsFocusCues.SuppressForProgrammaticFocus(_dialog);
         if (!_account.FocusInitialControl())
         {
             _ = _toggles.FocusDefaultToggle();
@@ -147,13 +162,16 @@ internal sealed class SettingsDialogView
     private void OnClosing(object? sender, CancelEventArgs e)
     {
         _account.ResetDrag();
-        if (!_shutdownClose && _busy)
-        {
-            e.Cancel = true;
-        }
+        _ = _thresholds.CancelActivePointerGesture();
+        e.Cancel = _close.RequestWindowDismiss();
     }
 
-    private void OnClosed(object? sender, EventArgs e) => _account.Detach();
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        _close.OnClosed();
+        _account.Detach();
+        _thresholds.Detach();
+    }
 
     private void ScheduleInput(Action action)
     {

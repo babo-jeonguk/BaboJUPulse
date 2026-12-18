@@ -328,6 +328,8 @@ internal static class CoordinatorAssertions
         SettingsApplyResult result)
     {
         Assert.False(draft.IsDirty);
+        Assert.False(draft.CanApply);
+        Assert.Equal("No changes to apply.", draft.ApplyTooltip);
         Assert.Equal(SettingsApplyOutcome.NoChanges, result.Outcome);
         Assert.False(result.AccountApplied);
         Assert.False(result.NotificationApplied);
@@ -377,6 +379,8 @@ internal static class CoordinatorAssertions
         Assert.Equal(StartupRegistrationStatus.Registered, draft.Startup.Status);
         Assert.Equal(StartupDraftIntent.None, draft.Startup.Intent);
         Assert.False(draft.IsDirty);
+        Assert.False(draft.CanApply);
+        Assert.Equal("No changes to apply.", draft.ApplyTooltip);
         Assert.False(draft.HasAccountSectionError);
         Assert.False(draft.HasNotificationSectionError);
         Assert.False(draft.HasStartupSectionError);
@@ -400,6 +404,10 @@ internal static class CoordinatorAssertions
         Assert.True(draft.IsAccountSectionPending);
         Assert.True(draft.IsNotificationSectionPending);
         Assert.True(draft.IsStartupSectionPending);
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.IsValid);
+        Assert.True(draft.CanApply);
+        Assert.Equal("Apply changes.", draft.ApplyTooltip);
         Assert.Contains("Account order not saved.", result.Announcement, StringComparison.Ordinal);
         Assert.Contains("Notification preferences not saved.", result.Announcement, StringComparison.Ordinal);
         Assert.Contains("Startup setting not saved.", result.Announcement, StringComparison.Ordinal);
@@ -422,6 +430,10 @@ internal static class CoordinatorAssertions
         Assert.True(draft.IsNotificationSectionPending);
         Assert.True(draft.IsStartupSectionPending);
         Assert.Equal(StartupDraftIntent.Enable, draft.Startup.Intent);
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.IsValid);
+        Assert.True(draft.CanApply);
+        Assert.Equal("Apply changes.", draft.ApplyTooltip);
         Assert.Contains("Account order not saved.", result.Announcement, StringComparison.Ordinal);
     }
 
@@ -444,6 +456,10 @@ internal static class CoordinatorAssertions
         Assert.False(draft.IsAccountSectionPending);
         Assert.True(draft.IsNotificationSectionPending);
         Assert.True(draft.IsStartupSectionPending);
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.IsValid);
+        Assert.True(draft.CanApply);
+        Assert.Equal("Apply changes.", draft.ApplyTooltip);
         Assert.Equal(
             "Account order saved. Notification preferences not saved. Startup setting not saved.",
             result.Announcement);
@@ -477,6 +493,8 @@ internal static class CoordinatorAssertions
         Assert.False(draft.IsDirty);
         Assert.False(draft.HasNotificationSectionError);
         Assert.False(draft.HasStartupSectionError);
+        Assert.False(draft.CanApply);
+        Assert.Equal("No changes to apply.", draft.ApplyTooltip);
     }
 
     internal static void AssertRepairDeclined(
@@ -496,6 +514,10 @@ internal static class CoordinatorAssertions
         Assert.True(draft.IsAccountSectionPending);
         Assert.True(draft.IsNotificationSectionPending);
         Assert.True(draft.IsStartupSectionPending);
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.IsValid);
+        Assert.True(draft.CanApply);
+        Assert.Equal("Apply changes.", draft.ApplyTooltip);
         Assert.Equal(DisplayPreferences.Default, environment.AppliedDisplay);
         Assert.Equal(NotificationPreferences.Default, environment.AppliedNotification);
         Assert.Equal(StartupDraftIntent.Repair, draft.Startup.Intent);
@@ -517,6 +539,8 @@ internal static class CoordinatorAssertions
         Assert.Equal(StartupRegistrationStatus.Registered, draft.Startup.Status);
         Assert.Equal(StartupDraftIntent.None, draft.Startup.Intent);
         Assert.False(draft.IsDirty);
+        Assert.False(draft.CanApply);
+        Assert.Equal("No changes to apply.", draft.ApplyTooltip);
     }
 
     internal static void AssertResetDeclined(
@@ -545,6 +569,9 @@ internal static class CoordinatorAssertions
         Assert.True(draft.IsNotificationSectionPending);
         Assert.True(draft.IsStartupSectionPending);
         Assert.True(draft.IsDirty);
+        Assert.True(draft.IsValid);
+        Assert.True(draft.CanApply);
+        Assert.Equal("Apply changes.", draft.ApplyTooltip);
     }
 
     internal static void AssertResetApplied(
@@ -572,6 +599,8 @@ internal static class CoordinatorAssertions
         Assert.Equal(StartupRegistrationStatus.Absent, draft.Startup.Status);
         Assert.Equal(StartupDraftIntent.None, draft.Startup.Intent);
         Assert.False(draft.IsDirty);
+        Assert.False(draft.CanApply);
+        Assert.Equal("No changes to apply.", draft.ApplyTooltip);
     }
 
     internal static void AssertStartupRejected(
@@ -587,6 +616,11 @@ internal static class CoordinatorAssertions
         Assert.True(draft.Startup.IsToggleOn);
         Assert.Equal(StartupDraftIntent.None, draft.Startup.Intent);
         Assert.False(draft.IsDirty);
+        Assert.False(draft.CanApply);
+        Assert.Equal("No changes to apply.", draft.ApplyTooltip);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Check startup setting", draft.StartupStatusText);
         Assert.Equal(StartupRegistrationMessages.StateChanged, draft.StartupSectionError);
         environment.AssertConfirmations(StartupConfirmationRequest.Repair);
     }
@@ -610,6 +644,12 @@ internal static class CoordinatorAssertions
         Assert.Equal(StartupDraftIntent.Repair, draft.Startup.Intent);
         Assert.True(draft.IsStartupSectionPending);
         Assert.Equal(StartupRegistrationMessages.MutationUnchanged, draft.StartupSectionError);
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.IsValid);
+        Assert.True(draft.CanApply);
+        Assert.Equal("Apply changes.", draft.ApplyTooltip);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Repair not applied", draft.StartupStatusText);
         Assert.Equal(expectedWriteCount, environment.StartupWriteCount);
         environment.AssertConfirmationCount(expectedWriteCount);
     }
@@ -626,6 +666,11 @@ internal static class CoordinatorAssertions
         Assert.Equal(StartupRegistrationStatus.Unavailable, draft.Startup.Status);
         Assert.Equal(StartupDraftIntent.None, draft.Startup.Intent);
         Assert.False(draft.IsDirty);
+        Assert.False(draft.CanApply);
+        Assert.Equal("No changes to apply.", draft.ApplyTooltip);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Check startup setting", draft.StartupStatusText);
         Assert.Equal(StartupRegistrationMessages.VerificationUnavailable, draft.StartupSectionError);
         Assert.Equal(CoordinatorEnvironment.CurrentCommand, environment.StartupValue);
     }
@@ -651,6 +696,10 @@ internal static class CoordinatorAssertions
         Assert.False(draft.HasAccountSectionError);
         Assert.True(draft.IsAccountSectionPending);
         Assert.True(draft.IsNotificationSectionPending);
+        Assert.True(draft.IsDirty);
+        Assert.False(draft.IsValid);
+        Assert.False(draft.CanApply);
+        Assert.Equal("Fix invalid thresholds to apply.", draft.ApplyTooltip);
         Assert.Contains("Notification preferences not saved.", result.Announcement, StringComparison.Ordinal);
     }
 

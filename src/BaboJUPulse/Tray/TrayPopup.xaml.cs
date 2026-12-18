@@ -38,10 +38,6 @@ public partial class TrayPopup : Window
 
     public event EventHandler? SettingsRequested;
 
-    public event EventHandler? StartupRequested;
-
-    public event EventHandler? NotificationSettingsRequested;
-
     public event EventHandler<AccountActionEventArgs>? RefreshQuotaRequested;
 
     public event EventHandler<AccountActionEventArgs>? DisableAccountRequested;
@@ -166,12 +162,6 @@ public partial class TrayPopup : Window
 
     private void OnSettingsClick(object sender, RoutedEventArgs e) =>
         SettingsRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnStartupClick(object sender, RoutedEventArgs e) =>
-        StartupRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnNotificationsClick(object sender, RoutedEventArgs e) =>
-        NotificationSettingsRequested?.Invoke(this, EventArgs.Empty);
 
     private void OnRefreshQuotaClick(object sender, RoutedEventArgs e) =>
         RaiseAccountAction(sender, RefreshQuotaRequested);

@@ -7,7 +7,7 @@ namespace BaboJUPulse.Tray;
 
 /// <summary>
 /// Owns the unified Settings session lifecycle for the tray tree. It is the single
-/// subscriber to the popup's settings entry events and retains operation completion so
+/// subscriber to the popup's Settings entry event and retains operation completion so
 /// the application-lifetime owner is kept until admitted work actually ends.
 /// </summary>
 internal sealed class TraySecondarySettingsHost : IDisposable
@@ -60,8 +60,6 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         }
 
         popup.SettingsRequested += OnSettingsRequested;
-        popup.NotificationSettingsRequested += OnSettingsRequested;
-        popup.StartupRequested += OnSettingsRequested;
     }
 
     internal Task LoadAsync(CancellationToken cancellationToken) =>
@@ -107,8 +105,6 @@ internal sealed class TraySecondarySettingsHost : IDisposable
     private void Unsubscribe()
     {
         _popup.SettingsRequested -= OnSettingsRequested;
-        _popup.NotificationSettingsRequested -= OnSettingsRequested;
-        _popup.StartupRequested -= OnSettingsRequested;
     }
 
     private async void OnSettingsRequested(object? sender, EventArgs e)

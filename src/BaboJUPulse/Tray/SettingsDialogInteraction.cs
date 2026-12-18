@@ -31,19 +31,28 @@ internal static class SettingsDialogAnnouncer
 
 internal sealed class SettingsDialogThresholdController
 {
+    private readonly SettingsDialog _dialog;
     private readonly SettingsDraft _draft;
     private readonly TextBox _resourceHigh;
     private readonly TextBox _resourceClear;
     private readonly TextBox _quotaLow;
     private readonly TextBox _quotaClear;
+    private readonly Func<bool> _isWindowDismissalPending;
+    private readonly List<SettingsSliderPointerDragBehavior> _sliderDrags = [];
     private bool _syncing;
 
-    internal SettingsDialogThresholdController(SettingsDialog dialog, SettingsDraft draft)
+    internal SettingsDialogThresholdController(
+        SettingsDialog dialog,
+        SettingsDraft draft,
+        Func<bool> isWindowDismissalPending)
     {
         ArgumentNullException.ThrowIfNull(dialog);
         ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(isWindowDismissalPending);
 
+        _dialog = dialog;
         _draft = draft;
+        _isWindowDismissalPending = isWindowDismissalPending;
         _resourceHigh = dialog.ResourceHighTextBox;
         _resourceClear = dialog.ResourceClearTextBox;
         _quotaLow = dialog.QuotaLowTextBox;
@@ -52,6 +61,27 @@ internal sealed class SettingsDialogThresholdController
         Attach(_resourceClear, dialog.ResourceClearSlider);
         Attach(_quotaLow, dialog.QuotaLowSlider);
         Attach(_quotaClear, dialog.QuotaClearSlider);
+    }
+
+    internal bool CancelActivePointerGesture()
+    {
+        var cancelled = false;
+        foreach (var drag in _sliderDrags)
+        {
+            cancelled |= drag.CancelActivePointerDrag();
+        }
+
+        return cancelled;
+    }
+
+    internal void Detach()
+    {
+        foreach (var drag in _sliderDrags)
+        {
+            drag.Dispose();
+        }
+
+        _sliderDrags.Clear();
     }
 
     private bool IsReady => !IsInitializing && !_syncing;
@@ -77,6 +107,7 @@ internal sealed class SettingsDialogThresholdController
         box.TextChanged += OnTextChanged;
         box.LostKeyboardFocus += OnLostKeyboardFocus;
         slider.ValueChanged += OnSliderValueChanged;
+        _sliderDrags.Add(new SettingsSliderPointerDragBehavior(_dialog, slider));
     }
 
     private void OnTextChanged(object sender, TextChangedEventArgs e) => HandleTextChanged(sender, e);
@@ -112,12 +143,25 @@ internal sealed class SettingsDialogThresholdController
 
     private void HandleLostKeyboardFocus(object? sender, KeyboardFocusChangedEventArgs e)
     {
-        if (!IsReady || sender is not TextBox { DataContext: NotificationThresholdDraft threshold })
+        if (!IsReady ||
+            sender is not TextBox { DataContext: NotificationThresholdDraft threshold } ||
+            IsDismissalFocusLoss(e))
         {
             return;
         }
 
         Normalize(threshold);
+    }
+
+    private bool IsDismissalFocusLoss(KeyboardFocusChangedEventArgs e)
+    {
+        if (_isWindowDismissalPending())
+        {
+            return true;
+        }
+
+        return e.NewFocus is DependencyObject focused &&
+            ReferenceEquals(SettingsVisualTree.FindAncestor<Button>(focused), _dialog.CloseButton);
     }
 
     private void HandleSliderValueChanged(object? sender, RoutedPropertyChangedEventArgs<double> e)
@@ -256,6 +300,8 @@ internal sealed class SettingsAccountOrderController
         get => _busy;
         set => _busy = value;
     }
+
+    internal bool CancelActiveGesture() => _dragController.CancelActiveGesture();
 
     internal void ResetDrag() => _dragController.Reset();
 

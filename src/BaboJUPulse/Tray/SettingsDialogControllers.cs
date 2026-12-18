@@ -110,15 +110,36 @@ internal sealed class SettingsDialogToggleController
             return;
         }
 
-        _ = _draft.Startup.SetEnabled(toggle.IsChecked == true);
+        var wasRemovalStaged = _draft.Startup.IsRemovalStaged;
+        var changed = _draft.Startup.SetEnabled(toggle.IsChecked == true);
         SyncAll();
+        if (!changed)
+        {
+            return;
+        }
+
+        var announcement = _draft.Startup.IsRemovalStaged
+            ? "Removal pending. Apply to confirm."
+            : wasRemovalStaged
+                ? "Removal canceled."
+                : null;
+        if (announcement is not null)
+        {
+            _announce(announcement);
+        }
     }
 
     private void OnStartupRepairClick(object? sender, RoutedEventArgs e)
     {
+        var moveFocus = _dialog.StartupRepairButton.IsKeyboardFocused;
         if (_draft.Startup.RequestRepair())
         {
-            _announce("Repair staged. Apply to confirm.");
+            if (moveFocus)
+            {
+                _ = _dialog.StartupToggle.Focus();
+            }
+
+            _announce("Repair pending. Apply to confirm.");
         }
     }
 
@@ -138,7 +159,6 @@ internal sealed class SettingsDialogActionController
     private readonly SettingsAccountOrderController _account;
     private readonly SettingsDialogThresholdController _thresholds;
     private readonly Action<IReadOnlyList<Guid>> _previewAccountOrder;
-    private readonly Action _restoreAccountOrderPreview;
     private readonly Action<string> _announce;
 
     internal SettingsDialogActionController(
@@ -147,7 +167,6 @@ internal sealed class SettingsDialogActionController
         SettingsAccountOrderController account,
         SettingsDialogThresholdController thresholds,
         Action<IReadOnlyList<Guid>> previewAccountOrder,
-        Action restoreAccountOrderPreview,
         Action<string> announce)
     {
         ArgumentNullException.ThrowIfNull(dialog);
@@ -155,7 +174,6 @@ internal sealed class SettingsDialogActionController
         ArgumentNullException.ThrowIfNull(account);
         ArgumentNullException.ThrowIfNull(thresholds);
         ArgumentNullException.ThrowIfNull(previewAccountOrder);
-        ArgumentNullException.ThrowIfNull(restoreAccountOrderPreview);
         ArgumentNullException.ThrowIfNull(announce);
 
         _dialog = dialog;
@@ -163,7 +181,6 @@ internal sealed class SettingsDialogActionController
         _account = account;
         _thresholds = thresholds;
         _previewAccountOrder = previewAccountOrder;
-        _restoreAccountOrderPreview = restoreAccountOrderPreview;
         _announce = announce;
         dialog.CloseButton.Click += OnCloseClick;
         dialog.ResetButton.Click += OnResetClick;
@@ -176,6 +193,7 @@ internal sealed class SettingsDialogActionController
     private void OnResetClick(object? sender, RoutedEventArgs e)
     {
         _account.ResetDrag();
+        _ = _thresholds.CancelActivePointerGesture();
         _thresholds.RunWithoutSync(_draft.ResetToDefaults);
         if (_draft.AccountSectionAvailable)
         {
@@ -183,17 +201,11 @@ internal sealed class SettingsDialogActionController
         }
 
         _account.ScheduleUpdate();
-        _announce("Defaults restored. Apply to save.");
+        _announce("Defaults staged. Apply to save.");
     }
 
-    private void OnCancelClick(object? sender, RoutedEventArgs e)
-    {
-        _account.ResetDrag();
-        _thresholds.RunWithoutSync(_draft.RevertToApplied);
-        _restoreAccountOrderPreview();
-        _account.ScheduleUpdate();
-        _announce("Changes discarded.");
-    }
+    private void OnCancelClick(object? sender, RoutedEventArgs e) =>
+        _dialog.RequestExplicitCancel();
 
     private void OnApplyClick(object? sender, RoutedEventArgs e) =>
         _dialog.RaiseApplyRequested();

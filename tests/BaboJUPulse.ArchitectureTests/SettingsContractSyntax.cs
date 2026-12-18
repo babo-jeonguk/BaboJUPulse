@@ -24,6 +24,17 @@ internal static class SettingsContractSyntax
             .OfType<MethodDeclarationSyntax>()
             .Single(method => method.Identifier.ValueText == methodName);
 
+    internal static string MethodText(string source, string methodName)
+    {
+        var method = FindMethod(CSharpSyntaxTree.ParseText(source).GetRoot(), methodName);
+        if (method.Body is { } body)
+        {
+            return body.ToString();
+        }
+
+        return method.ExpressionBody?.Expression.ToString() ?? string.Empty;
+    }
+
     internal static string? InvocationName(InvocationExpressionSyntax invocation) =>
         invocation.Expression switch
         {
@@ -32,10 +43,29 @@ internal static class SettingsContractSyntax
             _ => null,
         };
 
-    internal static string Compact(SyntaxNode? node) =>
-        node is null
-            ? string.Empty
-            : string.Concat(node.WithoutTrivia().ToFullString().Where(character => !char.IsWhiteSpace(character)));
+    internal static string Compact(SyntaxNode? node)
+    {
+        if (node is null)
+        {
+            return string.Empty;
+        }
+
+        return string.Concat(
+            node.DescendantTokens(descendIntoTrivia: false)
+                .SelectMany(token => PreservesLiteralWhitespace(token)
+                    ? token.Text
+                    : token.Text.Where(character => !char.IsWhiteSpace(character))));
+    }
+
+    private static bool PreservesLiteralWhitespace(SyntaxToken token) =>
+        token.IsKind(SyntaxKind.StringLiteralToken) ||
+        token.IsKind(SyntaxKind.Utf8StringLiteralToken) ||
+        token.IsKind(SyntaxKind.SingleLineRawStringLiteralToken) ||
+        token.IsKind(SyntaxKind.MultiLineRawStringLiteralToken) ||
+        token.IsKind(SyntaxKind.Utf8SingleLineRawStringLiteralToken) ||
+        token.IsKind(SyntaxKind.Utf8MultiLineRawStringLiteralToken) ||
+        token.IsKind(SyntaxKind.CharacterLiteralToken) ||
+        token.IsKind(SyntaxKind.InterpolatedStringTextToken);
 
     private static void AssertApplyCoreReturnsPreflight(string coordinatorSource)
     {
@@ -261,4 +291,101 @@ internal static class ActionDispatchContractSyntax
         node.DescendantNodesAndSelf()
             .OfType<IdentifierNameSyntax>()
             .Any(identifier => identifier.Identifier.ValueText == name);
+}
+
+internal static class SwitchMotionContractSyntax
+{
+    internal static void AssertMotionGateControlsBaseCall(string source)
+    {
+        var root = CSharpSyntaxTree.ParseText(source).GetRoot();
+        var method = SettingsContractSyntax.FindMethod(root, "GoToStateCore");
+        var baseCall = FindBaseGoToStateCall(method);
+        Assert.Equal(6, baseCall.ArgumentList.Arguments.Count);
+        var gateExpression = ResolveGateExpression(method, baseCall.ArgumentList.Arguments[5].Expression);
+        AssertGateTerms(gateExpression);
+        AssertReturnsBaseCall(baseCall);
+    }
+
+    private static InvocationExpressionSyntax FindBaseGoToStateCall(MethodDeclarationSyntax method) =>
+        method.DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Single(invocation =>
+                invocation.Expression is MemberAccessExpressionSyntax member &&
+                member.Expression is BaseExpressionSyntax &&
+                member.Name.Identifier.ValueText == "GoToStateCore");
+
+    private static void AssertGateTerms(ExpressionSyntax gateExpression)
+    {
+        var terms = FlattenAndTerms(gateExpression)
+            .Select(SettingsContractSyntax.Compact)
+            .ToArray();
+        Assert.Equal(6, terms.Length);
+        Assert.Equal(6, terms.Distinct(StringComparer.Ordinal).Count());
+        foreach (var expected in new[]
+                 {
+                     "useTransitions",
+                     "control.IsLoaded",
+                     "control.IsVisible",
+                     "stateGroupsRoot.IsLoaded",
+                     "stateGroupsRoot.IsVisible",
+                     "SystemParameters.ClientAreaAnimation",
+                 })
+        {
+            Assert.Contains(expected, terms);
+        }
+    }
+
+    private static void AssertReturnsBaseCall(InvocationExpressionSyntax baseCall)
+    {
+        var returnStatement = baseCall.Ancestors().OfType<ReturnStatementSyntax>().FirstOrDefault();
+        Assert.NotNull(returnStatement);
+        var returnedExpression = returnStatement.Expression;
+        Assert.NotNull(returnedExpression);
+        var returned = UnwrapParentheses(returnedExpression);
+        Assert.Equal(baseCall.Span, returned.Span);
+        Assert.Equal(baseCall.ToString(), returned.ToString());
+    }
+
+    private static ExpressionSyntax ResolveGateExpression(
+        MethodDeclarationSyntax method,
+        ExpressionSyntax expression)
+    {
+        if (expression is not IdentifierNameSyntax identifier)
+        {
+            return expression;
+        }
+
+        var declaration = method.DescendantNodes()
+            .OfType<LocalDeclarationStatementSyntax>()
+            .Single(statement => statement.Declaration.Variables.Any(variable =>
+                variable.Identifier.ValueText == identifier.Identifier.ValueText));
+        var variable = declaration.Declaration.Variables.Single(candidate =>
+            candidate.Identifier.ValueText == identifier.Identifier.ValueText);
+        Assert.NotNull(variable.Initializer);
+        return variable.Initializer.Value;
+    }
+
+    private static List<ExpressionSyntax> FlattenAndTerms(ExpressionSyntax expression)
+    {
+        var unwrapped = UnwrapParentheses(expression);
+        if (unwrapped is not BinaryExpressionSyntax binary ||
+            !binary.IsKind(SyntaxKind.LogicalAndExpression))
+        {
+            return [unwrapped];
+        }
+
+        var terms = FlattenAndTerms(binary.Left);
+        terms.AddRange(FlattenAndTerms(binary.Right));
+        return terms;
+    }
+
+    private static ExpressionSyntax UnwrapParentheses(ExpressionSyntax expression)
+    {
+        while (expression is ParenthesizedExpressionSyntax parenthesized)
+        {
+            expression = parenthesized.Expression;
+        }
+
+        return expression;
+    }
 }

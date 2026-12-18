@@ -76,6 +76,8 @@ public sealed class SettingsDraftTests
         Assert.True(draft.IsNotificationSectionPending);
         Assert.True(draft.AccountResetRequested);
         Assert.True(draft.Notifications.ResetRequested);
+        Assert.True(draft.DisplayRecoveryPending);
+        Assert.True(draft.NotificationRecoveryPending);
 
         draft.AcceptDisplayApplied(
             Display,
@@ -102,7 +104,9 @@ public sealed class SettingsDraftTests
         Assert.True(draft.IsDirty);
         draft.RevertToApplied();
         Assert.True(draft.IsValid);
-        Assert.True(draft.CanApply);
+        Assert.False(draft.IsDirty);
+        Assert.False(draft.CanApply);
+        Assert.Equal("No changes to apply.", draft.ApplyTooltip);
 
         Assert.True(draft.Startup.SetEnabled(true));
         Assert.True(draft.IsStartupSectionPending);
@@ -223,6 +227,194 @@ public sealed class SettingsDraftTests
         Assert.Contains(nameof(SettingsDraft.IsValid), changed);
         Assert.Contains(nameof(SettingsDraft.CanApply), changed);
         Assert.Contains(nameof(SettingsDraft.ApplyTooltip), changed);
+    }
+
+    [Fact]
+    public void ApplyActionabilityCombinesDirtyAndValidityAndUsesPrecedenceTooltip()
+    {
+        var clean = CreateDraft();
+        Assert.False(clean.IsDirty);
+        Assert.True(clean.IsValid);
+        Assert.False(clean.CanApply);
+        Assert.Equal("No changes to apply.", clean.ApplyTooltip);
+
+        var recovery = CreateDraft(
+            displayRecoveryPending: true,
+            notificationRecoveryPending: true);
+        Assert.True(recovery.DisplayRecoveryPending);
+        Assert.True(recovery.NotificationRecoveryPending);
+        Assert.False(recovery.IsDirty);
+        Assert.True(recovery.IsValid);
+        Assert.False(recovery.CanApply);
+        Assert.Equal("No changes to apply.", recovery.ApplyTooltip);
+
+        var cleanDefaults = CreateDraft(
+            accountSnapshot: null,
+            accountSnapshotSpecified: true,
+            notifications: NotificationPreferences.Default,
+            startupState: new StartupRegistrationSnapshot(StartupRegistrationStatus.Absent));
+        Assert.False(cleanDefaults.IsDirty);
+        Assert.False(cleanDefaults.CanApply);
+        Assert.Equal("No changes to apply.", cleanDefaults.ApplyTooltip);
+        cleanDefaults.ResetToDefaults();
+        Assert.True(cleanDefaults.Notifications.ResetRequested);
+        Assert.True(cleanDefaults.IsDirty);
+        Assert.True(cleanDefaults.IsValid);
+        Assert.True(cleanDefaults.CanApply);
+        Assert.Equal("Apply changes.", cleanDefaults.ApplyTooltip);
+
+        Assert.True(clean.Notifications.SetNotificationsEnabled(false));
+        Assert.True(clean.IsDirty);
+        Assert.True(clean.IsValid);
+        Assert.True(clean.CanApply);
+        Assert.Equal("Apply changes.", clean.ApplyTooltip);
+
+        clean.Notifications.SetThresholdText(NotificationThresholdKind.ResourceHigh, "70");
+        clean.Notifications.SetThresholdText(NotificationThresholdKind.ResourceClear, "70");
+        Assert.True(clean.IsDirty);
+        Assert.False(clean.IsValid);
+        Assert.False(clean.CanApply);
+        Assert.Equal("Fix invalid thresholds to apply.", clean.ApplyTooltip);
+
+        clean.Notifications.SetThresholdText(NotificationThresholdKind.ResourceHigh, "80");
+        clean.Notifications.SetThresholdText(NotificationThresholdKind.ResourceClear, "70");
+        Assert.True(clean.IsDirty);
+        Assert.True(clean.IsValid);
+        Assert.True(clean.CanApply);
+        Assert.Equal("Apply changes.", clean.ApplyTooltip);
+
+        clean.RevertToApplied();
+        Assert.False(clean.IsDirty);
+        Assert.True(clean.IsValid);
+        Assert.False(clean.CanApply);
+        Assert.Equal("No changes to apply.", clean.ApplyTooltip);
+
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        clean.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+            {
+                changed.Add(args.PropertyName);
+            }
+        };
+        Assert.True(clean.Notifications.SetNotificationsEnabled(false));
+        Assert.Contains(nameof(SettingsDraft.IsDirty), changed);
+        Assert.Contains(nameof(SettingsDraft.CanApply), changed);
+        Assert.Contains(nameof(SettingsDraft.ApplyTooltip), changed);
+    }
+
+    [Fact]
+    public void StartupStatusShowsOnlyAttemptErrorCaptionsAndKeepsIndependentErrorState()
+    {
+        var draft = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Stale,
+                "\"C:\\Old\\BaboJUPulse.exe\""));
+        Assert.False(draft.HasStartupStatus);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
+        Assert.False(draft.Startup.IsRepairStaged);
+        Assert.False(draft.Startup.IsRemovalStaged);
+
+        var changed = new HashSet<string>(StringComparer.Ordinal);
+        draft.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is not null)
+            {
+                changed.Add(args.PropertyName);
+            }
+        };
+        draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.StateChanged);
+        Assert.False(draft.IsDirty);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Check startup setting", draft.StartupStatusText);
+        Assert.Contains(nameof(SettingsDraft.StartupStatusText), changed);
+        Assert.Contains(nameof(SettingsDraft.HasStartupStatus), changed);
+        draft.ClearSectionError(SettingsSection.Startup);
+        Assert.False(draft.HasStartupStatus);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
+
+        Assert.True(draft.Startup.RequestRepair());
+        Assert.True(draft.IsDirty);
+        Assert.True(draft.Startup.IsRepairStaged);
+        Assert.False(draft.Startup.IsRemovalStaged);
+        Assert.False(draft.HasStartupStatus);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
+        draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Repair not applied", draft.StartupStatusText);
+        draft.ClearSectionError(SettingsSection.Startup);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
+        Assert.False(draft.HasStartupStatus);
+        Assert.True(draft.Startup.IsRepairStaged);
+        Assert.True(draft.IsDirty);
+
+        Assert.True(draft.Startup.SetEnabled(false));
+        Assert.True(draft.Startup.IsRemovalStaged);
+        Assert.False(draft.Startup.IsRepairStaged);
+        Assert.False(draft.HasStartupStatus);
+        Assert.Equal(string.Empty, draft.StartupStatusText);
+        draft.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.VerificationUnavailable);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Check startup setting", draft.StartupStatusText);
+
+        Assert.True(draft.Startup.SetEnabled(true));
+        Assert.Equal(StartupDraftIntent.None, draft.Startup.Intent);
+        Assert.False(draft.Startup.IsRemovalStaged);
+        Assert.True(draft.HasStartupSectionError);
+        Assert.True(draft.HasStartupStatus);
+        Assert.Equal("Check startup setting", draft.StartupStatusText);
+    }
+
+    [Fact]
+    public void StartupFreshActionCaptionOverridesStaleSectionErrorWithoutClearingError()
+    {
+        const string rawCommand = "\"C:\\Old\\BaboJUPulse.exe\"";
+        var rejected = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Stale,
+                rawCommand));
+        rejected.Startup.AcceptObserved(new StartupRegistrationSnapshot(
+            StartupRegistrationStatus.Stale,
+            "\"C:\\Other\\BaboJUPulse.exe\""));
+        rejected.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.StateChanged);
+        Assert.Equal("Check startup setting", rejected.StartupStatusText);
+        Assert.True(rejected.HasStartupStatus);
+        Assert.True(rejected.HasStartupSectionError);
+
+        Assert.True(rejected.Startup.RequestRepair());
+        Assert.True(rejected.Startup.IsRepairStaged);
+        Assert.False(rejected.HasStartupStatus);
+        Assert.Equal(string.Empty, rejected.StartupStatusText);
+        Assert.NotEqual("Repair not applied", rejected.StartupStatusText);
+        Assert.True(rejected.HasStartupSectionError);
+        Assert.Equal(StartupRegistrationMessages.StateChanged, rejected.StartupSectionError);
+
+        var failedRepair = CreateDraft(
+            startupState: new StartupRegistrationSnapshot(
+                StartupRegistrationStatus.Stale,
+                rawCommand));
+        Assert.True(failedRepair.Startup.RequestRepair());
+        failedRepair.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
+        Assert.Equal("Repair not applied", failedRepair.StartupStatusText);
+        Assert.True(failedRepair.HasStartupStatus);
+        Assert.True(failedRepair.HasStartupSectionError);
+
+        Assert.True(failedRepair.Startup.SetEnabled(false));
+        Assert.True(failedRepair.Startup.IsRemovalStaged);
+        Assert.False(failedRepair.HasStartupStatus);
+        Assert.Equal(string.Empty, failedRepair.StartupStatusText);
+        Assert.NotEqual("Check startup setting", failedRepair.StartupStatusText);
+        Assert.True(failedRepair.HasStartupSectionError);
+        Assert.Equal(StartupRegistrationMessages.MutationUnchanged, failedRepair.StartupSectionError);
+
+        failedRepair.SetSectionError(SettingsSection.Startup, StartupRegistrationMessages.MutationUnchanged);
+        Assert.Equal("Check startup setting", failedRepair.StartupStatusText);
+        Assert.True(failedRepair.HasStartupStatus);
+        Assert.True(failedRepair.HasStartupSectionError);
+        Assert.Equal(StartupRegistrationMessages.MutationUnchanged, failedRepair.StartupSectionError);
     }
 
     [Fact]

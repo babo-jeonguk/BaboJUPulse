@@ -16,6 +16,8 @@ public sealed class TrayPopupContractTests
     private const string ControllerPath = "src/BaboJUPulse/Tray/AccountUiController.cs";
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
+    private static readonly string[] HeaderClickHandlers = ["OnSettingsClick", "OnCloseClick"];
+
     [Fact]
     public void PopupUsesSemanticCompactWindowAndDynamicThemeBrushes()
     {
@@ -237,9 +239,7 @@ public sealed class TrayPopupContractTests
         foreach (var expected in new[]
                  {
                      "BaboJUPulse Tray Popup",
-                     "Open display and account settings",
-                     "Open notification settings",
-                     "Open startup settings",
+                     "Open Settings",
                      "Close BaboJUPulse",
                      "Add account",
                      "Configured accounts",
@@ -256,6 +256,8 @@ public sealed class TrayPopupContractTests
         }
 
         Assert.DoesNotContain("More account actions", accessibleNames);
+        Assert.DoesNotContain("Open notification settings", accessibleNames);
+        Assert.DoesNotContain("Open startup settings", accessibleNames);
 
         var clickHandlers = elements
             .Select(element => element.Attribute("Click")?.Value)
@@ -265,8 +267,6 @@ public sealed class TrayPopupContractTests
         foreach (var expected in new[]
                  {
                      "OnSettingsClick",
-                     "OnNotificationsClick",
-                     "OnStartupClick",
                      "OnCloseClick",
                      "OnAddAccountClick",
                      "OnRefreshQuotaClick",
@@ -281,6 +281,9 @@ public sealed class TrayPopupContractTests
             Assert.Contains(expected, clickHandlers);
         }
 
+        Assert.DoesNotContain("OnNotifications" + "Click", clickHandlers);
+        Assert.DoesNotContain("OnStartup" + "Click", clickHandlers);
+
         var namedElements = elements
             .Select(element => element.Attribute(XName.Get("Name", XamlNamespace))?.Value)
             .Where(value => !string.IsNullOrEmpty(value))
@@ -294,9 +297,7 @@ public sealed class TrayPopupContractTests
             .ToHashSet(StringComparer.Ordinal);
         foreach (var expected in new[]
                  {
-                     "Display and account settings",
-                     "Notification settings",
-                     "Startup settings",
+                     "Settings",
                      "Close",
                      "Refresh quota",
                      "Rename account",
@@ -309,6 +310,10 @@ public sealed class TrayPopupContractTests
         {
             Assert.Contains(expected, toolTips);
         }
+
+        Assert.DoesNotContain("Display and account settings", toolTips);
+        Assert.DoesNotContain("Notification settings", toolTips);
+        Assert.DoesNotContain("Startup settings", toolTips);
 
         var actionNames = new[]
         {
@@ -333,6 +338,52 @@ public sealed class TrayPopupContractTests
             element => element.Name.LocalName == "Button"
                 && element.Attribute("Style")?.Value == "{StaticResource PulseRowDangerActionButton}"
                 && element.Attribute("AutomationProperties.Name")?.Value == "Remove account");
+    }
+
+    [Fact]
+    public void HeaderExposesOnlySettingsAndCloseCommands()
+    {
+        var document = LoadXaml();
+        var settingsButton = document.Descendants()
+            .Single(element => element.Name.LocalName == "Button"
+                && element.Attribute("Click")?.Value == "OnSettingsClick");
+        var header = settingsButton.Ancestors()
+            .First(ancestor => ancestor.Name.LocalName == "Border");
+        var headerButtons = header.Descendants()
+            .Where(element => element.Name.LocalName == "Button")
+            .ToList();
+
+        Assert.Equal(2, headerButtons.Count);
+        Assert.Equal(
+            HeaderClickHandlers,
+            headerButtons.Select(button => button.Attribute("Click")?.Value).ToArray());
+        Assert.Contains(
+            headerButtons,
+            button => Named(button) == "CloseButton"
+                && button.Attribute("AutomationProperties.Name")?.Value == "Close BaboJUPulse");
+        Assert.Contains(
+            headerButtons,
+            button => button.Attribute("AutomationProperties.Name")?.Value == "Open Settings");
+        Assert.DoesNotContain(
+            header.Descendants(),
+            element => element.Attribute("Data")?.Value is "{StaticResource Icon.Notifications}" or "{StaticResource Icon.Startup}");
+        Assert.DoesNotContain(
+            document.Descendants().Where(element => element.Name.LocalName == "Button"),
+            element => element.Attribute("Click")?.Value == "OnNotifications" + "Click"
+                || element.Attribute("Click")?.Value == "OnStartup" + "Click");
+    }
+
+    [Fact]
+    public void PopupCodeExposesOnlyTheSettingsRequestRoute()
+    {
+        var compact = Compact(TrackedFiles.ReadText(CodePath));
+
+        Assert.Contains("publiceventEventHandler?SettingsRequested;", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("NotificationSettings" + "Requested", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("Startup" + "Requested", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnNotifications" + "Click", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnStartup" + "Click", compact, StringComparison.Ordinal);
+        Assert.Contains("SettingsRequested?.Invoke(this,EventArgs.Empty);", compact, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -504,6 +555,9 @@ public sealed class TrayPopupContractTests
 
     private static XDocument LoadXaml() =>
         XDocument.Load(Path.Combine(RepositoryPaths.Root, XamlPath));
+
+    private static string? Named(XElement element) =>
+        element.Attribute(XName.Get("Name", XamlNamespace))?.Value;
 
     private static string Compact(string text) =>
         string.Concat(text.Where(character => !char.IsWhiteSpace(character)));

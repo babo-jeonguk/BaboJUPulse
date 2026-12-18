@@ -453,7 +453,7 @@ public sealed class DialogVisualContractTests
     }
 
     [Fact]
-    public void UnifiedSettingsIsTheOnlyCenterScreenDialogAndHasTheApprovedFixedSize()
+    public void ScreenCenteredDialogsAreExactlySettingsAndTheAddAccountFlow()
     {
         Assert.Equal(9, DialogNames.Length);
         var settings = LoadDialogXaml("SettingsDialog");
@@ -467,16 +467,27 @@ public sealed class DialogVisualContractTests
         Assert.Equal("False", window.Attribute("ShowInTaskbar")?.Value);
         Assert.Equal("Settings", window.Attribute("Title")?.Value);
 
-        var centerScreenCount = DialogNames
-            .Select(ReadDialogXaml)
-            .Count(xaml => xaml.Contains("WindowStartupLocation=\"CenterScreen\"", StringComparison.Ordinal));
-        Assert.Equal(1, centerScreenCount);
-        foreach (var dialogName in DialogNames.Where(name => name != "SettingsDialog"))
+        var centeredDialogs = new[]
         {
-            Assert.Contains(
-                "WindowStartupLocation=\"CenterOwner\"",
-                ReadDialogXaml(dialogName),
-                StringComparison.Ordinal);
+            "SettingsDialog",
+            "ProviderChooserDialog",
+            "CodexAccountDialog",
+            "OpenCodeGoAccountDialog",
+            "ClaudeCodeAccountDialog",
+            "AntigravityAccountDialog",
+        };
+        foreach (var dialogName in centeredDialogs)
+        {
+            Assert.Equal(
+                "CenterScreen",
+                LoadDialogXaml(dialogName).Root?.Attribute("WindowStartupLocation")?.Value);
+        }
+
+        foreach (var dialogName in DialogNames.Except(centeredDialogs, StringComparer.Ordinal))
+        {
+            Assert.Equal(
+                "CenterOwner",
+                LoadDialogXaml(dialogName).Root?.Attribute("WindowStartupLocation")?.Value);
         }
     }
 

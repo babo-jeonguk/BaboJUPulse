@@ -1,0 +1,462 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:BaboJUPulse.Tray">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/BaboJUPulse;component/Tray/SettingsStyles.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
+  <local:NonEmptyStringToVisibilityConverter x:Key="NonEmptyStringToVisibilityConverter" />
+
+  <Geometry x:Key="EnrollmentIcon.Codex">M2.5,3.5 H13.5 V12.5 H2.5 Z M5,6.5 L6.8,8 L5,9.5 M8.3,9.8 H11</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Claude">M1.5,8 H4.5 L6.1,4.2 L8.5,11.8 L10.3,7.5 L11.3,9 H14.5</Geometry>
+  <Geometry x:Key="EnrollmentIcon.OpenCode">M7.7,8 A2.7,2.7 0 1 1 2.3,8 A2.7,2.7 0 1 1 7.7,8 Z M7.7,8 H14 M11,8 V10.5 M13.5,8 V10</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Antigravity">M2.8,12.5 C4.2,8.8 5.9,7 8,7 C10.1,7 11.8,8.8 13.2,12.5 M8,2.2 V9 M5.5,6.7 L8,9.2 L10.5,6.7 M5.6,12.5 H10.4</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Executable">M2.5,3.5 H13.5 V12.5 H2.5 Z M5,6.5 L6.8,8 L5,9.5 M8.3,9.8 H11</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Server">M2.5,3.5 H13.5 V10.5 H2.5 Z M6,13 H10 M8,10.5 V13 M4.5,6 H6 M4.5,8 H8</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Account">M10.4,5.2 A2.4,2.4 0 1 1 5.6,5.2 A2.4,2.4 0 1 1 10.4,5.2 Z M3,13.5 C3.5,11 5.5,9.5 8,9.5 C10.5,9.5 12.5,11 13,13.5</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Home">M2,4.5 C2,4 2.4,3.5 3,3.5 H6 L7.4,5 H13 C13.6,5 14,5.4 14,6 V12 C14,12.6 13.6,13 13,13 H3 C2.4,13 2,12.6 2,12 Z</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Helper">M4,2 H9 L12,5 V14 H4 Z M9,2 V5 H12</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Snapshot">M2.5,11.5 A5.5,5.5 0 1 1 13.5,11.5 M8,11.5 L10.6,8.1</Geometry>
+  <Geometry x:Key="EnrollmentIcon.NoLaunch">M14,8 A6,6 0 1 1 2,8 A6,6 0 1 1 14,8 Z M4.2,4.2 L11.8,11.8</Geometry>
+  <Geometry x:Key="EnrollmentIcon.CredentialManager">M8,1.8 L13,3.7 V7.7 C13,10.7 10.9,12.9 8,14.2 C5.1,12.9 3,10.7 3,7.7 V3.7 Z</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Endpoint">M14,8 A6,6 0 1 1 2,8 A6,6 0 1 1 14,8 Z M2,8 H14 M8,2 C9.8,3.7 10.7,5.7 10.7,8 C10.7,10.3 9.8,12.3 8,14 C6.2,12.3 5.3,10.3 5.3,8 C5.3,5.7 6.2,3.7 8,2 Z</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Revoke">M14,8 A6,6 0 1 1 2,8 A6,6 0 1 1 14,8 Z M4.2,4.2 L11.8,11.8</Geometry>
+  <Geometry x:Key="EnrollmentIcon.SignIn">M10.4,5.2 A2.4,2.4 0 1 1 5.6,5.2 A2.4,2.4 0 1 1 10.4,5.2 Z M3,13.5 C3.5,11 5.5,9.5 8,9.5 C10.5,9.5 12.5,11 13,13.5</Geometry>
+  <Geometry x:Key="EnrollmentIcon.CloseSessions">M13.5,6 A5.5,5.5 0 1 0 13.2,10.5 M13.5,2.5 V6 H10</Geometry>
+  <Geometry x:Key="EnrollmentIcon.List">M2.5,4 H13.5 M2.5,8 H13.5 M2.5,12 H13.5</Geometry>
+  <Geometry x:Key="EnrollmentIcon.Fallback">M14,8 A6,6 0 1 1 2,8 A6,6 0 1 1 14,8 Z M8,7 V11 M8,4.9 V5</Geometry>
+
+  <Style x:Key="EnrollmentWindowBorder" TargetType="{x:Type Border}">
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Base}" />
+  </Style>
+
+  <Style x:Key="EnrollmentHeaderBar" TargetType="{x:Type Border}">
+    <Setter Property="Height" Value="58" />
+    <Setter Property="Padding" Value="18,0,13,0" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Layer}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+  </Style>
+
+  <Style x:Key="EnrollmentHeaderTile" TargetType="{x:Type Border}">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Flyout}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.CardSelected}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+  </Style>
+
+  <Style x:Key="EnrollmentHeaderTitle" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseTitleText}">
+    <Setter Property="FontSize" Value="18.5" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Margin" Value="10,0,0,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style x:Key="EnrollmentCloseIconButton"
+         TargetType="{x:Type Button}"
+         BasedOn="{StaticResource SettingsIconButton}">
+    <Setter Property="Width" Value="30" />
+    <Setter Property="Height" Value="30" />
+    <Setter Property="MinWidth" Value="30" />
+    <Setter Property="MinHeight" Value="30" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+
+  <Style x:Key="EnrollmentSectionTitle" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseSectionText}">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="Margin" Value="7,0,0,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style x:Key="EnrollmentChip" TargetType="{x:Type Border}">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Layer}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Pill}" />
+    <Setter Property="Padding" Value="6,1" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="TextElement.FontSize" Value="11" />
+    <Setter Property="TextElement.FontWeight" Value="SemiBold" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+  </Style>
+
+  <Style x:Key="EnrollmentFieldLabel" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseLabelText}">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style x:Key="EnrollmentFieldHint" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="Margin" Value="0,4,0,0" />
+  </Style>
+
+  <Style x:Key="EnrollmentProviderIconPath" TargetType="{x:Type Path}" BasedOn="{StaticResource PulseIconPath}">
+    <Setter Property="Width" Value="15" />
+    <Setter Property="Height" Value="15" />
+    <Setter Property="Stroke" Value="{DynamicResource Brush.Text.Accent}" />
+    <Setter Property="Data" Value="{StaticResource Icon.Settings}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding ProviderIconKey}" Value="EnrollmentIcon.Codex">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Codex}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding ProviderIconKey}" Value="EnrollmentIcon.Claude">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Claude}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding ProviderIconKey}" Value="EnrollmentIcon.OpenCode">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.OpenCode}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding ProviderIconKey}" Value="EnrollmentIcon.Antigravity">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Antigravity}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="EnrollmentFactIconPath" TargetType="{x:Type Path}" BasedOn="{StaticResource PulseIconPath}">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Stroke" Value="{DynamicResource Brush.Text.Accent}" />
+    <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Fallback}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Executable">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Executable}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Server">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Server}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Account">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Account}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Home">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Home}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Helper">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Helper}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Snapshot">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Snapshot}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.NoLaunch">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.NoLaunch}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="Icon.Key">
+        <Setter Property="Data" Value="{StaticResource Icon.Key}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.CredentialManager">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.CredentialManager}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Endpoint">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Endpoint}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Revoke">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Revoke}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.SignIn">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.SignIn}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.CloseSessions">
+        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.CloseSessions}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding IconKey}" Value="Icon.Refresh">
+        <Setter Property="Data" Value="{StaticResource Icon.Refresh}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="EnrollmentRowName" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource SettingsRowTitle}">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style x:Key="EnrollmentRowSubline" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="LineHeight" Value="14" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+  </Style>
+
+  <Style x:Key="EnrollmentProviderListItem" TargetType="{x:Type ListBoxItem}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Margin" Value="0,0,0,5" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}" />
+    <Setter Property="AutomationProperties.HelpText" Value="{Binding RowSubline}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ListBoxItem}">
+          <Grid>
+            <Border x:Name="Chrome"
+                    MinHeight="46"
+                    Padding="7,6"
+                    Background="{DynamicResource Brush.Surface.Layer}"
+                    BorderBrush="{DynamicResource Brush.Border.Hairline}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource Radius.Card}"
+                    SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                RecognizesAccessKey="True"
+                                Focusable="False" />
+            </Border>
+            <Border x:Name="FocusOutline"
+                    Background="{x:Null}"
+                    BorderBrush="{DynamicResource Brush.Border.Focus}"
+                    BorderThickness="2"
+                    CornerRadius="{StaticResource Radius.Card}"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.CardHover}" />
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Border.Control}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.CardSelected}" />
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Action.Primary}" />
+              <Setter TargetName="FocusOutline" Property="BorderBrush" Value="{DynamicResource Brush.Border.FocusOnSelected}" />
+            </Trigger>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True" />
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="FocusOutline" Property="Visibility" Value="Visible" />
+            </MultiDataTrigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="EnrollmentProviderListBox" TargetType="{x:Type ListBox}" BasedOn="{StaticResource PulseInlineListBox}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource EnrollmentProviderListItem}" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+  </Style>
+
+  <Style x:Key="EnrollmentNoticeCard" TargetType="{x:Type Border}" BasedOn="{StaticResource PulseCard}">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Layer}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
+    <Setter Property="Padding" Value="10,9,10,10" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Card}" />
+  </Style>
+
+  <Style x:Key="EnrollmentFactText" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="LineHeight" Value="16" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="TextTrimming" Value="None" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Margin" Value="8,0,0,0" />
+  </Style>
+
+  <Style x:Key="EnrollmentDetailHeading" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseLabelText}">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Margin" Value="0,0,0,2" />
+  </Style>
+
+  <Style x:Key="EnrollmentDetailBody" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseBodyText}">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="LineHeight" Value="18" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="TextTrimming" Value="None" />
+  </Style>
+
+  <Style x:Key="EnrollmentDisclosurePanel" TargetType="{x:Type Border}" BasedOn="{StaticResource SettingsAlertCard}">
+    <Setter Property="Padding" Value="10,9,10,10" />
+  </Style>
+
+  <Style x:Key="EnrollmentDetailsHeaderToggle" TargetType="{x:Type ToggleButton}">
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="4,2" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="AutomationProperties.HelpText" Value="Show or hide full provider and consent information." />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ToggleButton}">
+          <Grid>
+            <Border x:Name="Chrome"
+                    Background="{TemplateBinding Background}"
+                    CornerRadius="{StaticResource Radius.Control}"
+                    Padding="{TemplateBinding Padding}"
+                    SnapsToDevicePixels="True">
+              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                RecognizesAccessKey="True"
+                                Focusable="False" />
+            </Border>
+            <Rectangle x:Name="FocusLine"
+                       Height="2"
+                       Margin="6,0,6,2"
+                       RadiusX="1"
+                       RadiusY="1"
+                       VerticalAlignment="Bottom"
+                       Fill="{DynamicResource Brush.Border.Focus}"
+                       Visibility="Collapsed"
+                       IsHitTestVisible="False"
+                       Focusable="False" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
+            </Trigger>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True" />
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="FocusLine" Property="Visibility" Value="Visible" />
+            </MultiDataTrigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="FocusLine" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="EnrollmentDetailsChevron" TargetType="{x:Type Path}" BasedOn="{StaticResource PulseIconPath}">
+    <Setter Property="Data" Value="{StaticResource Icon.Chevron}" />
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Stroke" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="Margin" Value="6,1,0,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
+    <Setter Property="RenderTransform">
+      <Setter.Value>
+        <RotateTransform Angle="0" />
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding IsExpanded, RelativeSource={RelativeSource AncestorType={x:Type Expander}}}"
+                   Value="True">
+        <Setter Property="RenderTransform">
+          <Setter.Value>
+            <RotateTransform Angle="180" />
+          </Setter.Value>
+        </Setter>
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="EnrollmentDetailsExpander" TargetType="{x:Type Expander}">
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="AutomationProperties.Name" Value="Details" />
+    <Setter Property="AutomationProperties.HelpText" Value="Show or hide full provider and consent information." />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Expander}">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <ToggleButton x:Name="HeaderSite"
+                          Grid.Row="0"
+                          Style="{StaticResource EnrollmentDetailsHeaderToggle}"
+                          IsChecked="{Binding IsExpanded, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                          Content="{TemplateBinding Header}"
+                          ContentTemplate="{TemplateBinding HeaderTemplate}"
+                          HorizontalAlignment="Left" />
+            <ContentPresenter x:Name="ExpandSite"
+                              Grid.Row="1"
+                              Margin="0,8,0,0"
+                              ContentSource="Content"
+                              Visibility="Collapsed" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsExpanded" Value="True">
+              <Setter TargetName="ExpandSite" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="EnrollmentFooterBar" TargetType="{x:Type Border}">
+    <Setter Property="Height" Value="56" />
+    <Setter Property="Padding" Value="18,0" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Layer}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+  </Style>
+
+  <Style x:Key="EnrollmentBackButton" TargetType="{x:Type Button}" BasedOn="{StaticResource SettingsStandardButton}">
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+
+  <Style x:Key="EnrollmentFooterCaption" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style x:Key="EnrollmentStatusText" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="TextWrapping" Value="NoWrap" />
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="Focusable" Value="False" />
+  </Style>
+
+  <DataTemplate x:Key="EnrollmentFactTemplate">
+    <Grid Margin="0,0,0,7">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+      <Border Grid.Column="0"
+              Style="{StaticResource SettingsHeadIconTile}"
+              VerticalAlignment="Top">
+        <Path Style="{StaticResource EnrollmentFactIconPath}" />
+      </Border>
+      <TextBlock Grid.Column="1"
+                 Text="{Binding Text}"
+                 Style="{StaticResource EnrollmentFactText}" />
+    </Grid>
+  </DataTemplate>
+
+  <DataTemplate x:Key="EnrollmentDetailBlockTemplate">
+    <StackPanel Margin="0,0,0,8">
+      <TextBlock Text="{Binding Heading}"
+                 Style="{StaticResource EnrollmentDetailHeading}"
+                 Visibility="{Binding Heading, Converter={StaticResource NonEmptyStringToVisibilityConverter}}" />
+      <TextBlock Text="{Binding Body}"
+                 Style="{StaticResource EnrollmentDetailBody}" />
+    </StackPanel>
+  </DataTemplate>
+</ResourceDictionary>

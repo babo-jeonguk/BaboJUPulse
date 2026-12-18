@@ -1,32 +1,73 @@
-using System.Text;
 using System.Windows;
-using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas.OpenCodeGo;
 
 namespace BaboJUPulse.Tray;
 
-public partial class OpenCodeGoAccountDialog : Window
+public partial class OpenCodeGoAccountDialog : Window, IEnrollmentDialog
 {
-    public OpenCodeGoAccountDialog()
+    private readonly EnrollmentDialogController _controller;
+
+    public OpenCodeGoAccountDialog(bool allowBack = false)
     {
         InitializeComponent();
-        DialogWorkArea.Attach(this);
+        DialogWorkArea.AttachCentered(this);
+        SettingsFocusCues.Attach(this);
+        ApplyPresentation();
+        _controller = CreateController(allowBack);
     }
+
+    EnrollmentExit IEnrollmentDialog.Exit => _controller.Exit;
 
     public string Alias => AliasTextBox.Text.Trim();
 
-    public bool TryCopyKey(out byte[] key)
-    {
-        var password = KeyPasswordBox.Password;
-        if (string.IsNullOrEmpty(password))
-        {
-            key = [];
-            return false;
-        }
+    void IEnrollmentDialog.PrepareForShow() => _controller.PrepareForShow();
 
-        key = Encoding.UTF8.GetBytes(password);
-        KeyPasswordBox.Password = string.Empty;
-        return true;
+    public bool TryCopyKey(out byte[] key) =>
+        EnrollmentDialogInput.TryCopyOpenCodeKey(KeyPasswordBox, out key);
+
+    private void ApplyPresentation() =>
+        DataContext = EnrollmentPresentation.Describe(
+            OpenCodeGoProvider.ProviderId,
+            "OpenCode Go",
+            "Workspace not verified");
+
+    private EnrollmentDialogController CreateController(bool allowBack)
+    {
+        var controls = new EnrollmentDialogControls
+        {
+            Window = this,
+            HeaderBar = HeaderBar,
+            DetailsExpander = DetailsExpander,
+            DetailsScrollViewer = DetailsScrollViewer,
+            DetailsOverflowHint = DetailsOverflowHint,
+            ErrorTextBlock = ErrorTextBlock,
+            EnrollmentStatusText = EnrollmentStatusText,
+            EnrollmentStatusDot = EnrollmentStatusDot,
+            ConfirmButton = ConfirmButton,
+            BackButton = BackButton,
+            CloseButton = CloseButton,
+            ConsentCheckBox = ConsentCheckBox,
+        };
+        var controller = new EnrollmentDialogController(
+            controls,
+            isRebind: false,
+            allowBack,
+            CancelDialog,
+            () => AliasTextBox,
+            HasRequiredFields);
+        controller.AttachText(AliasTextBox);
+        controller.AttachPassword(KeyPasswordBox);
+        controller.AttachConsent(ConsentCheckBox);
+        controller.SetAccessibleNames(Title, $"Close {Title}", "Add account");
+        controller.SetConfirmContent("Add account", "Add account");
+        controller.UpdateFooterState();
+        return controller;
     }
+
+    private bool HasRequiredFields() =>
+        !string.IsNullOrWhiteSpace(Alias) &&
+        EnrollmentDialogInput.HasOpenCodeKey(KeyPasswordBox);
 
     private void OnConfirmClick(object sender, RoutedEventArgs e)
     {
@@ -35,57 +76,32 @@ public partial class OpenCodeGoAccountDialog : Window
             return;
         }
 
-        DialogResult = true;
+        _controller.Confirm();
     }
 
     private bool ValidateInput()
     {
-        if (string.IsNullOrWhiteSpace(Alias))
+        var valid = EnrollmentDialogInput.ValidateOpenCodeGo(
+            Alias,
+            KeyPasswordBox.Password,
+            ConsentCheckBox.IsChecked == true,
+            AliasTextBox,
+            KeyPasswordBox,
+            ConsentCheckBox,
+            _controller);
+        if (valid)
         {
-            ShowError("Enter an account alias.");
-            return false;
+            _controller.ClearError();
         }
 
-        if (Alias.Length > 80)
-        {
-            ShowError("The account alias is too long.");
-            return false;
-        }
-
-        var password = KeyPasswordBox.Password;
-        if (string.IsNullOrEmpty(password))
-        {
-            ShowError("Enter the OpenCode Go API key.");
-            return false;
-        }
-
-        if (Encoding.UTF8.GetByteCount(password) > ProviderSecret.MaximumSecretBytes)
-        {
-            ShowError("The API key is too long.");
-            return false;
-        }
-
-        if (password.Any(char.IsControl) || password.Any(char.IsWhiteSpace))
-        {
-            ShowError("The API key contains whitespace or control characters. Paste only the key value.");
-            return false;
-        }
-
-        if (ConsentCheckBox.IsChecked != true)
-        {
-            ShowError("Consent is required before BaboJUPulse can store and use the key.");
-            return false;
-        }
-
-        ErrorTextBlock.Visibility = Visibility.Collapsed;
-        return true;
+        return valid;
     }
 
-    private void ShowError(string message)
-    {
-        ErrorTextBlock.Text = message;
-        ErrorTextBlock.Visibility = Visibility.Visible;
-    }
+    private void OnBackClick(object sender, RoutedEventArgs e) => _controller.Back();
 
-    private void OnCancelClick(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void OnCancelClick(object sender, RoutedEventArgs e) => CancelDialog();
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => CancelDialog();
+
+    private void CancelDialog() => _controller.Cancel();
 }

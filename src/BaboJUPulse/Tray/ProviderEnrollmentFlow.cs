@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Windows;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
@@ -41,6 +42,97 @@ internal sealed class ProviderEnrollmentFlow
         _runOperation = runOperation;
         _showMessage = showMessage;
         _attachDialogTheme = attachDialogTheme;
+    }
+
+    internal IAddAccountEnrollmentDraft CreateAddDraft(ProviderId providerId)
+    {
+        Window? dialog = null;
+        if (providerId == AntigravityQuotaProvider.AntigravityProviderId)
+        {
+            dialog = new AntigravityAccountDialog(allowBack: true);
+        }
+        else if (providerId == ClaudeCodeQuotaProvider.ClaudeCodeProviderId)
+        {
+            dialog = new ClaudeCodeAccountDialog(allowBack: true);
+        }
+        else if (providerId == CodexQuotaProvider.CodexProviderId)
+        {
+            dialog = new CodexAccountDialog(isRebind: false, allowBack: true);
+        }
+        else if (providerId == OpenCodeGoProvider.ProviderId)
+        {
+            dialog = new OpenCodeGoAccountDialog(allowBack: true);
+        }
+
+        if (dialog is null)
+        {
+            return EmptyEnrollmentDraft.Instance;
+        }
+
+        dialog.Owner = _owner;
+        _attachDialogTheme(dialog);
+        return new WpfEnrollmentDraft(dialog);
+    }
+
+    internal async Task EnrollAddAsync(
+        ProviderId providerId,
+        IAddAccountEnrollmentDraft draft,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        if (draft is not WpfEnrollmentDraft wpf)
+        {
+            return;
+        }
+
+        if (providerId == AntigravityQuotaProvider.AntigravityProviderId)
+        {
+            var dialog = (AntigravityAccountDialog)wpf.Window;
+            var result = await RequestAntigravityEnrollmentAsync(
+                providerId,
+                dialog,
+                cancellationToken).ConfigureAwait(true);
+            if (result is not null)
+            {
+                await HandleAntigravityResultAsync(result).ConfigureAwait(true);
+            }
+
+            return;
+        }
+
+        if (providerId == ClaudeCodeQuotaProvider.ClaudeCodeProviderId)
+        {
+            var dialog = (ClaudeCodeAccountDialog)wpf.Window;
+            AccountOperationResult result;
+            try
+            {
+                result = await EnrollClaudeCodeCoreAsync(
+                    providerId,
+                    dialog.Alias,
+                    dialog.ConfigDirectory,
+                    cancellationToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            await HandleClaudeCodeResultAsync(result).ConfigureAwait(true);
+            return;
+        }
+
+        if (providerId == CodexQuotaProvider.CodexProviderId)
+        {
+            var dialog = (CodexAccountDialog)wpf.Window;
+            await RequestCodexEnrollmentAsync(providerId, dialog, cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        if (providerId == OpenCodeGoProvider.ProviderId)
+        {
+            var dialog = (OpenCodeGoAccountDialog)wpf.Window;
+            await RequestOpenCodeGoEnrollmentAsync(providerId, dialog, cancellationToken).ConfigureAwait(true);
+        }
     }
 
     internal async Task EnrollAsync(ProviderId providerId, CancellationToken cancellationToken)
@@ -85,6 +177,7 @@ internal sealed class ProviderEnrollmentFlow
             CodexAccountEnrollmentRequests.GetCodexHome(configuration),
             configuration.Alias);
         _attachDialogTheme(dialog);
+        ((IEnrollmentDialog)dialog).PrepareForShow();
         if (dialog.ShowDialog() != true)
         {
             return;
@@ -107,12 +200,7 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        if (System.Windows.MessageBox.Show(
-            _owner,
-            "Replace this key? BaboJUPulse removes the current account, its protected key, and its saved observations, then asks for a new key and creates a new local account. To revoke the old provider-side key, delete or revoke it in OpenCode Console; BaboJUPulse never performs that action.",
-            "BaboJUPulse",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question) != MessageBoxResult.Yes)
+        if (!EnrollmentDialogMessages.ConfirmReplaceKey(_owner))
         {
             return;
         }
@@ -145,15 +233,30 @@ internal sealed class ProviderEnrollmentFlow
             Owner = _owner,
         };
         _attachDialogTheme(dialog);
+        ((IEnrollmentDialog)dialog).PrepareForShow();
         if (dialog.ShowDialog() != true)
         {
             return;
         }
 
-        AccountOperationResult result;
+        var result = await RequestAntigravityEnrollmentAsync(
+            providerId,
+            dialog,
+            cancellationToken).ConfigureAwait(true);
+        if (result is not null)
+        {
+            await HandleAntigravityResultAsync(result).ConfigureAwait(true);
+        }
+    }
+
+    private async Task<AccountOperationResult?> RequestAntigravityEnrollmentAsync(
+        ProviderId providerId,
+        AntigravityAccountDialog dialog,
+        CancellationToken cancellationToken)
+    {
         try
         {
-            result = await _accountManager.EnrollAsync(
+            return await _accountManager.EnrollAsync(
                 providerId,
                 AntigravityAccountEnrollmentRequests.Create(
                     dialog.Alias,
@@ -163,17 +266,20 @@ internal sealed class ProviderEnrollmentFlow
         }
         catch (OperationCanceledException)
         {
-            return;
+            return null;
         }
         catch (AccountCleanupException)
         {
-            result = AccountOperationResult.CleanupIncomplete;
+            return AccountOperationResult.CleanupIncomplete;
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
-            result = AccountOperationResult.StorageFailure;
+            return AccountOperationResult.StorageFailure;
         }
+    }
 
+    private async Task HandleAntigravityResultAsync(AccountOperationResult result)
+    {
         if (!result.IsSuccess)
         {
             await _runOperation(() => Task.FromResult(result)).ConfigureAwait(true);
@@ -193,12 +299,7 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        System.Windows.MessageBox.Show(
-            _owner,
-            AntigravityAccountEnrollmentRequests.CreateEnrollmentMessage(configuration),
-            "BaboJUPulse",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+        EnrollmentDialogMessages.ShowAntigravityEnrollment(_owner, configuration);
     }
 
     private async Task EnrollClaudeCodeAsync(ProviderId providerId, CancellationToken cancellationToken)
@@ -208,6 +309,7 @@ internal sealed class ProviderEnrollmentFlow
             Owner = _owner,
         };
         _attachDialogTheme(dialog);
+        ((IEnrollmentDialog)dialog).PrepareForShow();
         if (dialog.ShowDialog() != true)
         {
             return;
@@ -227,16 +329,7 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        if (!result.IsSuccess)
-        {
-            await _runOperation(() => Task.FromResult(result)).ConfigureAwait(true);
-            return;
-        }
-
-        if (result.AccountId is { } accountId)
-        {
-            ShowClaudeCodeInstallation(accountId);
-        }
+        await HandleClaudeCodeResultAsync(result).ConfigureAwait(true);
     }
 
     private async Task<AccountOperationResult> EnrollClaudeCodeCoreAsync(
@@ -265,6 +358,20 @@ internal sealed class ProviderEnrollmentFlow
         }
     }
 
+    private async Task HandleClaudeCodeResultAsync(AccountOperationResult result)
+    {
+        if (!result.IsSuccess)
+        {
+            await _runOperation(() => Task.FromResult(result)).ConfigureAwait(true);
+            return;
+        }
+
+        if (result.AccountId is { } accountId)
+        {
+            ShowClaudeCodeInstallation(accountId);
+        }
+    }
+
     private void ShowClaudeCodeInstallation(QuotaAccountId accountId)
     {
         if (_accountManager.GetConfiguration(accountId) is not { } configuration)
@@ -272,12 +379,7 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        System.Windows.MessageBox.Show(
-            _owner,
-            ClaudeCodeAccountEnrollmentRequests.CreateInstallationMessage(configuration),
-            "BaboJUPulse",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+        EnrollmentDialogMessages.ShowClaudeCodeInstallation(_owner, configuration);
     }
 
     private async Task EnrollCodexAsync(ProviderId providerId, CancellationToken cancellationToken)
@@ -287,11 +389,20 @@ internal sealed class ProviderEnrollmentFlow
             Owner = _owner,
         };
         _attachDialogTheme(dialog);
+        ((IEnrollmentDialog)dialog).PrepareForShow();
         if (dialog.ShowDialog() != true)
         {
             return;
         }
 
+        await RequestCodexEnrollmentAsync(providerId, dialog, cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task RequestCodexEnrollmentAsync(
+        ProviderId providerId,
+        CodexAccountDialog dialog,
+        CancellationToken cancellationToken)
+    {
         await _runOperation(() => _accountManager.EnrollAsync(
             providerId,
             CodexAccountEnrollmentRequests.Create(
@@ -309,11 +420,20 @@ internal sealed class ProviderEnrollmentFlow
             Owner = _owner,
         };
         _attachDialogTheme(dialog);
+        ((IEnrollmentDialog)dialog).PrepareForShow();
         if (dialog.ShowDialog() != true)
         {
             return;
         }
 
+        await RequestOpenCodeGoEnrollmentAsync(providerId, dialog, cancellationToken).ConfigureAwait(true);
+    }
+
+    private async Task RequestOpenCodeGoEnrollmentAsync(
+        ProviderId providerId,
+        OpenCodeGoAccountDialog dialog,
+        CancellationToken cancellationToken)
+    {
         if (!dialog.TryCopyKey(out var key))
         {
             _showMessage("Enter the OpenCode Go API key.");
@@ -331,6 +451,17 @@ internal sealed class ProviderEnrollmentFlow
         finally
         {
             CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    private sealed class EmptyEnrollmentDraft : IAddAccountEnrollmentDraft
+    {
+        internal static EmptyEnrollmentDraft Instance { get; } = new();
+
+        public EnrollmentExit Show() => EnrollmentExit.Cancel;
+
+        public void Cleanup()
+        {
         }
     }
 }

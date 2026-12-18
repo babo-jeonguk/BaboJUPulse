@@ -81,4 +81,151 @@ public sealed class PopupPlacementTests
         Assert.Throws<ArgumentOutOfRangeException>(
             () => PopupPlacement.CalculateWithinWorkArea(0, 0, 100, 100, double.NaN, 10, 12));
     }
+
+    [Fact]
+    public void CentersDialogWithinWorkAreaAndClampsToMarginOnShortWorkArea()
+    {
+        var centered = PopupPlacement.CalculateCenteredWithinWorkArea(
+            0,
+            0,
+            1920,
+            1040,
+            680,
+            432,
+            12);
+        Assert.Equal(620, centered.Left, 10);
+        Assert.Equal(304, centered.Top, 10);
+        Assert.Equal(680, centered.Width, 10);
+        Assert.Equal(432, centered.Height, 10);
+
+        var shortWorkArea = PopupPlacement.CalculateCenteredWithinWorkArea(
+            0,
+            0,
+            200,
+            150,
+            740,
+            462,
+            12);
+        Assert.Equal(12, shortWorkArea.Left, 10);
+        Assert.Equal(12, shortWorkArea.Top, 10);
+        Assert.Equal(176, shortWorkArea.Width, 10);
+        Assert.Equal(126, shortWorkArea.Height, 10);
+    }
+
+    [Fact]
+    public void CentersDialogOnNegativeOriginWorkArea()
+    {
+        var centered = PopupPlacement.CalculateCenteredWithinWorkArea(
+            -1920,
+            0,
+            1920,
+            1040,
+            740,
+            540,
+            12);
+
+        Assert.Equal(-1330, centered.Left, 10);
+        Assert.Equal(250, centered.Top, 10);
+        Assert.Equal(740, centered.Width, 10);
+        Assert.Equal(540, centered.Height, 10);
+    }
+
+    [Fact]
+    public void CentersDialogOnPhysicalMonitorUsingTargetScaleAndRounding()
+    {
+        var centered = PopupPlacement.CalculateCenteredOnMonitor(
+            workAreaLeft: -2560,
+            workAreaTop: 0,
+            workAreaWidth: 2560,
+            workAreaHeight: 1440,
+            desiredWidthDip: 740,
+            desiredHeightDip: 540,
+            dpiScale: 1.25,
+            marginDip: 12);
+
+        Assert.Equal(-1743, centered.Left);
+        Assert.Equal(382, centered.Top);
+        Assert.Equal(925, centered.Width);
+        Assert.Equal(675, centered.Height);
+        Assert.True(centered.Left >= -2560 + 15);
+        Assert.True(centered.Left + centered.Width <= -15);
+    }
+
+    [Fact]
+    public void CentersDialogAtOneHundredFiftyPercentScaleWithinMargin()
+    {
+        var centered = PopupPlacement.CalculateCenteredOnMonitor(
+            workAreaLeft: 0,
+            workAreaTop: 0,
+            workAreaWidth: 1920,
+            workAreaHeight: 1080,
+            desiredWidthDip: 680,
+            desiredHeightDip: 462,
+            dpiScale: 1.5,
+            marginDip: 12);
+
+        Assert.Equal(450, centered.Left);
+        Assert.Equal(193, centered.Top);
+        Assert.Equal(1020, centered.Width);
+        Assert.Equal(693, centered.Height);
+        Assert.True(centered.Left >= 18);
+        Assert.True(centered.Top >= 18);
+        Assert.True(centered.Left + centered.Width <= 1920 - 18);
+        Assert.True(centered.Top + centered.Height <= 1080 - 18);
+    }
+
+    [Fact]
+    public void ClampsPhysicalDialogOnShortWorkAreaAtTwoHundredPercentScale()
+    {
+        var centered = PopupPlacement.CalculateCenteredOnMonitor(
+            workAreaLeft: 0,
+            workAreaTop: 0,
+            workAreaWidth: 800,
+            workAreaHeight: 600,
+            desiredWidthDip: 740,
+            desiredHeightDip: 900,
+            dpiScale: 2.0,
+            marginDip: 12);
+
+        Assert.Equal(24, centered.Left);
+        Assert.Equal(24, centered.Top);
+        Assert.Equal(752, centered.Width);
+        Assert.Equal(552, centered.Height);
+        Assert.True(centered.Left >= 24);
+        Assert.True(centered.Top >= 24);
+        Assert.True(centered.Left + centered.Width <= 800 - 24);
+        Assert.True(centered.Top + centered.Height <= 600 - 24);
+    }
+
+    [Fact]
+    public void CentersPhysicalDialogOnNegativeOriginMonitorAtTwoHundredPercentScale()
+    {
+        var centered = PopupPlacement.CalculateCenteredOnMonitor(
+            workAreaLeft: -3840,
+            workAreaTop: -200,
+            workAreaWidth: 1600,
+            workAreaHeight: 1200,
+            desiredWidthDip: 680,
+            desiredHeightDip: 432,
+            dpiScale: 2.0,
+            marginDip: 12);
+
+        Assert.Equal(-3720, centered.Left);
+        Assert.Equal(-32, centered.Top);
+        Assert.Equal(1360, centered.Width);
+        Assert.Equal(864, centered.Height);
+    }
+
+    [Fact]
+    public void RejectsInvalidPhysicalPlacementInputs()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => PopupPlacement.CalculateCenteredOnMonitor(0, 0, 0, 100, 10, 10, 1.0, 12));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => PopupPlacement.CalculateCenteredOnMonitor(0, 0, 100, 100, double.NaN, 10, 1.0, 12));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => PopupPlacement.CalculateCenteredOnMonitor(0, 0, 100, 100, 10, 10, 0, 12));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => PopupPlacement.CalculateCenteredOnMonitor(0, 0, 100, 100, 10, 10, 1.0, -1));
+    }
 }

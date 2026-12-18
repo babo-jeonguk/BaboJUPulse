@@ -32,6 +32,40 @@ internal static class TrayPopupPositioner
             : CalculateForMonitor(monitor, desiredWidth, desiredHeight);
     }
 
+    /// <summary>
+    /// Centers a secondary dialog on the work area of the monitor nearest the original
+    /// tray owner, falling back to the dialog monitor only when there is no owner and to
+    /// the primary work area only when the monitor lookup fails.
+    /// </summary>
+    public static PopupBounds CalculateCenteredForDialog(
+        nint ownerHandle,
+        nint dialogHandle,
+        double desiredWidth,
+        double desiredHeight)
+    {
+        var monitor = ResolveDialogMonitor(ownerHandle, dialogHandle);
+        if (monitor == IntPtr.Zero ||
+            !TryGetMonitorWork(monitor, out var work, out var scale))
+        {
+            return CalculateCenteredForPrimaryWorkArea(desiredWidth, desiredHeight);
+        }
+
+        var pixels = PopupPlacement.CalculateCenteredOnMonitor(
+            work.Left,
+            work.Top,
+            work.Right - work.Left,
+            work.Bottom - work.Top,
+            desiredWidth,
+            desiredHeight,
+            scale,
+            Margin);
+        return new PopupBounds(
+            pixels.Left / scale,
+            pixels.Top / scale,
+            pixels.Width / scale,
+            pixels.Height / scale);
+    }
+
     private static PopupBounds CalculateForPrimaryWorkArea(double desiredWidth, double desiredHeight)
     {
         var workArea = System.Windows.SystemParameters.WorkArea;
@@ -43,6 +77,52 @@ internal static class TrayPopupPositioner
             desiredWidth,
             desiredHeight,
             Margin);
+    }
+
+    private static PopupBounds CalculateCenteredForPrimaryWorkArea(double desiredWidth, double desiredHeight)
+    {
+        var workArea = System.Windows.SystemParameters.WorkArea;
+        return PopupPlacement.CalculateCenteredWithinWorkArea(
+            workArea.Left,
+            workArea.Top,
+            workArea.Width,
+            workArea.Height,
+            desiredWidth,
+            desiredHeight,
+            Margin);
+    }
+
+    private static IntPtr ResolveDialogMonitor(nint ownerHandle, nint dialogHandle)
+    {
+        if (ownerHandle != 0)
+        {
+            return NativeMethods.MonitorFromWindow(ownerHandle, NativeMethods.MonitorDefaultToNearest);
+        }
+
+        return dialogHandle == 0
+            ? IntPtr.Zero
+            : NativeMethods.MonitorFromWindow(dialogHandle, NativeMethods.MonitorDefaultToNearest);
+    }
+
+    private static bool TryGetMonitorWork(
+        IntPtr monitor,
+        out NativeMethods.NativeRect work,
+        out double scale)
+    {
+        work = default;
+        scale = 1.0;
+        var monitorInfo = new NativeMethods.MonitorInfo
+        {
+            Size = (uint)Marshal.SizeOf<NativeMethods.MonitorInfo>(),
+        };
+        if (!NativeMethods.GetMonitorInfo(monitor, ref monitorInfo))
+        {
+            return false;
+        }
+
+        work = monitorInfo.Work;
+        scale = GetDpiScale(monitor);
+        return true;
     }
 
     private static PopupBounds CalculateForMonitor(

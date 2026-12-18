@@ -2,149 +2,448 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Add Codex account"
-        Width="480"
+        Width="740"
         SizeToContent="Height"
         ResizeMode="NoResize"
+        WindowStyle="None"
         ShowInTaskbar="False"
         WindowStartupLocation="CenterScreen"
-        Style="{StaticResource PulseWindow}">
+        Style="{StaticResource PulseWindow}"
+        AutomationProperties.Name="Add Codex account">
   <Window.Resources>
-    <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource PulseToolTip}" />
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/BaboJUPulse;component/Tray/EnrollmentStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+      <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource SettingsToolTip}" />
+    </ResourceDictionary>
   </Window.Resources>
-  <ScrollViewer Style="{StaticResource PulseScrollViewer}"
-                VerticalScrollBarVisibility="Auto"
-                HorizontalScrollBarVisibility="Disabled">
-    <Border Padding="20">
-      <StackPanel>
-        <TextBlock x:Name="HeadingText"
-                   Text="Monitor one Codex subscription"
-                   Style="{StaticResource PulseTitleText}" />
 
-        <Border Style="{StaticResource PulseCallout}" Margin="0,12,0,0">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Path Grid.Column="0"
-                  Data="{StaticResource Icon.Info}"
-                  Style="{StaticResource PulseIconPath}"
-                  Stroke="{DynamicResource Brush.Text.Accent}"
-                  VerticalAlignment="Top"
-                  Margin="0,2,8,0" />
-            <TextBlock Grid.Column="1"
-                       Text="BaboJUPulse starts the selected Codex executable as a short-lived local app-server and reads only the signed-in account and rate-limit snapshots. Starting it can contact OpenAI through your existing Codex login. No token, email, user ID, workspace ID, or raw provider response is stored. Only an alias, the selected paths, and a keyed fingerprint are kept locally. Protection is at the Windows user boundary: same-user malware, administrators, and profile backups or sync tools are outside it."
-                       Style="{StaticResource PulseBodyText}" />
-          </Grid>
-        </Border>
+  <Border Style="{StaticResource EnrollmentWindowBorder}">
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
 
-        <Border Style="{StaticResource PulseCard}" Padding="12" Margin="0,12,0,0">
-          <StackPanel>
-            <TextBlock Text="Codex executable" Style="{StaticResource PulseLabelText}" />
-            <Grid Margin="0,6,0,0">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBox x:Name="ExecutablePathTextBox"
-                       Grid.Column="0"
-                       Style="{StaticResource PulseTextBox}" />
-              <Button x:Name="BrowseExecutableButton"
-                      Grid.Column="1"
-                      Style="{StaticResource PulseStandardButton}"
-                      Content="Browse..."
-                      Margin="8,0,0,0"
-                      Click="OnBrowseExecutableClick"
-                      AutomationProperties.Name="Browse for Codex executable" />
-            </Grid>
-            <TextBlock Margin="0,4,0,0"
-                       Text="Select a Windows-native codex.exe. WSL and shell entry points are not supported."
-                       Style="{StaticResource PulseCaptionText}" />
-
-            <TextBlock Margin="0,12,0,0"
-                       Text="Codex home (required for an additional account)"
-                       Style="{StaticResource PulseLabelText}" />
-            <Grid Margin="0,6,0,0">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBox x:Name="CodexHomeTextBox"
-                       Grid.Column="0"
-                       Style="{StaticResource PulseTextBox}" />
-              <Button x:Name="BrowseHomeButton"
-                      Grid.Column="1"
-                      Style="{StaticResource PulseStandardButton}"
-                      Content="Browse..."
-                      Margin="8,0,0,0"
-                      Click="OnBrowseHomeClick"
-                      AutomationProperties.Name="Browse for Codex home" />
-            </Grid>
-            <TextBlock Margin="0,4,0,0"
-                       Text="Leave blank only for the first Codex account using the normal Windows configuration. Additional accounts require a distinct existing home. Do not create or copy homes automatically."
-                       Style="{StaticResource PulseCaptionText}" />
-
-            <TextBlock Margin="0,12,0,0"
-                       Text="Account alias"
-                       Style="{StaticResource PulseLabelText}" />
-            <TextBox x:Name="AliasTextBox"
-                     Style="{StaticResource PulseTextBox}"
-                     MaxLength="80"
-                     Margin="0,6,0,0" />
+      <Border x:Name="HeaderBar"
+              Grid.Row="0"
+              Style="{StaticResource EnrollmentHeaderBar}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <StackPanel Grid.Column="0"
+                      Orientation="Horizontal"
+                      VerticalAlignment="Center">
+            <Border Style="{StaticResource EnrollmentHeaderTile}">
+              <Path Style="{StaticResource EnrollmentProviderIconPath}"
+                    Width="18"
+                    Height="18" />
+            </Border>
+            <TextBlock x:Name="HeadingText"
+                       Text="Add Codex account"
+                       Style="{StaticResource EnrollmentHeaderTitle}" />
           </StackPanel>
-        </Border>
-
-        <CheckBox x:Name="ConsentCheckBox"
-                  Style="{StaticResource PulseCheckBox}"
-                  Margin="0,12,0,0">
-          <TextBlock x:Name="ConsentText"
-                     Text="I consent to start the selected Codex app server and read quota for this account."
-                     TextWrapping="Wrap" />
-        </CheckBox>
-
-        <Border Style="{StaticResource PulseErrorCallout}"
-                Visibility="{Binding Visibility, ElementName=ErrorTextBlock}"
-                Margin="0,12,0,0">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Path Grid.Column="0"
-                  Data="{StaticResource Icon.Error}"
+          <Button x:Name="CloseButton"
+                  Grid.Column="1"
+                  Style="{StaticResource EnrollmentCloseIconButton}"
+                  Click="OnCloseClick"
+                  AutomationProperties.Name="Close Add Codex account"
+                  AutomationProperties.HelpText="Cancel and close this dialog.">
+            <Button.ToolTip>
+              <ToolTip Style="{StaticResource SettingsToolTip}"
+                       Content="Cancel and close this dialog." />
+            </Button.ToolTip>
+            <Path Data="{StaticResource Icon.Close}"
                   Style="{StaticResource PulseIconPath}"
-                  Stroke="{DynamicResource Brush.Status.Critical.Foreground}"
-                  VerticalAlignment="Top"
-                  Margin="0,2,8,0" />
-            <StackPanel Grid.Column="1">
-              <TextBlock Text="Error"
-                         Style="{StaticResource PulseLabelText}"
-                         Foreground="{DynamicResource Brush.Status.Critical.Foreground}" />
-              <TextBlock x:Name="ErrorTextBlock"
-                         Style="{StaticResource PulseBodyText}"
-                         Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
-                         Visibility="Collapsed"
-                         Margin="0,2,0,0" />
-            </StackPanel>
-          </Grid>
-        </Border>
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+          </Button>
+        </Grid>
+      </Border>
 
-        <Border Style="{StaticResource PulseDivider}" Margin="0,16,0,0" />
-        <StackPanel Orientation="Horizontal"
-                    HorizontalAlignment="Right"
+      <ScrollViewer x:Name="BodyScrollViewer"
+                    Grid.Row="1"
+                    Style="{StaticResource PulseScrollViewer}"
+                    Padding="20,17"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="236" />
+          </Grid.ColumnDefinitions>
+
+          <StackPanel Grid.Column="0"
+                      Margin="0,0,7,0">
+            <Border Style="{StaticResource SettingsCard}">
+              <StackPanel>
+                <Grid Height="24">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Border Grid.Column="0" Style="{StaticResource SettingsHeadIconTile}">
+                    <Path Data="{StaticResource EnrollmentIcon.Account}"
+                          Style="{StaticResource PulseIconPath}"
+                          Width="14"
+                          Height="14"
+                          Stroke="{DynamicResource Brush.Text.Accent}" />
+                  </Border>
+                  <TextBlock Grid.Column="1"
+                             Text="Account"
+                             Style="{StaticResource EnrollmentSectionTitle}" />
+                </Grid>
+
+                <StackPanel Margin="0,10,0,0">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="Codex executable"
+                               Style="{StaticResource EnrollmentFieldLabel}" />
+                    <Border Grid.Column="1" Style="{StaticResource EnrollmentChip}">
+                      <TextBlock Text="Required" />
+                    </Border>
+                  </Grid>
+                  <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="ExecutablePathTextBox"
+                             Grid.Column="0"
+                             Style="{StaticResource PulseTextBox}"
+                             AutomationProperties.Name="Codex executable"
+                             AutomationProperties.HelpText="Select a Windows-native .exe." />
+                    <Button x:Name="BrowseExecutableButton"
+                            Grid.Column="1"
+                            Style="{StaticResource SettingsStandardButton}"
+                            Content="Browse..."
+                            MinHeight="32"
+                            Height="32"
+                            Margin="8,0,0,0"
+                            Click="OnBrowseExecutableClick"
+                            AutomationProperties.Name="Browse for Codex executable" />
+                  </Grid>
+                  <TextBlock Text="Select a Windows-native .exe."
+                             Style="{StaticResource EnrollmentFieldHint}" />
+                </StackPanel>
+
+                <StackPanel Margin="0,10,0,0">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="Codex home"
+                               Style="{StaticResource EnrollmentFieldLabel}" />
+                    <Border Grid.Column="1" Style="{StaticResource EnrollmentChip}">
+                      <TextBlock Text="Optional" />
+                    </Border>
+                  </Grid>
+                  <Grid Margin="0,6,0,0">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="CodexHomeTextBox"
+                             Grid.Column="0"
+                             Style="{StaticResource PulseTextBox}"
+                             AutomationProperties.Name="Codex home"
+                             AutomationProperties.HelpText="Required for additional accounts." />
+                    <Button x:Name="BrowseHomeButton"
+                            Grid.Column="1"
+                            Style="{StaticResource SettingsStandardButton}"
+                            Content="Browse..."
+                            MinHeight="32"
+                            Height="32"
+                            Margin="8,0,0,0"
+                            Click="OnBrowseHomeClick"
+                            AutomationProperties.Name="Browse for Codex home" />
+                  </Grid>
+                  <TextBlock Text="Required for additional accounts."
+                             Style="{StaticResource EnrollmentFieldHint}" />
+                </StackPanel>
+
+                <StackPanel Margin="0,10,0,0">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="Account alias"
+                               Style="{StaticResource EnrollmentFieldLabel}" />
+                    <Border Grid.Column="1" Style="{StaticResource EnrollmentChip}">
+                      <TextBlock Text="Required" />
+                    </Border>
+                  </Grid>
+                  <TextBox x:Name="AliasTextBox"
+                           Style="{StaticResource PulseTextBox}"
+                           MaxLength="80"
+                           Margin="0,6,0,0"
+                           AutomationProperties.Name="Account alias"
+                           AutomationProperties.HelpText="Choose a recognizable label." />
+                  <TextBlock Text="Choose a recognizable label."
+                             Style="{StaticResource EnrollmentFieldHint}" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource SettingsAlertCard}" Margin="0,12,0,0">
+              <CheckBox x:Name="ConsentCheckBox"
+                        Style="{StaticResource PulseCheckBox}"
+                        AutomationProperties.Name="Consent">
+                <TextBlock x:Name="ConsentText"
+                           TextWrapping="Wrap"
+                           FontSize="13" />
+              </CheckBox>
+            </Border>
+
+            <Border Style="{StaticResource PulseErrorCallout}"
+                    Visibility="{Binding Visibility, ElementName=ErrorTextBlock}"
                     Margin="0,12,0,0">
-          <Button Style="{StaticResource PulseStandardButton}"
-                  Content="Cancel"
-                  Margin="0,0,8,0"
-                  IsCancel="True"
-                  Click="OnCancelClick" />
-          <Button x:Name="ConfirmButton"
-                  Style="{StaticResource PulsePrimaryButton}"
-                  Content="Add account"
-                  IsDefault="True"
-                  Click="OnConfirmClick" />
-        </StackPanel>
-      </StackPanel>
-    </Border>
-  </ScrollViewer>
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Path Grid.Column="0"
+                      Data="{StaticResource Icon.Error}"
+                      Style="{StaticResource PulseIconPath}"
+                      Stroke="{DynamicResource Brush.Status.Critical.Foreground}"
+                      VerticalAlignment="Top"
+                      Margin="0,2,8,0" />
+                <StackPanel Grid.Column="1">
+                  <TextBlock Text="Error"
+                             Style="{StaticResource PulseLabelText}"
+                             Foreground="{DynamicResource Brush.Status.Critical.Foreground}" />
+                  <TextBlock x:Name="ErrorTextBlock"
+                             Style="{StaticResource PulseBodyText}"
+                             Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
+                             Visibility="Collapsed"
+                             AutomationProperties.LiveSetting="Polite"
+                             Margin="0,2,0,0" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <Border Grid.Column="1"
+                  Style="{StaticResource SettingsCard}"
+                  Margin="7,0,0,0"
+                  VerticalAlignment="Top">
+            <StackPanel>
+              <Grid Height="24">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Style="{StaticResource SettingsHeadIconTile}">
+                  <Path Style="{StaticResource EnrollmentProviderIconPath}"
+                        Width="14"
+                        Height="14" />
+                </Border>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding DisplayName}"
+                           Style="{StaticResource EnrollmentSectionTitle}" />
+              </Grid>
+
+              <Border Style="{StaticResource PulseStatusPill}"
+                      HorizontalAlignment="Left"
+                      Margin="0,10,0,0">
+                <TextBlock Text="{Binding CardinalityPill}" />
+              </Border>
+
+              <Border Style="{StaticResource EnrollmentNoticeCard}"
+                      Margin="0,10,0,0"
+                      Visibility="{Binding HasNotice, Converter={StaticResource BooleanToVisibilityConverter}}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                  </Grid.ColumnDefinitions>
+                  <Path Grid.Column="0"
+                        Data="{StaticResource Icon.Info}"
+                        Style="{StaticResource PulseIconPath}"
+                        Width="14"
+                        Height="14"
+                        Stroke="{DynamicResource Brush.Text.Accent}"
+                        VerticalAlignment="Top"
+                        Margin="0,2,8,0" />
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding NoticeTitle}"
+                               Style="{StaticResource PulseBodyText}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Brush.Text.Secondary}" />
+                    <TextBlock Text="{Binding NoticeSupport}"
+                               Style="{StaticResource EnrollmentRowSubline}"
+                               Margin="0,2,0,0" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <ItemsControl ItemsSource="{Binding Facts}"
+                            ItemTemplate="{StaticResource EnrollmentFactTemplate}"
+                            Margin="0,12,0,0" />
+
+              <Expander x:Name="DetailsExpander"
+                        Style="{StaticResource EnrollmentDetailsExpander}"
+                        IsExpanded="False"
+                        Margin="0,4,0,0">
+                <Expander.Header>
+                  <StackPanel Orientation="Horizontal">
+                    <Path Data="{StaticResource Icon.Info}"
+                          Style="{StaticResource PulseIconPath}"
+                          Width="13"
+                          Height="13"
+                          Stroke="{DynamicResource Brush.Text.Accent}"
+                          Margin="0,0,5,0" />
+                    <TextBlock Text="Details"
+                               Style="{StaticResource PulseCaptionText}"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource Brush.Text.Secondary}"
+                               VerticalAlignment="Center" />
+                  </StackPanel>
+                </Expander.Header>
+                <Border Style="{StaticResource EnrollmentDisclosurePanel}">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <ScrollViewer x:Name="DetailsScrollViewer"
+                                  Grid.Row="0"
+                                  Style="{StaticResource PulseScrollViewer}"
+                                  MaxHeight="160"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                      <StackPanel>
+                        <TextBlock Text="{Binding DetailsIntro}"
+                                   Style="{StaticResource EnrollmentDetailBody}"
+                                   TextWrapping="Wrap"
+                                   TextTrimming="None"
+                                   Margin="0,0,0,8"
+                                   Visibility="{Binding DetailsIntro, Converter={StaticResource NonEmptyStringToVisibilityConverter}}" />
+                        <ItemsControl ItemsSource="{Binding DetailsBlocks}"
+                                      ItemTemplate="{StaticResource EnrollmentDetailBlockTemplate}" />
+                        <TextBlock Text="Consent"
+                                   Style="{StaticResource EnrollmentDetailHeading}"
+                                   Margin="0,6,0,0" />
+                        <TextBlock x:Name="DetailsConsentText"
+                                   Style="{StaticResource EnrollmentDetailBody}" />
+                      </StackPanel>
+                    </ScrollViewer>
+                    <TextBlock x:Name="DetailsOverflowHint"
+                               Grid.Row="1"
+                               Text="Scroll for full text"
+                               Style="{StaticResource PulseCaptionText}"
+                               FontSize="11"
+                               Foreground="{DynamicResource Brush.Text.Tertiary}"
+                               Visibility="Collapsed"
+                               Margin="0,6,0,0" />
+                  </Grid>
+                </Border>
+              </Expander>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </ScrollViewer>
+
+      <Border Grid.Row="2"
+              Style="{StaticResource EnrollmentFooterBar}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <Button x:Name="BackButton"
+                  Grid.Column="0"
+                  Style="{StaticResource EnrollmentBackButton}"
+                  Visibility="Collapsed"
+                  Click="OnBackClick"
+                  AutomationProperties.Name="Back to Add account"
+                  AutomationProperties.HelpText="Back to Add account">
+            <Button.ToolTip>
+              <ToolTip Style="{StaticResource SettingsToolTip}"
+                       Content="Back to Add account" />
+            </Button.ToolTip>
+            <StackPanel Orientation="Horizontal">
+              <Path Data="{StaticResource Icon.Chevron}"
+                    Style="{StaticResource PulseIconPath}"
+                    Width="14"
+                    Height="14"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}"
+                    RenderTransformOrigin="0.5,0.5">
+                <Path.RenderTransform>
+                  <RotateTransform Angle="90" />
+                </Path.RenderTransform>
+              </Path>
+              <TextBlock Text="Back"
+                         Margin="6,0,0,0"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <Grid Grid.Column="1"
+                Margin="12,0,16,0"
+                VerticalAlignment="Center">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="EnrollmentStatusText"
+                       Grid.Column="0"
+                       Style="{StaticResource EnrollmentStatusText}"
+                       Text="Complete required fields"
+                       AutomationProperties.Name="{Binding Text, RelativeSource={RelativeSource Self}}" />
+            <Ellipse x:Name="EnrollmentStatusDot"
+                     Grid.Column="1"
+                     Width="6"
+                     Height="6"
+                     Fill="{DynamicResource Brush.Text.Accent}"
+                     Margin="6,0,0,0"
+                     VerticalAlignment="Center" />
+          </Grid>
+          <StackPanel Grid.Column="2"
+                      Orientation="Horizontal"
+                      VerticalAlignment="Center">
+            <Button x:Name="CancelButton"
+                    Style="{StaticResource SettingsStandardButton}"
+                    Content="Cancel"
+                    Margin="0,0,8,0"
+                    IsCancel="True"
+                    Click="OnCancelClick"
+                    AutomationProperties.Name="Cancel and close this dialog"
+                    AutomationProperties.HelpText="Cancel and close this dialog.">
+              <Button.ToolTip>
+                <ToolTip Style="{StaticResource SettingsToolTip}"
+                         Content="Cancel and close this dialog." />
+              </Button.ToolTip>
+            </Button>
+            <Button x:Name="ConfirmButton"
+                    Style="{StaticResource SettingsPrimaryButton}"
+                    Content="Add account"
+                    IsDefault="True"
+                    Click="OnConfirmClick"
+                    AutomationProperties.Name="Add account"
+                    ToolTipService.ShowOnDisabled="True">
+              <Button.ToolTip>
+                <ToolTip x:Name="ConfirmToolTip"
+                         Style="{StaticResource SettingsToolTip}"
+                         Content="Add account" />
+              </Button.ToolTip>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
 </Window>

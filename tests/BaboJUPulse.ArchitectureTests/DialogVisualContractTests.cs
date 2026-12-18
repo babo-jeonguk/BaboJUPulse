@@ -34,6 +34,14 @@ public sealed class DialogVisualContractTests
         "AntigravityManualRefreshDialog",
     ];
 
+    private static readonly string[] EnrollmentDialogNames =
+    [
+        "CodexAccountDialog",
+        "ClaudeCodeAccountDialog",
+        "OpenCodeGoAccountDialog",
+        "AntigravityAccountDialog",
+    ];
+
     private static readonly Dictionary<string, string[]> RequiredNamedControls = new(StringComparer.Ordinal)
     {
         ["SettingsDialog"] =
@@ -84,6 +92,9 @@ public sealed class DialogVisualContractTests
         ],
         ["CodexAccountDialog"] =
         [
+            "HeaderBar",
+            "CloseButton",
+            "BodyScrollViewer",
             "HeadingText",
             "ExecutablePathTextBox",
             "BrowseExecutableButton",
@@ -93,31 +104,69 @@ public sealed class DialogVisualContractTests
             "ConsentCheckBox",
             "ConsentText",
             "ErrorTextBlock",
+            "DetailsExpander",
+            "DetailsScrollViewer",
+            "DetailsOverflowHint",
+            "EnrollmentStatusText",
+            "EnrollmentStatusDot",
+            "BackButton",
+            "CancelButton",
             "ConfirmButton",
         ],
         ["OpenCodeGoAccountDialog"] =
         [
+            "HeaderBar",
+            "CloseButton",
+            "BodyScrollViewer",
             "AliasTextBox",
             "KeyPasswordBox",
             "ConsentCheckBox",
             "ErrorTextBlock",
+            "DetailsExpander",
+            "DetailsScrollViewer",
+            "DetailsOverflowHint",
+            "EnrollmentStatusText",
+            "EnrollmentStatusDot",
+            "BackButton",
+            "CancelButton",
             "ConfirmButton",
         ],
         ["ClaudeCodeAccountDialog"] =
         [
+            "HeaderBar",
+            "CloseButton",
+            "BodyScrollViewer",
             "ConfigDirectoryTextBox",
             "BrowseDirectoryButton",
             "AliasTextBox",
             "ConsentCheckBox",
             "ErrorTextBlock",
+            "DetailsExpander",
+            "DetailsScrollViewer",
+            "DetailsOverflowHint",
+            "EnrollmentStatusText",
+            "EnrollmentStatusDot",
+            "BackButton",
+            "CancelButton",
             "ConfirmButton",
         ],
         ["AntigravityAccountDialog"] =
         [
+            "HeaderBar",
+            "CloseButton",
+            "BodyScrollViewer",
             "AliasTextBox",
             "ExecutablePathTextBox",
+            "BrowseButton",
             "ConsentCheckBox",
             "ErrorTextBlock",
+            "DetailsExpander",
+            "DetailsScrollViewer",
+            "DetailsOverflowHint",
+            "EnrollmentStatusText",
+            "EnrollmentStatusDot",
+            "BackButton",
+            "CancelButton",
             "ConfirmButton",
         ],
         ["AccountAliasDialog"] = ["AliasTextBox"],
@@ -143,7 +192,9 @@ public sealed class DialogVisualContractTests
         {
             var xaml = ReadDialogXaml(dialogName);
             Assert.Contains("Style=\"{StaticResource PulseWindow}\"", xaml, StringComparison.Ordinal);
-            var toolTipBase = dialogName is "SettingsDialog" or "SettingsDiscardDialog" or "ProviderChooserDialog"
+            var toolTipBase = dialogName is "SettingsDialog" or "SettingsDiscardDialog"
+                or "ProviderChooserDialog" or "CodexAccountDialog" or "ClaudeCodeAccountDialog"
+                or "OpenCodeGoAccountDialog" or "AntigravityAccountDialog"
                 ? "{StaticResource SettingsToolTip}"
                 : "{StaticResource PulseToolTip}";
             Assert.Contains($"BasedOn=\"{toolTipBase}\"", xaml, StringComparison.Ordinal);

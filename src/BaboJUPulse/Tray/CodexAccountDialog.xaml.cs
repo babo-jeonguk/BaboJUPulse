@@ -1,30 +1,32 @@
 using System.IO;
 using System.Windows;
+using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas.Codex;
 using Microsoft.Win32;
 
 namespace BaboJUPulse.Tray;
 
-public partial class CodexAccountDialog : Window
+public partial class CodexAccountDialog : Window, IEnrollmentDialog
 {
-    public CodexAccountDialog(bool isRebind)
+    private const string AddTitle = "Add Codex account";
+    private const string RebindTitle = "Rebind Codex account";
+    private const string AddConsent =
+        "I consent to start the selected Codex app server and read quota for this account.";
+    private const string RebindConsent =
+        "I consent to start the selected Codex app server again and re-read quota for this account.";
+
+    private readonly EnrollmentDialogController _controller;
+
+    public CodexAccountDialog(bool isRebind, bool allowBack = false)
     {
         InitializeComponent();
         DialogWorkArea.Attach(this);
-        HeadingText.Text = isRebind
-            ? "Re-confirm this Codex subscription"
-            : "Monitor one Codex subscription";
-        ConfirmButton.Content = isRebind ? "Rebind" : "Add account";
-        Title = isRebind ? "Rebind Codex account" : "Add Codex account";
-        ConsentText.Text = isRebind
-            ? "I consent to start the selected Codex app server again and re-read quota for this account."
-            : "I consent to start the selected Codex app server and read quota for this account.";
-
-        ExecutablePathTextBox.IsReadOnly = isRebind;
-        CodexHomeTextBox.IsReadOnly = isRebind;
-        AliasTextBox.IsReadOnly = isRebind;
-        BrowseExecutableButton.IsEnabled = !isRebind;
-        BrowseHomeButton.IsEnabled = !isRebind;
+        SettingsFocusCues.Attach(this);
+        ApplyPresentation(isRebind);
+        _controller = CreateController(isRebind, allowBack);
     }
+
+    EnrollmentExit IEnrollmentDialog.Exit => _controller.Exit;
 
     public string ExecutablePath => ExecutablePathTextBox.Text.Trim();
 
@@ -33,12 +35,77 @@ public partial class CodexAccountDialog : Window
 
     public string Alias => AliasTextBox.Text.Trim();
 
+    void IEnrollmentDialog.PrepareForShow() => _controller.PrepareForShow();
+
     public void Prefill(string executablePath, string? codexHome, string alias)
     {
         ExecutablePathTextBox.Text = executablePath;
         CodexHomeTextBox.Text = codexHome ?? string.Empty;
         AliasTextBox.Text = alias;
+        _controller.ClearError();
+        _controller.UpdateFooterState();
     }
+
+    private void ApplyPresentation(bool isRebind)
+    {
+        var presentation = EnrollmentPresentation.Describe(
+            CodexQuotaProvider.CodexProviderId,
+            "Codex",
+            "Local app-server");
+        DataContext = presentation;
+        Title = isRebind ? RebindTitle : AddTitle;
+        HeadingText.Text = Title;
+        ConsentText.Text = isRebind ? RebindConsent : presentation.ShortConsent;
+        DetailsConsentText.Text = isRebind ? RebindConsent : presentation.FullConsent;
+        ExecutablePathTextBox.IsReadOnly = isRebind;
+        CodexHomeTextBox.IsReadOnly = isRebind;
+        AliasTextBox.IsReadOnly = isRebind;
+        BrowseExecutableButton.IsEnabled = !isRebind;
+        BrowseHomeButton.IsEnabled = !isRebind;
+    }
+
+    private EnrollmentDialogController CreateController(bool isRebind, bool allowBack)
+    {
+        var controls = new EnrollmentDialogControls
+        {
+            Window = this,
+            HeaderBar = HeaderBar,
+            DetailsExpander = DetailsExpander,
+            DetailsScrollViewer = DetailsScrollViewer,
+            DetailsOverflowHint = DetailsOverflowHint,
+            ErrorTextBlock = ErrorTextBlock,
+            EnrollmentStatusText = EnrollmentStatusText,
+            EnrollmentStatusDot = EnrollmentStatusDot,
+            ConfirmButton = ConfirmButton,
+            BackButton = BackButton,
+            CloseButton = CloseButton,
+            ConsentCheckBox = ConsentCheckBox,
+            ConfirmToolTip = ConfirmToolTip,
+        };
+        var controller = new EnrollmentDialogController(
+            controls,
+            isRebind,
+            allowBack && !isRebind,
+            CancelDialog,
+            () => ExecutablePathTextBox,
+            HasRequiredFields);
+        controller.AttachText(ExecutablePathTextBox);
+        controller.AttachText(CodexHomeTextBox);
+        controller.AttachText(AliasTextBox);
+        controller.AttachConsent(ConsentCheckBox);
+        controller.SetAccessibleNames(
+            Title,
+            $"Close {Title}",
+            isRebind ? "Rebind account" : "Add account");
+        controller.SetConfirmContent(
+            isRebind ? "Rebind" : "Add account",
+            isRebind ? "Rebind account" : "Add account");
+        controller.UpdateFooterState();
+        return controller;
+    }
+
+    private bool HasRequiredFields() =>
+        !string.IsNullOrWhiteSpace(Alias) && !string.IsNullOrWhiteSpace(ExecutablePath);
 
     private void OnBrowseExecutableClick(object sender, RoutedEventArgs e)
     {
@@ -77,56 +144,34 @@ public partial class CodexAccountDialog : Window
             return;
         }
 
-        DialogResult = true;
+        _controller.Confirm();
     }
 
     private bool ValidateInput()
     {
-        if (string.IsNullOrWhiteSpace(Alias))
+        var valid = EnrollmentDialogInput.ValidateCodex(
+            Alias,
+            ExecutablePath,
+            CodexHome,
+            ConsentCheckBox.IsChecked == true,
+            AliasTextBox,
+            ExecutablePathTextBox,
+            CodexHomeTextBox,
+            ConsentCheckBox,
+            _controller);
+        if (valid)
         {
-            ShowError("Enter an account alias.");
-            return false;
+            _controller.ClearError();
         }
 
-        if (Alias.Length > 80)
-        {
-            ShowError("The account alias is too long.");
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(ExecutablePath) || !Path.IsPathFullyQualified(ExecutablePath) || !File.Exists(ExecutablePath))
-        {
-            ShowError("Select an existing absolute path to the Windows-native Codex executable.");
-            return false;
-        }
-
-        if (!string.Equals(Path.GetExtension(ExecutablePath), ".exe", StringComparison.OrdinalIgnoreCase))
-        {
-            ShowError("Select a Windows-native .exe Codex executable.");
-            return false;
-        }
-
-        if (CodexHome is { } home && (!Path.IsPathFullyQualified(home) || !Directory.Exists(home)))
-        {
-            ShowError("The Codex home must be an existing absolute directory, or blank.");
-            return false;
-        }
-
-        if (ConsentCheckBox.IsChecked != true)
-        {
-            ShowError("Consent is required before BaboJUPulse can start the Codex app server.");
-            return false;
-        }
-
-        ErrorTextBlock.Visibility = Visibility.Collapsed;
-        return true;
+        return valid;
     }
 
-    private void ShowError(string message)
-    {
-        ErrorTextBlock.Text = message;
-        ErrorTextBlock.Visibility = Visibility.Visible;
-    }
+    private void OnBackClick(object sender, RoutedEventArgs e) => _controller.Back();
 
-    private void OnCancelClick(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void OnCancelClick(object sender, RoutedEventArgs e) => CancelDialog();
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => CancelDialog();
+
+    private void CancelDialog() => _controller.Cancel();
 }

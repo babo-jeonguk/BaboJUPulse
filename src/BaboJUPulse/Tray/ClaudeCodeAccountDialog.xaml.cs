@@ -1,20 +1,72 @@
-using System.IO;
 using System.Windows;
+using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas.ClaudeCode;
 using Microsoft.Win32;
 
 namespace BaboJUPulse.Tray;
 
-public partial class ClaudeCodeAccountDialog : Window
+public partial class ClaudeCodeAccountDialog : Window, IEnrollmentDialog
 {
-    public ClaudeCodeAccountDialog()
+    private readonly EnrollmentDialogController _controller;
+
+    public ClaudeCodeAccountDialog(bool allowBack = false)
     {
         InitializeComponent();
         DialogWorkArea.Attach(this);
+        SettingsFocusCues.Attach(this);
+        ApplyPresentation();
+        _controller = CreateController(allowBack);
     }
+
+    EnrollmentExit IEnrollmentDialog.Exit => _controller.Exit;
 
     public string Alias => AliasTextBox.Text.Trim();
 
     public string ConfigDirectory => ConfigDirectoryTextBox.Text.Trim();
+
+    void IEnrollmentDialog.PrepareForShow() => _controller.PrepareForShow();
+
+    private void ApplyPresentation() =>
+        DataContext = EnrollmentPresentation.Describe(
+            ClaudeCodeQuotaProvider.ClaudeCodeProviderId,
+            "Claude Code",
+            "Subscription not verified");
+
+    private EnrollmentDialogController CreateController(bool allowBack)
+    {
+        var controls = new EnrollmentDialogControls
+        {
+            Window = this,
+            HeaderBar = HeaderBar,
+            DetailsExpander = DetailsExpander,
+            DetailsScrollViewer = DetailsScrollViewer,
+            DetailsOverflowHint = DetailsOverflowHint,
+            ErrorTextBlock = ErrorTextBlock,
+            EnrollmentStatusText = EnrollmentStatusText,
+            EnrollmentStatusDot = EnrollmentStatusDot,
+            ConfirmButton = ConfirmButton,
+            BackButton = BackButton,
+            CloseButton = CloseButton,
+            ConsentCheckBox = ConsentCheckBox,
+        };
+        var controller = new EnrollmentDialogController(
+            controls,
+            isRebind: false,
+            allowBack,
+            CancelDialog,
+            () => ConfigDirectoryTextBox,
+            HasRequiredFields);
+        controller.AttachText(ConfigDirectoryTextBox);
+        controller.AttachText(AliasTextBox);
+        controller.AttachConsent(ConsentCheckBox);
+        controller.SetAccessibleNames(Title, $"Close {Title}", "Add account");
+        controller.SetConfirmContent("Add account", "Add account");
+        controller.UpdateFooterState();
+        return controller;
+    }
+
+    private bool HasRequiredFields() =>
+        !string.IsNullOrWhiteSpace(Alias) && !string.IsNullOrWhiteSpace(ConfigDirectory);
 
     private void OnBrowseDirectoryClick(object sender, RoutedEventArgs e)
     {
@@ -37,46 +89,32 @@ public partial class ClaudeCodeAccountDialog : Window
             return;
         }
 
-        DialogResult = true;
+        _controller.Confirm();
     }
 
     private bool ValidateInput()
     {
-        if (string.IsNullOrWhiteSpace(Alias))
+        var valid = EnrollmentDialogInput.ValidateClaudeCode(
+            Alias,
+            ConfigDirectory,
+            ConsentCheckBox.IsChecked == true,
+            AliasTextBox,
+            ConfigDirectoryTextBox,
+            ConsentCheckBox,
+            _controller);
+        if (valid)
         {
-            ShowError("Enter an account alias.");
-            return false;
+            _controller.ClearError();
         }
 
-        if (Alias.Length > 80)
-        {
-            ShowError("The account alias is too long.");
-            return false;
-        }
-
-        if (string.IsNullOrWhiteSpace(ConfigDirectory) ||
-            !Path.IsPathFullyQualified(ConfigDirectory) ||
-            !Directory.Exists(ConfigDirectory))
-        {
-            ShowError("Select an existing absolute Claude Code configuration directory for this account.");
-            return false;
-        }
-
-        if (ConsentCheckBox.IsChecked != true)
-        {
-            ShowError("Consent is required before BaboJUPulse can create the local capture enrollment.");
-            return false;
-        }
-
-        ErrorTextBlock.Visibility = Visibility.Collapsed;
-        return true;
+        return valid;
     }
 
-    private void ShowError(string message)
-    {
-        ErrorTextBlock.Text = message;
-        ErrorTextBlock.Visibility = Visibility.Visible;
-    }
+    private void OnBackClick(object sender, RoutedEventArgs e) => _controller.Back();
 
-    private void OnCancelClick(object sender, RoutedEventArgs e) => DialogResult = false;
+    private void OnCancelClick(object sender, RoutedEventArgs e) => CancelDialog();
+
+    private void OnCloseClick(object sender, RoutedEventArgs e) => CancelDialog();
+
+    private void CancelDialog() => _controller.Cancel();
 }

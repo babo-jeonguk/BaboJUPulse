@@ -78,6 +78,7 @@ public sealed class EnrollmentVisualContractTests
 
         AssertStyleTokens(styles);
         AssertDetailsExpanderStyle(styles);
+        AssertProviderListFocusTrigger(styles);
     }
 
     [Fact]
@@ -201,35 +202,61 @@ public sealed class EnrollmentVisualContractTests
     }
 
     [Fact]
-    public void AddAccountSessionPreservesDraftStateAndClosesHiddenWindows()
+    public void AddAccountFlowUsesPortableCoordinatorAndFreshEligibility()
     {
-        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
-        AssertChooserFlowMethods(flow);
+        var coordinator = TrackedFiles.ReadText(
+            "src/BaboJUPulse.Core/Presentation/AddAccountFlowCoordinator.cs");
+        Assert.Equal(2, CountOccurrences(coordinator, "GetAvailabilityAsync(cancellationToken)"));
+        Assert.Contains("ShowUnavailable(availability)", coordinator, StringComparison.Ordinal);
+        Assert.Contains("ShowChooser(", coordinator, StringComparison.Ordinal);
+        Assert.Contains("CreateEnrollmentDraft(providerId)", coordinator, StringComparison.Ordinal);
+        Assert.Contains("EnrollAsync(selected.Value, draft, cancellationToken)", coordinator, StringComparison.Ordinal);
+        Assert.Contains("draft.Cleanup();", coordinator, StringComparison.Ordinal);
+        Assert.Contains("finally", coordinator, StringComparison.Ordinal);
+        Assert.DoesNotContain("Password", coordinator, StringComparison.Ordinal);
 
         var addFlow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlow.cs");
-        Assert.Contains("using var session = new AddAccountSession(owner);", addFlow, StringComparison.Ordinal);
-        Assert.Contains("while (session.IsChoosing)", addFlow, StringComparison.Ordinal);
-        Assert.Contains("session.Continue(provider.ProviderId)", addFlow, StringComparison.Ordinal);
-        Assert.Contains("EnrollFromChooserAsync(", addFlow, StringComparison.Ordinal);
-        Assert.Contains("session.Back()", addFlow, StringComparison.Ordinal);
-        Assert.Contains("session.Complete()", addFlow, StringComparison.Ordinal);
-        Assert.Contains("session.Cancel()", addFlow, StringComparison.Ordinal);
-        Assert.Contains("cancellationToken.IsCancellationRequested", addFlow, StringComparison.Ordinal);
+        Assert.Contains("new AccountAddFlowHost(", addFlow, StringComparison.Ordinal);
+        Assert.Contains("AddAccountFlowCoordinator.RunAsync(host, cancellationToken)", addFlow, StringComparison.Ordinal);
+        Assert.DoesNotContain("GetAvailableProvidersAsync", addFlow, StringComparison.Ordinal);
         Assert.DoesNotContain("accountManager.EnrollAsync", addFlow, StringComparison.Ordinal);
-        Assert.DoesNotContain("Password", addFlow, StringComparison.Ordinal);
 
-        var session = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountSession.cs");
-        Assert.Contains("internal sealed class AddAccountSession : IDisposable", session, StringComparison.Ordinal);
-        Assert.Contains("Dictionary<string, TrackedWindow>", session, StringComparison.Ordinal);
-        Assert.Contains("_state.Back()", session, StringComparison.Ordinal);
-        Assert.Contains("_state.Complete()", session, StringComparison.Ordinal);
-        Assert.Contains("_state.Cancel()", session, StringComparison.Ordinal);
-        Assert.Contains("tracked.CloseAndDetach();", session, StringComparison.Ordinal);
-        Assert.Contains("_window.Close();", session, StringComparison.Ordinal);
-        Assert.Contains("window.Owner = _owner;", session, StringComparison.Ordinal);
-        Assert.DoesNotContain(".Password", session, StringComparison.Ordinal);
-        Assert.DoesNotContain("TryCopyKey", session, StringComparison.Ordinal);
-        Assert.DoesNotContain("KeyPasswordBox", session, StringComparison.Ordinal);
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlowHost.cs");
+        Assert.Contains("GetAvailableProvidersAsync(cancellationToken)", host, StringComparison.Ordinal);
+        Assert.Contains("_accountManager", host, StringComparison.Ordinal);
+        Assert.Contains("LoadAsync(cancellationToken)", host, StringComparison.Ordinal);
+        Assert.Contains("AccountManager.DescribeUnavailableProviders(load)", host, StringComparison.Ordinal);
+        Assert.Contains("EnrollmentPresentation.Project(choices)", host, StringComparison.Ordinal);
+        Assert.Contains("new ProviderChooserDialog(choices, rememberedProvider)", host, StringComparison.Ordinal);
+        Assert.Contains("_attachDialogTheme(dialog);", host, StringComparison.Ordinal);
+        Assert.Contains("dialog.ShowDialog()", host, StringComparison.Ordinal);
+        Assert.Contains("_enrollmentFlow.CreateAddDraft(providerId)", host, StringComparison.Ordinal);
+        Assert.Contains("_enrollmentFlow", host, StringComparison.Ordinal);
+        Assert.Contains("EnrollAddAsync(providerId, draft, cancellationToken)", host, StringComparison.Ordinal);
+        Assert.Contains("_showAccountCollectionNotice(message)", host, StringComparison.Ordinal);
+
+        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
+        var createDraft = SettingsContractSyntax.MethodBody(flow, "CreateAddDraft");
+        Assert.Contains("_attachDialogTheme(dialog);", createDraft, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowDialog", createDraft, StringComparison.Ordinal);
+        var enrollAdd = SettingsContractSyntax.MethodBody(flow, "EnrollAddAsync");
+        Assert.Contains("wpf.Window", enrollAdd, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowDialog", enrollAdd, StringComparison.Ordinal);
+        Assert.Contains("new AntigravityAccountDialog(allowBack: true)", createDraft, StringComparison.Ordinal);
+        Assert.Contains("new ClaudeCodeAccountDialog(allowBack: true)", createDraft, StringComparison.Ordinal);
+        Assert.Contains("new CodexAccountDialog(isRebind: false, allowBack: true)", createDraft, StringComparison.Ordinal);
+        Assert.Contains("new OpenCodeGoAccountDialog(allowBack: true)", createDraft, StringComparison.Ordinal);
+
+        var draft = TrackedFiles.ReadText("src/BaboJUPulse/Tray/WpfEnrollmentDraft.cs");
+        Assert.Contains("IAddAccountEnrollmentDraft", draft, StringComparison.Ordinal);
+        Assert.Contains("_dialog.PrepareForShow();", draft, StringComparison.Ordinal);
+        Assert.Contains("_window.ShowDialog()", draft, StringComparison.Ordinal);
+        Assert.Contains("_window.Close();", draft, StringComparison.Ordinal);
+        Assert.DoesNotContain("attachDialogTheme", draft, StringComparison.Ordinal);
+        Assert.DoesNotContain("ThemeHelper", draft, StringComparison.Ordinal);
+        Assert.DoesNotContain(".Password", draft, StringComparison.Ordinal);
+        Assert.DoesNotContain("TryCopyKey", draft, StringComparison.Ordinal);
+        Assert.DoesNotContain("KeyPasswordBox", draft, StringComparison.Ordinal);
 
         var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
         Assert.Contains("States.TryAdd(window, state)", workArea, StringComparison.Ordinal);
@@ -258,6 +285,7 @@ public sealed class EnrollmentVisualContractTests
         "EnrollmentNoticeCard",
         "EnrollmentFactIconPath",
         "EnrollmentDetailBody",
+        "EnrollmentDetailsChevron",
         "EnrollmentDetailsExpander",
         "EnrollmentDetailsHeaderToggle",
         "EnrollmentFooterBar",
@@ -275,6 +303,7 @@ public sealed class EnrollmentVisualContractTests
         var elements = document.Descendants().ToList();
         AssertEnrollmentTextCopy(elements, spec);
         AssertEnrollmentChrome(elements);
+        AssertConsentAccessibleName(spec.Dialog, elements);
         AssertAllFieldControlsAccessible(elements);
         AssertEnrollmentDetailsContract(elements);
         AssertEnrollmentFooterContract(elements);
@@ -391,6 +420,10 @@ public sealed class EnrollmentVisualContractTests
         var hint = expander.Descendants().Single(element => Named(element) == "DetailsOverflowHint");
         Assert.Equal("Scroll for full text", hint.Attribute("Text")?.Value);
         Assert.Equal("Collapsed", hint.Attribute("Visibility")?.Value);
+        Assert.Contains(
+            expander.Descendants(),
+            element => element.Name.LocalName == "Path"
+                && element.Attribute("Style")?.Value == "{StaticResource EnrollmentDetailsChevron}");
         Assert.Contains(
             expander.Descendants(),
             element => element.Name.LocalName == "ItemsControl"
@@ -563,27 +596,80 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains(
             expanderStyle.Descendants(),
             element => element.Name.LocalName == "ContentPresenter" && Named(element) == "ExpandSite");
+
+        AssertStyleSetter(styles, "EnrollmentDetailsChevron", "Data", "{StaticResource Icon.Chevron}");
+        var chevronStyle = FindKeyedElement(styles, "EnrollmentDetailsChevron");
+        var defaultRotate = chevronStyle.Elements()
+            .Where(element => element.Name.LocalName == "Setter"
+                && element.Attribute("Property")?.Value == "RenderTransform")
+            .SelectMany(element => element.Descendants())
+            .Single(element => element.Name.LocalName == "RotateTransform");
+        Assert.Equal("0", defaultRotate.Attribute("Angle")?.Value);
+        var expandedTrigger = chevronStyle.Descendants()
+            .Single(element => element.Name.LocalName == "DataTrigger");
+        Assert.Equal(
+            "{Binding IsExpanded, RelativeSource={RelativeSource AncestorType={x:Type Expander}}}",
+            expandedTrigger.Attribute("Binding")?.Value);
+        Assert.Equal("True", expandedTrigger.Attribute("Value")?.Value);
+        var expandedRotate = expandedTrigger.Descendants()
+            .Single(element => element.Name.LocalName == "RotateTransform");
+        Assert.Equal("180", expandedRotate.Attribute("Angle")?.Value);
     }
 
-    private static void AssertChooserFlowMethods(string flow)
+    private static void AssertProviderListFocusTrigger(XDocument styles)
     {
-        foreach (var (methodName, requestMarker) in new[]
-                 {
-                     ("EnrollCodexFromChooserAsync", "RequestCodexEnrollmentAsync"),
-                     ("EnrollClaudeCodeFromChooserAsync", "EnrollClaudeCodeCoreAsync"),
-                     ("EnrollOpenCodeGoFromChooserAsync", "RequestOpenCodeGoEnrollmentAsync"),
-                     ("EnrollAntigravityFromChooserAsync", "RequestAntigravityEnrollmentAsync"),
-                 })
-        {
-            var body = SettingsContractSyntax.MethodBody(flow, methodName);
-            Assert.Contains("session.GetOrCreate(", body, StringComparison.Ordinal);
-            Assert.Contains("((IEnrollmentDialog)dialog).PrepareForShow();", body, StringComparison.Ordinal);
-            Assert.Contains("dialog.ShowDialog() != true", body, StringComparison.Ordinal);
-            Assert.Contains("ResolveCancelOutcome((IEnrollmentDialog)dialog)", body, StringComparison.Ordinal);
-            Assert.True(
-                body.IndexOf("dialog.ShowDialog() != true", StringComparison.Ordinal) <
-                body.IndexOf(requestMarker, StringComparison.Ordinal));
-        }
+        var rowStyle = FindKeyedElement(styles, "EnrollmentProviderListItem");
+        Assert.Contains(
+            rowStyle.Elements().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("Property")?.Value == "FocusVisualStyle"
+                && setter.Attribute("Value")?.Value == "{x:Null}");
+        var template = rowStyle.Descendants()
+            .Single(element => element.Name.LocalName == "ControlTemplate");
+        var focusTrigger = template.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "MultiDataTrigger"
+                && element.Descendants().Any(setter =>
+                    setter.Name.LocalName == "Setter"
+                    && setter.Attribute("TargetName")?.Value == "FocusOutline"
+                    && setter.Attribute("Property")?.Value == "Visibility"
+                    && setter.Attribute("Value")?.Value == "Visible"));
+        var conditions = focusTrigger.Descendants()
+            .Where(element => element.Name.LocalName == "Condition")
+            .Select(element => element.Attribute("Binding")?.Value ?? string.Empty)
+            .ToArray();
+        Assert.Contains(conditions, binding =>
+            binding.Contains("IsKeyboardFocused", StringComparison.Ordinal)
+            && binding.Contains("RelativeSource={RelativeSource Self}", StringComparison.Ordinal));
+        Assert.Contains(conditions, binding =>
+            binding.Contains("SettingsFocusCues.ShowCues", StringComparison.Ordinal)
+            && binding.Contains("RelativeSource={RelativeSource Self}", StringComparison.Ordinal));
+        Assert.Contains(conditions, binding =>
+            binding.Contains("IsEnabled", StringComparison.Ordinal)
+            && binding.Contains("RelativeSource={RelativeSource Self}", StringComparison.Ordinal));
+        Assert.DoesNotContain(conditions, binding =>
+            binding.Contains("TemplatedParent", StringComparison.Ordinal));
+        var selectedTrigger = template.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Trigger"
+                && element.Attribute("Property")?.Value == "IsSelected"
+                && element.Attribute("Value")?.Value == "True");
+        Assert.Contains(
+            selectedTrigger.Descendants().Where(element => element.Name.LocalName == "Setter"),
+            setter => setter.Attribute("TargetName")?.Value == "FocusOutline"
+                && setter.Attribute("Property")?.Value == "BorderBrush"
+                && setter.Attribute("Value")?.Value == "{DynamicResource Brush.Border.FocusOnSelected}");
+    }
+
+    private static void AssertConsentAccessibleName(
+        string dialogName,
+        List<XElement> elements)
+    {
+        var consent = NamedElement(elements, "ConsentCheckBox");
+        var expected = dialogName == "CodexAccountDialog"
+            ? "{Binding Text, ElementName=ConsentText}"
+            : "{Binding ShortConsent}";
+        Assert.Equal(expected, consent.Attribute("AutomationProperties.Name")?.Value);
+        Assert.NotEqual("Consent", consent.Attribute("AutomationProperties.Name")?.Value);
     }
 
     private static void AssertStyleSetter(

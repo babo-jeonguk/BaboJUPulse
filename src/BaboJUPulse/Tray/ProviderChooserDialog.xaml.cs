@@ -17,7 +17,7 @@ public partial class ProviderChooserDialog : Window
     {
         ArgumentNullException.ThrowIfNull(providers);
         InitializeComponent();
-        DialogWorkArea.Attach(this);
+        DialogWorkArea.AttachCentered(this);
         SettingsFocusCues.Attach(this);
         _catalog = new ProviderChooserCatalog(providers);
         _chrome = new EnrollmentDialogChrome(

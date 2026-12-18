@@ -498,6 +498,10 @@ public sealed class DialogVisualContractTests
         var hint = expander.Descendants().Single(element => Named(element) == "DetailsOverflowHint");
         Assert.Equal("Scroll for full text", hint.Attribute("Text")?.Value);
         Assert.Equal("Collapsed", hint.Attribute("Visibility")?.Value);
+        Assert.Contains(
+            expander.Descendants(),
+            element => element.Name.LocalName == "Path"
+                && element.Attribute("Style")?.Value == "{StaticResource EnrollmentDetailsChevron}");
         var toolTips = document.Descendants().Where(element => element.Name.LocalName == "ToolTip").ToArray();
         Assert.NotEmpty(toolTips);
         Assert.All(toolTips, toolTip => Assert.Equal("{StaticResource SettingsToolTip}", toolTip.Attribute("Style")?.Value));
@@ -577,10 +581,58 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void EveryDialogCodeBehindAttachesDialogWorkAreaOnce()
     {
+        var centeredDialogs = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ProviderChooserDialog",
+            "CodexAccountDialog",
+            "ClaudeCodeAccountDialog",
+            "OpenCodeGoAccountDialog",
+            "AntigravityAccountDialog",
+        };
         foreach (var dialogName in DialogNames)
         {
             var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml.cs");
-            Assert.Equal(1, CountOccurrences(source, "DialogWorkArea.Attach(this);"));
+            if (centeredDialogs.Contains(dialogName))
+            {
+                Assert.Equal(1, CountOccurrences(source, "DialogWorkArea.AttachCentered(this);"));
+                Assert.Equal(0, CountOccurrences(source, "DialogWorkArea.Attach(this);"));
+            }
+            else
+            {
+                Assert.Equal(1, CountOccurrences(source, "DialogWorkArea.Attach(this);"));
+                Assert.Equal(0, CountOccurrences(source, "DialogWorkArea.AttachCentered(this);"));
+            }
+        }
+    }
+
+    [Fact]
+    public void SettingsRemainsClampOnlyWhileAddAccountDialogsOptInToCentering()
+    {
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
+        Assert.Contains(
+            "internal static void Attach(Window window) => AttachCore(window, centerOnOwnerMonitor: false);",
+            workArea,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "internal static void AttachCentered(Window window) => AttachCore(window, centerOnOwnerMonitor: true);",
+            workArea,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("WindowStartupLocation", workArea, StringComparison.Ordinal);
+        Assert.Contains(
+            "if (state.Center)",
+            workArea,
+            StringComparison.Ordinal);
+
+        var settings = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml.cs");
+        Assert.Contains("DialogWorkArea.Attach(this);", settings, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogWorkArea.AttachCentered", settings, StringComparison.Ordinal);
+        foreach (var dialogName in DialogNames.Where(name => name != "SettingsDialog"))
+        {
+            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml.cs");
+            var centered = dialogName is "ProviderChooserDialog" or "CodexAccountDialog"
+                or "ClaudeCodeAccountDialog" or "OpenCodeGoAccountDialog" or "AntigravityAccountDialog";
+            Assert.Equal(centered ? 0 : 1, CountOccurrences(source, "DialogWorkArea.Attach(this);"));
+            Assert.Equal(centered ? 1 : 0, CountOccurrences(source, "DialogWorkArea.AttachCentered(this);"));
         }
     }
 
@@ -593,7 +645,7 @@ public sealed class DialogVisualContractTests
         foreach (var hostName in new[]
                  {
                      "AccountUiController",
-                     "AccountAddFlow",
+                     "AccountAddFlowHost",
                      "ProviderEnrollmentFlow",
                      "SettingsDialogRunCoordinator",
                      "SettingsDiscardPromptHost",

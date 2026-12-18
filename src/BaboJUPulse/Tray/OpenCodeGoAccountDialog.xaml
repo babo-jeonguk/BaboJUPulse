@@ -146,7 +146,7 @@
             <Border Style="{StaticResource SettingsAlertCard}" Margin="0,12,0,0">
               <CheckBox x:Name="ConsentCheckBox"
                         Style="{StaticResource PulseCheckBox}"
-                        AutomationProperties.Name="Consent">
+                        AutomationProperties.Name="{Binding ShortConsent}">
                 <TextBlock Text="{Binding ShortConsent}"
                            TextWrapping="Wrap"
                            FontSize="13" />
@@ -258,6 +258,7 @@
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource Brush.Text.Secondary}"
                                VerticalAlignment="Center" />
+                    <Path Style="{StaticResource EnrollmentDetailsChevron}" />
                   </StackPanel>
                 </Expander.Header>
                 <Border Style="{StaticResource EnrollmentDisclosurePanel}">

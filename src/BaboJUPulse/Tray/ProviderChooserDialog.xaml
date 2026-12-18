@@ -230,6 +230,7 @@
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource Brush.Text.Secondary}"
                                VerticalAlignment="Center" />
+                    <Path Style="{StaticResource EnrollmentDetailsChevron}" />
                   </StackPanel>
                 </Expander.Header>
                 <Border Style="{StaticResource EnrollmentDisclosurePanel}">

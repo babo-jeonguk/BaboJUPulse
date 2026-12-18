@@ -20,7 +20,7 @@ public partial class CodexAccountDialog : Window, IEnrollmentDialog
     public CodexAccountDialog(bool isRebind, bool allowBack = false)
     {
         InitializeComponent();
-        DialogWorkArea.Attach(this);
+        DialogWorkArea.AttachCentered(this);
         SettingsFocusCues.Attach(this);
         ApplyPresentation(isRebind);
         _controller = CreateController(isRebind, allowBack);

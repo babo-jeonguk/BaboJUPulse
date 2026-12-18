@@ -230,46 +230,6 @@ public sealed class EnrollmentPresentationTests
         Assert.True(rebind.CanConfirm);
     }
 
-    [Fact]
-    public void SessionStatePreservesProviderAcrossBackAndGuardsFinishedTransitions()
-    {
-        var state = new AddAccountSessionState();
-        Assert.False(state.IsActive);
-        state.Start();
-        Assert.True(state.IsChoosing);
-        Assert.True(state.IsActive);
-        Assert.False(state.Continue(default));
-        Assert.True(state.Continue(Claude));
-        Assert.True(state.IsEnrolling);
-        Assert.Equal(Claude, state.SelectedProvider);
-        Assert.False(state.Continue(Codex));
-        Assert.True(state.Complete());
-        Assert.False(state.IsActive);
-        Assert.Equal(AddAccountStep.Completed, state.Step);
-        Assert.False(state.Back());
-        Assert.False(state.Cancel());
-
-        var backed = new AddAccountSessionState();
-        backed.Start();
-        Assert.True(backed.Continue(Claude));
-        Assert.True(backed.Back());
-        Assert.True(backed.IsChoosing);
-        Assert.Equal(Claude, backed.SelectedProvider);
-
-        var options = EnrollmentPresentation.Project(
-        [
-            new ProviderEnrollmentChoice(Codex, "Codex", "detail"),
-            new ProviderEnrollmentChoice(Claude, "Claude Code", "detail"),
-        ]);
-        Assert.Equal(1, backed.ResolveChooserIndex(options));
-        Assert.True(backed.Continue(Codex));
-        Assert.True(backed.Cancel());
-        Assert.Equal(AddAccountStep.Canceled, backed.Step);
-        Assert.False(backed.IsActive);
-        Assert.False(backed.Continue(OpenCode));
-        Assert.False(backed.Cancel());
-    }
-
     private static void AssertNotice(
         ProviderEnrollmentPresentation presentation,
         string displayName,

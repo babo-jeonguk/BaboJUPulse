@@ -8,20 +8,24 @@ namespace BaboJUPulse.Tray;
 /// <summary>
 /// Keeps a secondary tray dialog inside the selected monitor work area. The computed
 /// bounds use the same DIP conversion as the **Tray Popup** so mixed-DPI monitors and
-/// negative origins behave consistently. Dialogs that declare
-/// <see cref="WindowStartupLocation.CenterScreen"/> are centered on the original tray
-/// owner's monitor work area for each show, while later DPI changes only clamp them.
+/// negative origins behave consistently. Ordinary <see cref="Attach"/> callers are
+/// clamp-only; <see cref="AttachCentered"/> explicitly opts a dialog into centering on
+/// the original tray owner's monitor work area for each show, while later DPI changes
+/// only clamp it.
 /// </summary>
 internal static class DialogWorkArea
 {
     private const double UnboundedDesiredHeight = 1_000_000;
     private static readonly ConditionalWeakTable<Window, PlacementState> States = new();
 
-    internal static void Attach(Window window)
+    internal static void Attach(Window window) => AttachCore(window, centerOnOwnerMonitor: false);
+
+    internal static void AttachCentered(Window window) => AttachCore(window, centerOnOwnerMonitor: true);
+
+    private static void AttachCore(Window window, bool centerOnOwnerMonitor)
     {
         ArgumentNullException.ThrowIfNull(window);
-        var state = new PlacementState(
-            window.WindowStartupLocation == WindowStartupLocation.CenterScreen);
+        var state = new PlacementState(centerOnOwnerMonitor);
         if (!States.TryAdd(window, state))
         {
             return;
@@ -30,8 +34,11 @@ internal static class DialogWorkArea
         window.SourceInitialized += (_, _) => OnSourceInitialized(window, state);
         window.Loaded += (_, _) => OnLoaded(window, state);
         window.DpiChanged += (_, _) => OnDpiChanged(window, state);
-        window.IsVisibleChanged += (_, _) => OnVisibleChanged(window, state);
-        window.SizeChanged += (_, _) => OnSizeChanged(window, state);
+        if (state.Center)
+        {
+            window.IsVisibleChanged += (_, _) => OnVisibleChanged(window, state);
+            window.SizeChanged += (_, _) => OnSizeChanged(window, state);
+        }
     }
 
     private static void OnSourceInitialized(Window window, PlacementState state)

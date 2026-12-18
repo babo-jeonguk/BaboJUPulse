@@ -12,7 +12,7 @@ public partial class ClaudeCodeAccountDialog : Window, IEnrollmentDialog
     public ClaudeCodeAccountDialog(bool allowBack = false)
     {
         InitializeComponent();
-        DialogWorkArea.Attach(this);
+        DialogWorkArea.AttachCentered(this);
         SettingsFocusCues.Attach(this);
         ApplyPresentation();
         _controller = CreateController(allowBack);

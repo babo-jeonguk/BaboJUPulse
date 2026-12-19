@@ -67,6 +67,12 @@ internal sealed class WindowsEnrollmentDiscoverySource : IEnrollmentDiscoverySou
             var segments = remainder.Split(
                 ['\\', '/'],
                 StringSplitOptions.RemoveEmptyEntries);
+            if (path.Length > EnrollmentPathDiscovery.MaximumPathLength ||
+                segments.Length > EnrollmentPathDiscovery.MaximumPathComponents)
+            {
+                return EnrollmentDiscoveryPathStatus.Missing;
+            }
+
             var current = root.EndsWith('\\') ? root : root + '\\';
             var attributes = File.GetAttributes(current);
             if ((attributes & FileAttributes.ReparsePoint) != 0 &&

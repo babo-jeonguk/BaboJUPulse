@@ -208,6 +208,30 @@ public sealed class EnrollmentPathDiscoveryTests
     }
 
     [Fact]
+    public async Task PathComponentBoundRejectsOverlongNestedEntries()
+    {
+        var deep = @"C:\" + string.Join(
+            '\\',
+            Enumerable.Range(0, EnrollmentPathDiscovery.MaximumPathComponents + 1).Select(index => $"d{index}"));
+        var source = new FakeDiscoverySource
+        {
+            CurrentDirectory = @"C:\Work",
+        };
+        source.SetEnvironment("PATH", deep);
+        source.AddDirectory(deep);
+        source.AddFile(deep + @"\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Empty(result.Candidates);
+        Assert.True(result.IsComplete);
+        Assert.Empty(source.Inspections);
+    }
+
+    [Fact]
     public async Task ClaudeUsesExplicitConfigDirectoryOrDefaultProfileWithoutReadingContents()
     {
         var defaultSource = new FakeDiscoverySource

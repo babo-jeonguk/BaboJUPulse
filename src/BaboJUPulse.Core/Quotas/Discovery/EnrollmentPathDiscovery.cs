@@ -35,6 +35,7 @@ public static class EnrollmentPathDiscovery
     public const int MaximumPathEntries = 64;
     public const int MaximumCandidates = 8;
     public const int MaximumPathLength = 32767;
+    public const int MaximumPathComponents = 64;
     public const string PathVariable = "PATH";
     public const string ClaudeConfigDirectoryVariable = "CLAUDE_CONFIG_DIR";
     public const string UserProfileVariable = "USERPROFILE";
@@ -319,6 +320,11 @@ public static class EnrollmentPathDiscovery
         }
 
         var segments = trimmed.Split('\\');
+        if (segments.Length > MaximumPathComponents)
+        {
+            return false;
+        }
+
         foreach (var segment in segments)
         {
             if (!IsValidLocalSegment(segment))

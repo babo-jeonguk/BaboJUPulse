@@ -141,10 +141,10 @@ public static class EnrollmentPresentation
                     "BaboJUPulse starts the selected Codex executable as a short-lived local app-server and reads only the signed-in account and rate-limit snapshots. Starting it can contact OpenAI through your existing Codex login. No token, email, user ID, workspace ID, or raw provider response is stored. Only an alias, the selected paths, and a keyed fingerprint are kept locally. Protection is at the Windows user boundary: same-user malware, administrators, and profile backups or sync tools are outside it."),
                 new EnrollmentDetailBlock(
                     "Executable",
-                    "Select a Windows-native codex.exe. WSL and shell entry points are not supported."),
+                    "Select a Windows-native codex.exe. Add account can offer one local PATH candidate named codex.exe for confirmation, or list multiple detected paths for explicit choice; missing, ambiguous, or failed discovery stays manual with Browse. WSL and shell entry points are not supported."),
                 new EnrollmentDetailBlock(
                     "Codex home",
-                    "Leave blank only for the first Codex account using the normal Windows configuration. Additional accounts require a distinct existing home. Do not create or copy homes automatically."),
+                    "Leave blank only for the first Codex account using the normal Windows configuration. Additional accounts require a distinct existing home. Codex home is independent of executable discovery and is never filled automatically. Do not create or copy homes automatically."),
             ],
             facts:
             [
@@ -177,7 +177,7 @@ public static class EnrollmentPresentation
                     "A Claude Code configuration directory is a local context, not a verified subscription. Distinct directories are not proof of distinct subscriptions. A project or managed statusLine setting, a copied command, a broadcast wrapper, shared credentials, or a same-directory login change can defeat the intended routing. BaboJUPulse cannot verify which directory produced a snapshot."),
                 new EnrollmentDetailBlock(
                     "Directory",
-                    "Select an existing directory that you launch Claude Code with through CLAUDE_CONFIG_DIR. Use a distinct existing directory for each account. BaboJUPulse does not read its settings, credentials, or contents."),
+                    "Select an existing directory that you launch Claude Code with through CLAUDE_CONFIG_DIR. Use a distinct existing directory for each account. Add account may offer the default .claude directory or an explicit CLAUDE_CONFIG_DIR from local metadata only, without reading its contents; missing, ambiguous, or failed discovery stays manual with Browse. BaboJUPulse does not read its settings, credentials, or contents."),
                 new EnrollmentDetailBlock(
                     "Account alias",
                     "Use a label you recognize, for example the subscription you intend to forward. It is not verified identity."),
@@ -249,7 +249,7 @@ public static class EnrollmentPresentation
                     "This is an explicitly unverified current CLI sign-in, not a verified subscription identity. BaboJUPulse reads quota only when you use Refresh and confirm the context. It does not poll, make model requests, read credentials or transcripts, install, update, or sign in. The alias is only a label."),
                 new EnrollmentDetailBlock(
                     "Executable",
-                    "Select a signed Windows x64 Antigravity executable named antigravity.exe or agy.exe. Enrollment inspects it without running it and requires a trusted Google signature. Command scripts, shims, untrusted or unreadable metadata, and other filenames are rejected. If the file changes, remove and re-enroll to approve the replacement."),
+                    "Select a signed Windows x64 Antigravity executable named antigravity.exe or agy.exe. Add account can offer local PATH candidates; one unique path is prefilled for your confirmation, multiple paths require an explicit choice, and missing or failed discovery stays manual with Browse. Enrollment inspects the selected file without running it and requires a trusted Google signature. Command scripts, shims, untrusted or unreadable metadata, and other filenames are rejected. If the file changes, remove and re-enroll to approve the replacement."),
             ],
             facts:
             [

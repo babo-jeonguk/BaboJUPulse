@@ -72,6 +72,8 @@ public sealed class EnrollmentPresentationTests
         Assert.Equal(string.Empty, codex.ChooserDetailsIntro);
         Assert.Contains("Protection is at the Windows user boundary", DetailsText(codex), StringComparison.Ordinal);
         Assert.Contains("Leave blank only for the first Codex account", DetailsText(codex), StringComparison.Ordinal);
+        Assert.Contains("Codex home is independent of executable discovery", DetailsText(codex), StringComparison.Ordinal);
+        Assert.Contains("local PATH candidate named codex.exe", DetailsText(codex), StringComparison.Ordinal);
         Assert.Equal(
             "I consent to start the selected Codex app server and read quota for this account.",
             codex.FullConsent);
@@ -83,6 +85,8 @@ public sealed class EnrollmentPresentationTests
         Assert.Contains("Distinct directories are not proof of distinct subscriptions", DetailsText(claude), StringComparison.Ordinal);
         Assert.Contains("An older Claude Code account enrolled before configuration directories were supported", DetailsText(claude), StringComparison.Ordinal);
         Assert.Contains("must remove and re-enroll before switching accounts or contexts", claude.FullConsent, StringComparison.Ordinal);
+        Assert.Contains("explicit CLAUDE_CONFIG_DIR", DetailsText(claude), StringComparison.Ordinal);
+        Assert.Contains("without reading its contents", DetailsText(claude), StringComparison.Ordinal);
 
         var openCode = EnrollmentPresentation.Describe(OpenCode, "OpenCode Go", "detail");
         Assert.Equal(
@@ -100,6 +104,8 @@ public sealed class EnrollmentPresentationTests
         Assert.Contains("antigravity.exe or agy.exe", DetailsText(antigravity), StringComparison.Ordinal);
         Assert.Contains("trusted Google signature", DetailsText(antigravity), StringComparison.Ordinal);
         Assert.Contains("remove and re-enroll to approve the replacement", DetailsText(antigravity), StringComparison.Ordinal);
+        Assert.Contains("multiple paths require an explicit choice", DetailsText(antigravity), StringComparison.Ordinal);
+        Assert.Contains("missing or failed discovery stays manual with Browse", DetailsText(antigravity), StringComparison.Ordinal);
         Assert.Contains("close existing Antigravity sessions before each refresh", antigravity.FullConsent, StringComparison.Ordinal);
         Assert.Contains("remove and re-enroll after changing the CLI login or replacing the executable", antigravity.FullConsent, StringComparison.Ordinal);
         Assert.DoesNotContain("1.5.27", DetailsText(antigravity), StringComparison.Ordinal);

@@ -24,6 +24,13 @@ public partial class CodexAccountDialog : Window, IEnrollmentDialog
         SettingsFocusCues.Attach(this);
         ApplyPresentation(isRebind);
         _controller = CreateController(isRebind, allowBack);
+        _controller.AttachCodexDiscovery(
+            this,
+            ExecutablePathTextBox,
+            CandidatePanel,
+            CandidateComboBox,
+            ConsentCheckBox,
+            allowBack && !isRebind);
     }
 
     EnrollmentExit IEnrollmentDialog.Exit => _controller.Exit;
@@ -119,7 +126,7 @@ public partial class CodexAccountDialog : Window, IEnrollmentDialog
 
         if (dialog.ShowDialog(this) == true)
         {
-            ExecutablePathTextBox.Text = dialog.FileName;
+            _controller.SetDiscoveryTargetFromBrowse(dialog.FileName);
         }
     }
 

@@ -48,6 +48,7 @@ internal sealed class EnrollmentDialogController
     private readonly bool _isRebind;
     private readonly bool _allowBack;
     private readonly Func<bool> _hasRequiredFields;
+    private EnrollmentDiscoveryView? _discovery;
     private readonly List<TextBox> _textBoxes = [];
     private readonly List<PasswordBox> _passwordBoxes = [];
     private readonly List<CheckBox> _consentBoxes = [];
@@ -87,11 +88,60 @@ internal sealed class EnrollmentDialogController
 
     internal EnrollmentExit Exit => _exit;
 
+    internal void AttachCodexDiscovery(
+        Window window,
+        TextBox targetTextBox,
+        FrameworkElement candidatePanel,
+        ComboBox candidateComboBox,
+        CheckBox consentCheckBox,
+        bool enableDiscovery) =>
+        _discovery = EnrollmentDiscoveryView.ForCodex(
+            window,
+            targetTextBox,
+            candidatePanel,
+            candidateComboBox,
+            consentCheckBox,
+            enableDiscovery);
+
+    internal void AttachClaudeCodeDiscovery(
+        Window window,
+        TextBox targetTextBox,
+        FrameworkElement candidatePanel,
+        ComboBox candidateComboBox,
+        CheckBox consentCheckBox,
+        bool enableDiscovery) =>
+        _discovery = EnrollmentDiscoveryView.ForClaudeCode(
+            window,
+            targetTextBox,
+            candidatePanel,
+            candidateComboBox,
+            consentCheckBox,
+            enableDiscovery);
+
+    internal void AttachAntigravityDiscovery(
+        Window window,
+        TextBox targetTextBox,
+        FrameworkElement candidatePanel,
+        ComboBox candidateComboBox,
+        CheckBox consentCheckBox,
+        bool enableDiscovery) =>
+        _discovery = EnrollmentDiscoveryView.ForAntigravity(
+            window,
+            targetTextBox,
+            candidatePanel,
+            candidateComboBox,
+            consentCheckBox,
+            enableDiscovery);
+
+    internal void SetDiscoveryTargetFromBrowse(string? path) =>
+        _discovery?.SetTargetFromBrowse(path);
+
     internal void PrepareForShow()
     {
         _exit = EnrollmentExit.Cancel;
         ClearError();
         UpdateFooterState();
+        _discovery?.PrepareForShow();
     }
 
     internal void AttachText(TextBox textBox)
@@ -183,6 +233,7 @@ internal sealed class EnrollmentDialogController
 
     internal void Confirm()
     {
+        _discovery?.CancelDiscovery();
         _exit = EnrollmentExit.Confirm;
         _controls.Window.DialogResult = true;
     }
@@ -194,6 +245,7 @@ internal sealed class EnrollmentDialogController
             return;
         }
 
+        _discovery?.CancelDiscovery();
         ClearError();
         UpdateFooterState();
         _exit = EnrollmentExit.Back;
@@ -202,6 +254,7 @@ internal sealed class EnrollmentDialogController
 
     internal void Cancel()
     {
+        _discovery?.CancelDiscovery();
         _exit = EnrollmentExit.Cancel;
         if (_controls.Window.IsVisible)
         {
@@ -240,6 +293,8 @@ internal sealed class EnrollmentDialogController
 
     private void OnWindowClosed(object? sender, EventArgs e)
     {
+        _discovery?.CancelDiscovery();
+        _discovery = null;
         _window.Closed -= OnWindowClosed;
         Detach();
     }

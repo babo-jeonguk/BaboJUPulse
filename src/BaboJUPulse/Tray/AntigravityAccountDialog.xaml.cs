@@ -16,6 +16,13 @@ public partial class AntigravityAccountDialog : Window, IEnrollmentDialog
         SettingsFocusCues.Attach(this);
         ApplyPresentation();
         _controller = CreateController(allowBack);
+        _controller.AttachAntigravityDiscovery(
+            this,
+            ExecutablePathTextBox,
+            CandidatePanel,
+            CandidateComboBox,
+            ConsentCheckBox,
+            allowBack);
     }
 
     EnrollmentExit IEnrollmentDialog.Exit => _controller.Exit;
@@ -80,7 +87,7 @@ public partial class AntigravityAccountDialog : Window, IEnrollmentDialog
         };
         if (dialog.ShowDialog(this) == true)
         {
-            ExecutablePathTextBox.Text = dialog.FileName;
+            _controller.SetDiscoveryTargetFromBrowse(dialog.FileName);
         }
     }
 

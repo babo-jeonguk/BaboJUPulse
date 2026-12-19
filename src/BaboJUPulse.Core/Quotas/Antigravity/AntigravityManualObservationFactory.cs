@@ -12,7 +12,7 @@ internal static class AntigravityManualObservationFactory
     internal static QuotaObservation Create(
         QuotaAccount account,
         IReadOnlyList<AntigravityManualWindow> windows,
-        string version,
+        string? version,
         DateTimeOffset acquiredAt)
     {
         var mapped = new List<QuotaWindow>(windows.Count);

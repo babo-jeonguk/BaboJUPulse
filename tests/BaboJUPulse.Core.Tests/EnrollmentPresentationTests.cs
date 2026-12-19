@@ -97,9 +97,12 @@ public sealed class EnrollmentPresentationTests
         Assert.Equal(
             "BaboJUPulse cannot verify which subscription or account produced these values for this CLI sign-in.",
             antigravity.DetailsIntro);
-        Assert.Contains("Command scripts, shims, and other executables are rejected", DetailsText(antigravity), StringComparison.Ordinal);
+        Assert.Contains("antigravity.exe or agy.exe", DetailsText(antigravity), StringComparison.Ordinal);
+        Assert.Contains("trusted Google signature", DetailsText(antigravity), StringComparison.Ordinal);
+        Assert.Contains("remove and re-enroll to approve the replacement", DetailsText(antigravity), StringComparison.Ordinal);
         Assert.Contains("close existing Antigravity sessions before each refresh", antigravity.FullConsent, StringComparison.Ordinal);
-        Assert.Contains("remove and re-enroll after changing the CLI login", antigravity.FullConsent, StringComparison.Ordinal);
+        Assert.Contains("remove and re-enroll after changing the CLI login or replacing the executable", antigravity.FullConsent, StringComparison.Ordinal);
+        Assert.DoesNotContain("1.5.27", DetailsText(antigravity), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -7,75 +7,64 @@ namespace BaboJUPulse.Antigravity.NativeTests;
 public sealed class WindowsAntigravityCliExecutableProbeTests
 {
     private const string ExecutablePath = @"C:\Antigravity\antigravity.exe";
-    private const string WrongDigest =
-        "0000000000000000000000000000000000000000000000000000000000000000";
+    private const string Digest =
+        "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     private const string ChildName = "BaboJUPulse.Antigravity.TestChild";
     private static readonly WindowsAntigravityCliExecutableProbe.VersionMetadata AbsentVersion =
         new(IsReadable: true, Value: null);
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("1.5.24")]
+    [InlineData("9.9.9-custom")]
+    public void TrustedNativeImageAcceptsUnknownAbsentOrAnyVersionMetadata(string? observedVersion)
+    {
+        var check = Evaluate(
+            WindowsAntigravityCliExecutableProbe.ImageInspection.NativeAmd64,
+            AntigravityCliRejection.None,
+            new WindowsAntigravityCliExecutableProbe.VersionMetadata(
+                IsReadable: true,
+                observedVersion),
+            Digest);
+
+        Assert.True(check.IsAccepted);
+        Assert.Equal(observedVersion, check.ObservedVersion);
+        Assert.Equal(Digest, check.Sha256);
+    }
+
     [Fact]
-    public void AbsentVersionResourceWithExactOfficialDigestUsesThePinnedRelease()
+    public void UnreadableVersionMetadataDoesNotBlockATrustedNativeImage()
+    {
+        var check = Evaluate(
+            WindowsAntigravityCliExecutableProbe.ImageInspection.NativeAmd64,
+            AntigravityCliRejection.None,
+            new WindowsAntigravityCliExecutableProbe.VersionMetadata(
+                IsReadable: false,
+                Value: "9.9.9"),
+            Digest);
+
+        Assert.True(check.IsAccepted);
+        Assert.Null(check.ObservedVersion);
+    }
+
+    [Fact]
+    public void ArbitraryFileDigestIsAcceptedForTheSelectionWithoutReleaseCatalog()
     {
         var check = Evaluate(
             WindowsAntigravityCliExecutableProbe.ImageInspection.NativeAmd64,
             AntigravityCliRejection.None,
             AbsentVersion,
-            AntigravityManualCliConfiguration.OfficialExecutableSha256);
+            Digest);
 
         Assert.True(check.IsAccepted);
-        Assert.Equal(
-            AntigravityManualCliConfiguration.SupportedVersion,
-            check.ReleaseVersion);
-        Assert.Equal(
-            AntigravityManualCliConfiguration.OfficialExecutableSha256,
-            check.Sha256);
-    }
-
-    [Fact]
-    public void AbsentVersionResourceWithAnUnknownDigestIsRejected()
-    {
-        Assert.Equal(
-            AntigravityCliRejection.DigestChanged,
-            Evaluate(
-                WindowsAntigravityCliExecutableProbe.ImageInspection.NativeAmd64,
-                AntigravityCliRejection.None,
-                AbsentVersion,
-                WrongDigest).Rejection);
-    }
-
-    [Fact]
-    public void MatchingVersionResourceWithAnUnknownDigestIsRejected()
-    {
-        Assert.Equal(
-            AntigravityCliRejection.DigestChanged,
-            Evaluate(
-                WindowsAntigravityCliExecutableProbe.ImageInspection.NativeAmd64,
-                AntigravityCliRejection.None,
-                new WindowsAntigravityCliExecutableProbe.VersionMetadata(
-                    IsReadable: true,
-                    AntigravityManualCliConfiguration.SupportedVersion),
-                WrongDigest).Rejection);
-    }
-
-    [Fact]
-    public void ContradictoryVersionResourceFailsClosedEvenForTheOfficialDigest()
-    {
-        Assert.Equal(
-            AntigravityCliRejection.VersionUnsupported,
-            Evaluate(
-                WindowsAntigravityCliExecutableProbe.ImageInspection.NativeAmd64,
-                AntigravityCliRejection.None,
-                new WindowsAntigravityCliExecutableProbe.VersionMetadata(
-                    IsReadable: true,
-                    "1.5.24"),
-                AntigravityManualCliConfiguration.OfficialExecutableSha256).Rejection);
+        Assert.Equal(Digest, check.Sha256);
     }
 
     [Theory]
     [InlineData(AntigravityCliRejection.SignatureInvalid)]
     [InlineData(AntigravityCliRejection.PublisherUntrusted)]
     [InlineData(AntigravityCliRejection.MetadataUnavailable)]
-    public void UntrustedSignatureOrSignerMetadataIsRejectedForTheOfficialDigest(
+    public void UntrustedSignatureOrSignerMetadataIsRejected(
         AntigravityCliRejection signatureRejection)
     {
         Assert.Equal(
@@ -84,11 +73,11 @@ public sealed class WindowsAntigravityCliExecutableProbeTests
                 WindowsAntigravityCliExecutableProbe.ImageInspection.NativeAmd64,
                 signatureRejection,
                 AbsentVersion,
-                AntigravityManualCliConfiguration.OfficialExecutableSha256).Rejection);
+                Digest).Rejection);
     }
 
     [Fact]
-    public void NonAmd64OrUnreadableImageIsRejectedForTheOfficialDigest()
+    public void NonAmd64OrUnreadableImageIsRejected()
     {
         var cases = new[]
         {
@@ -111,26 +100,12 @@ public sealed class WindowsAntigravityCliExecutableProbeTests
                     image,
                     AntigravityCliRejection.None,
                     AbsentVersion,
-                    AntigravityManualCliConfiguration.OfficialExecutableSha256).Rejection);
+                    Digest).Rejection);
         }
     }
 
     [Fact]
-    public void UnreadableVersionMetadataIsRejectedForTheOfficialDigest()
-    {
-        Assert.Equal(
-            AntigravityCliRejection.MetadataUnavailable,
-            Evaluate(
-                WindowsAntigravityCliExecutableProbe.ImageInspection.NativeAmd64,
-                AntigravityCliRejection.None,
-                new WindowsAntigravityCliExecutableProbe.VersionMetadata(
-                    IsReadable: false,
-                    Value: null),
-                AntigravityManualCliConfiguration.OfficialExecutableSha256).Rejection);
-    }
-
-    [Fact]
-    public void UnreadableDigestIsRejected()
+    public void UnreadableOrMalformedDigestIsRejected()
     {
         Assert.Equal(
             AntigravityCliRejection.MetadataUnavailable,
@@ -139,6 +114,13 @@ public sealed class WindowsAntigravityCliExecutableProbeTests
                 AntigravityCliRejection.None,
                 AbsentVersion,
                 sha256: null).Rejection);
+        Assert.Equal(
+            AntigravityCliRejection.MetadataUnavailable,
+            Evaluate(
+                WindowsAntigravityCliExecutableProbe.ImageInspection.NativeAmd64,
+                AntigravityCliRejection.None,
+                AbsentVersion,
+                sha256: "not-a-digest").Rejection);
     }
 
     [Fact]

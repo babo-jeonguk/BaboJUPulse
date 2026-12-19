@@ -249,17 +249,17 @@ public static class EnrollmentPresentation
                     "This is an explicitly unverified current CLI sign-in, not a verified subscription identity. BaboJUPulse reads quota only when you use Refresh and confirm the context. It does not poll, make model requests, read credentials or transcripts, install, update, or sign in. The alias is only a label."),
                 new EnrollmentDetailBlock(
                     "Executable",
-                    "Select the official signed Windows x64 Antigravity executable (the 1.5.27 release asset contains antigravity.exe). Command scripts, shims, and other executables are rejected without running them."),
+                    "Select a signed Windows x64 Antigravity executable named antigravity.exe or agy.exe. Enrollment inspects it without running it and requires a trusted Google signature. Command scripts, shims, untrusted or unreadable metadata, and other filenames are rejected. If the file changes, remove and re-enroll to approve the replacement."),
             ],
             facts:
             [
-                new EnrollmentFact("EnrollmentIcon.Executable", "Official signed Windows x64 executable"),
+                new EnrollmentFact("EnrollmentIcon.Executable", "Signed Windows x64 executable"),
                 new EnrollmentFact("EnrollmentIcon.SignIn", "Current CLI sign-in"),
                 new EnrollmentFact("EnrollmentIcon.CloseSessions", "Close sessions before Refresh"),
                 new EnrollmentFact("Icon.Refresh", "Confirm each manual Refresh"),
             ],
             shortConsent: "I consent to inspect this executable and one fixed-argument run only after each Refresh confirmation.",
-            fullConsent: "I consent to inspect this executable and, only after an explicit Refresh and confirmation, run it once with fixed arguments. I understand that the current CLI sign-in is unverified, that I must close existing Antigravity sessions before each refresh, and that I must remove and re-enroll after changing the CLI login.");
+            fullConsent: "I consent to inspect this executable and, only after an explicit Refresh and confirmation, run it once with fixed arguments. I understand that the current CLI sign-in is unverified, that I must close existing Antigravity sessions before each refresh, and that I must remove and re-enroll after changing the CLI login or replacing the executable.");
 
     private static ProviderEnrollmentPresentation CreateFallback(
         ProviderId providerId,

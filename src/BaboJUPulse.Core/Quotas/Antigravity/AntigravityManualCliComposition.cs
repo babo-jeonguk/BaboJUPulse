@@ -4,7 +4,7 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 
 /// <summary>
 /// The manual Antigravity CLI composition. It owns the explicit executable selection,
-/// non-executing trust gate, publisher/version support boundary, and manual adapter
+/// non-executing trust gate, per-selection digest approval, and manual adapter
 /// construction. A legacy passive record never reaches this type.
 /// </summary>
 internal sealed class AntigravityManualCliComposition
@@ -38,7 +38,8 @@ internal sealed class AntigravityManualCliComposition
             !AntigravityManualCliConfiguration.TryReadManualEnrollmentSettings(
                 request.ProviderSettings,
                 out var executablePath) ||
-            AntigravityManualCliConfiguration.IsRejectedExtension(executablePath))
+            AntigravityManualCliConfiguration.IsRejectedExtension(executablePath) ||
+            !AntigravityManualCliConfiguration.IsExpectedExecutableName(executablePath))
         {
             return Rejected();
         }
@@ -46,12 +47,7 @@ internal sealed class AntigravityManualCliComposition
         var check = _probe.Inspect(executablePath);
         if (!check.IsAccepted ||
             check.CanonicalPath is not { } canonicalPath ||
-            check.ReleaseVersion is not { } version ||
             check.Sha256 is not { } sha256 ||
-            !string.Equals(
-                version,
-                AntigravityManualCliConfiguration.SupportedVersion,
-                StringComparison.Ordinal) ||
             !AntigravityManualCliConfiguration.IsValidSha256(sha256))
         {
             return Rejected();
@@ -60,7 +56,7 @@ internal sealed class AntigravityManualCliComposition
         return QuotaEnrollmentResult.Success(new QuotaEnrollment(
             AntigravityQuotaProvider.AntigravityProviderId,
             QuotaAuthorizationKind.DelegatedProviderLogin,
-            new QuotaSource("Antigravity CLI usage", version, QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Antigravity CLI usage", check.ObservedVersion, QuotaDeliveryMode.OnDemand),
             QuotaBindingMaterial.FromStableParts(
                 BindingDomain,
                 canonicalPath,
@@ -82,12 +78,7 @@ internal sealed class AntigravityManualCliComposition
             !AntigravityManualCliConfiguration.TryReadManualSettings(
                 configuration.ProviderSettings,
                 out var executablePath,
-                out var sha256,
-                out var version) ||
-            !string.Equals(
-                version,
-                AntigravityManualCliConfiguration.SupportedVersion,
-                StringComparison.Ordinal))
+                out var sha256))
         {
             throw new ArgumentException(
                 "The saved Antigravity manual CLI configuration is invalid.",
@@ -96,8 +87,7 @@ internal sealed class AntigravityManualCliComposition
 
         return new AntigravityManualQuotaProvider(
             executablePath,
-            version,
-            new AntigravityManualExecutableGate(executablePath, sha256, version, _probe),
+            new AntigravityManualExecutableGate(executablePath, sha256, _probe),
             _preflight,
             _runner,
             _timeProvider);

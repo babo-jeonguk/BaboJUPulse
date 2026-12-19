@@ -44,10 +44,38 @@ public sealed class AntigravityManualProviderTests
         Assert.Equal(Start, observation.ObservedAt);
         Assert.Equal(QuotaObservationTimeBasis.AcquisitionFallback, observation.TimeBasis);
         Assert.Equal(QuotaDeliveryMode.OnDemand, observation.Source.DeliveryMode);
-        Assert.Equal("1.5.27", observation.Source.InterfaceVersion);
+        Assert.Equal("9.9.9", observation.Source.InterfaceVersion);
         Assert.Single(observation.Windows);
         Assert.Equal(50m, observation.Windows[0].Value);
         Assert.Null(observation.Windows[0].Duration);
+    }
+
+    [Fact]
+    public async Task UnknownVersionMetadataRunsWithoutReleaseCatalog()
+    {
+        using var harness = new ManualProviderHarness();
+        harness.Probe.Version = "99.1.7-custom";
+        harness.Runner.Output = Encoding.UTF8.GetBytes(SuccessJson());
+
+        var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("99.1.7-custom", result.Observation?.Source.InterfaceVersion);
+        Assert.Equal(1, harness.Runner.Calls);
+    }
+
+    [Fact]
+    public async Task AbsentVersionMetadataRunsAndLeavesVersionUnavailable()
+    {
+        using var harness = new ManualProviderHarness();
+        harness.Probe.Version = null;
+        harness.Runner.Output = Encoding.UTF8.GetBytes(SuccessJson());
+
+        var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Observation?.Source.InterfaceVersion);
+        Assert.Equal(1, harness.Runner.Calls);
     }
 
     [Fact]
@@ -58,7 +86,7 @@ public sealed class AntigravityManualProviderTests
 
         var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
 
-        Assert.Equal(QuotaFailureKind.Unsupported, result.Failure?.Kind);
+        Assert.Equal(QuotaFailureKind.ExecutableRejected, result.Failure?.Kind);
         Assert.Equal(0, harness.Runner.Calls);
     }
 
@@ -70,20 +98,35 @@ public sealed class AntigravityManualProviderTests
 
         var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
 
-        Assert.Equal(QuotaFailureKind.Unsupported, result.Failure?.Kind);
+        Assert.Equal(QuotaFailureKind.ExecutableRejected, result.Failure?.Kind);
         Assert.Equal(0, harness.Runner.Calls);
     }
 
     [Fact]
-    public async Task ChangedPersistedReleaseVersionFailsClosedWithoutRunning()
+    public async Task ReplacementAfterApprovalRequiresRenewedApprovalBeforeAnotherRun()
     {
         using var harness = new ManualProviderHarness();
-        harness.Probe.Version = "1.5.24";
+        harness.Runner.Output = Encoding.UTF8.GetBytes(SuccessJson());
+        var first = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
+        Assert.True(first.IsSuccess);
+
+        harness.Probe.Digest = new string('f', 64);
+        var second = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
+
+        Assert.Equal(QuotaFailureKind.ExecutableRejected, second.Failure?.Kind);
+        Assert.Equal(1, harness.Runner.Calls);
+    }
+
+    [Fact]
+    public async Task LegacyVersionSettingDoesNotRestrictExecution()
+    {
+        using var harness = new ManualProviderHarness(includeLegacyVersion: true);
+        harness.Runner.Output = Encoding.UTF8.GetBytes(SuccessJson());
 
         var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
 
-        Assert.Equal(QuotaFailureKind.Unsupported, result.Failure?.Kind);
-        Assert.Equal(0, harness.Runner.Calls);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, harness.Runner.Calls);
     }
 
     [Theory]
@@ -190,10 +233,10 @@ internal sealed class ManualProviderHarness : IDisposable
 {
     private readonly AntigravityManualCliComposition _composition;
 
-    internal ManualProviderHarness()
+    internal ManualProviderHarness(bool includeLegacyVersion = false)
     {
         Account = CreateAccount();
-        Configuration = CreateConfiguration(Account);
+        Configuration = CreateConfiguration(Account, includeLegacyVersion);
         _composition = CreateComposition(Probe, Preflight, Runner);
         Provider = _composition.CreateProvider(Configuration);
     }
@@ -205,23 +248,35 @@ internal sealed class ManualProviderHarness : IDisposable
             "Manual",
             QuotaAuthorizationKind.DelegatedProviderLogin);
 
-    private static AccountConfiguration CreateConfiguration(QuotaAccount account) =>
-        new()
+    private static AccountConfiguration CreateConfiguration(
+        QuotaAccount account,
+        bool includeLegacyVersion)
+    {
+        var settings = new Dictionary<string, string>(
+            AntigravityManualCliConfiguration.CreateSettings(
+                new AntigravityCliExecutableCheck(
+                    AntigravityCliRejection.None,
+                    AntigravityManualProviderTests.ExecutablePath,
+                    ObservedVersion: "9.9.9",
+                    AntigravityManualProviderTests.Digest)),
+            StringComparer.Ordinal);
+        if (includeLegacyVersion)
+        {
+            settings[AntigravityManualCliConfiguration.ExecutableVersionKey] = "1.5.27";
+        }
+
+        return new AccountConfiguration
         {
             AccountId = account.AccountId.Value,
             ProviderId = account.ProviderId.Value,
             Alias = account.Alias,
             Enabled = true,
-            ProviderSettings = AntigravityManualCliConfiguration.CreateSettings(
-                new AntigravityCliExecutableCheck(
-                    AntigravityCliRejection.None,
-                    AntigravityManualProviderTests.ExecutablePath,
-                    AntigravityManualCliConfiguration.SupportedVersion,
-                    AntigravityManualProviderTests.Digest)),
+            ProviderSettings = settings,
             BindingKeyId = Guid.NewGuid(),
             BindingFingerprint = "fingerprint",
             AuthorizationKind = QuotaAuthorizationKind.DelegatedProviderLogin,
         };
+    }
 
     private static AntigravityManualCliComposition CreateComposition(
         FakeExecutableProbe probe,
@@ -263,7 +318,7 @@ internal sealed class FakeExecutableProbe : IAntigravityCliExecutableProbe
 {
     internal string CanonicalPath { get; set; } = AntigravityManualProviderTests.ExecutablePath;
 
-    internal string Version { get; set; } = AntigravityManualCliConfiguration.SupportedVersion;
+    internal string? Version { get; set; } = "9.9.9";
 
     internal string Digest { get; set; } = AntigravityManualProviderTests.Digest;
 

@@ -1,0 +1,91 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using BaboJUPulse.Core.Quotas.Discovery;
+using Microsoft.Win32.SafeHandles;
+
+namespace BaboJUPulse.Infrastructure.Discovery;
+
+/// <summary>
+/// Reads a local directory's physical identity from Windows directory-handle metadata:
+/// the volume serial number plus the file ID (file index). It opens the directory without
+/// reading contents or following reparse points and fails closed when identity metadata is
+/// unavailable.
+/// </summary>
+internal static class WindowsDirectoryIdentity
+{
+    private const uint FileReadAttributes = 0x80;
+    private const uint ShareReadWriteDelete = 0x7;
+    private const uint OpenExisting = 3;
+    private const uint BackupSemantics = 0x02000000;
+    private const uint OpenReparsePoint = 0x00200000;
+    private const uint DirectoryAttribute = 0x10;
+    private const uint ReparsePointAttribute = 0x400;
+
+    internal static bool TryGetDirectoryIdentity(
+        string path,
+        out EnrollmentDiscoveryDirectoryIdentity identity)
+    {
+        identity = default;
+        using var handle = CreateFile(
+            path,
+            FileReadAttributes,
+            ShareReadWriteDelete,
+            IntPtr.Zero,
+            OpenExisting,
+            BackupSemantics | OpenReparsePoint,
+            IntPtr.Zero);
+        if (handle.IsInvalid ||
+            !GetFileInformationByHandle(handle, out var information) ||
+            (information.FileAttributes & DirectoryAttribute) == 0 ||
+            (information.FileAttributes & ReparsePointAttribute) != 0)
+        {
+            return false;
+        }
+
+        identity = new EnrollmentDiscoveryDirectoryIdentity(
+            information.VolumeSerialNumber,
+            ((ulong)information.FileIndexHigh << 32) | information.FileIndexLow);
+        return true;
+    }
+
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(
+        string fileName,
+        uint desiredAccess,
+        uint shareMode,
+        IntPtr securityAttributes,
+        uint creationDisposition,
+        uint flagsAndAttributes,
+        IntPtr templateFile);
+
+    [DllImport(
+        "kernel32.dll",
+        EntryPoint = "GetFileInformationByHandle",
+        SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandle(
+        SafeFileHandle file,
+        out ByHandleFileInformation information);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FileTime
+    {
+        public uint Low;
+        public uint High;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ByHandleFileInformation
+    {
+        public uint FileAttributes;
+        public FileTime CreationTime;
+        public FileTime LastAccessTime;
+        public FileTime LastWriteTime;
+        public uint VolumeSerialNumber;
+        public uint FileSizeHigh;
+        public uint FileSizeLow;
+        public uint NumberOfLinks;
+        public uint FileIndexHigh;
+        public uint FileIndexLow;
+    }
+}

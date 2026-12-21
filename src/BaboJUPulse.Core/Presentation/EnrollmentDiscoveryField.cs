@@ -182,3 +182,28 @@ public sealed class EnrollmentDiscoveryField
         return new EnrollmentDiscoveryUpdate(kind, next, changed);
     }
 }
+
+/// <summary>
+/// Portable tracker for a consent-sensitive enrollment field that is not a discovery
+/// target but still changes the approved account context, such as the Add Codex home.
+/// Any text change including clearing is reported so the view can clear stale consent.
+/// </summary>
+public sealed class EnrollmentConsentChangeTracker
+{
+    private string _value;
+
+    public EnrollmentConsentChangeTracker(string? initialValue = null) =>
+        _value = initialValue ?? string.Empty;
+
+    public bool Observe(string? value)
+    {
+        var next = value ?? string.Empty;
+        if (string.Equals(_value, next, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        _value = next;
+        return true;
+    }
+}

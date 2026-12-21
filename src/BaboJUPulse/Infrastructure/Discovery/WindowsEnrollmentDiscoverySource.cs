@@ -5,9 +5,10 @@ namespace BaboJUPulse.Infrastructure.Discovery;
 
 /// <summary>
 /// Read-only Windows metadata source for enrollment path discovery. It reads environment
-/// variables and file attributes on a bounded worker task, rejects reparse points along
-/// every path component, reports network drives explicitly, and never opens a candidate
-/// or reads credentials or configuration contents.
+/// variables, file attributes, and directory-handle identity metadata on a bounded worker
+/// task, rejects reparse points along every path component, reports network drives
+/// explicitly, and never opens a candidate for data or reads credentials or configuration
+/// contents.
 /// </summary>
 internal sealed class WindowsEnrollmentDiscoverySource : IEnrollmentDiscoverySource
 {
@@ -98,13 +99,26 @@ internal sealed class WindowsEnrollmentDiscoverySource : IEnrollmentDiscoverySou
                 }
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             var isDirectory = (attributes & FileAttributes.Directory) != 0;
+            EnrollmentDiscoveryDirectoryIdentity? directoryIdentity = null;
+            if (isDirectory)
+            {
+                if (WindowsDirectoryIdentity.TryGetDirectoryIdentity(path, out var identity))
+                {
+                    directoryIdentity = identity;
+                }
+            }
+
             return new EnrollmentDiscoveryPathStatus(
                 Exists: true,
                 IsDirectory: isDirectory,
                 IsReparsePoint: false,
                 IsNetwork: false,
-                IsAccessible: true);
+                IsAccessible: true)
+            {
+                DirectoryIdentity = directoryIdentity,
+            };
         }
         catch (Exception exception) when (
             exception is FileNotFoundException or DirectoryNotFoundException)

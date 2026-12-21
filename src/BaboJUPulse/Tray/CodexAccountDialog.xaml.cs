@@ -31,6 +31,10 @@ public partial class CodexAccountDialog : Window, IEnrollmentDialog
             CandidateComboBox,
             ConsentCheckBox,
             allowBack && !isRebind);
+        if (allowBack && !isRebind)
+        {
+            _controller.TrackCodexHomeConsentChange(CodexHomeTextBox);
+        }
     }
 
     EnrollmentExit IEnrollmentDialog.Exit => _controller.Exit;

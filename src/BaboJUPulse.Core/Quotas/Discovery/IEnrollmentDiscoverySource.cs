@@ -19,9 +19,21 @@ public enum EnrollmentDiscoveryPathKind
 }
 
 /// <summary>
+/// The physical identity of an existing local directory obtained from Windows directory
+/// handle metadata: the volume serial number plus the file ID (file index). It is used
+/// only to compare current-directory aliases and duplicate PATH locations, never to read
+/// directory contents or establish subscription identity.
+/// </summary>
+public readonly record struct EnrollmentDiscoveryDirectoryIdentity(
+    uint VolumeSerialNumber,
+    ulong FileId);
+
+/// <summary>
 /// One bounded metadata observation for a local path. A source must not follow an
 /// untrusted reparse redirect to establish this result and must report a network target
-/// or a reparse point explicitly so discovery excludes it.
+/// or a reparse point explicitly so discovery excludes it. A usable directory carries its
+/// physical directory identity when the source can obtain it reliably; absence means
+/// discovery cannot safely compare aliases or duplicates.
 /// </summary>
 public readonly record struct EnrollmentDiscoveryPathStatus(
     bool Exists,
@@ -30,6 +42,8 @@ public readonly record struct EnrollmentDiscoveryPathStatus(
     bool IsNetwork,
     bool IsAccessible)
 {
+    public EnrollmentDiscoveryDirectoryIdentity? DirectoryIdentity { get; init; }
+
     public bool IsUsable(EnrollmentDiscoveryPathKind kind) =>
         Exists &&
         IsAccessible &&
@@ -49,8 +63,9 @@ public readonly record struct EnrollmentDiscoveryPathStatus(
 
 /// <summary>
 /// Read-only environment and metadata seam for enrollment path discovery. The Windows
-/// implementation reads only environment variables and file attributes; synthetic tests
-/// supply controlled paths, statuses, and cancellation behavior.
+/// implementation reads only environment variables, file attributes, and directory-handle
+/// identity metadata without reading contents; synthetic tests supply controlled paths,
+/// statuses, identities, and cancellation behavior.
 /// </summary>
 public interface IEnrollmentDiscoverySource
 {

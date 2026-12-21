@@ -131,6 +131,100 @@ public sealed class EnrollmentPathDiscoveryTests
     }
 
     [Fact]
+    public async Task PathAliasWithSamePhysicalIdentityAsCurrentDirectoryIsExcluded()
+    {
+        var source = new FakeDiscoverySource
+        {
+            CurrentDirectory = @"C:\Work",
+        };
+        var currentIdentity = source.IdentityFor(@"C:\Work");
+        source.SetEnvironment("PATH", @"C:\WorkAlias");
+        source.AddDirectory(@"C:\WorkAlias", identity: currentIdentity);
+        source.AddFile(@"C:\WorkAlias\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Empty(result.Candidates);
+        Assert.True(result.IsComplete);
+        Assert.Equal(0, source.InspectCount(@"C:\WorkAlias\codex.exe"));
+    }
+
+    [Fact]
+    public async Task DuplicatePathDirectoriesUsePhysicalIdentityRatherThanPathText()
+    {
+        var source = new FakeDiscoverySource
+        {
+            CurrentDirectory = @"C:\Work",
+        };
+        var toolsIdentity = source.IdentityFor(@"C:\Tools");
+        source.SetEnvironment("PATH", @"C:\Tools;C:\ToolsAlias;C:\Other");
+        source.AddDirectory(@"C:\Tools", identity: toolsIdentity);
+        source.AddDirectory(@"C:\ToolsAlias", identity: toolsIdentity);
+        source.AddDirectory(@"C:\Other");
+        source.AddFile(@"C:\Tools\codex.exe");
+        source.AddFile(@"C:\ToolsAlias\codex.exe");
+        source.AddFile(@"C:\Other\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Equal(
+            [@"C:\Tools\codex.exe", @"C:\Other\codex.exe"],
+            result.Candidates);
+        Assert.True(result.IsComplete);
+        Assert.Equal(0, source.InspectCount(@"C:\ToolsAlias\codex.exe"));
+    }
+
+    [Fact]
+    public async Task CurrentDirectoryIdentityUnavailableReturnsIncompleteBeforePathEnumeration()
+    {
+        var source = new FakeDiscoverySource
+        {
+            CurrentDirectory = @"C:\Work",
+        };
+        source.AddDirectory(@"C:\Work", identityUnavailable: true);
+        source.SetEnvironment("PATH", @"C:\Tools");
+        source.AddDirectory(@"C:\Tools");
+        source.AddFile(@"C:\Tools\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Empty(result.Candidates);
+        Assert.False(result.IsComplete);
+        Assert.Equal(0, source.InspectCount(@"C:\Tools"));
+        Assert.Equal(0, source.InspectCount(@"C:\Tools\codex.exe"));
+    }
+
+    [Fact]
+    public async Task PathDirectoryIdentityUnavailableIsSkippedAndMarksIncomplete()
+    {
+        var source = new FakeDiscoverySource
+        {
+            CurrentDirectory = @"C:\Work",
+        };
+        source.SetEnvironment("PATH", @"C:\NoIdentity");
+        source.AddDirectory(@"C:\NoIdentity", identityUnavailable: true);
+        source.AddFile(@"C:\NoIdentity\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Empty(result.Candidates);
+        Assert.False(result.IsComplete);
+        Assert.Equal(0, source.InspectCount(@"C:\NoIdentity\codex.exe"));
+    }
+
+    [Fact]
     public async Task CurrentDirectoryRelativeEmptyAndNetworkEntriesAreExcluded()
     {
         var source = new FakeDiscoverySource
@@ -151,7 +245,13 @@ public sealed class EnrollmentPathDiscoveryTests
 
         Assert.Empty(result.Candidates);
         Assert.True(result.IsComplete);
-        Assert.Empty(source.Inspections);
+        Assert.NotEmpty(source.Inspections);
+        Assert.All(source.Inspections, inspection =>
+        {
+            Assert.Equal(@"C:\Work", inspection.Path);
+            Assert.Equal(EnrollmentDiscoveryPathKind.Directory, inspection.Kind);
+        });
+        Assert.Equal(0, source.InspectCount(@"C:\Work\codex.exe"));
     }
 
     [Fact]
@@ -252,7 +352,9 @@ public sealed class EnrollmentPathDiscoveryTests
 
         Assert.Empty(result.Candidates);
         Assert.True(result.IsComplete);
-        Assert.Empty(source.Inspections);
+        var inspection = Assert.Single(source.Inspections);
+        Assert.Equal(@"C:\Work", inspection.Path);
+        Assert.Equal(EnrollmentDiscoveryPathKind.Directory, inspection.Kind);
     }
 
     [Fact]
@@ -383,8 +485,11 @@ public sealed class EnrollmentPathDiscoveryTests
             new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, EnrollmentDiscoveryPathStatus> _paths =
             new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, EnrollmentDiscoveryDirectoryIdentity> _identities =
+            new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Exception> _exceptions =
             new(StringComparer.OrdinalIgnoreCase);
+        private ulong _nextFileId = 100;
 
         internal string? CurrentDirectory { get; set; }
 
@@ -397,8 +502,33 @@ public sealed class EnrollmentPathDiscoveryTests
 
         internal void SetEnvironment(string name, string value) => _environment[name] = value;
 
-        internal void AddDirectory(string path, bool reparse = false, bool network = false, bool inaccessible = false)
+        internal EnrollmentDiscoveryDirectoryIdentity IdentityFor(string path)
         {
+            var key = Key(path);
+            if (_identities.TryGetValue(key, out var identity))
+            {
+                return identity;
+            }
+
+            identity = new EnrollmentDiscoveryDirectoryIdentity(1, ++_nextFileId);
+            _identities[key] = identity;
+            return identity;
+        }
+
+        internal void AddDirectory(
+            string path,
+            bool reparse = false,
+            bool network = false,
+            bool inaccessible = false,
+            EnrollmentDiscoveryDirectoryIdentity? identity = null,
+            bool identityUnavailable = false)
+        {
+            var directoryIdentity = identity ?? (identityUnavailable ? null : IdentityFor(path));
+            if (directoryIdentity is { } explicitIdentity)
+            {
+                _identities[Key(path)] = explicitIdentity;
+            }
+
             _paths[Key(path)] = inaccessible
                 ? EnrollmentDiscoveryPathStatus.Inaccessible(isDirectory: true)
                 : new EnrollmentDiscoveryPathStatus(
@@ -406,7 +536,10 @@ public sealed class EnrollmentPathDiscoveryTests
                     IsDirectory: true,
                     IsReparsePoint: reparse,
                     IsNetwork: network,
-                    IsAccessible: true);
+                    IsAccessible: true)
+                {
+                    DirectoryIdentity = reparse || network || identityUnavailable ? null : directoryIdentity,
+                };
         }
 
         internal void AddFile(string path, bool reparse = false, bool network = false)
@@ -438,10 +571,32 @@ public sealed class EnrollmentPathDiscoveryTests
                 throw exception;
             }
 
+            if (_paths.TryGetValue(key, out var status))
+            {
+                return new ValueTask<EnrollmentDiscoveryPathStatus>(status);
+            }
+
+            if (kind == EnrollmentDiscoveryPathKind.Directory &&
+                CurrentDirectory is not null &&
+                string.Equals(
+                    Normalize(path),
+                    Normalize(CurrentDirectory),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return new ValueTask<EnrollmentDiscoveryPathStatus>(
+                    new EnrollmentDiscoveryPathStatus(
+                        Exists: true,
+                        IsDirectory: true,
+                        IsReparsePoint: false,
+                        IsNetwork: false,
+                        IsAccessible: true)
+                    {
+                        DirectoryIdentity = IdentityFor(path),
+                    });
+            }
+
             return new ValueTask<EnrollmentDiscoveryPathStatus>(
-                _paths.TryGetValue(key, out var status)
-                    ? status
-                    : EnrollmentDiscoveryPathStatus.Missing);
+                EnrollmentDiscoveryPathStatus.Missing);
         }
 
         private static string Key(string path) => Normalize(path).ToUpperInvariant();

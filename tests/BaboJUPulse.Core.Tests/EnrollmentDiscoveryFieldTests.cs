@@ -133,6 +133,22 @@ public sealed class EnrollmentDiscoveryFieldTests
     }
 
     [Fact]
+    public void ConsentChangeTrackerReportsTypingAndClearingAndIgnoresSameValue()
+    {
+        var tracker = new EnrollmentConsentChangeTracker();
+        Assert.False(tracker.Observe(string.Empty));
+        Assert.False(tracker.Observe(null));
+        Assert.True(tracker.Observe(@"C:\Home"));
+        Assert.False(tracker.Observe(@"C:\Home"));
+        Assert.True(tracker.Observe(string.Empty));
+        Assert.False(tracker.Observe(string.Empty));
+
+        var prefilled = new EnrollmentConsentChangeTracker(@"C:\Other");
+        Assert.False(prefilled.Observe(@"C:\Other"));
+        Assert.True(prefilled.Observe(string.Empty));
+    }
+
+    [Fact]
     public void EditAfterDiscoveryPrefillInvalidatesConsentForTheNewTarget()
     {
         var field = new EnrollmentDiscoveryField();

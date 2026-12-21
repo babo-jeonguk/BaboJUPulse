@@ -136,6 +136,9 @@ internal sealed class EnrollmentDialogController
     internal void SetDiscoveryTargetFromBrowse(string? path) =>
         _discovery?.SetTargetFromBrowse(path);
 
+    internal void TrackCodexHomeConsentChange(TextBox homeTextBox) =>
+        _discovery?.TrackOptionalConsentField(homeTextBox);
+
     internal void PrepareForShow()
     {
         _exit = EnrollmentExit.Cancel;

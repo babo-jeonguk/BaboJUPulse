@@ -83,11 +83,24 @@ public static class EnrollmentPathDiscovery
             return EnrollmentDiscoveryResult.Incomplete(Array.Empty<string>());
         }
 
-        var currentDirectoryKey = NormalizeKey(currentDirectory);
+        cancellationToken.ThrowIfCancellationRequested();
+        var currentInspection = await InspectAsync(
+            source,
+            currentDirectory,
+            EnrollmentDiscoveryPathKind.Directory,
+            cancellationToken).ConfigureAwait(false);
+        if (!currentInspection.IsReliable ||
+            !currentInspection.Status.IsAccessible ||
+            !currentInspection.Status.IsUsable(EnrollmentDiscoveryPathKind.Directory) ||
+            currentInspection.Status.DirectoryIdentity is not { } currentDirectoryIdentity)
+        {
+            return EnrollmentDiscoveryResult.Incomplete(Array.Empty<string>());
+        }
+
         var entries = pathValue.Split(';');
         var candidates = new List<string>();
         var candidateKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var directoryKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var directoryIdentities = new HashSet<EnrollmentDiscoveryDirectoryIdentity>();
         var complete = true;
         var limitReached = false;
         for (var index = 0; index < entries.Length; index++)
@@ -99,12 +112,7 @@ public static class EnrollmentPathDiscovery
                 break;
             }
 
-            if (!TryReadEntryDirectory(entries[index], currentDirectoryKey, out var directory))
-            {
-                continue;
-            }
-
-            if (!directoryKeys.Add(NormalizeKey(directory)))
+            if (!TryReadEntryDirectory(entries[index], out var directory))
             {
                 continue;
             }
@@ -127,6 +135,18 @@ public static class EnrollmentPathDiscovery
             }
 
             if (!directoryInspection.Status.IsUsable(EnrollmentDiscoveryPathKind.Directory))
+            {
+                continue;
+            }
+
+            if (directoryInspection.Status.DirectoryIdentity is not { } directoryIdentity)
+            {
+                complete = false;
+                continue;
+            }
+
+            if (directoryIdentity == currentDirectoryIdentity ||
+                !directoryIdentities.Add(directoryIdentity))
             {
                 continue;
             }
@@ -233,16 +253,10 @@ public static class EnrollmentPathDiscovery
 
     private static bool TryReadEntryDirectory(
         string rawEntry,
-        string currentDirectoryKey,
         out string directory)
     {
         directory = string.Empty;
         if (!TryNormalizeLocalPath(rawEntry, out var normalized))
-        {
-            return false;
-        }
-
-        if (string.Equals(NormalizeKey(normalized), currentDirectoryKey, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

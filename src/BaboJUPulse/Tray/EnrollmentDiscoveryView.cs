@@ -23,6 +23,8 @@ internal sealed class EnrollmentDiscoveryView
     private readonly CheckBox _consentCheckBox;
     private readonly EnrollmentDiscoveryField _field = new();
     private readonly IEnrollmentDiscoverySource? _source;
+    private TextBox? _consentFieldTextBox;
+    private EnrollmentConsentChangeTracker? _consentFieldTracker;
     private CancellationTokenSource? _pending;
     private Task _running = Task.CompletedTask;
     private bool _synchronizing;
@@ -154,6 +156,24 @@ internal sealed class EnrollmentDiscoveryView
         }
     }
 
+    internal void TrackOptionalConsentField(TextBox textBox)
+    {
+        ArgumentNullException.ThrowIfNull(textBox);
+        if (_closed)
+        {
+            return;
+        }
+
+        if (_consentFieldTextBox is { } previous)
+        {
+            previous.TextChanged -= OnConsentFieldTextChanged;
+        }
+
+        _consentFieldTextBox = textBox;
+        _consentFieldTracker = new EnrollmentConsentChangeTracker(textBox.Text);
+        textBox.TextChanged += OnConsentFieldTextChanged;
+    }
+
     internal void SetTargetFromBrowse(string? path)
     {
         var changed = _field.SetTargetFromBrowse(path);
@@ -266,6 +286,21 @@ internal sealed class EnrollmentDiscoveryView
     private void OnCandidateSelectionChanged(object sender, SelectionChangedEventArgs e) =>
         OnCandidateSelected();
 
+    private void OnConsentFieldTextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_closed ||
+            _consentFieldTextBox is not { } textBox ||
+            _consentFieldTracker is not { } tracker)
+        {
+            return;
+        }
+
+        if (tracker.Observe(textBox.Text))
+        {
+            InvalidateConsent();
+        }
+    }
+
     private void UpdateCandidateChoices()
     {
         _synchronizing = true;
@@ -320,6 +355,13 @@ internal sealed class EnrollmentDiscoveryView
         CancelDiscovery();
         _targetTextBox.TextChanged -= OnTargetTextChanged;
         _candidateComboBox.SelectionChanged -= OnCandidateSelectionChanged;
+        if (_consentFieldTextBox is { } consentField)
+        {
+            consentField.TextChanged -= OnConsentFieldTextChanged;
+            _consentFieldTextBox = null;
+        }
+
+        _consentFieldTracker = null;
         _window.Closed -= OnWindowClosed;
     }
 }

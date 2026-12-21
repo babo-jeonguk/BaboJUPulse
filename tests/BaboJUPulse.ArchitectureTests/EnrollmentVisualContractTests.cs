@@ -639,7 +639,8 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("doneVisible: true", view, StringComparison.Ordinal);
         Assert.Contains("_editorHost.Unmount();", view, StringComparison.Ordinal);
         Assert.Contains("\"Finish Claude Code setup\"", ReadTrayXaml("AddAccountBody.xaml"), StringComparison.Ordinal);
-        Assert.Contains("_commandPanel.Visibility = Visibility.Collapsed;", TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountClaudeSetupView.cs"), StringComparison.Ordinal);
+        Assert.Contains("_copyButton.IsEnabled = false;", TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountClaudeSetupView.cs"), StringComparison.Ordinal);
+        Assert.Contains("_templateLabel.Visibility = Visibility.Collapsed;", TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountClaudeSetupView.cs"), StringComparison.Ordinal);
 
         var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountWindowController.cs");
         Assert.Contains("if (state.Phase == AddAccountFlowPhase.ClaudeSetup)", controller, StringComparison.Ordinal);
@@ -778,7 +779,7 @@ public sealed class EnrollmentVisualContractTests
 
         var standalone = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CodexAccountDialog.xaml.cs");
         Assert.Contains("new CodexEnrollmentEditor(isRebind: true)", standalone, StringComparison.Ordinal);
-        Assert.Contains("EnrollmentShellPresenter.ConfigurePrimary(Shell, \"Rebind account\"", standalone, StringComparison.Ordinal);
+        Assert.Contains("EnrollmentShellPresenter.ConfigurePrimary(Shell, \"Rebind\", \"Rebind account\")", standalone, StringComparison.Ordinal);
         Assert.DoesNotContain("AllowBack", standalone, StringComparison.Ordinal);
         Assert.DoesNotContain("BackButton", standalone, StringComparison.Ordinal);
         var openCodeDialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoAccountDialog.xaml.cs");

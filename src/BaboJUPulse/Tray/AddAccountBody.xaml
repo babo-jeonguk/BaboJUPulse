@@ -74,7 +74,8 @@
                  Visibility="Collapsed"
                  Margin="0,8,0,0" />
       <StackPanel x:Name="SetupCommandPanel">
-        <TextBlock Text="Forwarding command template"
+        <TextBlock x:Name="SetupTemplateLabel"
+                   Text="Forwarding command template"
                    Style="{StaticResource EnrollmentFieldLabel}"
                    Margin="0,10,0,0" />
         <TextBox x:Name="SetupCommandTextBox"

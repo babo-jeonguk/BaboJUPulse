@@ -84,6 +84,10 @@ internal sealed partial class EnrollmentShell : UserControl, IEnrollmentFeedback
         ErrorCallout.Visibility = Visibility.Visible;
         SettingsDialogAnnouncer.Announce(ErrorTextBlock, message);
         _ = focusTarget.Focus();
+        if (focusTarget is FrameworkElement element)
+        {
+            element.BringIntoView();
+        }
     }
 
     public void ClearError()

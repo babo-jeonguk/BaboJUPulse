@@ -85,6 +85,12 @@ internal sealed class AddAccountWindowController
                 "The selected provider changed before submission.");
         }
 
+        if (!editor.HasConsent)
+        {
+            return AddAccountSubmissionResult.NoEligibleTarget(
+                "Consent is required before adding the account.");
+        }
+
         return await _enrollmentFlow
             .SubmitAddAsync(confirmation.ProviderId, editor, cancellationToken)
             .ConfigureAwait(true);
@@ -224,6 +230,12 @@ internal sealed class AddAccountWindowController
     {
         if (_allowClose)
         {
+            return;
+        }
+
+        if (_lifetimeToken.IsCancellationRequested || _window.Dispatcher.HasShutdownStarted)
+        {
+            _allowClose = true;
             return;
         }
 

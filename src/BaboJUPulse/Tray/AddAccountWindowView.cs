@@ -39,6 +39,7 @@ internal sealed class AddAccountWindowView
             _body.SetupCommandPanel,
             _body.SetupContextNoticeText,
             _body.SetupUnavailableText,
+            _body.SetupTemplateLabel,
             _body.SetupCommandTextBox,
             _body.CopySetupCommandButton,
             _body.SetupPlaceholderExplanationText,

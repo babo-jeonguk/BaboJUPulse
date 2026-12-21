@@ -16,6 +16,7 @@ internal sealed class AddAccountClaudeSetupView
     private readonly StackPanel _commandPanel;
     private readonly TextBlock _contextNotice;
     private readonly TextBlock _unavailableText;
+    private readonly TextBlock _templateLabel;
     private readonly TextBox _commandTextBox;
     private readonly Button _copyButton;
     private readonly TextBlock _placeholderExplanation;
@@ -28,6 +29,7 @@ internal sealed class AddAccountClaudeSetupView
         StackPanel commandPanel,
         TextBlock contextNotice,
         TextBlock unavailableText,
+        TextBlock templateLabel,
         TextBox commandTextBox,
         Button copyButton,
         TextBlock placeholderExplanation,
@@ -38,6 +40,7 @@ internal sealed class AddAccountClaudeSetupView
         ArgumentNullException.ThrowIfNull(commandPanel);
         ArgumentNullException.ThrowIfNull(contextNotice);
         ArgumentNullException.ThrowIfNull(unavailableText);
+        ArgumentNullException.ThrowIfNull(templateLabel);
         ArgumentNullException.ThrowIfNull(commandTextBox);
         ArgumentNullException.ThrowIfNull(copyButton);
         ArgumentNullException.ThrowIfNull(placeholderExplanation);
@@ -47,6 +50,7 @@ internal sealed class AddAccountClaudeSetupView
         _commandPanel = commandPanel;
         _contextNotice = contextNotice;
         _unavailableText = unavailableText;
+        _templateLabel = templateLabel;
         _commandTextBox = commandTextBox;
         _copyButton = copyButton;
         _placeholderExplanation = placeholderExplanation;
@@ -60,14 +64,18 @@ internal sealed class AddAccountClaudeSetupView
         _current = setup ?? ClaudeCodeSetupPresentation.Unavailable;
         _panel.Visibility = Visibility.Visible;
         _contextNotice.Text = _current.ContextNotice;
+        _commandPanel.Visibility = Visibility.Visible;
         if (_current.IsAvailable)
         {
             _unavailableText.Visibility = Visibility.Collapsed;
             _unavailableText.Text = string.Empty;
-            _commandPanel.Visibility = Visibility.Visible;
+            _templateLabel.Visibility = Visibility.Visible;
+            _commandTextBox.Visibility = Visibility.Visible;
             _commandTextBox.Text = _current.CommandTemplate;
             _copyButton.IsEnabled = true;
+            _placeholderExplanation.Visibility = Visibility.Visible;
             _placeholderExplanation.Text = _current.PlaceholderExplanation;
+            _instructions.Visibility = Visibility.Visible;
             _instructions.Text = _current.InstallInstructions;
             _copyFeedback.Text = string.Empty;
             _copyFeedback.Visibility = Visibility.Collapsed;
@@ -76,9 +84,14 @@ internal sealed class AddAccountClaudeSetupView
 
         _unavailableText.Text = _current.UnavailableMessage;
         _unavailableText.Visibility = Visibility.Visible;
-        _commandPanel.Visibility = Visibility.Collapsed;
+        _templateLabel.Visibility = Visibility.Collapsed;
+        _commandTextBox.Visibility = Visibility.Collapsed;
         _commandTextBox.Text = string.Empty;
         _copyButton.IsEnabled = false;
+        _placeholderExplanation.Text = string.Empty;
+        _placeholderExplanation.Visibility = Visibility.Collapsed;
+        _instructions.Text = string.Empty;
+        _instructions.Visibility = Visibility.Collapsed;
         _copyFeedback.Text = string.Empty;
         _copyFeedback.Visibility = Visibility.Collapsed;
     }
@@ -91,10 +104,14 @@ internal sealed class AddAccountClaudeSetupView
         _contextNotice.Text = string.Empty;
         _unavailableText.Text = string.Empty;
         _unavailableText.Visibility = Visibility.Collapsed;
+        _templateLabel.Visibility = Visibility.Visible;
+        _commandTextBox.Visibility = Visibility.Visible;
         _commandTextBox.Text = string.Empty;
         _copyButton.IsEnabled = false;
         _placeholderExplanation.Text = string.Empty;
+        _placeholderExplanation.Visibility = Visibility.Visible;
         _instructions.Text = string.Empty;
+        _instructions.Visibility = Visibility.Visible;
         _copyFeedback.Text = string.Empty;
         _copyFeedback.Visibility = Visibility.Collapsed;
     }

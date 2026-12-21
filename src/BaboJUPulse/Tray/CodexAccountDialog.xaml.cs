@@ -29,7 +29,7 @@ public partial class CodexAccountDialog : Window, IDisposable
             "EnrollmentIcon.Codex");
         Shell.Attach(this, () => _editor.FocusInitial());
         EnrollmentShellPresenter.SetDetails(Shell, _editor.Presentation);
-        EnrollmentShellPresenter.ConfigurePrimary(Shell, "Rebind account", "Rebind account");
+        EnrollmentShellPresenter.ConfigurePrimary(Shell, "Rebind", "Rebind account");
         Shell.CloseRequested += OnCancelRequested;
         Shell.CancelRequested += OnCancelRequested;
         Shell.ConfirmRequested += OnConfirmRequested;

@@ -20,13 +20,15 @@ public enum EnrollmentDiscoveryPathKind
 
 /// <summary>
 /// The physical identity of an existing local directory obtained from Windows directory
-/// handle metadata: the volume serial number plus the file ID (file index). It is used
-/// only to compare current-directory aliases and duplicate PATH locations, never to read
-/// directory contents or establish subscription identity.
+/// handle <c>FileIdInfo</c> metadata: the 64-bit volume serial number plus the full
+/// 128-bit file ID represented as two 64-bit values. It is used only to compare
+/// current-directory aliases and duplicate PATH locations, never to read directory
+/// contents or establish subscription identity.
 /// </summary>
 public readonly record struct EnrollmentDiscoveryDirectoryIdentity(
-    uint VolumeSerialNumber,
-    ulong FileId);
+    ulong VolumeSerialNumber,
+    ulong FileIdLow,
+    ulong FileIdHigh);
 
 /// <summary>
 /// One bounded metadata observation for a local path. A source must not follow an

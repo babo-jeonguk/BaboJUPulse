@@ -181,6 +181,60 @@ public sealed class EnrollmentPathDiscoveryTests
     }
 
     [Fact]
+    public async Task DirectoryIdentityDistinguishesUpperFileIdBitsForPathDuplicates()
+    {
+        var source = new FakeDiscoverySource
+        {
+            CurrentDirectory = @"C:\Work",
+        };
+        source.SetEnvironment("PATH", @"C:\Low;C:\High");
+        source.AddDirectory(
+            @"C:\Low",
+            identity: new EnrollmentDiscoveryDirectoryIdentity(1, 7, 0));
+        source.AddDirectory(
+            @"C:\High",
+            identity: new EnrollmentDiscoveryDirectoryIdentity(1, 7, 1));
+        source.AddFile(@"C:\Low\codex.exe");
+        source.AddFile(@"C:\High\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Equal(
+            [@"C:\Low\codex.exe", @"C:\High\codex.exe"],
+            result.Candidates);
+        Assert.True(result.IsComplete);
+        Assert.Equal(1, source.InspectCount(@"C:\High\codex.exe"));
+    }
+
+    [Fact]
+    public async Task DirectoryIdentityDistinguishesUpperFileIdBitsFromCurrentDirectory()
+    {
+        var source = new FakeDiscoverySource
+        {
+            CurrentDirectory = @"C:\Work",
+        };
+        source.AddDirectory(
+            @"C:\Work",
+            identity: new EnrollmentDiscoveryDirectoryIdentity(1, 7, 1));
+        source.SetEnvironment("PATH", @"C:\LowerUpper");
+        source.AddDirectory(
+            @"C:\LowerUpper",
+            identity: new EnrollmentDiscoveryDirectoryIdentity(1, 7, 0));
+        source.AddFile(@"C:\LowerUpper\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Equal([@"C:\LowerUpper\codex.exe"], result.Candidates);
+        Assert.True(result.IsComplete);
+    }
+
+    [Fact]
     public async Task CurrentDirectoryIdentityUnavailableReturnsIncompleteBeforePathEnumeration()
     {
         var source = new FakeDiscoverySource
@@ -510,7 +564,7 @@ public sealed class EnrollmentPathDiscoveryTests
                 return identity;
             }
 
-            identity = new EnrollmentDiscoveryDirectoryIdentity(1, ++_nextFileId);
+            identity = new EnrollmentDiscoveryDirectoryIdentity(1, ++_nextFileId, 0);
             _identities[key] = identity;
             return identity;
         }

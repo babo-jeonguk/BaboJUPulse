@@ -1,7 +1,4 @@
 using System.Windows;
-using BaboJUPulse.Accounts;
-using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Tray;
 
@@ -16,29 +13,5 @@ internal static class EnrollmentDialogMessages
             "BaboJUPulse",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question) == MessageBoxResult.Yes;
-    }
-
-    internal static void ShowAntigravityEnrollment(Window owner, AccountConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(owner);
-        ArgumentNullException.ThrowIfNull(configuration);
-        MessageBox.Show(
-            owner,
-            AntigravityAccountEnrollmentRequests.CreateEnrollmentMessage(configuration),
-            "BaboJUPulse",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
-    }
-
-    internal static void ShowClaudeCodeInstallation(Window owner, AccountConfiguration configuration)
-    {
-        ArgumentNullException.ThrowIfNull(owner);
-        ArgumentNullException.ThrowIfNull(configuration);
-        MessageBox.Show(
-            owner,
-            ClaudeCodeAccountEnrollmentRequests.CreateInstallationMessage(configuration),
-            "BaboJUPulse",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
     }
 }

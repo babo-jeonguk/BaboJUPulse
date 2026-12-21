@@ -13,7 +13,8 @@ internal static class EnrollmentStatusPresenter
         bool hasError,
         bool hasRequiredFields,
         bool hasConsent,
-        bool isRebind)
+        bool isRebind,
+        bool canSubmit = true)
     {
         ArgumentNullException.ThrowIfNull(statusText);
         ArgumentNullException.ThrowIfNull(statusDot);
@@ -24,16 +25,29 @@ internal static class EnrollmentStatusPresenter
             hasRequiredFields,
             hasConsent,
             isRebind);
-        statusText.Text = readiness.Caption;
+        ApplyStatus(statusText, statusDot, readiness.Caption, readiness.Tone);
+        confirmButton.IsEnabled = readiness.CanConfirm && canSubmit;
+        return readiness;
+    }
+
+    internal static void ApplyStatus(
+        TextBlock statusText,
+        Shape statusDot,
+        string caption,
+        EnrollmentStatusTone tone)
+    {
+        ArgumentNullException.ThrowIfNull(statusText);
+        ArgumentNullException.ThrowIfNull(statusDot);
+        ArgumentException.ThrowIfNullOrWhiteSpace(caption);
+        statusText.Text = caption;
+        System.Windows.Automation.AutomationProperties.SetName(statusText, caption);
         statusDot.SetResourceReference(
             Shape.FillProperty,
-            readiness.Tone switch
+            tone switch
             {
                 EnrollmentStatusTone.Error => "Brush.Status.Critical.Fill",
                 EnrollmentStatusTone.Pending => "Brush.Text.Accent",
                 _ => "Brush.Status.Healthy.Fill",
             });
-        confirmButton.IsEnabled = readiness.CanConfirm;
-        return readiness;
     }
 }

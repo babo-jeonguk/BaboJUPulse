@@ -17,15 +17,15 @@ This is an **Unverified Current CLI Sign-in Context**, not a verified subscripti
 ## Enroll
 
 1. Open the **Tray Popup** and choose **Add account**.
-2. Select Antigravity and enter an alias.
-3. Review a single offered local candidate, choose explicitly if multiple paths are offered, or select the signed `antigravity.exe` or `agy.exe` manually with Browse.
+2. Choose the Antigravity tile in the one Add account window and enter an alias. If an Antigravity Account already exists, the tile remains visible, disabled, and labeled `Already added`; remove the existing Account before adding a replacement.
+3. Review the visible notice: manual Refresh only, no background quota or recovery alerts, close all Antigravity sessions before each Refresh, and the current CLI sign-in is not verified. Review a single offered local candidate, choose explicitly if multiple paths are offered, or select the signed `antigravity.exe` or `agy.exe` manually with Browse.
 4. Confirm consent for the selected target. If the target field changes, consent is cleared and must be confirmed again. Enrollment inspects the file without executing it. No provider read occurs during enrollment or activation.
-5. A manual Account starts as **Not checked**, not as zero quota and not as an automatic read.
+5. A successful Antigravity enrollment closes the Add account window without a separate success message. A manual Account starts as **Not checked**, not as zero quota and not as an automatic read.
 
 ## Refresh
 
 1. Select the Account in the compact account list.
-2. Choose **Refresh**. A confirmation dialog names the current unverified CLI sign-in and the sessions-closed prerequisite.
+2. Choose **Refresh** on the selected Account. Every attempt asks for the confirmation naming the current unverified CLI sign-in and the sessions-closed prerequisite; no approval is reused.
 3. Confirm that existing Antigravity sessions are closed. Consent is not stored or reused.
 4. BaboJUPulse rechecks the executable metadata, checks for an Antigravity process, and starts exactly one process with `-p /usage --output-format json`.
 5. The CLI process and any child it starts are owned by an application job object. Standard input is closed, standard output and standard error are drained concurrently with a 1 MiB per-stream bound, and the initial deadline is 18 seconds. A result is accepted only when the direct process exits with code 0, both streams reach end without overflow, read failure, or cancellation, and the owned tree naturally completes within that same deadline. Timeout, overflow, cancellation, disable, removal, re-enrollment, or shutdown terminates the owned tree and waits for actual completion; forced termination or an incomplete stream drain is an explicit failure, not a quota result.

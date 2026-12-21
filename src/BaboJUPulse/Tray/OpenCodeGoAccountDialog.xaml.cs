@@ -1,107 +1,157 @@
 using System.Windows;
-using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Quotas.OpenCodeGo;
+using System.Windows.Controls;
 
 namespace BaboJUPulse.Tray;
 
-public partial class OpenCodeGoAccountDialog : Window, IEnrollmentDialog
+public partial class OpenCodeGoAccountDialog : Window, IDisposable
 {
-    private readonly EnrollmentDialogController _controller;
+    private readonly ContentControl _editorHost;
+    private readonly OpenCodeGoEnrollmentEditor _editor;
+    private OpenCodeGoReplacementSubmission? _confirmedSubmission;
+    private bool _confirmedAccepted;
+    private bool _disposed;
 
-    public OpenCodeGoAccountDialog(bool allowBack = false)
+    internal OpenCodeGoAccountDialog()
     {
         InitializeComponent();
         DialogWorkArea.AttachCentered(this);
         SettingsFocusCues.Attach(this);
-        ApplyPresentation();
-        _controller = CreateController(allowBack);
-    }
-
-    EnrollmentExit IEnrollmentDialog.Exit => _controller.Exit;
-
-    public string Alias => AliasTextBox.Text.Trim();
-
-    void IEnrollmentDialog.PrepareForShow() => _controller.PrepareForShow();
-
-    public bool TryCopyKey(out byte[] key) =>
-        EnrollmentDialogInput.TryCopyOpenCodeKey(KeyPasswordBox, out key);
-
-    private void ApplyPresentation() =>
-        DataContext = EnrollmentPresentation.Describe(
-            OpenCodeGoProvider.ProviderId,
-            "OpenCode Go",
-            "Workspace not verified");
-
-    private EnrollmentDialogController CreateController(bool allowBack)
-    {
-        var controls = new EnrollmentDialogControls
+        _editor = new OpenCodeGoEnrollmentEditor();
+        _editorHost = new ContentControl
         {
-            Window = this,
-            HeaderBar = HeaderBar,
-            DetailsExpander = DetailsExpander,
-            DetailsScrollViewer = DetailsScrollViewer,
-            DetailsOverflowHint = DetailsOverflowHint,
-            ErrorTextBlock = ErrorTextBlock,
-            EnrollmentStatusText = EnrollmentStatusText,
-            EnrollmentStatusDot = EnrollmentStatusDot,
-            ConfirmButton = ConfirmButton,
-            BackButton = BackButton,
-            CloseButton = CloseButton,
-            ConsentCheckBox = ConsentCheckBox,
+            Focusable = false,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        var controller = new EnrollmentDialogController(
-            controls,
-            isRebind: false,
-            allowBack,
-            CancelDialog,
-            () => AliasTextBox,
-            HasRequiredFields);
-        controller.AttachText(AliasTextBox);
-        controller.AttachPassword(KeyPasswordBox);
-        controller.AttachConsent(ConsentCheckBox);
-        controller.SetAccessibleNames(Title, $"Close {Title}", "Add account");
-        controller.SetConfirmContent("Add account", "Add account");
-        controller.UpdateFooterState();
-        return controller;
+        Shell.SetBody(_editorHost);
+        _editorHost.Content = _editor.View;
+        EnrollmentShellPresenter.SetHeader(Shell,
+            "Add OpenCode Go account",
+            "Add OpenCode Go account",
+            "Close Add OpenCode Go account",
+            "EnrollmentIcon.OpenCode");
+        Shell.Attach(this, () => _editor.FocusInitial());
+        EnrollmentShellPresenter.SetDetails(Shell, _editor.Presentation);
+        EnrollmentShellPresenter.ConfigurePrimary(Shell, "Add account", "Add account");
+        Shell.CloseRequested += OnCancelRequested;
+        Shell.CancelRequested += OnCancelRequested;
+        Shell.ConfirmRequested += OnConfirmRequested;
+        _editor.InputChanged += OnEditorInputChanged;
+        Closed += OnClosed;
+        UpdateFooter();
     }
 
-    private bool HasRequiredFields() =>
-        !string.IsNullOrWhiteSpace(Alias) &&
-        EnrollmentDialogInput.HasOpenCodeKey(KeyPasswordBox);
-
-    private void OnConfirmClick(object sender, RoutedEventArgs e)
+    internal OpenCodeGoReplacementSubmission? TakeConfirmedSubmission()
     {
-        if (!ValidateInput())
+        var submission = _confirmedSubmission;
+        _confirmedSubmission = null;
+        return submission;
+    }
+
+    internal void DiscardConfirmedSubmission()
+    {
+        _confirmedSubmission?.Dispose();
+        _confirmedSubmission = null;
+    }
+
+    internal void PrepareForShow()
+    {
+        Shell.ClearError();
+        _editor.PrepareForShow();
+        UpdateFooter();
+    }
+
+    private void OnEditorInputChanged(object? sender, EventArgs e)
+    {
+        if (_disposed)
         {
             return;
         }
 
-        _controller.Confirm();
+        Shell.ClearError();
+        UpdateFooter();
     }
 
-    private bool ValidateInput()
+    private void OnConfirmRequested(object? sender, EventArgs e)
     {
-        var valid = EnrollmentDialogInput.ValidateOpenCodeGo(
-            Alias,
-            KeyPasswordBox.Password,
-            ConsentCheckBox.IsChecked == true,
-            AliasTextBox,
-            KeyPasswordBox,
-            ConsentCheckBox,
-            _controller);
-        if (valid)
+        Shell.ClearError();
+        if (!_editor.Validate(Shell))
         {
-            _controller.ClearError();
+            UpdateFooter();
+            return;
         }
 
-        return valid;
+        Shell.ClearError();
+        if (!_editor.TryCopyKey(out var key))
+        {
+            Shell.ShowError(
+                "Enter the OpenCode Go API key.",
+                _editor.KeyPasswordBoxAccess);
+            UpdateFooter();
+            return;
+        }
+
+        _confirmedSubmission?.Dispose();
+        _confirmedSubmission = new OpenCodeGoReplacementSubmission(_editor.Alias, key);
+        _confirmedAccepted = true;
+        try
+        {
+            DialogResult = true;
+        }
+        catch (InvalidOperationException)
+        {
+            _confirmedAccepted = false;
+            DiscardConfirmedSubmission();
+            throw;
+        }
     }
 
-    private void OnBackClick(object sender, RoutedEventArgs e) => _controller.Back();
+    private void OnCancelRequested(object? sender, EventArgs e)
+    {
+        DiscardConfirmedSubmission();
+        _editor.CancelDiscovery();
+        if (IsVisible)
+        {
+            DialogResult = false;
+        }
+        else
+        {
+            Close();
+        }
+    }
 
-    private void OnCancelClick(object sender, RoutedEventArgs e) => CancelDialog();
+    private void UpdateFooter() =>
+        EnrollmentShellPresenter.ApplyReadiness(
+            Shell,
+            Shell.HasError,
+            _editor.HasRequiredFields,
+            _editor.HasConsent,
+            isRebind: false,
+            canSubmit: true);
 
-    private void OnCloseClick(object sender, RoutedEventArgs e) => CancelDialog();
+    private void OnClosed(object? sender, EventArgs e) => Dispose();
 
-    private void CancelDialog() => _controller.Cancel();
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (_disposed || !disposing)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Closed -= OnClosed;
+        _editor.InputChanged -= OnEditorInputChanged;
+        if (!_confirmedAccepted && _confirmedSubmission is not null)
+        {
+            _confirmedSubmission.Dispose();
+            _confirmedSubmission = null;
+        }
+
+        _editor.Dispose();
+    }
 }

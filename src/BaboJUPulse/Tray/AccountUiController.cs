@@ -234,6 +234,7 @@ internal sealed class AccountActionHost
     private readonly Action<string> _showMessage;
     private readonly Action<string> _showAccountCollectionNotice;
     private readonly Action<Window> _attachDialogTheme;
+    private readonly AddAccountInvocationGate _addAccountGate = new();
 
     internal AccountActionHost(
         AccountManager accountManager,
@@ -256,15 +257,28 @@ internal sealed class AccountActionHost
             attachDialogTheme);
     }
 
-    internal async Task AddAccountAsync(CancellationToken cancellationToken) =>
-        await AccountAddFlow.AddAccountAsync(
-            _accountManager,
-            _popup,
-            _showMessage,
-            _showAccountCollectionNotice,
-            _enrollmentFlow,
-            _attachDialogTheme,
-            cancellationToken).ConfigureAwait(true);
+    internal async Task AddAccountAsync(CancellationToken cancellationToken)
+    {
+        if (!_addAccountGate.TryEnter())
+        {
+            return;
+        }
+
+        try
+        {
+            await AccountAddFlow.AddAccountAsync(
+                _accountManager,
+                _popup,
+                _showAccountCollectionNotice,
+                _enrollmentFlow,
+                _attachDialogTheme,
+                cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            _addAccountGate.Exit();
+        }
+    }
 
     internal async Task RebindAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
     {

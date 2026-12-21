@@ -75,18 +75,6 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
-  <Style x:Key="EnrollmentChip" TargetType="{x:Type Border}">
-    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Layer}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource Radius.Pill}" />
-    <Setter Property="Padding" Value="6,1" />
-    <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
-    <Setter Property="TextElement.FontSize" Value="11" />
-    <Setter Property="TextElement.FontWeight" Value="SemiBold" />
-    <Setter Property="SnapsToDevicePixels" Value="True" />
-  </Style>
-
   <Style x:Key="EnrollmentFieldLabel" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseLabelText}">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -170,44 +158,85 @@
     </Style.Triggers>
   </Style>
 
-  <Style x:Key="EnrollmentRowName" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource SettingsRowTitle}">
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-
   <Style x:Key="EnrollmentRowSubline" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
     <Setter Property="FontSize" Value="11.5" />
     <Setter Property="LineHeight" Value="14" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
   </Style>
 
-  <Style x:Key="EnrollmentProviderListItem" TargetType="{x:Type ListBoxItem}">
+  <Style x:Key="EnrollmentProviderTile" TargetType="{x:Type ListBoxItem}">
     <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-    <Setter Property="Margin" Value="0,0,0,5" />
+    <Setter Property="Width" Value="100" />
+    <Setter Property="Margin" Value="2" />
+    <Setter Property="IsEnabled" Value="{Binding CanSelect}" />
     <Setter Property="Padding" Value="0" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Stretch" />
-    <Setter Property="AutomationProperties.Name" Value="{Binding DisplayName}" />
-    <Setter Property="AutomationProperties.HelpText" Value="{Binding RowSubline}" />
+    <Setter Property="AutomationProperties.Name" Value="{Binding Presentation.DisplayName}" />
+    <Setter Property="AutomationProperties.HelpText" Value="{Binding Reason}" />
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type ListBoxItem}">
           <Grid>
             <Border x:Name="Chrome"
-                    MinHeight="46"
-                    Padding="7,6"
+                    MinHeight="92"
+                    Padding="4,7"
                     Background="{DynamicResource Brush.Surface.Layer}"
                     BorderBrush="{DynamicResource Brush.Border.Hairline}"
                     BorderThickness="1"
                     CornerRadius="{StaticResource Radius.Card}"
                     SnapsToDevicePixels="True">
-              <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                                RecognizesAccessKey="True"
-                                Focusable="False" />
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Path x:Name="TileIcon"
+                      Grid.Row="0"
+                      DataContext="{Binding Presentation}"
+                      Style="{StaticResource EnrollmentProviderIconPath}"
+                      Width="22"
+                      Height="22"
+                      HorizontalAlignment="Center"
+                      Margin="0,0,0,5" />
+                <TextBlock x:Name="TileName"
+                           Grid.Row="1"
+                           Text="{Binding Presentation.DisplayName}"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           LineHeight="14.5"
+                           Foreground="{DynamicResource Brush.Text.Primary}" />
+                <TextBlock x:Name="TileReason"
+                           Grid.Row="2"
+                           Text="{Binding Reason}"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           FontSize="10.5"
+                           LineHeight="13"
+                           Foreground="{DynamicResource Brush.Text.Secondary}"
+                           Visibility="{Binding Reason, Converter={StaticResource NonEmptyStringToVisibilityConverter}}"
+                           Margin="0,3,0,0" />
+              </Grid>
             </Border>
-            <Border x:Name="FocusOutline"
-                    Background="{x:Null}"
+            <Path x:Name="SelectedMark"
+                  Data="M 2.5,6.5 L 5.5,9.5 L 11.5,3.5"
+                  Width="12"
+                  Height="12"
+                  Stroke="{DynamicResource Brush.Action.Primary}"
+                  StrokeThickness="1.8"
+                  StrokeStartLineCap="Round"
+                  StrokeEndLineCap="Round"
+                  StrokeLineJoin="Round"
+                  HorizontalAlignment="Right"
+                  VerticalAlignment="Top"
+                  Margin="4"
+                  IsHitTestVisible="False"
+                  Visibility="Collapsed" />
+            <Border x:Name="FocusRing"
+                    Margin="-2"
                     BorderBrush="{DynamicResource Brush.Border.Focus}"
                     BorderThickness="2"
                     CornerRadius="{StaticResource Radius.Card}"
@@ -217,12 +246,18 @@
           <ControlTemplate.Triggers>
             <Trigger Property="IsMouseOver" Value="True">
               <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.CardHover}" />
-              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Border.Control}" />
             </Trigger>
             <Trigger Property="IsSelected" Value="True">
               <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.CardSelected}" />
               <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Action.Primary}" />
-              <Setter TargetName="FocusOutline" Property="BorderBrush" Value="{DynamicResource Brush.Border.FocusOnSelected}" />
+              <Setter TargetName="SelectedMark" Property="Visibility" Value="Visible" />
+              <Setter TargetName="FocusRing" Property="BorderBrush" Value="{DynamicResource Brush.Border.FocusOnSelected}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
+              <Setter TargetName="TileIcon" Property="Stroke" Value="{DynamicResource Brush.Text.Disabled}" />
+              <Setter TargetName="TileName" Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}" />
             </Trigger>
             <MultiDataTrigger>
               <MultiDataTrigger.Conditions>
@@ -230,7 +265,7 @@
                 <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
                 <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True" />
               </MultiDataTrigger.Conditions>
-              <Setter TargetName="FocusOutline" Property="Visibility" Value="Visible" />
+              <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
             </MultiDataTrigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>
@@ -242,10 +277,17 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="ItemContainerStyle" Value="{StaticResource EnrollmentProviderListItem}" />
+    <Setter Property="ItemContainerStyle" Value="{StaticResource EnrollmentProviderTile}" />
     <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
     <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
     <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+    <Setter Property="ItemsPanel">
+      <Setter.Value>
+        <ItemsPanelTemplate>
+          <WrapPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 
   <Style x:Key="EnrollmentNoticeCard" TargetType="{x:Type Border}" BasedOn="{StaticResource PulseCard}">
@@ -407,12 +449,6 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
     <Setter Property="BorderThickness" Value="0,1,0,0" />
     <Setter Property="SnapsToDevicePixels" Value="True" />
-  </Style>
-
-  <Style x:Key="EnrollmentBackButton" TargetType="{x:Type Button}" BasedOn="{StaticResource SettingsStandardButton}">
-    <Setter Property="Padding" Value="10,6" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
 
   <Style x:Key="EnrollmentFooterCaption" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">

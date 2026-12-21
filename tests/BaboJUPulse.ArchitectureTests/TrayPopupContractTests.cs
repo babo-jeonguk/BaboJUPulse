@@ -13,6 +13,7 @@ public sealed class TrayPopupContractTests
 {
     private const string XamlPath = "src/BaboJUPulse/Tray/TrayPopup.xaml";
     private const string CodePath = "src/BaboJUPulse/Tray/TrayPopup.xaml.cs";
+    private const string AppCodePath = "src/BaboJUPulse/App.xaml.cs";
     private const string ControllerPath = "src/BaboJUPulse/Tray/AccountUiController.cs";
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
@@ -567,6 +568,42 @@ public sealed class TrayPopupContractTests
         Assert.DoesNotContain("ProcessRenderMode", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("RenderOptions", compact, StringComparison.Ordinal);
         Assert.Equal(1, compact.Split("RenderMode=", StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
+    public void OpenPopupRejectsReentryAndAlwaysReleasesItsGuard()
+    {
+        var compact = Compact(TrackedFiles.ReadText(AppCodePath));
+        var body = MethodBody(compact, "OpenPopup");
+
+        var guardIndex = body.IndexOf(
+            "if(_popupOpenInProgress||_popupisnot{}popup){return;}",
+            StringComparison.Ordinal);
+        var setIndex = body.IndexOf("_popupOpenInProgress=true;", StringComparison.Ordinal);
+        var tryIndex = body.IndexOf("try{", StringComparison.Ordinal);
+        var refreshIndex = body.IndexOf("_uiUpdater?.RefreshNow();", StringComparison.Ordinal);
+        var requestIndex = body.IndexOf(
+            "_accountUiController?.RequestPopupOpenRefresh();",
+            StringComparison.Ordinal);
+        var visibleIndex = body.IndexOf("if(popup.IsVisible)", StringComparison.Ordinal);
+        var activateIndex = body.IndexOf("popup.Activate();", StringComparison.Ordinal);
+        var showIndex = body.IndexOf("popup.ShowNearCursor();", StringComparison.Ordinal);
+        var finallyIndex = body.IndexOf("finally{", StringComparison.Ordinal);
+        var clearIndex = body.IndexOf("_popupOpenInProgress=false;", StringComparison.Ordinal);
+
+        Assert.True(guardIndex >= 0, "OpenPopup must guard against reentry and a missing popup.");
+        Assert.True(setIndex > guardIndex, "The reentry guard must run before marking the popup open.");
+        Assert.True(tryIndex > setIndex, "Popup opening work must run inside the guarded try block.");
+        Assert.True(refreshIndex > tryIndex, "UI refresh must run inside the guarded try block.");
+        Assert.True(requestIndex > refreshIndex, "Account refresh must follow the UI refresh.");
+        Assert.True(visibleIndex > requestIndex, "Visibility selection must follow both refresh calls.");
+        Assert.True(activateIndex > visibleIndex, "An already-visible popup must activate inside the try block.");
+        Assert.True(showIndex > activateIndex, "A hidden popup must show near the cursor inside the try block.");
+        Assert.True(finallyIndex > showIndex, "The open guard must be released from finally.");
+        Assert.True(clearIndex > finallyIndex, "The finally block must clear the open guard.");
+        Assert.DoesNotContain("catch", body, StringComparison.Ordinal);
+        Assert.Contains("privatebool_popupOpenInProgress;", compact, StringComparison.Ordinal);
+        Assert.Equal(4, compact.Split("_popupOpenInProgress", StringSplitOptions.None).Length - 1);
     }
 
     [Fact]

@@ -17,6 +17,7 @@ public partial class App : System.Windows.Application, IDisposable
     private readonly object _shutdownGate = new();
     private readonly TimeProvider _timeProvider = TimeProvider.System;
     private TrayPopup? _popup;
+    private bool _popupOpenInProgress;
     private TrayPopupViewModel? _viewModel;
     private TrayIconHost? _trayIcon;
     private TrayUiUpdater? _uiUpdater;
@@ -167,21 +168,29 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void OpenPopup()
     {
-        if (_popup is null)
+        if (_popupOpenInProgress || _popup is not { } popup)
         {
             return;
         }
 
-        _uiUpdater?.RefreshNow();
-        _accountUiController?.RequestPopupOpenRefresh();
+        _popupOpenInProgress = true;
+        try
+        {
+            _uiUpdater?.RefreshNow();
+            _accountUiController?.RequestPopupOpenRefresh();
 
-        if (_popup.IsVisible)
-        {
-            _popup.Activate();
+            if (popup.IsVisible)
+            {
+                popup.Activate();
+            }
+            else
+            {
+                popup.ShowNearCursor();
+            }
         }
-        else
+        finally
         {
-            _popup.ShowNearCursor();
+            _popupOpenInProgress = false;
         }
     }
 

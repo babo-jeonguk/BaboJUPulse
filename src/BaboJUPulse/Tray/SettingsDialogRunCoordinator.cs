@@ -20,6 +20,7 @@ internal sealed class SettingsDialogRunCoordinator
     private readonly Func<CancellationToken, Task<AccountOrderSnapshot>> _loadAccountSnapshot;
     private readonly string? _currentExecutableFailureMessage;
     private readonly Action<Window> _attachDialogTheme;
+    private readonly SettingsCoordinatorContext _context;
     private readonly SettingsInitialLoadCoordinator _initialLoad;
     private readonly CoordinatorWorkGate _workGate;
     private readonly SettingsApplyCoordinator _applyCoordinator;
@@ -46,6 +47,7 @@ internal sealed class SettingsDialogRunCoordinator
         _loadAccountSnapshot = context.LoadAccountSnapshot;
         _currentExecutableFailureMessage = context.CurrentExecutableFailureMessage;
         _attachDialogTheme = context.AttachDialogTheme;
+        _context = context;
         _initialLoad = initialLoad;
         _workGate = workGate;
         _applyCoordinator = new SettingsApplyCoordinator(
@@ -373,7 +375,8 @@ internal sealed class SettingsDialogRunCoordinator
             dialog = _activeDialog;
         }
 
-        return StartupConfirmationPrompt.Confirm(dialog, _popup, request);
+        var confirmed = _context.ConfirmStartupChange(dialog, _popup, request);
+        return confirmed && !_workGate.IsStopping;
     }
 
     private void CloseDialogForShutdown(SettingsDialog dialog)

@@ -14,7 +14,10 @@ public partial class PulsePromptDialog : Window
 {
     private readonly bool _isDecision;
 
-    internal PulsePromptDialog(PulsePromptMessage message, string? affirmativeText)
+    internal PulsePromptDialog(
+        PulsePromptMessage message,
+        string? affirmativeText,
+        string? negativeText)
     {
         ArgumentNullException.ThrowIfNull(message);
         if (affirmativeText is not null)
@@ -22,11 +25,21 @@ public partial class PulsePromptDialog : Window
             ArgumentException.ThrowIfNullOrWhiteSpace(affirmativeText);
         }
 
+        if (negativeText is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(negativeText);
+        }
+
+        if ((affirmativeText is null) != (negativeText is null))
+        {
+            throw new ArgumentException("Prompt decision actions must be supplied together.");
+        }
+
         InitializeComponent();
         _isDecision = affirmativeText is not null;
         DialogWorkArea.AttachCentered(this);
         SettingsFocusCues.Attach(this);
-        ApplyMessage(message, affirmativeText);
+        ApplyMessage(message, affirmativeText, negativeText);
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
         HeaderBar.MouseLeftButtonDown += OnHeaderBarMouseLeftButtonDown;
@@ -35,17 +48,22 @@ public partial class PulsePromptDialog : Window
     internal bool FocusDefaultAction() =>
         _isDecision ? CancelButton.Focus() : OkButton.Focus();
 
-    private void ApplyMessage(PulsePromptMessage message, string? affirmativeText)
+    private void ApplyMessage(
+        PulsePromptMessage message,
+        string? affirmativeText,
+        string? negativeText)
     {
         AutomationProperties.SetName(this, message.Heading);
         HeadingText.Text = message.Heading;
         BodyText.Text = message.Body;
         PulsePromptVisuals.ApplyTone(this, ToneText, ToneIcon, message.Tone);
 
-        if (affirmativeText is not null)
+        if (affirmativeText is not null && negativeText is not null)
         {
             ConfirmButton.Content = affirmativeText;
             AutomationProperties.SetName(ConfirmButton, affirmativeText);
+            CancelButton.Content = negativeText;
+            AutomationProperties.SetName(CancelButton, negativeText);
             ConfirmButton.Visibility = Visibility.Visible;
             CancelButton.Visibility = Visibility.Visible;
             OkButton.Visibility = Visibility.Collapsed;

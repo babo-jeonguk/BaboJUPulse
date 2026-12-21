@@ -466,12 +466,19 @@ public sealed class SettingsSurfaceContractTests
         Assert.Equal(1, CountOccurrences(coordinator, "_startupApply.Confirm("));
 
         var prompt = TrackedFiles.ReadText("src/BaboJUPulse/Tray/StartupConfirmationPrompt.cs");
-        PromptContractSyntax.AssertPromptDecisionMatchesMessageBoxCall(prompt);
-        Assert.Contains("StartupConfirmationMessages.For(request)", prompt, StringComparison.Ordinal);
+        var runCoordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
+        PromptContractSyntax.AssertStartupConfirmationUsesSharedPrompt(
+            prompt,
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsCoordinatorContext.cs"),
+            runCoordinator,
+            TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/SettingsStartupApply.cs"));
+        Assert.Contains(
+            "StartupConfirmationMessages.For(request)",
+            prompt,
+            StringComparison.Ordinal);
 
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
         Assert.Contains("_dialog.RootGrid.IsEnabled = false;", view, StringComparison.Ordinal);
-        var runCoordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
         var onApply = MethodBody(runCoordinator, "OnApplyRequested");
         AssertOrdered(
             onApply,

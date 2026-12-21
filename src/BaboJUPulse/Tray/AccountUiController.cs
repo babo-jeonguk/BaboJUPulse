@@ -22,7 +22,6 @@ internal sealed class AccountUiController : IDisposable
     private readonly AccountActionHost _actions;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly object _lifetimeGate = new();
-    private volatile bool _stopping;
     private bool _stopped;
     private bool _lifetimeDisposed;
 
@@ -45,7 +44,7 @@ internal sealed class AccountUiController : IDisposable
         _secondarySettings = secondarySettings;
         _viewModel = viewModel;
         _dispatcher = dispatcher;
-        _promptHost = new PulsePromptHost(dispatcher, attachDialogTheme, () => _stopping);
+        _promptHost = secondarySettings.PromptHost;
         _actions = new AccountActionHost(
             accountManager,
             popup,
@@ -85,7 +84,6 @@ internal sealed class AccountUiController : IDisposable
 
     internal async Task<bool> StopAsync()
     {
-        _stopping = true;
         _promptHost.Stop();
         var secondarySettings = _secondarySettings.StopAsync();
         var accounts = _accountManager.StopAsync();
@@ -119,7 +117,6 @@ internal sealed class AccountUiController : IDisposable
 
     public void Dispose()
     {
-        _stopping = true;
         _promptHost.Stop();
         lock (_lifetimeGate)
         {
@@ -260,7 +257,7 @@ internal sealed class AccountActionHost
         _attachDialogTheme = attachDialogTheme;
         _showMessage = showMessage;
         _showAccountCollectionNotice = showAccountCollectionNotice;
-        _feedback = new AccountOperationFeedback(popup);
+        _feedback = new AccountOperationFeedback(popup, promptHost);
         _enrollmentFlow = new ProviderEnrollmentFlow(
             accountManager,
             popup,
@@ -340,6 +337,11 @@ internal sealed class AccountActionHost
     internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
     {
         if (!AccountRemovalPrompt.Confirm(_promptHost, _popup))
+        {
+            return;
+        }
+
+        if (cancellationToken.IsCancellationRequested)
         {
             return;
         }

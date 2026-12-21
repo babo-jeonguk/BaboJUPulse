@@ -98,6 +98,11 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
         AccountOperationResult removed;
         try
         {

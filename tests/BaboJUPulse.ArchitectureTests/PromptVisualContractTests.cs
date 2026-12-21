@@ -45,6 +45,20 @@ public sealed class PromptVisualContractTests
         Assert.Contains("Close();", onOk, StringComparison.Ordinal);
         Assert.DoesNotContain("DialogResult", onOk, StringComparison.Ordinal);
 
+        var applyMessage = SettingsContractSyntax.MethodText(source, "ApplyMessage");
+        Assert.Contains("ConfirmButton.Content = affirmativeText;", applyMessage, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetName(ConfirmButton, affirmativeText);", applyMessage, StringComparison.Ordinal);
+        Assert.Contains("CancelButton.Content = negativeText;", applyMessage, StringComparison.Ordinal);
+        Assert.Contains("AutomationProperties.SetName(CancelButton, negativeText);", applyMessage, StringComparison.Ordinal);
+        Assert.Contains("CancelButton.IsDefault = true;", applyMessage, StringComparison.Ordinal);
+        Assert.Contains("CancelButton.IsCancel = true;", applyMessage, StringComparison.Ordinal);
+        Assert.Contains("OkButton.IsDefault = true;", applyMessage, StringComparison.Ordinal);
+        Assert.Contains("OkButton.IsCancel = true;", applyMessage, StringComparison.Ordinal);
+        Assert.Contains(
+            "if ((affirmativeText is null) != (negativeText is null))",
+            source,
+            StringComparison.Ordinal);
+
         var escape = SettingsContractSyntax.MethodText(source, "OnPreviewKeyDown");
         Assert.Contains("if (e.Key != Key.Escape)", escape, StringComparison.Ordinal);
         AssertOrdered(escape, "e.Handled = true;", "if (e.IsRepeat)");
@@ -73,19 +87,32 @@ public sealed class PromptVisualContractTests
         var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/PulsePromptHost.cs");
         Assert.Contains("internal sealed class PulsePromptHost", source, StringComparison.Ordinal);
         Assert.Contains(
-            "return ShowPrompt(owner, message, affirmativeText) == true;",
+            "return ShowPrompt(owner, message, affirmativeText, negativeText) == true;",
             source,
             StringComparison.Ordinal);
         Assert.Contains(
-            "_pendingNotice = new PendingNotice(owner, message);",
+            "Confirm(owner, message, affirmativeText, \"Cancel\");",
             source,
             StringComparison.Ordinal);
         Assert.Contains(
-            "ShowPrompt(owner, message, affirmativeText: null)",
+            "EnqueuePendingNoticeLocked(owner, message);",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "private readonly List<PendingNotice> _pendingNotices = [];",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "_pendingNotices.Add(new PendingNotice(owner, message));",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains("MaximumPendingNotices = 32;", source, StringComparison.Ordinal);
+        Assert.Contains(
+            "ShowPrompt(owner, message, affirmativeText: null, negativeText: null)",
             source,
             StringComparison.Ordinal);
         Assert.Contains("_stopping = true;", source, StringComparison.Ordinal);
-        Assert.Contains("_pendingNotice = null;", source, StringComparison.Ordinal);
+        Assert.Contains("_pendingNotices.Clear();", source, StringComparison.Ordinal);
         Assert.Contains("DismissWithoutConsent();", source, StringComparison.Ordinal);
         Assert.Contains("owner.Closing += OnActiveOwnerClosing;", source, StringComparison.Ordinal);
         Assert.Contains("owner.Closed += OnActiveOwnerClosed;", source, StringComparison.Ordinal);
@@ -95,7 +122,9 @@ public sealed class PromptVisualContractTests
         Assert.Contains("InvalidOperationException or", source, StringComparison.Ordinal);
         Assert.Contains("IOException or", source, StringComparison.Ordinal);
         Assert.Contains("ExternalException or", source, StringComparison.Ordinal);
-        Assert.Contains("XamlParseException", source, StringComparison.Ordinal);
+        Assert.Contains("XamlParseException or", source, StringComparison.Ordinal);
+        Assert.Contains("ResourceReferenceKeyNotFoundException", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("private PendingNotice? _pendingNotice;", source, StringComparison.Ordinal);
 
         PulsePromptContractSyntax.AssertNoLockContainsInvocation(
             source,
@@ -107,16 +136,42 @@ public sealed class PromptVisualContractTests
         var showPrompt = SettingsContractSyntax.MethodText(source, "ShowPrompt");
         AssertOrdered(
             showPrompt,
-            "prompt = new PulsePromptDialog(message, affirmativeText);",
+            "prompt = new PulsePromptDialog(message, affirmativeText, negativeText);",
             "prompt.Owner = owner;");
         AssertOrdered(showPrompt, "prompt.Owner = owner;", "_attachDialogTheme(prompt);");
-        AssertOrdered(showPrompt, "_attachDialogTheme(prompt);", "prompt.ShowDialog()");
+        AssertOrdered(showPrompt, "_attachDialogTheme(prompt);", "var result = prompt.ShowDialog();");
+        AssertOrdered(
+            showPrompt,
+            "var result = prompt.ShowDialog();",
+            "if (IsStopping() || OwnerWasLost(prompt) || !CanUseOwner(owner))");
+        AssertOrdered(
+            showPrompt,
+            "if (IsStopping() || OwnerWasLost(prompt) || !CanUseOwner(owner))",
+            "return result;");
         Assert.Contains("_activePrompt is not null", showPrompt, StringComparison.Ordinal);
 
         var finallyText = PulsePromptContractSyntax.GetShowPromptFinally(source);
         Assert.Contains("_activePrompt = null;", finallyText, StringComparison.Ordinal);
         Assert.Contains("CloseWithoutConsent(prompt);", finallyText, StringComparison.Ordinal);
         Assert.Contains("DrainPendingNotice();", finallyText, StringComparison.Ordinal);
+
+        var ownerless = SettingsContractSyntax.MethodText(source, "TryShowOwnerlessNotice");
+        AssertOrdered(
+            ownerless,
+            "prompt.Loaded += OnPresented;",
+            "_attachDialogTheme(prompt);");
+        AssertOrdered(ownerless, "_attachDialogTheme(prompt);", "_ = prompt.ShowDialog();");
+        AssertOrdered(ownerless, "return presented;", "finally");
+        Assert.Contains("void OnPresented(object? sender, RoutedEventArgs e) => presented = true;", ownerless, StringComparison.Ordinal);
+        Assert.Contains("prompt.Loaded -= OnPresented;", ownerless, StringComparison.Ordinal);
+        Assert.DoesNotContain("prompt.IsVisible", ownerless, StringComparison.Ordinal);
+        Assert.DoesNotContain("prompt.IsLoaded", ownerless, StringComparison.Ordinal);
+        Assert.DoesNotContain("prompt.Owner", ownerless, StringComparison.Ordinal);
+        Assert.Contains("DrainPendingNotice", source, StringComparison.Ordinal);
+        Assert.Contains("_pendingNotices.RemoveAt(0);", source, StringComparison.Ordinal);
+        Assert.Contains("_drainingNotices", source, StringComparison.Ordinal);
+        Assert.Contains("ReferenceEquals(notice.Owner, owner) &&", source, StringComparison.Ordinal);
+        Assert.Contains("notice.Message.Tone == PulsePromptTone.Information", source, StringComparison.Ordinal);
 
         var canUseOwner = SettingsContractSyntax.MethodText(source, "CanUseOwner");
         Assert.Contains("_dispatcher.CheckAccess()", canUseOwner, StringComparison.Ordinal);
@@ -139,6 +194,7 @@ public sealed class PromptVisualContractTests
         var closeWithoutConsent = SettingsContractSyntax.MethodText(source, "CloseWithoutConsent");
         Assert.Contains("prompt.Close();", closeWithoutConsent, StringComparison.Ordinal);
         Assert.Contains("catch (InvalidOperationException)", closeWithoutConsent, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogResult", source, StringComparison.Ordinal);
         AssertDoesNotContainGlobalPromptStateOrReopen(source);
     }
 
@@ -289,7 +345,7 @@ public sealed class PromptVisualContractTests
         Assert.DoesNotContain("owner.Show", source, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowNearCursor", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Queue<", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("List<", source, StringComparison.Ordinal);
+        Assert.Contains("MaximumPendingNotices", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Clipboard", source, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", source, StringComparison.Ordinal);
     }
@@ -340,18 +396,24 @@ public sealed class PromptVisualContractTests
     {
         var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
         Assert.DoesNotContain("MessageBox", accountUi, StringComparison.Ordinal);
-        Assert.Contains(
-            "_promptHost = new PulsePromptHost(dispatcher, attachDialogTheme, () => _stopping);",
-            accountUi,
-            StringComparison.Ordinal);
+        Assert.Contains("_promptHost = secondarySettings.PromptHost;", accountUi, StringComparison.Ordinal);
+        var settingsHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs");
+        Assert.Contains("_promptHost = CreatePromptHost(popup, attachDialogTheme);", settingsHost, StringComparison.Ordinal);
+        Assert.Contains("new(popup.Dispatcher, attachDialogTheme, () => _stopping)", settingsHost, StringComparison.Ordinal);
+        Assert.Contains("internal PulsePromptHost PromptHost => _promptHost;", settingsHost, StringComparison.Ordinal);
+        Assert.Contains("_promptHost.Stop();", settingsHost, StringComparison.Ordinal);
         var stop = SettingsContractSyntax.MethodText(accountUi, "StopAsync");
-        AssertOrdered(stop, "_stopping = true;", "_promptHost.Stop();");
+        AssertOrdered(stop, "_promptHost.Stop();", "var secondarySettings = _secondarySettings.StopAsync();");
         var dispose = SettingsContractSyntax.MethodText(accountUi, "Dispose");
-        AssertOrdered(dispose, "_stopping = true;", "_promptHost.Stop();");
+        AssertOrdered(dispose, "_promptHost.Stop();", "lock (_lifetimeGate)");
         var remove = SettingsContractSyntax.MethodText(accountUi, "RemoveAsync");
         AssertOrdered(
             remove,
             "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup))",
+            "if (cancellationToken.IsCancellationRequested)");
+        AssertOrdered(
+            remove,
+            "if (cancellationToken.IsCancellationRequested)",
             "_feedback.RunAsync(");
         AssertOrdered(
             remove,
@@ -369,6 +431,10 @@ public sealed class PromptVisualContractTests
         AssertOrdered(
             replaceKey,
             "if (!EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner))",
+            "if (cancellationToken.IsCancellationRequested)");
+        AssertOrdered(
+            replaceKey,
+            "if (cancellationToken.IsCancellationRequested)",
             "_accountManager.RemoveAsync(accountId, cancellationToken)");
         AssertOrdered(
             replaceKey,

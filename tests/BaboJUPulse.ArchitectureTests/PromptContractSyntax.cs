@@ -42,10 +42,16 @@ internal static class PulsePromptContractSyntax
     internal static void AssertShowDialogRunsOutsideLocks(string source)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetRoot();
-        var showDialog = Assert.Single(
-            root.DescendantNodes().OfType<InvocationExpressionSyntax>(),
-            invocation => SettingsContractSyntax.InvocationName(invocation) == "ShowDialog");
-        Assert.DoesNotContain(showDialog.Ancestors(), ancestor => ancestor is LockStatementSyntax);
+        var showDialogs = root.DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Where(invocation => SettingsContractSyntax.InvocationName(invocation) == "ShowDialog")
+            .ToArray();
+        Assert.NotEmpty(showDialogs);
+        Assert.All(
+            showDialogs,
+            showDialog => Assert.DoesNotContain(
+                showDialog.Ancestors(),
+                ancestor => ancestor is LockStatementSyntax));
     }
 
     internal static string GetShowPromptFinally(string source)

@@ -984,8 +984,8 @@ public sealed class DialogVisualContractTests
         Assert.Contains("CenterScreen", ReadDialogXaml("SettingsDialog"), StringComparison.Ordinal);
         Assert.Contains("AccountOrderPreview", coordinator, StringComparison.Ordinal);
         Assert.Contains(
-            "MessageBoxResult.No",
-            TrackedFiles.ReadText("src/BaboJUPulse/Tray/StartupConfirmationPrompt.cs"),
+            "return confirmed && !_workGate.IsStopping;",
+            coordinator,
             StringComparison.Ordinal);
     }
 

@@ -8,15 +8,15 @@ using BaboJUPulse.Infrastructure.Discovery;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// WPF wiring for one Add enrollment target field. It forwards async read-only discovery
+/// WPF wiring for one enrollment target field. It forwards async read-only discovery
 /// through the portable <see cref="EnrollmentDiscoveryField"/>, keeps Browse and manual
 /// edits available, never overwrites late edits, and clears consent when a target change
-/// invalidates the approved path.
+/// invalidates the approved path. Activation, cancellation, and detach are explicit so a
+/// retired editor cannot publish late results or clear another editor's consent.
 /// </summary>
 internal sealed class EnrollmentDiscoveryView
 {
     private readonly EnrollmentDiscoveryTarget _target;
-    private readonly Window _window;
     private readonly TextBox _targetTextBox;
     private readonly FrameworkElement _candidatePanel;
     private readonly ComboBox _candidateComboBox;
@@ -28,10 +28,9 @@ internal sealed class EnrollmentDiscoveryView
     private CancellationTokenSource? _pending;
     private Task _running = Task.CompletedTask;
     private bool _synchronizing;
-    private bool _closed;
+    private bool _detached;
 
     internal static EnrollmentDiscoveryView ForCodex(
-        Window window,
         TextBox targetTextBox,
         FrameworkElement candidatePanel,
         ComboBox candidateComboBox,
@@ -39,7 +38,6 @@ internal sealed class EnrollmentDiscoveryView
         bool enableDiscovery) =>
         new(
             EnrollmentDiscoveryTarget.CodexExecutable,
-            window,
             targetTextBox,
             candidatePanel,
             candidateComboBox,
@@ -47,7 +45,6 @@ internal sealed class EnrollmentDiscoveryView
             enableDiscovery ? new WindowsEnrollmentDiscoverySource() : null);
 
     internal static EnrollmentDiscoveryView ForClaudeCode(
-        Window window,
         TextBox targetTextBox,
         FrameworkElement candidatePanel,
         ComboBox candidateComboBox,
@@ -55,7 +52,6 @@ internal sealed class EnrollmentDiscoveryView
         bool enableDiscovery) =>
         new(
             EnrollmentDiscoveryTarget.ClaudeCodeConfigDirectory,
-            window,
             targetTextBox,
             candidatePanel,
             candidateComboBox,
@@ -63,7 +59,6 @@ internal sealed class EnrollmentDiscoveryView
             enableDiscovery ? new WindowsEnrollmentDiscoverySource() : null);
 
     internal static EnrollmentDiscoveryView ForAntigravity(
-        Window window,
         TextBox targetTextBox,
         FrameworkElement candidatePanel,
         ComboBox candidateComboBox,
@@ -71,7 +66,6 @@ internal sealed class EnrollmentDiscoveryView
         bool enableDiscovery) =>
         new(
             EnrollmentDiscoveryTarget.AntigravityExecutable,
-            window,
             targetTextBox,
             candidatePanel,
             candidateComboBox,
@@ -80,14 +74,12 @@ internal sealed class EnrollmentDiscoveryView
 
     internal EnrollmentDiscoveryView(
         EnrollmentDiscoveryTarget target,
-        Window window,
         TextBox targetTextBox,
         FrameworkElement candidatePanel,
         ComboBox candidateComboBox,
         CheckBox consentCheckBox,
         IEnrollmentDiscoverySource? source)
     {
-        ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(targetTextBox);
         ArgumentNullException.ThrowIfNull(candidatePanel);
         ArgumentNullException.ThrowIfNull(candidateComboBox);
@@ -95,23 +87,26 @@ internal sealed class EnrollmentDiscoveryView
 
         _target = target;
         _source = source;
-        _window = window;
         _targetTextBox = targetTextBox;
         _candidatePanel = candidatePanel;
         _candidateComboBox = candidateComboBox;
         _consentCheckBox = consentCheckBox;
         _targetTextBox.TextChanged += OnTargetTextChanged;
         _candidateComboBox.SelectionChanged += OnCandidateSelectionChanged;
-        _window.Closed += OnWindowClosed;
         UpdateCandidateChoices();
     }
 
     internal Task Running => _running;
 
-    internal void PrepareForShow()
+    internal void Activate()
     {
+        if (_detached)
+        {
+            return;
+        }
+
         UpdateCandidateChoices();
-        if (_closed || _source is not { } source)
+        if (_source is not { } source)
         {
             return;
         }
@@ -141,7 +136,6 @@ internal sealed class EnrollmentDiscoveryView
     {
         _field.CancelDiscovery();
         var pending = _pending;
-        _pending = null;
         if (pending is null)
         {
             return;
@@ -159,7 +153,7 @@ internal sealed class EnrollmentDiscoveryView
     internal void TrackOptionalConsentField(TextBox textBox)
     {
         ArgumentNullException.ThrowIfNull(textBox);
-        if (_closed)
+        if (_detached)
         {
             return;
         }
@@ -176,6 +170,11 @@ internal sealed class EnrollmentDiscoveryView
 
     internal void SetTargetFromBrowse(string? path)
     {
+        if (_detached)
+        {
+            return;
+        }
+
         var changed = _field.SetTargetFromBrowse(path);
         SetTargetText(_field.Text);
         UpdateCandidateChoices();
@@ -187,7 +186,7 @@ internal sealed class EnrollmentDiscoveryView
 
     internal void OnCandidateSelected()
     {
-        if (_synchronizing || _candidateComboBox.SelectedItem is not string candidate)
+        if (_detached || _synchronizing || _candidateComboBox.SelectedItem is not string candidate)
         {
             return;
         }
@@ -206,6 +205,29 @@ internal sealed class EnrollmentDiscoveryView
         }
     }
 
+    internal void Detach()
+    {
+        if (_detached)
+        {
+            return;
+        }
+
+        _detached = true;
+        CancelDiscovery();
+        _targetTextBox.TextChanged -= OnTargetTextChanged;
+        _candidateComboBox.SelectionChanged -= OnCandidateSelectionChanged;
+        if (_consentFieldTextBox is { } consentField)
+        {
+            consentField.TextChanged -= OnConsentFieldTextChanged;
+            _consentFieldTextBox = null;
+        }
+
+        _consentFieldTracker = null;
+        _candidateComboBox.Items.Clear();
+        _candidateComboBox.SelectedIndex = -1;
+        _candidatePanel.Visibility = Visibility.Collapsed;
+    }
+
     private async Task RunDiscoveryAsync(
         int generation,
         IEnrollmentDiscoverySource source,
@@ -217,7 +239,7 @@ internal sealed class EnrollmentDiscoveryView
                 _target,
                 source,
                 cancellation.Token).ConfigureAwait(true);
-            if (cancellation.IsCancellationRequested || _closed)
+            if (cancellation.IsCancellationRequested || _detached)
             {
                 return;
             }
@@ -231,7 +253,7 @@ internal sealed class EnrollmentDiscoveryView
             exception is IOException or UnauthorizedAccessException or
                 InvalidOperationException or ArgumentException or NotSupportedException)
         {
-            if (!_closed && !cancellation.IsCancellationRequested)
+            if (!_detached && !cancellation.IsCancellationRequested)
             {
                 ApplyResult(
                     generation,
@@ -251,6 +273,11 @@ internal sealed class EnrollmentDiscoveryView
 
     private void ApplyResult(int generation, EnrollmentDiscoveryResult result)
     {
+        if (_detached)
+        {
+            return;
+        }
+
         var update = _field.ApplyDiscovery(generation, result);
         if (update.Kind == EnrollmentDiscoveryUpdateKind.Prefilled)
         {
@@ -266,7 +293,7 @@ internal sealed class EnrollmentDiscoveryView
 
     private void OnTargetTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_synchronizing)
+        if (_detached || _synchronizing)
         {
             return;
         }
@@ -288,7 +315,7 @@ internal sealed class EnrollmentDiscoveryView
 
     private void OnConsentFieldTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_closed ||
+        if (_detached ||
             _consentFieldTextBox is not { } textBox ||
             _consentFieldTracker is not { } tracker)
         {
@@ -343,25 +370,9 @@ internal sealed class EnrollmentDiscoveryView
 
     private void InvalidateConsent()
     {
-        if (_consentCheckBox.IsChecked == true)
+        if (!_detached && _consentCheckBox.IsChecked == true)
         {
             _consentCheckBox.IsChecked = false;
         }
-    }
-
-    private void OnWindowClosed(object? sender, EventArgs e)
-    {
-        _closed = true;
-        CancelDiscovery();
-        _targetTextBox.TextChanged -= OnTargetTextChanged;
-        _candidateComboBox.SelectionChanged -= OnCandidateSelectionChanged;
-        if (_consentFieldTextBox is { } consentField)
-        {
-            consentField.TextChanged -= OnConsentFieldTextChanged;
-            _consentFieldTextBox = null;
-        }
-
-        _consentFieldTracker = null;
-        _window.Closed -= OnWindowClosed;
     }
 }

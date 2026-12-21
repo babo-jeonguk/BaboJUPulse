@@ -1,9 +1,17 @@
 using System.IO;
 using System.Text;
+using System.Windows;
 using System.Windows.Controls;
 using BaboJUPulse.Core.Accounts;
 
 namespace BaboJUPulse.Tray;
+
+internal interface IEnrollmentFeedback
+{
+    void ShowError(string message, UIElement focusTarget);
+
+    void ClearError();
+}
 
 /// <summary>
 /// Provider-specific input validation and the OpenCode Go PasswordBox copy/readiness
@@ -21,7 +29,7 @@ internal static class EnrollmentDialogInput
         TextBox executableBox,
         TextBox homeBox,
         CheckBox consentBox,
-        EnrollmentDialogController controller)
+        IEnrollmentFeedback controller)
     {
         if (string.IsNullOrWhiteSpace(alias))
         {
@@ -77,7 +85,7 @@ internal static class EnrollmentDialogInput
         TextBox aliasBox,
         TextBox directoryBox,
         CheckBox consentBox,
-        EnrollmentDialogController controller)
+        IEnrollmentFeedback controller)
     {
         if (string.IsNullOrWhiteSpace(alias))
         {
@@ -119,7 +127,7 @@ internal static class EnrollmentDialogInput
         TextBox aliasBox,
         PasswordBox keyBox,
         CheckBox consentBox,
-        EnrollmentDialogController controller)
+        IEnrollmentFeedback controller)
     {
         if (string.IsNullOrWhiteSpace(alias))
         {
@@ -171,7 +179,7 @@ internal static class EnrollmentDialogInput
         TextBox aliasBox,
         TextBox executableBox,
         CheckBox consentBox,
-        EnrollmentDialogController controller)
+        IEnrollmentFeedback controller)
     {
         if (string.IsNullOrWhiteSpace(alias))
         {

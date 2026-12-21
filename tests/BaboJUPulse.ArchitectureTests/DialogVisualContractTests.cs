@@ -15,11 +15,9 @@ public sealed class DialogVisualContractTests
     private static readonly string[] DialogNames =
     [
         "SettingsDialog",
-        "ProviderChooserDialog",
+        "AddAccountWindow",
         "CodexAccountDialog",
         "OpenCodeGoAccountDialog",
-        "ClaudeCodeAccountDialog",
-        "AntigravityAccountDialog",
         "AccountAliasDialog",
         "AntigravityManualRefreshDialog",
         "SettingsDiscardDialog",
@@ -27,19 +25,7 @@ public sealed class DialogVisualContractTests
 
     private static readonly string[] ErrorDialogNames =
     [
-        "CodexAccountDialog",
-        "OpenCodeGoAccountDialog",
-        "ClaudeCodeAccountDialog",
-        "AntigravityAccountDialog",
         "AntigravityManualRefreshDialog",
-    ];
-
-    private static readonly string[] EnrollmentDialogNames =
-    [
-        "CodexAccountDialog",
-        "ClaudeCodeAccountDialog",
-        "OpenCodeGoAccountDialog",
-        "AntigravityAccountDialog",
     ];
 
     private static readonly Dictionary<string, string[]> RequiredNamedControls = new(StringComparer.Ordinal)
@@ -77,103 +63,17 @@ public sealed class DialogVisualContractTests
             "ApplyButton",
             "LiveRegion",
         ],
-        ["ProviderChooserDialog"] =
+        ["AddAccountWindow"] =
         [
-            "HeaderBar",
-            "CloseButton",
-            "BodyScrollViewer",
-            "ProviderListBox",
-            "DetailsExpander",
-            "DetailsScrollViewer",
-            "DetailsOverflowHint",
-            "CancelButton",
-            "ContinueButton",
-            "StepCaptionText",
+            "Shell",
         ],
         ["CodexAccountDialog"] =
         [
-            "HeaderBar",
-            "CloseButton",
-            "BodyScrollViewer",
-            "HeadingText",
-            "ExecutablePathTextBox",
-            "CandidatePanel",
-            "CandidateComboBox",
-            "BrowseExecutableButton",
-            "CodexHomeTextBox",
-            "BrowseHomeButton",
-            "AliasTextBox",
-            "ConsentCheckBox",
-            "ConsentText",
-            "ErrorTextBlock",
-            "DetailsExpander",
-            "DetailsScrollViewer",
-            "DetailsOverflowHint",
-            "EnrollmentStatusText",
-            "EnrollmentStatusDot",
-            "BackButton",
-            "CancelButton",
-            "ConfirmButton",
+            "Shell",
         ],
         ["OpenCodeGoAccountDialog"] =
         [
-            "HeaderBar",
-            "CloseButton",
-            "BodyScrollViewer",
-            "AliasTextBox",
-            "KeyPasswordBox",
-            "ConsentCheckBox",
-            "ErrorTextBlock",
-            "DetailsExpander",
-            "DetailsScrollViewer",
-            "DetailsOverflowHint",
-            "EnrollmentStatusText",
-            "EnrollmentStatusDot",
-            "BackButton",
-            "CancelButton",
-            "ConfirmButton",
-        ],
-        ["ClaudeCodeAccountDialog"] =
-        [
-            "HeaderBar",
-            "CloseButton",
-            "BodyScrollViewer",
-            "ConfigDirectoryTextBox",
-            "CandidatePanel",
-            "CandidateComboBox",
-            "BrowseDirectoryButton",
-            "AliasTextBox",
-            "ConsentCheckBox",
-            "ErrorTextBlock",
-            "DetailsExpander",
-            "DetailsScrollViewer",
-            "DetailsOverflowHint",
-            "EnrollmentStatusText",
-            "EnrollmentStatusDot",
-            "BackButton",
-            "CancelButton",
-            "ConfirmButton",
-        ],
-        ["AntigravityAccountDialog"] =
-        [
-            "HeaderBar",
-            "CloseButton",
-            "BodyScrollViewer",
-            "AliasTextBox",
-            "ExecutablePathTextBox",
-            "CandidatePanel",
-            "CandidateComboBox",
-            "BrowseButton",
-            "ConsentCheckBox",
-            "ErrorTextBlock",
-            "DetailsExpander",
-            "DetailsScrollViewer",
-            "DetailsOverflowHint",
-            "EnrollmentStatusText",
-            "EnrollmentStatusDot",
-            "BackButton",
-            "CancelButton",
-            "ConfirmButton",
+            "Shell",
         ],
         ["AccountAliasDialog"] = ["AliasTextBox"],
         ["AntigravityManualRefreshDialog"] =
@@ -199,8 +99,7 @@ public sealed class DialogVisualContractTests
             var xaml = ReadDialogXaml(dialogName);
             Assert.Contains("Style=\"{StaticResource PulseWindow}\"", xaml, StringComparison.Ordinal);
             var toolTipBase = dialogName is "SettingsDialog" or "SettingsDiscardDialog"
-                or "ProviderChooserDialog" or "CodexAccountDialog" or "ClaudeCodeAccountDialog"
-                or "OpenCodeGoAccountDialog" or "AntigravityAccountDialog"
+                or "AddAccountWindow" or "CodexAccountDialog" or "OpenCodeGoAccountDialog"
                 ? "{StaticResource SettingsToolTip}"
                 : "{StaticResource PulseToolTip}";
             Assert.Contains($"BasedOn=\"{toolTipBase}\"", xaml, StringComparison.Ordinal);
@@ -424,6 +323,13 @@ public sealed class DialogVisualContractTests
     {
         foreach (var dialogName in DialogNames)
         {
+            var xaml = ReadDialogXaml(dialogName);
+            if (dialogName is "AddAccountWindow" or "CodexAccountDialog" or "OpenCodeGoAccountDialog")
+            {
+                Assert.Contains("EnrollmentShell", xaml, StringComparison.Ordinal);
+                continue;
+            }
+
             var document = LoadDialogXaml(dialogName);
             var scrollViewer = document.Descendants()
                 .Single(element =>
@@ -434,125 +340,11 @@ public sealed class DialogVisualContractTests
             Assert.Equal("Auto", scrollViewer.Attribute("VerticalScrollBarVisibility")?.Value);
             Assert.Equal("Disabled", scrollViewer.Attribute("HorizontalScrollBarVisibility")?.Value);
         }
-    }
 
-    [Fact]
-    public void ProviderChooserUsesSplitRailNeutralPresentationAndGuardsContinue()
-    {
-        var document = LoadDialogXaml("ProviderChooserDialog");
-        var root = document.Root;
-        Assert.NotNull(root);
-        Assert.Equal("680", root.Attribute("Width")?.Value);
-        Assert.Equal("Height", root.Attribute("SizeToContent")?.Value);
-        Assert.Equal("None", root.Attribute("WindowStyle")?.Value);
-        Assert.Equal("NoResize", root.Attribute("ResizeMode")?.Value);
-        Assert.Equal("False", root.Attribute("ShowInTaskbar")?.Value);
-        Assert.Equal("CenterScreen", root.Attribute("WindowStartupLocation")?.Value);
-        Assert.Equal("Add account", root.Attribute("Title")?.Value);
-        Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/EnrollmentStyles.xaml\"",
-            ReadDialogXaml("ProviderChooserDialog"),
-            StringComparison.Ordinal);
-
-        var names = document.Descendants()
-            .Select(Named)
-            .Where(name => !string.IsNullOrEmpty(name))
-            .ToHashSet(StringComparer.Ordinal);
-        Assert.DoesNotContain("ProviderComboBox", names);
-        Assert.DoesNotContain("BackButton", names);
-        var list = document.Descendants().Single(element => Named(element) == "ProviderListBox");
-        Assert.Equal("ListBox", list.Name.LocalName);
-        Assert.Equal("Single", list.Attribute("SelectionMode")?.Value);
-        Assert.Equal("Providers", list.Attribute("AutomationProperties.Name")?.Value);
-
-        var continueButton = document.Descendants().Single(element => Named(element) == "ContinueButton");
-        Assert.Equal("{StaticResource SettingsPrimaryButton}", continueButton.Attribute("Style")?.Value);
-        Assert.Equal("True", continueButton.Attribute("IsDefault")?.Value);
-        var cancelButton = document.Descendants().Single(element => Named(element) == "CancelButton");
-        Assert.Equal("{StaticResource SettingsStandardButton}", cancelButton.Attribute("Style")?.Value);
-        Assert.Equal("True", cancelButton.Attribute("IsCancel")?.Value);
-
-        foreach (var text in new[] { "Add account", "Providers", "Step 1 of 2", "Details" })
-        {
-            Assert.Contains(
-                document.Descendants(),
-                element => element.Name.LocalName == "TextBlock" && element.Attribute("Text")?.Value == text);
-        }
-
-        Assert.Equal("Cancel", cancelButton.Attribute("Content")?.Value);
-        Assert.Equal("Continue", continueButton.Attribute("Content")?.Value);
-
-        AssertChooserDetails(document);
-        AssertChooserPresentationBindings(document);
-        AssertChooserCodeBehind();
-        var xaml = ReadDialogXaml("ProviderChooserDialog");
-        Assert.DoesNotContain("Status.Caution", xaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("Icon.Warning", xaml, StringComparison.Ordinal);
-    }
-
-    private static void AssertChooserDetails(XDocument document)
-    {
-        var expander = document.Descendants().Single(element => Named(element) == "DetailsExpander");
-        Assert.Equal("Expander", expander.Name.LocalName);
-        Assert.Equal("{StaticResource EnrollmentDetailsExpander}", expander.Attribute("Style")?.Value);
-        Assert.Equal("False", expander.Attribute("IsExpanded")?.Value);
-        var scroll = expander.Descendants().Single(element => Named(element) == "DetailsScrollViewer");
-        Assert.Contains("PulseScrollViewer", scroll.Attribute("Style")?.Value ?? string.Empty, StringComparison.Ordinal);
-        Assert.Equal("160", scroll.Attribute("MaxHeight")?.Value);
-        Assert.Equal("Auto", scroll.Attribute("VerticalScrollBarVisibility")?.Value);
-        Assert.Equal("Disabled", scroll.Attribute("HorizontalScrollBarVisibility")?.Value);
-        var hint = expander.Descendants().Single(element => Named(element) == "DetailsOverflowHint");
-        Assert.Equal("Scroll for full text", hint.Attribute("Text")?.Value);
-        Assert.Equal("Collapsed", hint.Attribute("Visibility")?.Value);
-        Assert.Contains(
-            expander.Descendants(),
-            element => element.Name.LocalName == "Path"
-                && element.Attribute("Style")?.Value == "{StaticResource EnrollmentDetailsChevron}");
-        var toolTips = document.Descendants().Where(element => element.Name.LocalName == "ToolTip").ToArray();
-        Assert.NotEmpty(toolTips);
-        Assert.All(toolTips, toolTip => Assert.Equal("{StaticResource SettingsToolTip}", toolTip.Attribute("Style")?.Value));
-    }
-
-    private static void AssertChooserPresentationBindings(XDocument document)
-    {
-        var xaml = ReadDialogXaml("ProviderChooserDialog");
-        Assert.Contains("{Binding DisplayName}", xaml, StringComparison.Ordinal);
-        Assert.Contains("{Binding RowSubline}", xaml, StringComparison.Ordinal);
-        Assert.Contains("{Binding CardinalityPill}", xaml, StringComparison.Ordinal);
-        Assert.Contains("{Binding NoticeTitle}", xaml, StringComparison.Ordinal);
-        Assert.Contains("{Binding NoticeSupport}", xaml, StringComparison.Ordinal);
-        Assert.Contains("{Binding Facts}", xaml, StringComparison.Ordinal);
-        Assert.Contains("{Binding ChooserDetailsBlocks}", xaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("Choose a provider", xaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("Providers that reached their limit are not listed.", xaml, StringComparison.Ordinal);
-    }
-
-    private static void AssertChooserCodeBehind()
-    {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderChooserDialog.xaml.cs");
-        Assert.Contains("SettingsFocusCues.Attach(this);", source, StringComparison.Ordinal);
-        Assert.Contains("new EnrollmentDialogChrome(", source, StringComparison.Ordinal);
-        Assert.Contains("new ProviderChooserCatalog(providers);", source, StringComparison.Ordinal);
-        Assert.Contains("_catalog.FindInitialIndex(rememberedProvider);", source, StringComparison.Ordinal);
-        Assert.Contains("_chrome.ResetDetailsForProviderChange();", source, StringComparison.Ordinal);
-        var catalog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderChooserCatalog.cs");
-        Assert.Contains("EnrollmentPresentation.Project(choices);", catalog, StringComparison.Ordinal);
-        Assert.Contains("EnrollmentPresentation.FindInitialSelectionIndex(", catalog, StringComparison.Ordinal);
-        Assert.Contains(
-            "ContinueButton.IsEnabled = ProviderListBox.SelectedItem is ProviderEnrollmentPresentation;",
-            source,
-            StringComparison.Ordinal);
-        Assert.Contains("if (SelectedProvider is null)", source, StringComparison.Ordinal);
-        var onContinue = SettingsContractSyntax.MethodBody(source, "OnContinueClick");
-        AssertOrderedMethod(onContinue, "if (SelectedProvider is null)", "DialogResult = true;");
-    }
-
-    private static void AssertOrderedMethod(string body, string first, string second)
-    {
-        var firstIndex = body.IndexOf(first, StringComparison.Ordinal);
-        var secondIndex = body.IndexOf(second, StringComparison.Ordinal);
-        Assert.True(firstIndex >= 0);
-        Assert.True(secondIndex > firstIndex);
+        var shell = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentShell.xaml"));
+        var body = shell.Descendants().Single(element => Named(element) == "BodyScrollViewer");
+        Assert.Equal("Auto", body.Attribute("VerticalScrollBarVisibility")?.Value);
+        Assert.Equal("Disabled", body.Attribute("HorizontalScrollBarVisibility")?.Value);
     }
 
     [Fact]
@@ -589,11 +381,9 @@ public sealed class DialogVisualContractTests
     {
         var centeredDialogs = new HashSet<string>(StringComparer.Ordinal)
         {
-            "ProviderChooserDialog",
+            "AddAccountWindow",
             "CodexAccountDialog",
-            "ClaudeCodeAccountDialog",
             "OpenCodeGoAccountDialog",
-            "AntigravityAccountDialog",
         };
         foreach (var dialogName in DialogNames)
         {
@@ -635,8 +425,8 @@ public sealed class DialogVisualContractTests
         foreach (var dialogName in DialogNames.Where(name => name != "SettingsDialog"))
         {
             var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml.cs");
-            var centered = dialogName is "ProviderChooserDialog" or "CodexAccountDialog"
-                or "ClaudeCodeAccountDialog" or "OpenCodeGoAccountDialog" or "AntigravityAccountDialog";
+            var centered = dialogName is "AddAccountWindow" or "CodexAccountDialog"
+                or "OpenCodeGoAccountDialog";
             Assert.Equal(centered ? 0 : 1, CountOccurrences(source, "DialogWorkArea.Attach(this);"));
             Assert.Equal(centered ? 1 : 0, CountOccurrences(source, "DialogWorkArea.AttachCentered(this);"));
         }
@@ -692,7 +482,7 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void ScreenCenteredDialogsAreExactlySettingsAndTheAddAccountFlow()
     {
-        Assert.Equal(9, DialogNames.Length);
+        Assert.Equal(7, DialogNames.Length);
         var settings = LoadDialogXaml("SettingsDialog");
         var window = settings.Root;
         Assert.NotNull(window);
@@ -707,11 +497,9 @@ public sealed class DialogVisualContractTests
         var centeredDialogs = new[]
         {
             "SettingsDialog",
-            "ProviderChooserDialog",
+            "AddAccountWindow",
             "CodexAccountDialog",
             "OpenCodeGoAccountDialog",
-            "ClaudeCodeAccountDialog",
-            "AntigravityAccountDialog",
         };
         foreach (var dialogName in centeredDialogs)
         {

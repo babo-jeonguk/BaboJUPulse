@@ -1,0 +1,122 @@
+<UserControl x:Class="BaboJUPulse.Tray.AddAccountBody"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Focusable="False">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/BaboJUPulse;component/Tray/EnrollmentStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <StackPanel>
+    <ListBox x:Name="ProviderListBox"
+             Style="{StaticResource EnrollmentProviderListBox}"
+             SelectionMode="Single"
+             AutomationProperties.Name="Providers" />
+
+    <Border x:Name="AvailabilityNoticeCard"
+            Style="{StaticResource EnrollmentNoticeCard}"
+            Margin="0,8,0,0"
+            Visibility="Collapsed">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Path Grid.Column="0"
+              Data="{StaticResource Icon.Info}"
+              Style="{StaticResource PulseIconPath}"
+              Width="14"
+              Height="14"
+              Stroke="{DynamicResource Brush.Text.Accent}"
+              VerticalAlignment="Top"
+              Margin="0,2,8,0" />
+        <TextBlock x:Name="AvailabilityNoticeText"
+                   Grid.Column="1"
+                   Style="{StaticResource PulseBodyText}"
+                   FontSize="13"
+                   Foreground="{DynamicResource Brush.Text.Secondary}"
+                   TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite" />
+      </Grid>
+    </Border>
+
+    <TextBlock x:Name="LoadingTextBlock"
+               Text="Loading accounts…"
+               Style="{StaticResource PulseBodyText}"
+               Foreground="{DynamicResource Brush.Text.Secondary}"
+               Margin="2,12,2,4" />
+
+    <ContentControl x:Name="EditorHost"
+                    Focusable="False"
+                    HorizontalContentAlignment="Stretch"
+                    Margin="0,10,0,0" />
+
+    <StackPanel x:Name="ClaudeSetupPanel"
+                Visibility="Collapsed"
+                Margin="0,2,0,0">
+      <TextBlock Text="Finish Claude Code setup"
+                 Style="{StaticResource EnrollmentSectionTitle}"
+                 FontSize="16"
+                 TextWrapping="Wrap"
+                 Margin="0,0,0,6" />
+      <TextBlock x:Name="SetupContextNoticeText"
+                 Style="{StaticResource PulseBodyText}"
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource Brush.Text.Primary}" />
+      <TextBlock x:Name="SetupUnavailableText"
+                 Style="{StaticResource PulseBodyText}"
+                 TextWrapping="Wrap"
+                 Foreground="{DynamicResource Brush.Text.Secondary}"
+                 Visibility="Collapsed"
+                 Margin="0,8,0,0" />
+      <StackPanel x:Name="SetupCommandPanel">
+        <TextBlock x:Name="SetupTemplateLabel"
+                   Text="Forwarding command template"
+                   Style="{StaticResource EnrollmentFieldLabel}"
+                   Margin="0,10,0,0" />
+        <TextBox x:Name="SetupCommandTextBox"
+                 Style="{StaticResource PulseTextBox}"
+                 IsReadOnly="True"
+                 IsReadOnlyCaretVisible="False"
+                 TextWrapping="Wrap"
+                 MinHeight="44"
+                 MaxHeight="120"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 Margin="0,4,0,0"
+                 AutomationProperties.Name="Claude Code forwarding command template" />
+        <Grid Margin="0,8,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Button x:Name="CopySetupCommandButton"
+                  Grid.Column="0"
+                  Style="{StaticResource SettingsStandardButton}"
+                  Content="Copy"
+                  AutomationProperties.Name="Copy forwarding command"
+                  AutomationProperties.HelpText="Copy only the forwarding command template." />
+          <TextBlock x:Name="CopyFeedbackText"
+                     Grid.Column="1"
+                     Style="{StaticResource EnrollmentFieldHint}"
+                     Margin="8,0,0,0"
+                     VerticalAlignment="Center"
+                     TextWrapping="Wrap"
+                     AutomationProperties.LiveSetting="Polite" />
+        </Grid>
+        <TextBlock x:Name="SetupPlaceholderExplanationText"
+                   Style="{StaticResource EnrollmentRowSubline}"
+                   Margin="0,8,0,0"
+                   TextWrapping="Wrap" />
+        <TextBlock x:Name="SetupInstructionsText"
+                   Style="{StaticResource EnrollmentRowSubline}"
+                   Margin="0,6,0,0"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

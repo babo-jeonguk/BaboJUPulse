@@ -8,16 +8,12 @@ public sealed record EnrollmentFact(string IconKey, string Text);
 
 public sealed record EnrollmentDetailBlock(string Heading, string Body);
 
-public readonly record struct ProviderEnrollmentChoice(
-    ProviderId ProviderId,
-    string DisplayName,
-    string Detail);
-
 /// <summary>
-/// Immutable presentation for one provider in the Add account chooser and enrollment
-/// dialogs. It maps stable provider identifiers to concise surface copy and preserves the
-/// original guidance and consent wording for the Details disclosure. The account-cardinality
-/// pill describes the policy capability, not the number of enrolled Accounts.
+/// Immutable presentation for one provider in the Add account window and standalone
+/// enrollment wrappers. It maps stable provider identifiers to concise surface copy and
+/// preserves the secondary facts, full guidance, and consent wording for the one collapsed
+/// Details disclosure. The account-cardinality pill describes policy capability, not the
+/// number of enrolled Accounts.
 /// </summary>
 public sealed record ProviderEnrollmentPresentation(
     ProviderId ProviderId,
@@ -32,15 +28,12 @@ public sealed record ProviderEnrollmentPresentation(
     string DetailsTitle,
     string DetailsIntro,
     IReadOnlyList<EnrollmentDetailBlock> DetailsBlocks,
-    IReadOnlyList<EnrollmentDetailBlock> ChooserDetailsBlocks,
-    string ChooserDetailsIntro,
     string ShortConsent,
     string FullConsent);
 
 /// <summary>
-/// Maps stable provider identifiers to the approved Add account presentation. Order and
-/// filtering remain owned by the Account collection coordinator; this catalog only projects
-/// the eligible choices it receives.
+/// Maps stable provider identifiers to the approved Add account presentation. Order,
+/// availability, and reasons remain owned by the availability projector and coordinator.
 /// </summary>
 public static class EnrollmentPresentation
 {
@@ -48,23 +41,6 @@ public static class EnrollmentPresentation
     private const string ClaudeCodeProviderId = "claude-code";
     private const string OpenCodeGoProviderId = "opencode-go";
     private const string AntigravityProviderId = "antigravity";
-
-    private const string ChooserVerificationNotice =
-        "BaboJUPulse cannot verify which remote subscription an account actually uses; accounts are separated only by local context.";
-
-    private static readonly ReadOnlyCollection<EnrollmentDetailBlock> ChooserAvailabilityBlocks =
-        Array.AsReadOnly<EnrollmentDetailBlock>(
-        [
-            new EnrollmentDetailBlock(
-                "Accounts",
-                "Claude Code, Codex, and OpenCode Go can have multiple accounts with distinct local contexts. Antigravity allows one account in this release because the CLI documents one shared local sign-in and settings file."),
-            new EnrollmentDetailBlock(
-                "Availability",
-                "Providers that reached their limit are not listed."),
-        ]);
-
-    public static IReadOnlyList<EnrollmentDetailBlock> AvailabilityBlocks =>
-        ChooserAvailabilityBlocks;
 
     public static ProviderEnrollmentPresentation Describe(
         ProviderId providerId,
@@ -83,44 +59,6 @@ public static class EnrollmentPresentation
             AntigravityProviderId => CreateAntigravity(providerId),
             _ => CreateFallback(providerId, fallbackDisplayName, fallbackDetail),
         };
-    }
-
-    public static IReadOnlyList<ProviderEnrollmentPresentation> Project(
-        IReadOnlyList<ProviderEnrollmentChoice> choices)
-    {
-        ArgumentNullException.ThrowIfNull(choices);
-        var presentations = new ProviderEnrollmentPresentation[choices.Count];
-        for (var index = 0; index < choices.Count; index++)
-        {
-            var choice = choices[index];
-            presentations[index] = Describe(choice.ProviderId, choice.DisplayName, choice.Detail);
-        }
-
-        return Array.AsReadOnly(presentations);
-    }
-
-    public static int FindInitialSelectionIndex(
-        IReadOnlyList<ProviderEnrollmentPresentation> options,
-        ProviderId? rememberedProvider)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        if (options.Count == 0)
-        {
-            return -1;
-        }
-
-        if (rememberedProvider is { } remembered)
-        {
-            for (var index = 0; index < options.Count; index++)
-            {
-                if (options[index].ProviderId == remembered)
-                {
-                    return index;
-                }
-            }
-        }
-
-        return 0;
     }
 
     private static ProviderEnrollmentPresentation CreateCodex(ProviderId providerId) =>
@@ -184,6 +122,9 @@ public static class EnrollmentPresentation
                 new EnrollmentDetailBlock(
                     "Older accounts",
                     "An older Claude Code account enrolled before configuration directories were supported has no declared context. It remains usable alone. Remove and re-enroll it before adding a second Claude Code account; no default directory is inferred."),
+                new EnrollmentDetailBlock(
+                    "Setup & switching",
+                    "A project-local, shared-project, or managed statusLine setting can override or suppress the forwarding command. Shared credentials, a keyless Console login stored outside the directory, or copying the command into another context can defeat routing. Before switching accounts, organizations, or contexts, stop old sessions, remove this account, and enroll again; never reuse the old capture generation."),
             ],
             facts:
             [
@@ -250,6 +191,9 @@ public static class EnrollmentPresentation
                 new EnrollmentDetailBlock(
                     "Executable",
                     "Select a signed Windows x64 Antigravity executable named antigravity.exe or agy.exe. Add account can offer local PATH candidates; one unique path is prefilled for your confirmation, multiple paths require an explicit choice, and missing or failed discovery stays manual with Browse. Enrollment inspects the selected file without running it and requires a trusted Google signature. Command scripts, shims, untrusted or unreadable metadata, and other filenames are rejected. If the file changes, remove and re-enroll to approve the replacement."),
+                new EnrollmentDetailBlock(
+                    "Manual refresh",
+                    "Manual Refresh only. No background quota or recovery alerts. Close all Antigravity sessions before each Refresh. The current CLI sign-in is not verified. If the executable or CLI login changes, remove and re-enroll to approve the replacement."),
             ],
             facts:
             [
@@ -302,9 +246,6 @@ public static class EnrollmentPresentation
         var cardinality = ProviderEnrollmentPolicy.AllowsMultipleAccounts(providerId.Value)
             ? "Multiple accounts"
             : "One account";
-        var chooserDetails = new EnrollmentDetailBlock[details.Length + ChooserAvailabilityBlocks.Count];
-        details.CopyTo(chooserDetails, 0);
-        ChooserAvailabilityBlocks.CopyTo(chooserDetails, details.Length);
         return new ProviderEnrollmentPresentation(
             providerId,
             providerIconKey,
@@ -318,8 +259,6 @@ public static class EnrollmentPresentation
             detailsTitle,
             detailsIntro,
             Array.AsReadOnly(details),
-            Array.AsReadOnly(chooserDetails),
-            hasNotice ? ChooserVerificationNotice : string.Empty,
             shortConsent,
             fullConsent);
     }

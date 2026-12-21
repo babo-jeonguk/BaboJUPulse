@@ -45,30 +45,40 @@ internal sealed class AccountOperationFeedback
             return;
         }
 
-        if (result.IsDeferredActivation)
-        {
-            System.Windows.MessageBox.Show(
-                _popup,
-                "The previous quota read is still finishing. Quota monitoring was not started; try again after it completes.",
-                "BaboJUPulse",
-                System.Windows.MessageBoxButton.OK,
-                System.Windows.MessageBoxImage.Information);
-            return;
-        }
-
-        var message = result.IsCleanupIncomplete
-            ? "The account operation did not clean up all local or protected state. Retry removal before re-enrolling, and follow the provider guidance if retry cannot complete."
-            : result.IsStorageFailure
-                ? "The local account configuration or protected credential could not be updated."
-                : result.IsLocalBindingFailure
-                    ? "The local account binding is missing. Rebind, replace the key, or remove the account."
-                    : DescribeQuotaFailure(result.Failure);
         System.Windows.MessageBox.Show(
             _popup,
-            message,
+            Describe(result),
             "BaboJUPulse",
             System.Windows.MessageBoxButton.OK,
-            System.Windows.MessageBoxImage.Warning);
+            result.IsDeferredActivation
+                ? System.Windows.MessageBoxImage.Information
+                : System.Windows.MessageBoxImage.Warning);
+    }
+
+    internal static string Describe(AccountOperationResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        if (result.IsCleanupIncomplete)
+        {
+            return "The account operation did not clean up all local or protected state. Retry removal before re-enrolling, and follow the provider guidance if retry cannot complete.";
+        }
+
+        if (result.IsDeferredActivation)
+        {
+            return "The previous quota read is still finishing. Quota monitoring was not started; try again after it completes.";
+        }
+
+        if (result.IsStorageFailure)
+        {
+            return "The local account configuration or protected credential could not be updated.";
+        }
+
+        if (result.IsLocalBindingFailure)
+        {
+            return "The local account binding is missing. Rebind, replace the key, or remove the account.";
+        }
+
+        return DescribeQuotaFailure(result.Failure);
     }
 
     private static string DescribeQuotaFailure(QuotaReadFailure? failure) => failure?.Kind switch

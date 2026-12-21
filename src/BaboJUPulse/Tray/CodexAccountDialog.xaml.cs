@@ -1,188 +1,117 @@
-using System.IO;
 using System.Windows;
-using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Quotas.Codex;
-using Microsoft.Win32;
+using System.Windows.Controls;
 
 namespace BaboJUPulse.Tray;
 
-public partial class CodexAccountDialog : Window, IEnrollmentDialog
+public partial class CodexAccountDialog : Window, IDisposable
 {
-    private const string AddTitle = "Add Codex account";
-    private const string RebindTitle = "Rebind Codex account";
-    private const string AddConsent =
-        "I consent to start the selected Codex app server and read quota for this account.";
-    private const string RebindConsent =
-        "I consent to start the selected Codex app server again and re-read quota for this account.";
+    private readonly ContentControl _editorHost;
+    private readonly CodexEnrollmentEditor _editor;
+    private bool _disposed;
 
-    private readonly EnrollmentDialogController _controller;
-
-    public CodexAccountDialog(bool isRebind, bool allowBack = false)
+    internal CodexAccountDialog()
     {
         InitializeComponent();
         DialogWorkArea.AttachCentered(this);
         SettingsFocusCues.Attach(this);
-        ApplyPresentation(isRebind);
-        _controller = CreateController(isRebind, allowBack);
-        _controller.AttachCodexDiscovery(
-            this,
-            ExecutablePathTextBox,
-            CandidatePanel,
-            CandidateComboBox,
-            ConsentCheckBox,
-            allowBack && !isRebind);
-        if (allowBack && !isRebind)
+        _editor = new CodexEnrollmentEditor(isRebind: true);
+        _editorHost = new ContentControl
         {
-            _controller.TrackCodexHomeConsentChange(CodexHomeTextBox);
-        }
-    }
-
-    EnrollmentExit IEnrollmentDialog.Exit => _controller.Exit;
-
-    public string ExecutablePath => ExecutablePathTextBox.Text.Trim();
-
-    public string? CodexHome =>
-        string.IsNullOrWhiteSpace(CodexHomeTextBox.Text) ? null : CodexHomeTextBox.Text.Trim();
-
-    public string Alias => AliasTextBox.Text.Trim();
-
-    void IEnrollmentDialog.PrepareForShow() => _controller.PrepareForShow();
-
-    public void Prefill(string executablePath, string? codexHome, string alias)
-    {
-        ExecutablePathTextBox.Text = executablePath;
-        CodexHomeTextBox.Text = codexHome ?? string.Empty;
-        AliasTextBox.Text = alias;
-        _controller.ClearError();
-        _controller.UpdateFooterState();
-    }
-
-    private void ApplyPresentation(bool isRebind)
-    {
-        var presentation = EnrollmentPresentation.Describe(
-            CodexQuotaProvider.CodexProviderId,
-            "Codex",
-            "Local app-server");
-        DataContext = presentation;
-        Title = isRebind ? RebindTitle : AddTitle;
-        HeadingText.Text = Title;
-        ConsentText.Text = isRebind ? RebindConsent : presentation.ShortConsent;
-        DetailsConsentText.Text = isRebind ? RebindConsent : presentation.FullConsent;
-        ExecutablePathTextBox.IsReadOnly = isRebind;
-        CodexHomeTextBox.IsReadOnly = isRebind;
-        AliasTextBox.IsReadOnly = isRebind;
-        BrowseExecutableButton.IsEnabled = !isRebind;
-        BrowseHomeButton.IsEnabled = !isRebind;
-    }
-
-    private EnrollmentDialogController CreateController(bool isRebind, bool allowBack)
-    {
-        var controls = new EnrollmentDialogControls
-        {
-            Window = this,
-            HeaderBar = HeaderBar,
-            DetailsExpander = DetailsExpander,
-            DetailsScrollViewer = DetailsScrollViewer,
-            DetailsOverflowHint = DetailsOverflowHint,
-            ErrorTextBlock = ErrorTextBlock,
-            EnrollmentStatusText = EnrollmentStatusText,
-            EnrollmentStatusDot = EnrollmentStatusDot,
-            ConfirmButton = ConfirmButton,
-            BackButton = BackButton,
-            CloseButton = CloseButton,
-            ConsentCheckBox = ConsentCheckBox,
-            ConfirmToolTip = ConfirmToolTip,
+            Focusable = false,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        var controller = new EnrollmentDialogController(
-            controls,
-            isRebind,
-            allowBack && !isRebind,
-            CancelDialog,
-            () => ExecutablePathTextBox,
-            HasRequiredFields);
-        controller.AttachText(ExecutablePathTextBox);
-        controller.AttachText(CodexHomeTextBox);
-        controller.AttachText(AliasTextBox);
-        controller.AttachConsent(ConsentCheckBox);
-        controller.SetAccessibleNames(
-            Title,
-            $"Close {Title}",
-            isRebind ? "Rebind account" : "Add account");
-        controller.SetConfirmContent(
-            isRebind ? "Rebind" : "Add account",
-            isRebind ? "Rebind account" : "Add account");
-        controller.UpdateFooterState();
-        return controller;
+        Shell.SetBody(_editorHost);
+        _editorHost.Content = _editor.View;
+        EnrollmentShellPresenter.SetHeader(Shell,
+            "Rebind Codex account",
+            "Rebind Codex account",
+            "Close Rebind Codex account",
+            "EnrollmentIcon.Codex");
+        Shell.Attach(this, () => _editor.FocusInitial());
+        EnrollmentShellPresenter.SetDetails(Shell, _editor.Presentation);
+        EnrollmentShellPresenter.ConfigurePrimary(Shell, "Rebind", "Rebind account");
+        Shell.CloseRequested += OnCancelRequested;
+        Shell.CancelRequested += OnCancelRequested;
+        Shell.ConfirmRequested += OnConfirmRequested;
+        _editor.InputChanged += OnEditorInputChanged;
+        Closed += OnClosed;
+        UpdateFooter();
     }
 
-    private bool HasRequiredFields() =>
-        !string.IsNullOrWhiteSpace(Alias) && !string.IsNullOrWhiteSpace(ExecutablePath);
+    internal void Prefill(string executablePath, string? codexHome, string alias) =>
+        _editor.Prefill(executablePath, codexHome, alias);
 
-    private void OnBrowseExecutableClick(object sender, RoutedEventArgs e)
+    internal void PrepareForShow()
     {
-        var dialog = new OpenFileDialog
-        {
-            Title = "Select the Windows-native Codex executable",
-            Filter = "Codex executable (codex.exe)|codex.exe|Executable files (*.exe)|*.exe|All files (*.*)|*.*",
-            CheckFileExists = true,
-            Multiselect = false,
-        };
-
-        if (dialog.ShowDialog(this) == true)
-        {
-            _controller.SetDiscoveryTargetFromBrowse(dialog.FileName);
-        }
+        Shell.ClearError();
+        _editor.PrepareForShow();
+        UpdateFooter();
     }
 
-    private void OnBrowseHomeClick(object sender, RoutedEventArgs e)
+    private void OnEditorInputChanged(object? sender, EventArgs e)
     {
-        var dialog = new OpenFolderDialog
-        {
-            Title = "Select the existing Codex configuration home",
-            Multiselect = false,
-        };
-
-        if (dialog.ShowDialog(this) == true)
-        {
-            CodexHomeTextBox.Text = dialog.FolderName;
-        }
-    }
-
-    private void OnConfirmClick(object sender, RoutedEventArgs e)
-    {
-        if (!ValidateInput())
+        if (_disposed)
         {
             return;
         }
 
-        _controller.Confirm();
+        Shell.ClearError();
+        UpdateFooter();
     }
 
-    private bool ValidateInput()
+    private void OnConfirmRequested(object? sender, EventArgs e)
     {
-        var valid = EnrollmentDialogInput.ValidateCodex(
-            Alias,
-            ExecutablePath,
-            CodexHome,
-            ConsentCheckBox.IsChecked == true,
-            AliasTextBox,
-            ExecutablePathTextBox,
-            CodexHomeTextBox,
-            ConsentCheckBox,
-            _controller);
-        if (valid)
+        Shell.ClearError();
+        if (!_editor.Validate(Shell))
         {
-            _controller.ClearError();
+            UpdateFooter();
+            return;
         }
 
-        return valid;
+        Shell.ClearError();
+        DialogResult = true;
     }
 
-    private void OnBackClick(object sender, RoutedEventArgs e) => _controller.Back();
+    private void OnCancelRequested(object? sender, EventArgs e)
+    {
+        _editor.CancelDiscovery();
+        if (IsVisible)
+        {
+            DialogResult = false;
+        }
+        else
+        {
+            Close();
+        }
+    }
 
-    private void OnCancelClick(object sender, RoutedEventArgs e) => CancelDialog();
+    private void UpdateFooter() =>
+        EnrollmentShellPresenter.ApplyReadiness(
+            Shell,
+            Shell.HasError,
+            _editor.HasRequiredFields,
+            _editor.HasConsent,
+            isRebind: true,
+            canSubmit: true);
 
-    private void OnCloseClick(object sender, RoutedEventArgs e) => CancelDialog();
+    private void OnClosed(object? sender, EventArgs e) => Dispose();
 
-    private void CancelDialog() => _controller.Cancel();
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (_disposed || !disposing)
+        {
+            return;
+        }
+
+        _disposed = true;
+        Closed -= OnClosed;
+        _editor.InputChanged -= OnEditorInputChanged;
+        _editor.Dispose();
+    }
 }

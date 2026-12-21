@@ -136,7 +136,9 @@ public sealed class EnrollmentPresentationTests
         Assert.Contains(
             claudeDetails.ChooserDetailsBlocks,
             block => block.Heading == "Availability"
-                && block.Body == "Providers that reached their limit are not listed.");
+                && block.Body.Contains("Unavailable providers stay listed", StringComparison.Ordinal)
+                && block.Body.Contains("Already added", StringComparison.Ordinal)
+                && block.Body.Contains("read-only", StringComparison.Ordinal));
         Assert.Equal(
             claudeDetails.DetailsBlocks.Count + EnrollmentPresentation.AvailabilityBlocks.Count,
             claudeDetails.ChooserDetailsBlocks.Count);

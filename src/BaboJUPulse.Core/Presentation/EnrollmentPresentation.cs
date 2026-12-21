@@ -60,7 +60,7 @@ public static class EnrollmentPresentation
                 "Claude Code, Codex, and OpenCode Go can have multiple accounts with distinct local contexts. Antigravity allows one account in this release because the CLI documents one shared local sign-in and settings file."),
             new EnrollmentDetailBlock(
                 "Availability",
-                "Providers that reached their limit are not listed."),
+                "Unavailable providers stay listed with the reason they cannot be selected, such as Already added or the local limit of 32 configured or recoverable accounts. A read-only account collection disables every provider until recovery."),
         ]);
 
     public static IReadOnlyList<EnrollmentDetailBlock> AvailabilityBlocks =>

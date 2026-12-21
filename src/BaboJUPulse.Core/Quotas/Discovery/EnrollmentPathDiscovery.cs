@@ -99,7 +99,6 @@ public static class EnrollmentPathDiscovery
 
         var entries = pathValue.Split(';');
         var candidates = new List<string>();
-        var candidateKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var directoryIdentities = new HashSet<EnrollmentDiscoveryDirectoryIdentity>();
         var complete = true;
         var limitReached = false;
@@ -155,11 +154,6 @@ public static class EnrollmentPathDiscovery
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var candidate = Combine(directory, fileName);
-                if (!candidateKeys.Add(NormalizeKey(candidate)))
-                {
-                    continue;
-                }
-
                 var fileInspection = await InspectAsync(
                     source,
                     candidate,
@@ -376,9 +370,6 @@ public static class EnrollmentPathDiscovery
         directory.EndsWith('\\')
             ? $"{directory}{name}"
             : $"{directory}\\{name}";
-
-    private static string NormalizeKey(string normalizedPath) =>
-        normalizedPath.ToUpperInvariant();
 
     private readonly record struct EnrollmentDiscoveryInspection(
         EnrollmentDiscoveryPathStatus Status,

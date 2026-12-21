@@ -1,3 +1,4 @@
+using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas.Discovery;
 
 namespace BaboJUPulse.Core.Tests;
@@ -178,6 +179,79 @@ public sealed class EnrollmentPathDiscoveryTests
             result.Candidates);
         Assert.True(result.IsComplete);
         Assert.Equal(0, source.InspectCount(@"C:\ToolsAlias\codex.exe"));
+    }
+
+    [Fact]
+    public async Task CaseOnlyPathDirectoriesWithDifferentIdentitiesStayTwoExactCandidatesAndRequireExplicitChoice()
+    {
+        var source = new FakeDiscoverySource(caseSensitivePaths: true)
+        {
+            CurrentDirectory = @"C:\Work",
+        };
+        source.SetEnvironment("PATH", @"C:\Tools;C:\tools");
+        source.AddDirectory(
+            @"C:\Tools",
+            identity: new EnrollmentDiscoveryDirectoryIdentity(1, 7, 0));
+        source.AddDirectory(
+            @"C:\tools",
+            identity: new EnrollmentDiscoveryDirectoryIdentity(1, 8, 0));
+        source.AddFile(@"C:\Tools\codex.exe");
+        source.AddFile(@"C:\tools\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Equal(
+            [@"C:\Tools\codex.exe", @"C:\tools\codex.exe"],
+            result.Candidates);
+        Assert.True(result.IsComplete);
+        Assert.Equal(1, source.InspectCount(@"C:\Tools\codex.exe"));
+        Assert.Equal(1, source.InspectCount(@"C:\tools\codex.exe"));
+
+        var field = new EnrollmentDiscoveryField();
+        var update = field.ApplyDiscovery(field.BeginDiscovery(), result);
+
+        Assert.Equal(EnrollmentDiscoveryUpdateKind.ChoicesAvailable, update.Kind);
+        Assert.False(update.TargetChanged);
+        Assert.Equal(string.Empty, field.Text);
+        Assert.True(field.HasChoices);
+        Assert.Equal(result.Candidates, field.Choices);
+        Assert.Equal(
+            EnrollmentDiscoveryUpdateKind.Ignored,
+            field.ChooseCandidate(@"C:\TOOLS\codex.exe").Kind);
+        Assert.Equal(string.Empty, field.Text);
+
+        var chosen = field.ChooseCandidate(@"C:\tools\codex.exe");
+
+        Assert.Equal(EnrollmentDiscoveryUpdateKind.ChoiceApplied, chosen.Kind);
+        Assert.True(chosen.TargetChanged);
+        Assert.Equal(@"C:\tools\codex.exe", field.Text);
+    }
+
+    [Fact]
+    public async Task CaseOnlyPathDirectoriesWithSameIdentityStillCollapseToOneCandidate()
+    {
+        var source = new FakeDiscoverySource(caseSensitivePaths: true)
+        {
+            CurrentDirectory = @"C:\Work",
+        };
+        var identity = new EnrollmentDiscoveryDirectoryIdentity(1, 9, 0);
+        source.SetEnvironment("PATH", @"C:\Tools;C:\tools");
+        source.AddDirectory(@"C:\Tools", identity: identity);
+        source.AddDirectory(@"C:\tools", identity: identity);
+        source.AddFile(@"C:\Tools\codex.exe");
+        source.AddFile(@"C:\tools\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Equal([@"C:\Tools\codex.exe"], result.Candidates);
+        Assert.True(result.IsComplete);
+        Assert.Equal(0, source.InspectCount(@"C:\tools\codex.exe"));
     }
 
     [Fact]
@@ -537,13 +611,26 @@ public sealed class EnrollmentPathDiscoveryTests
     {
         private readonly Dictionary<string, string> _environment =
             new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, EnrollmentDiscoveryPathStatus> _paths =
-            new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, EnrollmentDiscoveryDirectoryIdentity> _identities =
-            new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, Exception> _exceptions =
-            new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, EnrollmentDiscoveryPathStatus> _paths;
+        private readonly Dictionary<string, EnrollmentDiscoveryDirectoryIdentity> _identities;
+        private readonly Dictionary<string, Exception> _exceptions;
+        private readonly bool _caseSensitive;
+        private readonly StringComparison _pathComparison;
         private ulong _nextFileId = 100;
+
+        internal FakeDiscoverySource(bool caseSensitivePaths = false)
+        {
+            _caseSensitive = caseSensitivePaths;
+            _pathComparison = caseSensitivePaths
+                ? StringComparison.Ordinal
+                : StringComparison.OrdinalIgnoreCase;
+            var comparer = caseSensitivePaths
+                ? StringComparer.Ordinal
+                : StringComparer.OrdinalIgnoreCase;
+            _paths = new Dictionary<string, EnrollmentDiscoveryPathStatus>(comparer);
+            _identities = new Dictionary<string, EnrollmentDiscoveryDirectoryIdentity>(comparer);
+            _exceptions = new Dictionary<string, Exception>(comparer);
+        }
 
         internal string? CurrentDirectory { get; set; }
 
@@ -610,7 +697,7 @@ public sealed class EnrollmentPathDiscoveryTests
 
         internal int InspectCount(string path) =>
             Inspections.Count(inspection =>
-                string.Equals(Normalize(inspection.Path), Normalize(path), StringComparison.OrdinalIgnoreCase));
+                string.Equals(Normalize(inspection.Path), Normalize(path), _pathComparison));
 
         public ValueTask<EnrollmentDiscoveryPathStatus> InspectAsync(
             string path,
@@ -635,7 +722,7 @@ public sealed class EnrollmentPathDiscoveryTests
                 string.Equals(
                     Normalize(path),
                     Normalize(CurrentDirectory),
-                    StringComparison.OrdinalIgnoreCase))
+                    _pathComparison))
             {
                 return new ValueTask<EnrollmentDiscoveryPathStatus>(
                     new EnrollmentDiscoveryPathStatus(
@@ -653,7 +740,8 @@ public sealed class EnrollmentPathDiscoveryTests
                 EnrollmentDiscoveryPathStatus.Missing);
         }
 
-        private static string Key(string path) => Normalize(path).ToUpperInvariant();
+        private string Key(string path) =>
+            _caseSensitive ? Normalize(path) : Normalize(path).ToUpperInvariant();
 
         private static string Normalize(string path) =>
             path.Replace('/', '\\').TrimEnd('\\');

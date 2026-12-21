@@ -13,6 +13,7 @@ public sealed class TrayPopupContractTests
 {
     private const string XamlPath = "src/BaboJUPulse/Tray/TrayPopup.xaml";
     private const string CodePath = "src/BaboJUPulse/Tray/TrayPopup.xaml.cs";
+    private const string AppCodePath = "src/BaboJUPulse/App.xaml.cs";
     private const string ControllerPath = "src/BaboJUPulse/Tray/AccountUiController.cs";
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
@@ -522,6 +523,87 @@ public sealed class TrayPopupContractTests
         Assert.Contains("PositionNearCursor();", sizeChangedBody, StringComparison.Ordinal);
         Assert.Contains("DetachViewModel();", MethodBody(compact, "OnClosed"), StringComparison.Ordinal);
         Assert.Contains("SizeChanged-=OnSizeChanged;", MethodBody(compact, "OnClosed"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PopupLimitsSoftwareRenderingToItselfDuringSourceInitialization()
+    {
+        var source = TrackedFiles.ReadText(CodePath);
+        var compact = Compact(source);
+        var initialization = MethodBody(compact, "OnSourceInitialized");
+        var styling = MethodBody(compact, "ApplyToolWindow");
+
+        var baseIndex = initialization.IndexOf("base.OnSourceInitialized(e);", StringComparison.Ordinal);
+        var styleIndex = initialization.IndexOf(
+            "TrayPopupWindowStyle.ApplyToolWindow(this);",
+            StringComparison.Ordinal);
+        var themeIndex = initialization.IndexOf(
+            "ThemeHelper?.Attach(this,isFlyout:true);",
+            StringComparison.Ordinal);
+        Assert.True(baseIndex >= 0, "Source initialization must call the base implementation.");
+        Assert.True(styleIndex > baseIndex, "Popup styling must follow base source initialization.");
+        Assert.True(themeIndex > styleIndex, "Theme attachment must follow popup styling.");
+
+        var handleIndex = styling.IndexOf(
+            "varhandle=newSystem.Windows.Interop.WindowInteropHelper(window).Handle;",
+            StringComparison.Ordinal);
+        var guardIndex = styling.IndexOf(
+            "if(handle==IntPtr.Zero){return;}",
+            StringComparison.Ordinal);
+        var targetIndex = styling.IndexOf(
+            "if(HwndSource.FromHwnd(handle)?.CompositionTargetisHwndTargettarget)",
+            StringComparison.Ordinal);
+        var renderModeIndex = styling.IndexOf(
+            "target.RenderMode=RenderMode.SoftwareOnly;",
+            StringComparison.Ordinal);
+        var nativeStyleIndex = styling.IndexOf(
+            "NativeMethods.GetWindowLongPtr(",
+            StringComparison.Ordinal);
+        Assert.True(handleIndex >= 0, "Popup styling must read the existing popup HWND.");
+        Assert.True(guardIndex > handleIndex, "Popup styling must guard a missing HWND.");
+        Assert.True(targetIndex > guardIndex, "Software rendering must resolve the composition target after the handle guard.");
+        Assert.True(renderModeIndex > targetIndex, "Software rendering must be assigned to the popup target.");
+        Assert.True(nativeStyleIndex > renderModeIndex, "Software rendering must precede native tool window styling.");
+
+        Assert.DoesNotContain("ProcessRenderMode", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("RenderOptions", compact, StringComparison.Ordinal);
+        Assert.Equal(1, compact.Split("RenderMode=", StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
+    public void OpenPopupRejectsReentryAndAlwaysReleasesItsGuard()
+    {
+        var compact = Compact(TrackedFiles.ReadText(AppCodePath));
+        var body = MethodBody(compact, "OpenPopup");
+
+        var guardIndex = body.IndexOf(
+            "if(_popupOpenInProgress||_popupisnot{}popup){return;}",
+            StringComparison.Ordinal);
+        var setIndex = body.IndexOf("_popupOpenInProgress=true;", StringComparison.Ordinal);
+        var tryIndex = body.IndexOf("try{", StringComparison.Ordinal);
+        var refreshIndex = body.IndexOf("_uiUpdater?.RefreshNow();", StringComparison.Ordinal);
+        var requestIndex = body.IndexOf(
+            "_accountUiController?.RequestPopupOpenRefresh();",
+            StringComparison.Ordinal);
+        var visibleIndex = body.IndexOf("if(popup.IsVisible)", StringComparison.Ordinal);
+        var activateIndex = body.IndexOf("popup.Activate();", StringComparison.Ordinal);
+        var showIndex = body.IndexOf("popup.ShowNearCursor();", StringComparison.Ordinal);
+        var finallyIndex = body.IndexOf("finally{", StringComparison.Ordinal);
+        var clearIndex = body.IndexOf("_popupOpenInProgress=false;", StringComparison.Ordinal);
+
+        Assert.True(guardIndex >= 0, "OpenPopup must guard against reentry and a missing popup.");
+        Assert.True(setIndex > guardIndex, "The reentry guard must run before marking the popup open.");
+        Assert.True(tryIndex > setIndex, "Popup opening work must run inside the guarded try block.");
+        Assert.True(refreshIndex > tryIndex, "UI refresh must run inside the guarded try block.");
+        Assert.True(requestIndex > refreshIndex, "Account refresh must follow the UI refresh.");
+        Assert.True(visibleIndex > requestIndex, "Visibility selection must follow both refresh calls.");
+        Assert.True(activateIndex > visibleIndex, "An already-visible popup must activate inside the try block.");
+        Assert.True(showIndex > activateIndex, "A hidden popup must show near the cursor inside the try block.");
+        Assert.True(finallyIndex > showIndex, "The open guard must be released from finally.");
+        Assert.True(clearIndex > finallyIndex, "The finally block must clear the open guard.");
+        Assert.DoesNotContain("catch", body, StringComparison.Ordinal);
+        Assert.Contains("privatebool_popupOpenInProgress;", compact, StringComparison.Ordinal);
+        Assert.Equal(4, compact.Split("_popupOpenInProgress", StringSplitOptions.None).Length - 1);
     }
 
     [Fact]

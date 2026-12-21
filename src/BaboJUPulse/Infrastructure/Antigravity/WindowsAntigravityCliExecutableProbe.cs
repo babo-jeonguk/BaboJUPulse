@@ -8,10 +8,10 @@ namespace BaboJUPulse.Infrastructure.Antigravity;
 /// <summary>
 /// Inspects an explicitly selected executable without starting it. The gate requires a
 /// rooted existing file, a native AMD64 PE32+ image, a valid Authenticode signature whose
-/// signer is Google and chains to a trusted root, and a readable SHA-256 digest. The
-/// supported release version comes from the compiled-in digest mapping after those checks.
-/// An absent Win32 version resource is allowed for the pinned target; a present
-/// contradictory version resource fails closed. Any unavailable metadata fails closed.
+/// signer is Google and chains to a trusted root, and a readable SHA-256 digest. Version
+/// metadata is best effort and descriptive only; an unknown, absent, or unreadable
+/// version resource never makes an otherwise trusted native executable eligible or
+/// ineligible. Any unavailable required metadata fails closed.
 /// </summary>
 internal sealed class WindowsAntigravityCliExecutableProbe : IAntigravityCliExecutableProbe
 {
@@ -91,31 +91,20 @@ internal sealed class WindowsAntigravityCliExecutableProbe : IAntigravityCliExec
             return AntigravityCliExecutableCheck.Rejected(signatureRejection);
         }
 
-        if (!version.IsReadable || sha256 is null)
+        if (sha256 is null ||
+            !AntigravityManualCliConfiguration.IsValidSha256(sha256))
         {
             return AntigravityCliExecutableCheck.Rejected(
                 AntigravityCliRejection.MetadataUnavailable);
         }
 
-        if (!AntigravityManualCliConfiguration.TryResolveSupportedVersion(
-                sha256,
-                out var releaseVersion))
-        {
-            return AntigravityCliExecutableCheck.Rejected(
-                AntigravityCliRejection.DigestChanged);
-        }
-
-        if (version.Value is { } embeddedVersion &&
-            !string.Equals(embeddedVersion, releaseVersion, StringComparison.Ordinal))
-        {
-            return AntigravityCliExecutableCheck.Rejected(
-                AntigravityCliRejection.VersionUnsupported);
-        }
-
+        var observedVersion = version.IsReadable && !string.IsNullOrWhiteSpace(version.Value)
+            ? version.Value
+            : null;
         return new AntigravityCliExecutableCheck(
             AntigravityCliRejection.None,
             canonicalPath,
-            releaseVersion,
+            observedVersion,
             sha256);
     }
 

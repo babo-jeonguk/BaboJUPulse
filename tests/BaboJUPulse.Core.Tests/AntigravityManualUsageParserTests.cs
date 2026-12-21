@@ -205,7 +205,7 @@ public sealed class AntigravityManualUsageParserTests
                 "Manual",
                 QuotaAuthorizationKind.DelegatedProviderLogin),
             accepted.Windows,
-            "1.5.27",
+            "9.9.9",
             Start);
         Assert.True(mapped.Windows[0].Key.Length <= QuotaWindow.MaximumKeyLength);
 

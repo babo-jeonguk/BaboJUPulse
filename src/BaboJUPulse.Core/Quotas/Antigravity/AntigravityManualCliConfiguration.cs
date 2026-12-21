@@ -3,9 +3,11 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 /// <summary>
 /// The saved non-secret manual acquisition settings. A legacy passive record has no
 /// acquisition-mode key and keeps its original capture settings. A manual record names
-/// only the explicitly selected executable, its digest, and the supported release version
-/// resolved from that digest when it was accepted; no credential, token, or raw provider
-/// output is stored.
+/// only the explicitly selected executable and the exact SHA-256 approved for that
+/// selection; the digest is retained only to detect a changed binary, not as a release
+/// catalog or subscription identity. No credential, token, or raw provider output is
+/// stored. Older manual records may also carry an informational version setting, which
+/// is ignored for eligibility and preserved without migration.
 /// </summary>
 public static class AntigravityManualCliConfiguration
 {
@@ -13,25 +15,14 @@ public static class AntigravityManualCliConfiguration
     public const string ManualMode = "manualCli";
     public const string ExecutablePathKey = "cliExecutablePath";
     public const string ExecutableSha256Key = "cliSha256";
-    public const string ExecutableVersionKey = "cliVersion";
-    public const string SupportedVersion = "1.5.27";
 
     /// <summary>
-    /// The tested official Windows x64 1.5.27 <c>antigravity.exe</c> digest from the
-    /// bounded release-asset verification. The gate additionally requires an AMD64 PE32+
-    /// image, a trusted Google Authenticode signer, and an exact digest-to-release match,
-    /// reducing trust in a single digest to an explicit pinned compatibility target.
+    /// Legacy records written by the first manual slice carried a release-version
+    /// setting. It is ignored now and is not written for new approvals.
     /// </summary>
-    public const string OfficialExecutableSha256 =
-        "d9ed57ca40f41b2df6b063c47691c0bad0957f95b1cd8c633be6e463e90f6cd4";
+    public const string ExecutableVersionKey = "cliVersion";
 
     public const int MaximumPathLength = 32767;
-
-    private static readonly Dictionary<string, string> SupportedVersionsBySha256 =
-        new(StringComparer.OrdinalIgnoreCase)
-        {
-            [OfficialExecutableSha256] = SupportedVersion,
-        };
 
     public static bool IsManual(IReadOnlyDictionary<string, string> settings) =>
         settings.TryGetValue(AcquisitionModeKey, out var mode) &&
@@ -50,19 +41,20 @@ public static class AntigravityManualCliConfiguration
     public static bool TryReadManualSettings(
         IReadOnlyDictionary<string, string> settings,
         out string executablePath,
-        out string sha256,
-        out string version)
+        out string sha256)
     {
         executablePath = string.Empty;
         sha256 = string.Empty;
-        version = string.Empty;
-        return IsManual(settings) &&
-            TryReadPath(settings, out executablePath) &&
-            settings.TryGetValue(ExecutableSha256Key, out var digest) &&
-            IsValidSha256(digest) &&
-            settings.TryGetValue(ExecutableVersionKey, out var releaseVersion) &&
-            IsValidVersion(releaseVersion) &&
-            Assign(digest, releaseVersion, out sha256, out version);
+        if (!IsManual(settings) ||
+            !TryReadPath(settings, out executablePath) ||
+            !settings.TryGetValue(ExecutableSha256Key, out var digest) ||
+            !IsValidSha256(digest))
+        {
+            return false;
+        }
+
+        sha256 = digest;
+        return true;
     }
 
     public static IReadOnlyDictionary<string, string> CreateSettings(
@@ -70,8 +62,7 @@ public static class AntigravityManualCliConfiguration
     {
         if (!check.IsAccepted ||
             check.CanonicalPath is not { } path ||
-            check.Sha256 is not { } sha256 ||
-            check.ReleaseVersion is not { } version)
+            check.Sha256 is not { } sha256)
         {
             throw new ArgumentException("An accepted executable check is required.", nameof(check));
         }
@@ -81,7 +72,6 @@ public static class AntigravityManualCliConfiguration
             [AcquisitionModeKey] = ManualMode,
             [ExecutablePathKey] = path,
             [ExecutableSha256Key] = sha256,
-            [ExecutableVersionKey] = version,
             // A supported older passive reader removes an Antigravity record only when
             // its legacy cleanup names a generation and context. These values are inert
             // downgrade-compatibility references: the manual source creates no directory,
@@ -89,6 +79,18 @@ public static class AntigravityManualCliConfiguration
             [AntigravityProviderComposition.CaptureGenerationKey] = Guid.NewGuid().ToString("D"),
             [AntigravityProviderComposition.CaptureContextKey] = Guid.NewGuid().ToString("D"),
         };
+    }
+
+    public static bool IsExpectedExecutableName(string executablePath)
+    {
+        if (string.IsNullOrWhiteSpace(executablePath))
+        {
+            return false;
+        }
+
+        var name = FileName(executablePath);
+        return string.Equals(name, "antigravity.exe", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "agy.exe", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool IsRejectedExtension(string executablePath)
@@ -108,27 +110,10 @@ public static class AntigravityManualCliConfiguration
             (character >= 'a' && character <= 'f') ||
             (character >= 'A' && character <= 'F'));
 
-    public static bool IsValidVersion(string value) =>
-        !string.IsNullOrWhiteSpace(value) &&
-        value.Length <= QuotaSource.MaximumVersionLength &&
-        !value.Any(char.IsControl);
-
-    /// <summary>
-    /// Resolves a digest to the supported release version. Only the compiled-in official
-    /// target mapping is authoritative; a caller cannot supply a version for an arbitrary
-    /// digest.
-    /// </summary>
-    public static bool TryResolveSupportedVersion(string sha256, out string version)
+    private static string FileName(string path)
     {
-        version = string.Empty;
-        if (!IsValidSha256(sha256) ||
-            !SupportedVersionsBySha256.TryGetValue(sha256, out var resolved))
-        {
-            return false;
-        }
-
-        version = resolved;
-        return true;
+        var separator = path.LastIndexOfAny(['\\', '/']);
+        return separator < 0 ? path : path[(separator + 1)..];
     }
 
     private static bool TryReadPath(
@@ -145,17 +130,6 @@ public static class AntigravityManualCliConfiguration
         }
 
         executablePath = path;
-        return true;
-    }
-
-    private static bool Assign(
-        string digest,
-        string releaseVersion,
-        out string sha256,
-        out string version)
-    {
-        sha256 = digest;
-        version = releaseVersion;
         return true;
     }
 }

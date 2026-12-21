@@ -327,6 +327,76 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("CalculateCenteredOnMonitor(", positioner, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void AddAccountDiscoveryIsBoundedLocalAndKeepsRebindAndOpenCodeGoKeyOnly()
+    {
+        foreach (var (dialogName, attachMethod, targetField) in new[]
+                 {
+                     ("CodexAccountDialog", "AttachCodexDiscovery", "ExecutablePathTextBox"),
+                     ("ClaudeCodeAccountDialog", "AttachClaudeCodeDiscovery", "ConfigDirectoryTextBox"),
+                     ("AntigravityAccountDialog", "AttachAntigravityDiscovery", "ExecutablePathTextBox"),
+                 })
+        {
+            var xaml = ReadDialogXaml(dialogName);
+            var code = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml.cs");
+            Assert.Contains("x:Name=\"CandidatePanel\"", xaml, StringComparison.Ordinal);
+            Assert.Contains("x:Name=\"CandidateComboBox\"", xaml, StringComparison.Ordinal);
+            Assert.Contains("Style=\"{StaticResource PulseComboBox}\"", xaml, StringComparison.Ordinal);
+            Assert.Contains($"AutomationProperties.Name=\"Detected local path candidates\"", xaml, StringComparison.Ordinal);
+            Assert.Contains($"Attach{attachMethod["Attach".Length..]}(", code, StringComparison.Ordinal);
+            Assert.Contains($"_controller.{attachMethod}(", code, StringComparison.Ordinal);
+            Assert.Contains("_controller.SetDiscoveryTargetFromBrowse(", code, StringComparison.Ordinal);
+            Assert.Contains(targetField, code, StringComparison.Ordinal);
+        }
+
+        var codexXaml = ReadDialogXaml("CodexAccountDialog");
+        Assert.Contains("x:Name=\"CodexHomeTextBox\"", codexXaml, StringComparison.Ordinal);
+        var codexCode = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CodexAccountDialog.xaml.cs");
+        Assert.Contains("_controller.AttachCodexDiscovery(", codexCode, StringComparison.Ordinal);
+        Assert.Contains("allowBack && !isRebind", codexCode, StringComparison.Ordinal);
+        Assert.Contains("CodexHomeTextBox.Text = dialog.FolderName;", codexCode, StringComparison.Ordinal);
+        var homeGuardIndex = codexCode.IndexOf("if (allowBack && !isRebind)", StringComparison.Ordinal);
+        var homeTrackIndex = codexCode.IndexOf(
+            "_controller.TrackCodexHomeConsentChange(CodexHomeTextBox);",
+            StringComparison.Ordinal);
+        Assert.True(homeGuardIndex >= 0 && homeTrackIndex > homeGuardIndex);
+
+        foreach (var openCodeFile in new[]
+                 {
+                     "src/BaboJUPulse/Tray/OpenCodeGoAccountDialog.xaml",
+                     "src/BaboJUPulse/Tray/OpenCodeGoAccountDialog.xaml.cs",
+                 })
+        {
+            var text = TrackedFiles.ReadText(openCodeFile);
+            Assert.DoesNotContain("CandidatePanel", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("CandidateComboBox", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("EnrollmentDiscovery", text, StringComparison.Ordinal);
+        }
+
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDialogController.cs");
+        Assert.Contains("_discovery?.PrepareForShow();", controller, StringComparison.Ordinal);
+        Assert.Contains("_discovery?.CancelDiscovery();", SettingsContractSyntax.MethodBody(controller, "Confirm"), StringComparison.Ordinal);
+        Assert.Contains("_discovery?.CancelDiscovery();", SettingsContractSyntax.MethodBody(controller, "Back"), StringComparison.Ordinal);
+        Assert.Contains("_discovery?.CancelDiscovery();", SettingsContractSyntax.MethodBody(controller, "Cancel"), StringComparison.Ordinal);
+        Assert.Contains("TrackCodexHomeConsentChange(TextBox homeTextBox)", controller, StringComparison.Ordinal);
+        Assert.Contains("_discovery?.TrackOptionalConsentField(homeTextBox)", controller, StringComparison.Ordinal);
+
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDiscoveryView.cs");
+        Assert.Contains("EnrollmentPathDiscovery.DiscoverAsync(", view, StringComparison.Ordinal);
+        Assert.Contains("_field.ApplyDiscovery(", view, StringComparison.Ordinal);
+        Assert.Contains("_field.CancelDiscovery();", view, StringComparison.Ordinal);
+        Assert.Contains("SetTargetFromBrowse", view, StringComparison.Ordinal);
+        Assert.Contains("_consentCheckBox.IsChecked = false;", view, StringComparison.Ordinal);
+        Assert.Contains("_field.NoteUserEdit(", view, StringComparison.Ordinal);
+        Assert.Contains("TrackOptionalConsentField(TextBox textBox)", view, StringComparison.Ordinal);
+        Assert.Contains("new EnrollmentConsentChangeTracker(textBox.Text)", view, StringComparison.Ordinal);
+        Assert.Contains("tracker.Observe(textBox.Text)", view, StringComparison.Ordinal);
+        Assert.Contains("consentField.TextChanged -= OnConsentFieldTextChanged;", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("Process.", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("File.Read", view, StringComparison.Ordinal);
+        Assert.DoesNotContain("Credential", view, StringComparison.Ordinal);
+    }
+
     private static readonly string[] RequiredStyleKeys =
     [
         "EnrollmentWindowBorder",

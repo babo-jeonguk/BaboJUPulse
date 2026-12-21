@@ -13,26 +13,26 @@ public enum AntigravityCliRejection
     WrongArchitecture,
     SignatureInvalid,
     PublisherUntrusted,
-    VersionUnsupported,
     MetadataUnavailable,
     DigestChanged,
 }
 
 /// <summary>
 /// The non-executing result of inspecting one selected executable. An accepted target
-/// carries the exact canonical path, digest, and supported release version resolved from
-/// the compiled-in digest mapping. A contradictory embedded version resource fails closed.
+/// carries the exact canonical path, the exact file digest approved for change detection,
+/// and optional best-effort version metadata. Eligibility requires only a native Windows
+/// x64 image, a trusted publisher signature, and a readable digest; a version resource is
+/// descriptive and never required or matched against a fixed release catalog.
 /// </summary>
 public sealed record AntigravityCliExecutableCheck(
     AntigravityCliRejection Rejection,
     string? CanonicalPath,
-    string? ReleaseVersion,
+    string? ObservedVersion,
     string? Sha256)
 {
     public bool IsAccepted =>
         Rejection == AntigravityCliRejection.None &&
         !string.IsNullOrWhiteSpace(CanonicalPath) &&
-        !string.IsNullOrWhiteSpace(ReleaseVersion) &&
         !string.IsNullOrWhiteSpace(Sha256);
 
     public static AntigravityCliExecutableCheck Rejected(AntigravityCliRejection rejection) =>
@@ -41,9 +41,9 @@ public sealed record AntigravityCliExecutableCheck(
 
 /// <summary>
 /// A non-executing executable inspection boundary. The Windows implementation verifies
-/// the native image, architecture, publisher signature, and file digest, then resolves the
-/// supported release version from the pinned digest. It must not run <c>--version</c>,
-/// <c>--help</c>, a probe invocation, an install, or an update.
+/// the native image, architecture, publisher signature, and exact file digest. Version
+/// metadata is optional descriptive data, not an eligibility gate. It must not run
+/// <c>--version</c>, <c>--help</c>, a probe invocation, an install, or an update.
 /// </summary>
 public interface IAntigravityCliExecutableProbe
 {

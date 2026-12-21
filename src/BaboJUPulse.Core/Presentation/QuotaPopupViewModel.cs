@@ -395,7 +395,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             QuotaRefreshStatus.AuthRequired =>
                 "The current Antigravity CLI sign-in requires attention. Sign in through the CLI, then remove and re-enroll this account; no automatic retry is made.",
             QuotaRefreshStatus.Unsupported =>
-                "The selected Antigravity CLI, version, signature, or response is unsupported. Manual refresh fails closed; no probe, install, or update is performed.",
+                "The selected Antigravity CLI was rejected or changed after approval. Remove and re-enroll to approve the current signed Windows x64 executable; no probe, install, or update is performed.",
             QuotaRefreshStatus.TransientFailure =>
                 "The manual Antigravity read failed. No automatic retry is made; close existing sessions and use Refresh to try again.",
             QuotaRefreshStatus.Malformed =>

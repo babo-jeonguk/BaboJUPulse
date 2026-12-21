@@ -4,12 +4,13 @@ BaboJUPulse can read Antigravity subscription quota only when you explicitly ref
 
 This is an **Unverified Current CLI Sign-in Context**, not a verified subscription identity. The alias is only a label. The response has no stable account, subscription, workspace, organization, email, or backend source time, so the displayed value time is the local acquisition time.
 
-[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) decides the source. Legacy passive records remain documented in [Antigravity status line](antigravity-statusline.md); new enrollment uses the manual source.
+[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) decides the manual source and [ADR-0017](adr/0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md) supersedes its fixed release restriction and adds bounded enrollment path discovery. Legacy passive records remain documented in [Antigravity status line](antigravity-statusline.md); new enrollment uses the manual source.
 
 ## Before you start
 
-- Use the official signed Windows x64 Antigravity CLI 1.5.27 release asset. The checked support target is the pinned official `antigravity.exe` SHA-256 recorded from the bounded release-asset verification, an AMD64 PE32+ image, and a trusted Google LLC Authenticode signer. The verified digest maps to the supported 1.5.27 release; the official asset has no Win32 version resource, so absence of that resource is not itself a rejection for this exact digest. A present but contradictory version resource, an unknown digest, or any untrusted or unreadable metadata is rejected. Other versions and binaries are rejected rather than probed, and a digest or version you supply is never the authority. The selected path is checked immediately before launch, but the metadata check and process creation are not one atomic operation; replacing the file between them is outside the proven boundary.
-- Select the native executable explicitly. The release asset contains `antigravity.exe`; the installed shim name is not assumed. BaboJUPulse rejects `.cmd`, `.bat`, scripts, and shims without running them.
+- Select an explicitly approved signed Windows x64 native Antigravity executable named `antigravity.exe` or `agy.exe`. Enrollment inspects an AMD64 PE32+ image, a trusted Google LLC Authenticode signer, and a readable SHA-256 digest without running it. There is no fixed release catalog or required version metadata: unknown, absent, or arbitrary version metadata is descriptive only and a valid signature does not prove product identity or parser compatibility. Malformed images, wrong architecture, untrusted or invalid signatures, unreadable metadata, and missing files are rejected without a probe.
+- The exact SHA-256 approved for your selected file is kept only to detect a changed binary. The selected path and digest are rechecked immediately before each launch, and a changed path or binary fails closed; remove and re-enroll the Account to approve the replacement. The metadata check and process creation are not one atomic operation; replacing the file between them is outside the proven boundary.
+- Add account can offer bounded local `PATH` candidates named `antigravity.exe` or `agy.exe` for confirmation, or let you choose explicitly when multiple candidates exist. Missing, ambiguous, or failed discovery stays manual, and Browse is always available. Discovery reads local metadata only, excludes the current directory, network paths, wrappers, and reparse redirects, and never launches the CLI or reads credentials.
 - Close every existing Antigravity session before each refresh. The preflight checks supported process names and rejects the attempt when an Antigravity process exists or the check is indeterminate. This is best effort, not an atomic exclusion against a process starting later, and concurrent-session safety is not claimed.
 - Enroll only one Antigravity Account. Remove the existing Account before changing the CLI login or selecting a different executable.
 
@@ -17,8 +18,8 @@ This is an **Unverified Current CLI Sign-in Context**, not a verified subscripti
 
 1. Open the **Tray Popup** and choose **Add account**.
 2. Select Antigravity and enter an alias.
-3. Select the official 1.5.27 `antigravity.exe` through the file picker.
-4. Confirm consent. Enrollment inspects the file without executing it. No provider read occurs during enrollment or activation.
+3. Review a single offered local candidate, choose explicitly if multiple paths are offered, or select the signed `antigravity.exe` or `agy.exe` manually with Browse.
+4. Confirm consent for the selected target. If the target field changes, consent is cleared and must be confirmed again. Enrollment inspects the file without executing it. No provider read occurs during enrollment or activation.
 5. A manual Account starts as **Not checked**, not as zero quota and not as an automatic read.
 
 ## Refresh

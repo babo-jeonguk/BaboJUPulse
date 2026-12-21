@@ -16,6 +16,13 @@ public partial class ClaudeCodeAccountDialog : Window, IEnrollmentDialog
         SettingsFocusCues.Attach(this);
         ApplyPresentation();
         _controller = CreateController(allowBack);
+        _controller.AttachClaudeCodeDiscovery(
+            this,
+            ConfigDirectoryTextBox,
+            CandidatePanel,
+            CandidateComboBox,
+            ConsentCheckBox,
+            allowBack);
     }
 
     EnrollmentExit IEnrollmentDialog.Exit => _controller.Exit;
@@ -78,7 +85,7 @@ public partial class ClaudeCodeAccountDialog : Window, IEnrollmentDialog
 
         if (dialog.ShowDialog(this) == true)
         {
-            ConfigDirectoryTextBox.Text = dialog.FolderName;
+            _controller.SetDiscoveryTargetFromBrowse(dialog.FolderName);
         }
     }
 

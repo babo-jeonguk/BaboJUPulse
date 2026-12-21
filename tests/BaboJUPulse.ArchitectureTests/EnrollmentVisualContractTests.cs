@@ -119,12 +119,15 @@ public sealed class EnrollmentVisualContractTests
         var error = NamedElement(elements, "ErrorTextBlock");
         Assert.Equal("Collapsed", error.Attribute("Visibility")?.Value);
         Assert.Equal("Polite", error.Attribute("AutomationProperties.LiveSetting")?.Value);
-        Assert.Equal(
-            "Collapsed",
-            NamedElement(elements, "ErrorCallout").Attribute("Visibility")?.Value);
+        var errorCallout = NamedElement(elements, "ErrorCallout");
+        Assert.Equal("Collapsed", errorCallout.Attribute("Visibility")?.Value);
         Assert.Equal(
             "{StaticResource PulseErrorCallout}",
-            NamedElement(elements, "ErrorCallout").Attribute("Style")?.Value);
+            errorCallout.Attribute("Style")?.Value);
+        var bodyScroll = NamedElement(elements, "BodyScrollViewer");
+        Assert.DoesNotContain(errorCallout, bodyScroll.Descendants());
+        Assert.Equal("2", errorCallout.Attribute("Grid.Row")?.Value);
+        Assert.Equal("Wrap", error.Attribute("TextWrapping")?.Value);
         Assert.Equal(
             "Collapsed",
             NamedElement(elements, "FeedbackCard").Attribute("Visibility")?.Value);
@@ -158,14 +161,15 @@ public sealed class EnrollmentVisualContractTests
             elements,
             element => element.Attribute(XName.Get("Name", XamlNamespace))?.Value == "BackButton");
 
-        var shellSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentShell.xaml.cs");
-        Assert.Contains("new EnrollmentDialogChrome(", shellSource, StringComparison.Ordinal);
-        Assert.Contains("CloseRequested?.Invoke", shellSource, StringComparison.Ordinal);
-        Assert.Contains("CancelRequested?.Invoke", shellSource, StringComparison.Ordinal);
-        Assert.Contains("ConfirmRequested?.Invoke", shellSource, StringComparison.Ordinal);
-        Assert.Contains("DoneRequested?.Invoke", shellSource, StringComparison.Ordinal);
-        Assert.Contains("SettingsDialogAnnouncer.Announce(ErrorTextBlock, message)", shellSource, StringComparison.Ordinal);
-        Assert.Contains("_ = focusTarget.Focus();", shellSource, StringComparison.Ordinal);
+        var shellBehaviorSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentShell.xaml.cs");
+        Assert.Contains("new EnrollmentDialogChrome(", shellBehaviorSource, StringComparison.Ordinal);
+        Assert.Contains("CloseRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
+        Assert.Contains("CancelRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
+        Assert.Contains("ConfirmRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
+        Assert.Contains("DoneRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
+        Assert.Contains("SettingsDialogAnnouncer.Announce(ErrorTextBlock, message)", shellBehaviorSource, StringComparison.Ordinal);
+        Assert.Contains("_ = focusTarget.Focus();", shellBehaviorSource, StringComparison.Ordinal);
+        Assert.Contains("element.BringIntoView();", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.LiveSetting", ReadTrayXaml("EnrollmentShell.xaml"), StringComparison.Ordinal);
 
         foreach (var window in new[] { "AddAccountWindow.xaml", "CodexAccountDialog.xaml", "OpenCodeGoAccountDialog.xaml" })
@@ -257,6 +261,11 @@ public sealed class EnrollmentVisualContractTests
             Assert.Contains(required, templateText, StringComparison.Ordinal);
         }
 
+        AssertProviderTileFocusContract(template);
+    }
+
+    private static void AssertProviderTileFocusContract(XElement template)
+    {
         var focusTrigger = template.Descendants().Single(element =>
             element.Name.LocalName == "MultiDataTrigger" &&
             element.Descendants().Any(condition =>
@@ -266,11 +275,58 @@ public sealed class EnrollmentVisualContractTests
                     StringComparison.Ordinal) == true));
         var conditions = focusTrigger.Descendants()
             .Where(element => element.Name.LocalName == "Condition")
-            .Select(element => element.Attribute("Binding")?.Value ?? string.Empty)
             .ToArray();
-        Assert.Contains(conditions, binding => binding.Contains("IsKeyboardFocused", StringComparison.Ordinal));
-        Assert.Contains(conditions, binding => binding.Contains("IsEnabled", StringComparison.Ordinal));
-        Assert.Contains(conditions, binding => binding.Contains("SettingsFocusCues.ShowCues", StringComparison.Ordinal));
+        Assert.Equal(3, conditions.Length);
+        Assert.All(conditions, condition => Assert.Equal("True", condition.Attribute("Value")?.Value));
+        var bindings = conditions
+            .Select(condition => condition.Attribute("Binding")?.Value ?? string.Empty)
+            .ToArray();
+        Assert.Contains(
+            bindings,
+            binding => binding == "{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}");
+        Assert.Contains(
+            bindings,
+            binding => binding == "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}");
+        Assert.Contains(
+            bindings,
+            binding => binding == "{Binding IsEnabled, RelativeSource={RelativeSource Self}}");
+        Assert.DoesNotContain(
+            bindings,
+            binding => binding.Contains("TemplatedParent", StringComparison.Ordinal));
+        var focusSetter = focusTrigger.Elements()
+            .Single(element => element.Name.LocalName == "Setter");
+        Assert.Equal("FocusRing", focusSetter.Attribute("TargetName")?.Value);
+        Assert.Equal("Visibility", focusSetter.Attribute("Property")?.Value);
+        Assert.Equal("Visible", focusSetter.Attribute("Value")?.Value);
+
+        AssertSelectedFocusRing(template);
+    }
+
+    private static void AssertSelectedFocusRing(XElement template)
+    {
+        var selectedTrigger = template.Descendants().Single(element =>
+            element.Name.LocalName == "Trigger" &&
+            element.Attribute("Property")?.Value == "IsSelected" &&
+            element.Attribute("Value")?.Value == "True");
+        var selectedSetters = selectedTrigger.Elements()
+            .Where(element => element.Name.LocalName == "Setter")
+            .ToArray();
+        Assert.Contains(
+            selectedSetters,
+            setter => setter.Attribute("TargetName")?.Value == "FocusRing" &&
+                setter.Attribute("Property")?.Value == "BorderBrush" &&
+                setter.Attribute("Value")?.Value == "{DynamicResource Brush.Border.FocusOnSelected}");
+        Assert.Contains(
+            selectedSetters,
+            setter => setter.Attribute("TargetName")?.Value == "SelectedMark" &&
+                setter.Attribute("Property")?.Value == "Visibility" &&
+                setter.Attribute("Value")?.Value == "Visible");
+        var focusRing = template.Descendants()
+            .Single(element => Named(element) == "FocusRing");
+        Assert.Equal(
+            "{DynamicResource Brush.Border.Focus}",
+            focusRing.Attribute("BorderBrush")?.Value);
+        Assert.Equal("2", focusRing.Attribute("BorderThickness")?.Value);
     }
 
     private static void AssertProviderListStyle(XDocument styles)
@@ -570,7 +626,8 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("_accountManager.RemoveAsync(accountId, cancellationToken)", flow, StringComparison.Ordinal);
         Assert.Contains("if (!removed.IsSuccess)", flow, StringComparison.Ordinal);
         Assert.Contains("new OpenCodeGoAccountDialog", flow, StringComparison.Ordinal);
-        Assert.Contains("CryptographicOperations.ZeroMemory(key);", flow, StringComparison.Ordinal);
+        Assert.Contains("dialog.TakeConfirmedSubmission();", flow, StringComparison.Ordinal);
+        Assert.Contains("using (submission)", flow, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", flow, StringComparison.Ordinal);
         Assert.DoesNotContain("CreateAddDraft", flow, StringComparison.Ordinal);
         Assert.DoesNotContain("EnrollAddAsync", flow, StringComparison.Ordinal);
@@ -716,6 +773,144 @@ public sealed class EnrollmentVisualContractTests
     }
 
     [Fact]
+    public void CodexAddHomeChangesRequireFreshConsentWhileRebindRemainsReadOnly()
+    {
+        var codex = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CodexEnrollmentEditor.xaml.cs");
+        var rebindGuard = codex.IndexOf("if (!isRebind)", StringComparison.Ordinal);
+        var homeRegistration = codex.IndexOf(
+            "_discovery.TrackOptionalConsentField(CodexHomeTextBox);",
+            StringComparison.Ordinal);
+        Assert.True(rebindGuard >= 0 && homeRegistration > rebindGuard);
+        Assert.Contains("CodexHomeTextBox.Text = dialog.FolderName;", codex, StringComparison.Ordinal);
+        Assert.Contains("enableDiscovery: !isRebind", codex, StringComparison.Ordinal);
+        Assert.Contains("CodexHomeTextBox.IsReadOnly = true;", codex, StringComparison.Ordinal);
+        Assert.Contains("BrowseHomeButton.IsEnabled = false;", codex, StringComparison.Ordinal);
+
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDiscoveryView.cs");
+        var tracking = MethodBody(view, "void TrackOptionalConsentField");
+        Assert.Contains("_consentFieldTextBox = textBox;", tracking, StringComparison.Ordinal);
+        Assert.Contains("_consentFieldTracker = new EnrollmentConsentChangeTracker(textBox.Text);", tracking, StringComparison.Ordinal);
+        Assert.Contains("textBox.TextChanged += OnConsentFieldTextChanged;", tracking, StringComparison.Ordinal);
+        var changed = MethodBody(view, "void OnConsentFieldTextChanged");
+        Assert.Contains("tracker.Observe(textBox.Text)", changed, StringComparison.Ordinal);
+        Assert.Contains("InvalidateConsent();", changed, StringComparison.Ordinal);
+        var invalidate = MethodBody(view, "void InvalidateConsent");
+        Assert.Contains("if (!_detached && _consentCheckBox.IsChecked == true)", invalidate, StringComparison.Ordinal);
+        Assert.Contains("_consentCheckBox.IsChecked = false;", invalidate, StringComparison.Ordinal);
+        var detach = MethodBody(view, "void Detach");
+        Assert.Contains("consentField.TextChanged -= OnConsentFieldTextChanged;", detach, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NativeClosingNeverReentersCloseAndDeferredOutcomesRemainVisible()
+    {
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountWindowController.cs");
+        Assert.Contains("private bool _inClosing;", controller, StringComparison.Ordinal);
+        var apply = MethodBody(controller, "void ApplyState");
+        var closedBranch = apply.IndexOf("if (state.Phase == AddAccountFlowPhase.Closed)", StringComparison.Ordinal);
+        Assert.True(closedBranch >= 0);
+        Assert.Contains("RequestCloseNow();", apply[closedBranch..], StringComparison.Ordinal);
+        var deferredBranch = apply.LastIndexOf("_closeDeferred = false;", StringComparison.Ordinal);
+        var render = apply.IndexOf("_view.RenderState(state);", deferredBranch, StringComparison.Ordinal);
+        Assert.True(deferredBranch >= 0 && render > deferredBranch);
+        var deferredBody = apply[deferredBranch..render];
+        Assert.DoesNotContain("RequestCloseNow", deferredBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("_window.Close", deferredBody, StringComparison.Ordinal);
+
+        var dismiss = MethodBody(controller, "bool TryDismissOrDefer");
+        Assert.Contains("_coordinator.State.Phase != AddAccountFlowPhase.Committing", dismiss, StringComparison.Ordinal);
+        Assert.Contains("_coordinator.Dismiss()", dismiss, StringComparison.Ordinal);
+        Assert.Contains("_closeDeferred = true;", dismiss, StringComparison.Ordinal);
+        Assert.Contains("_view.ShowBusyStatus();", dismiss, StringComparison.Ordinal);
+        Assert.Contains("return false;", dismiss, StringComparison.Ordinal);
+
+        var closeNow = MethodBody(controller, "void RequestCloseNow");
+        Assert.Contains("if (_disposed || _allowClose || _inClosing)", closeNow, StringComparison.Ordinal);
+        var closing = MethodBody(controller, "void OnClosing");
+        Assert.Contains("if (_allowClose)", closing, StringComparison.Ordinal);
+        Assert.Contains("_window.Dispatcher.HasShutdownStarted", closing, StringComparison.Ordinal);
+        Assert.Contains("_inClosing = true;", closing, StringComparison.Ordinal);
+        Assert.Contains("try", closing, StringComparison.Ordinal);
+        Assert.Contains("if (TryDismissOrDefer())", closing, StringComparison.Ordinal);
+        Assert.Contains("_allowClose = true;", closing, StringComparison.Ordinal);
+        Assert.Contains("e.Cancel = true;", closing, StringComparison.Ordinal);
+        Assert.Contains("finally", closing, StringComparison.Ordinal);
+        Assert.Contains("_inClosing = false;", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("_window.Close()", closing, StringComparison.Ordinal);
+        Assert.DoesNotContain("RequestCloseNow()", closing, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SharedActionHostGateRejectsOverlappingAddRequests()
+    {
+        var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
+        Assert.Contains("private readonly AddAccountInvocationGate _addAccountGate = new();", accountUi, StringComparison.Ordinal);
+        var add = MethodBody(accountUi, "Task AddAccountAsync");
+        Assert.Contains("if (!_addAccountGate.TryEnter())", add, StringComparison.Ordinal);
+        Assert.Contains("return;", add, StringComparison.Ordinal);
+        Assert.Contains("try", add, StringComparison.Ordinal);
+        Assert.Contains("AccountAddFlow.AddAccountAsync(", add, StringComparison.Ordinal);
+        Assert.Contains("finally", add, StringComparison.Ordinal);
+        Assert.Contains("_addAccountGate.Exit();", add, StringComparison.Ordinal);
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlowHost.cs");
+        Assert.Contains("if (_activeInvocation)", host, StringComparison.Ordinal);
+        Assert.Contains("window.ShowDialog();", host, StringComparison.Ordinal);
+        var addFlow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlow.cs");
+        Assert.Contains("new AccountAddFlowHost(", addFlow, StringComparison.Ordinal);
+        Assert.Contains("await host.RunAsync(cancellationToken)", addFlow, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void StandaloneReplacementTransfersKeyBeforeCloseAndClearsOnEveryPath()
+    {
+        var dialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoAccountDialog.xaml.cs");
+        var confirm = MethodBody(dialog, "void OnConfirmRequested");
+        var validate = confirm.IndexOf("_editor.Validate(Shell)", StringComparison.Ordinal);
+        var copy = confirm.IndexOf("_editor.TryCopyKey(out var key)", StringComparison.Ordinal);
+        var lease = confirm.IndexOf(
+            "new OpenCodeGoReplacementSubmission(_editor.Alias, key)",
+            StringComparison.Ordinal);
+        var accepted = confirm.IndexOf("DialogResult = true;", StringComparison.Ordinal);
+        Assert.True(validate >= 0 && validate < copy && copy < lease && lease < accepted);
+        var take = MethodBody(dialog, "OpenCodeGoReplacementSubmission? TakeConfirmedSubmission");
+        Assert.Contains("_confirmedSubmission = null;", take, StringComparison.Ordinal);
+        var discard = MethodBody(dialog, "void DiscardConfirmedSubmission");
+        Assert.Contains("_confirmedSubmission?.Dispose();", discard, StringComparison.Ordinal);
+        Assert.Contains("_confirmedSubmission = null;", discard, StringComparison.Ordinal);
+        var cancel = MethodBody(dialog, "void OnCancelRequested");
+        Assert.Contains("DiscardConfirmedSubmission();", cancel, StringComparison.Ordinal);
+        var dispose = MethodBody(dialog, "Dispose(bool disposing)");
+        Assert.Contains("if (!_confirmedAccepted && _confirmedSubmission is not null)", dispose, StringComparison.Ordinal);
+        Assert.Contains("_confirmedSubmission.Dispose();", dispose, StringComparison.Ordinal);
+        Assert.DoesNotContain("DiscardConfirmedSubmission", dispose, StringComparison.Ordinal);
+
+        var leaseSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoReplacementSubmission.cs");
+        Assert.Contains("Interlocked.Exchange(ref _key, null)", leaseSource, StringComparison.Ordinal);
+        Assert.Contains("CryptographicOperations.ZeroMemory(key);", leaseSource, StringComparison.Ordinal);
+        Assert.Contains("ReadOnlyMemory<byte> Key", leaseSource, StringComparison.Ordinal);
+
+        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
+        var replacement = MethodBody(flow, "Task EnrollReplacementKeyAsync");
+        var showed = replacement.IndexOf("if (dialog.ShowDialog() != true)", StringComparison.Ordinal);
+        var discardOnReject = replacement.IndexOf(
+            "dialog.DiscardConfirmedSubmission();",
+            showed,
+            StringComparison.Ordinal);
+        var takeSubmission = replacement.IndexOf(
+            "dialog.TakeConfirmedSubmission();",
+            discardOnReject,
+            StringComparison.Ordinal);
+        var usingSubmission = replacement.IndexOf("using (submission)", takeSubmission, StringComparison.Ordinal);
+        Assert.True(showed >= 0 && discardOnReject > showed && takeSubmission > discardOnReject && usingSubmission > takeSubmission);
+        Assert.Contains("OpenCodeGoAccountEnrollmentRequests.Create(", replacement, StringComparison.Ordinal);
+        Assert.Contains("submission.Alias", replacement, StringComparison.Ordinal);
+        Assert.Contains("submission.Key", replacement, StringComparison.Ordinal);
+        Assert.DoesNotContain("dialog.Alias", replacement, StringComparison.Ordinal);
+        Assert.DoesNotContain("dialog.TryCopyKey", replacement, StringComparison.Ordinal);
+        Assert.DoesNotContain("_runOperation", replacement[takeSubmission..usingSubmission], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PlacementThemeAndWindowChromeContractsRemainIntact()
     {
         var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
@@ -784,7 +979,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("BackButton", standalone, StringComparison.Ordinal);
         var openCodeDialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoAccountDialog.xaml.cs");
         Assert.Contains("new OpenCodeGoEnrollmentEditor()", openCodeDialog, StringComparison.Ordinal);
-        Assert.Contains("internal bool TryCopyKey(out byte[] key)", openCodeDialog, StringComparison.Ordinal);
+        Assert.Contains("OpenCodeGoReplacementSubmission? TakeConfirmedSubmission()", openCodeDialog, StringComparison.Ordinal);
         Assert.DoesNotContain("BackButton", openCodeDialog, StringComparison.Ordinal);
     }
 
@@ -852,7 +1047,9 @@ public sealed class EnrollmentVisualContractTests
 
     private static string MethodBody(string source, string methodName)
     {
-        var marker = $" {methodName}(";
+        var marker = methodName.Contains('(', StringComparison.Ordinal)
+            ? $" {methodName}"
+            : $" {methodName}(";
         var index = source.IndexOf(marker, StringComparison.Ordinal);
         Assert.True(index >= 0, $"Method not found: {methodName}");
         var brace = source.IndexOf('{', index);

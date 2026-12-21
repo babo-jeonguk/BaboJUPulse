@@ -17,6 +17,7 @@
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
         <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
       <Border x:Name="HeaderBar"
@@ -93,35 +94,6 @@
             </Grid>
           </Border>
 
-          <Border x:Name="ErrorCallout"
-                  Style="{StaticResource PulseErrorCallout}"
-                  Margin="0,10,0,0"
-                  Visibility="Collapsed">
-            <Grid>
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="*" />
-              </Grid.ColumnDefinitions>
-              <Path Grid.Column="0"
-                    Data="{StaticResource Icon.Error}"
-                    Style="{StaticResource PulseIconPath}"
-                    Stroke="{DynamicResource Brush.Status.Critical.Foreground}"
-                    VerticalAlignment="Top"
-                    Margin="0,2,8,0" />
-              <StackPanel Grid.Column="1">
-                <TextBlock Text="Error"
-                           Style="{StaticResource PulseLabelText}"
-                           Foreground="{DynamicResource Brush.Status.Critical.Foreground}" />
-                <TextBlock x:Name="ErrorTextBlock"
-                           Style="{StaticResource PulseBodyText}"
-                           Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
-                           Visibility="Collapsed"
-                           AutomationProperties.LiveSetting="Polite"
-                           Margin="0,2,0,0" />
-              </StackPanel>
-            </Grid>
-          </Border>
-
           <Expander x:Name="DetailsExpander"
                     Style="{StaticResource EnrollmentDetailsExpander}"
                     IsExpanded="False"
@@ -189,7 +161,38 @@
         </StackPanel>
       </ScrollViewer>
 
-      <Border Grid.Row="2"
+      <Border x:Name="ErrorCallout"
+            Grid.Row="2"
+            Style="{StaticResource PulseErrorCallout}"
+            Margin="14,8,14,0"
+            Visibility="Collapsed">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Path Grid.Column="0"
+                Data="{StaticResource Icon.Error}"
+                Style="{StaticResource PulseIconPath}"
+                Stroke="{DynamicResource Brush.Status.Critical.Foreground}"
+                VerticalAlignment="Top"
+                Margin="0,2,8,0" />
+          <StackPanel Grid.Column="1">
+            <TextBlock Text="Error"
+                       Style="{StaticResource PulseLabelText}"
+                       Foreground="{DynamicResource Brush.Status.Critical.Foreground}" />
+            <TextBlock x:Name="ErrorTextBlock"
+                       Style="{StaticResource PulseBodyText}"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
+                       Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite"
+                       Margin="0,2,0,0" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Grid.Row="3"
               Style="{StaticResource EnrollmentFooterBar}">
         <Grid>
           <Grid.ColumnDefinitions>

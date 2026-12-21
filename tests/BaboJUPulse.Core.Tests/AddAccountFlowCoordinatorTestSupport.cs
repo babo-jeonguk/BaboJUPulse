@@ -17,6 +17,7 @@ internal sealed class InvocationScenario : IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private TaskCompletionSource<AddAccountSubmissionResult>? _heldSubmission;
     private TaskCompletionSource<AddAccountSubmissionResult>? _lastHeldSubmission;
+    private AddAccountSubmissionResult? _heldPrepared;
     private Task<AddAccountSubmissionOutcome?>? _pendingConfirm;
     private string _expectedClaudeSetupTemplate = string.Empty;
 
@@ -221,15 +222,40 @@ internal sealed class InvocationScenario : IDisposable
         return 0;
     }
 
+    internal void HoldClaudeCommitWithSetup()
+    {
+        ExpectedAccountId = QuotaAccountId.New();
+        var result = InvocationFixtures.CreateClaudeCommitResult(ExpectedAccountId.Value);
+        _expectedClaudeSetupTemplate = result.ClaudeCodeSetup?.CommandTemplate ?? string.Empty;
+        _heldPrepared = result;
+        HoldSubmission();
+    }
+
+    internal void CompletePreparedSubmission()
+    {
+        if (_heldPrepared is not { } result)
+        {
+            throw new InvalidOperationException("No prepared held submission exists.");
+        }
+
+        _heldPrepared = null;
+        CompleteHeldSubmission(result);
+    }
+
     internal void CompleteHeldSubmissionWithCommit()
+    {
+        ExpectedAccountId = QuotaAccountId.New();
+        CompleteHeldSubmission(AddAccountSubmissionResult.Committed(ExpectedAccountId.Value));
+    }
+
+    internal void CompleteHeldSubmission(AddAccountSubmissionResult result)
     {
         if (_lastHeldSubmission is not { } held)
         {
             throw new InvalidOperationException("No held submission exists.");
         }
 
-        ExpectedAccountId = QuotaAccountId.New();
-        held.SetResult(AddAccountSubmissionResult.Committed(ExpectedAccountId.Value));
+        held.SetResult(result);
     }
 
     public void Dispose()

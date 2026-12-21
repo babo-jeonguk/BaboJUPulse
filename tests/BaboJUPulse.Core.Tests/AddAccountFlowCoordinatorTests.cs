@@ -382,7 +382,7 @@ public sealed class AddAccountFlowCoordinatorTests
     }
 
     [Fact]
-    public async Task DismissDuringFailureRequerySuppressesLateAvailabilityRendering()
+    public async Task DismissDuringFailureRequeryIsDeferredUntilFailureIsPresented()
     {
         const string failure = "Retryable failure.";
         using var scenario = new InvocationScenario()
@@ -394,12 +394,36 @@ public sealed class AddAccountFlowCoordinatorTests
 
         scenario.StartConfirm();
         Assert.Equal(AddAccountFlowPhase.Checking, scenario.Phase);
-        Assert.True(scenario.Dismiss());
+        Assert.False(scenario.Dismiss());
         scenario.CompleteHeldAvailability(requery);
         _ = await scenario.AwaitConfirmAsync();
 
+        Assert.Equal(AddAccountFlowPhase.Editing, scenario.Phase);
+        Assert.Equal(failure, scenario.Feedback);
+        Assert.True(scenario.Dismiss());
         Assert.Equal(AddAccountFlowPhase.Closed, scenario.Phase);
-        Assert.False(scenario.HasAppliedFeedback(AddAccountFlowPhase.Editing, failure));
+    }
+
+    [Fact]
+    public async Task DismissDuringCleanupRequeryIsDeferredUntilRecoveryGuidanceIsPresented()
+    {
+        const string cleanup = "Local protected cleanup is incomplete; retry removal before re-enrolling.";
+        using var scenario = new InvocationScenario()
+            .EnqueueAvailability()
+            .EnqueueAvailability()
+            .EnqueueCleanupIncomplete(cleanup);
+        var requery = scenario.HoldAvailability();
+        await scenario.InitializeAsync();
+
+        scenario.StartConfirm();
+        Assert.False(scenario.Dismiss());
+        scenario.CompleteHeldAvailability(requery);
+        _ = await scenario.AwaitConfirmAsync();
+
+        Assert.Equal(AddAccountFlowPhase.Unavailable, scenario.Phase);
+        Assert.Contains(cleanup, scenario.Feedback, StringComparison.Ordinal);
+        Assert.True(scenario.Dismiss());
+        Assert.Equal(AddAccountFlowPhase.Closed, scenario.Phase);
     }
 
     [Fact]
@@ -445,6 +469,51 @@ public sealed class AddAccountFlowCoordinatorTests
         Assert.Equal(AddAccountSubmissionOutcome.Committed, await scenario.AwaitConfirmAsync());
         Assert.Equal(AddAccountFlowPhase.Closed, scenario.Phase);
         Assert.Equal(scenario.ExpectedAccountId, scenario.CommittedAccountId);
+    }
+
+    [Fact]
+    public async Task DismissDuringCommittingClaudeCommitStillPresentsSetupBeforeClosing()
+    {
+        using var scenario = new InvocationScenario()
+            .EnqueueAvailability()
+            .EnqueueAvailability();
+        scenario.HoldClaudeCommitWithSetup();
+        await scenario.InitializeAsync();
+        Assert.True(scenario.SelectClaude());
+        scenario.StartConfirm();
+        Assert.Equal(AddAccountFlowPhase.Committing, scenario.Phase);
+        Assert.False(scenario.Dismiss());
+        scenario.CompletePreparedSubmission();
+
+        Assert.Equal(AddAccountSubmissionOutcome.Committed, await scenario.AwaitConfirmAsync());
+        Assert.Equal(AddAccountFlowPhase.ClaudeSetup, scenario.Phase);
+        Assert.True(scenario.ClaudeSetupAvailable);
+        Assert.Equal(scenario.ExpectedAccountId, scenario.CommittedAccountId);
+        Assert.True(scenario.Dismiss());
+        Assert.Equal(AddAccountFlowPhase.Closed, scenario.Phase);
+        Assert.Equal(1, scenario.SubmitCount);
+    }
+
+    [Fact]
+    public async Task DismissDuringCommittingCleanupIncompleteStillPresentsRecoveryBeforeClosing()
+    {
+        const string cleanup = "Local cleanup remains incomplete; retry removal before re-enrolling.";
+        using var scenario = new InvocationScenario()
+            .EnqueueAvailability()
+            .EnqueueAvailability()
+            .EnqueueAvailability();
+        scenario.HoldSubmission();
+        await scenario.InitializeAsync();
+        scenario.StartConfirm();
+        Assert.False(scenario.Dismiss());
+        scenario.CompleteHeldSubmission(AddAccountSubmissionResult.CleanupIncomplete(cleanup));
+
+        Assert.Equal(AddAccountSubmissionOutcome.CleanupIncomplete, await scenario.AwaitConfirmAsync());
+        Assert.Equal(AddAccountFlowPhase.Unavailable, scenario.Phase);
+        Assert.Contains(cleanup, scenario.Feedback, StringComparison.Ordinal);
+        Assert.True(scenario.Dismiss());
+        Assert.Equal(AddAccountFlowPhase.Closed, scenario.Phase);
+        Assert.Equal(1, scenario.SubmitCount);
     }
 
     [Fact]

@@ -81,6 +81,7 @@
                      Foreground="{DynamicResource Brush.Text.Secondary}" />
           <TextBlock Text="Close all Antigravity sessions before each Refresh. The current CLI sign-in is not verified. If the executable or CLI login changes, remove and re-enroll."
                      Style="{StaticResource EnrollmentRowSubline}"
+                     TextWrapping="Wrap"
                      Margin="0,2,0,0" />
         </StackPanel>
       </Grid>

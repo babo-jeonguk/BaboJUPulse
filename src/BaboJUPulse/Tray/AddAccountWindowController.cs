@@ -18,6 +18,7 @@ internal sealed class AddAccountWindowController
     private readonly AddAccountWindowView _view;
     private bool _loadedInitialized;
     private bool _closeDeferred;
+    private bool _inClosing;
     private bool _allowClose;
     private bool _confirmInProgress;
     private bool _disposed;
@@ -55,18 +56,18 @@ internal sealed class AddAccountWindowController
             return;
         }
 
-        if (_closeDeferred &&
-            state.Phase is not (AddAccountFlowPhase.Loading or
-                AddAccountFlowPhase.Checking or AddAccountFlowPhase.Committing))
+        if (state.Phase == AddAccountFlowPhase.Closed)
         {
+            _closeDeferred = false;
             RequestCloseNow();
             return;
         }
 
-        if (state.Phase == AddAccountFlowPhase.Closed)
+        if (_closeDeferred &&
+            state.Phase is not (AddAccountFlowPhase.Loading or
+                AddAccountFlowPhase.Checking or AddAccountFlowPhase.Committing))
         {
-            RequestCloseNow();
-            return;
+            _closeDeferred = false;
         }
 
         _view.RenderState(state);
@@ -195,26 +196,28 @@ internal sealed class AddAccountWindowController
             return;
         }
 
-        if (_coordinator.State.Phase == AddAccountFlowPhase.Committing)
-        {
-            _closeDeferred = true;
-            _view.ShowBusyStatus();
-            return;
-        }
-
-        if (_coordinator.Dismiss())
+        if (TryDismissOrDefer())
         {
             RequestCloseNow();
         }
-        else
+    }
+
+    private bool TryDismissOrDefer()
+    {
+        if (_coordinator.State.Phase != AddAccountFlowPhase.Committing &&
+            _coordinator.Dismiss())
         {
-            _closeDeferred = true;
+            return true;
         }
+
+        _closeDeferred = true;
+        _view.ShowBusyStatus();
+        return false;
     }
 
     private void RequestCloseNow()
     {
-        if (_disposed || _allowClose)
+        if (_disposed || _allowClose || _inClosing)
         {
             return;
         }
@@ -239,8 +242,21 @@ internal sealed class AddAccountWindowController
             return;
         }
 
-        e.Cancel = true;
-        RequestDismiss();
+        _inClosing = true;
+        try
+        {
+            if (TryDismissOrDefer())
+            {
+                _allowClose = true;
+                return;
+            }
+
+            e.Cancel = true;
+        }
+        finally
+        {
+            _inClosing = false;
+        }
     }
 
     private void OnClosed(object? sender, EventArgs e) => Dispose();

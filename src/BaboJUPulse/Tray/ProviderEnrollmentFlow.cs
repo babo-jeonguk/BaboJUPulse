@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using System.Windows;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
@@ -132,28 +131,26 @@ internal sealed class ProviderEnrollmentFlow
         dialog.PrepareForShow();
         if (dialog.ShowDialog() != true)
         {
+            dialog.DiscardConfirmedSubmission();
             return;
         }
 
-        if (!dialog.TryCopyKey(out var key))
+        var submission = dialog.TakeConfirmedSubmission();
+        if (submission is null)
         {
             _showMessage("Enter the OpenCode Go API key.");
             return;
         }
 
-        try
+        using (submission)
         {
             await _runOperation(() => _accountManager.EnrollAsync(
                 providerId,
                 OpenCodeGoAccountEnrollmentRequests.Create(
-                    dialog.Alias,
+                    submission.Alias,
                     consentGranted: true),
-                key,
+                submission.Key,
                 cancellationToken)).ConfigureAwait(true);
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(key);
         }
     }
 }

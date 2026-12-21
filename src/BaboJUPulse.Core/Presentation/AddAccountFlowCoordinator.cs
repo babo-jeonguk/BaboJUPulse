@@ -330,7 +330,9 @@ public sealed class AddAccountFlowCoordinator
 
     public bool Dismiss()
     {
-        if (_phase == AddAccountFlowPhase.Committing)
+        if (_phase == AddAccountFlowPhase.Committing ||
+            (_phase == AddAccountFlowPhase.Checking &&
+                !string.IsNullOrWhiteSpace(_feedback)))
         {
             return false;
         }

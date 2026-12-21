@@ -7,6 +7,8 @@ public partial class OpenCodeGoAccountDialog : Window, IDisposable
 {
     private readonly ContentControl _editorHost;
     private readonly OpenCodeGoEnrollmentEditor _editor;
+    private OpenCodeGoReplacementSubmission? _confirmedSubmission;
+    private bool _confirmedAccepted;
     private bool _disposed;
 
     internal OpenCodeGoAccountDialog()
@@ -38,9 +40,18 @@ public partial class OpenCodeGoAccountDialog : Window, IDisposable
         UpdateFooter();
     }
 
-    internal string Alias => _editor.Alias;
+    internal OpenCodeGoReplacementSubmission? TakeConfirmedSubmission()
+    {
+        var submission = _confirmedSubmission;
+        _confirmedSubmission = null;
+        return submission;
+    }
 
-    internal bool TryCopyKey(out byte[] key) => _editor.TryCopyKey(out key);
+    internal void DiscardConfirmedSubmission()
+    {
+        _confirmedSubmission?.Dispose();
+        _confirmedSubmission = null;
+    }
 
     internal void PrepareForShow()
     {
@@ -70,11 +81,33 @@ public partial class OpenCodeGoAccountDialog : Window, IDisposable
         }
 
         Shell.ClearError();
-        DialogResult = true;
+        if (!_editor.TryCopyKey(out var key))
+        {
+            Shell.ShowError(
+                "Enter the OpenCode Go API key.",
+                _editor.KeyPasswordBoxAccess);
+            UpdateFooter();
+            return;
+        }
+
+        _confirmedSubmission?.Dispose();
+        _confirmedSubmission = new OpenCodeGoReplacementSubmission(_editor.Alias, key);
+        _confirmedAccepted = true;
+        try
+        {
+            DialogResult = true;
+        }
+        catch (InvalidOperationException)
+        {
+            _confirmedAccepted = false;
+            DiscardConfirmedSubmission();
+            throw;
+        }
     }
 
     private void OnCancelRequested(object? sender, EventArgs e)
     {
+        DiscardConfirmedSubmission();
         _editor.CancelDiscovery();
         if (IsVisible)
         {
@@ -113,6 +146,12 @@ public partial class OpenCodeGoAccountDialog : Window, IDisposable
         _disposed = true;
         Closed -= OnClosed;
         _editor.InputChanged -= OnEditorInputChanged;
+        if (!_confirmedAccepted && _confirmedSubmission is not null)
+        {
+            _confirmedSubmission.Dispose();
+            _confirmedSubmission = null;
+        }
+
         _editor.Dispose();
     }
 }

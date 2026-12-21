@@ -33,6 +33,30 @@ public sealed class EnrollmentPathDiscoveryTests
         Assert.True(result.IsComplete);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(@"relative\cwd")]
+    public async Task CurrentDirectoryFailureReturnsIncompleteWithoutEnumeratingPath(
+        string? currentDirectory)
+    {
+        var source = new FakeDiscoverySource
+        {
+            CurrentDirectory = currentDirectory,
+        };
+        source.SetEnvironment("PATH", @"C:\Tools");
+        source.AddDirectory(@"C:\Tools");
+        source.AddFile(@"C:\Tools\codex.exe");
+
+        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+            EnrollmentDiscoveryTarget.CodexExecutable,
+            source,
+            CancellationToken.None);
+
+        Assert.Empty(result.Candidates);
+        Assert.False(result.IsComplete);
+        Assert.Empty(source.Inspections);
+    }
+
     [Fact]
     public async Task OneCodexCandidateUsesExplicitLocalAbsolutePathEntry()
     {

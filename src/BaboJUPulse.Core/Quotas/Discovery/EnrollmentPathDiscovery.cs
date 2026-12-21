@@ -78,11 +78,12 @@ public static class EnrollmentPathDiscovery
             return EnrollmentDiscoveryResult.Empty;
         }
 
-        var currentDirectoryKey = TryNormalizeLocalPath(
-            source.GetCurrentDirectory(),
-            out var currentDirectory)
-            ? NormalizeKey(currentDirectory)
-            : null;
+        if (!TryNormalizeLocalPath(source.GetCurrentDirectory(), out var currentDirectory))
+        {
+            return EnrollmentDiscoveryResult.Incomplete(Array.Empty<string>());
+        }
+
+        var currentDirectoryKey = NormalizeKey(currentDirectory);
         var entries = pathValue.Split(';');
         var candidates = new List<string>();
         var candidateKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -232,7 +233,7 @@ public static class EnrollmentPathDiscovery
 
     private static bool TryReadEntryDirectory(
         string rawEntry,
-        string? currentDirectoryKey,
+        string currentDirectoryKey,
         out string directory)
     {
         directory = string.Empty;
@@ -241,8 +242,7 @@ public static class EnrollmentPathDiscovery
             return false;
         }
 
-        if (currentDirectoryKey is not null &&
-            string.Equals(NormalizeKey(normalized), currentDirectoryKey, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(NormalizeKey(normalized), currentDirectoryKey, StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

@@ -525,6 +525,51 @@ public sealed class TrayPopupContractTests
     }
 
     [Fact]
+    public void PopupLimitsSoftwareRenderingToItselfDuringSourceInitialization()
+    {
+        var source = TrackedFiles.ReadText(CodePath);
+        var compact = Compact(source);
+        var initialization = MethodBody(compact, "OnSourceInitialized");
+        var styling = MethodBody(compact, "ApplyToolWindow");
+
+        var baseIndex = initialization.IndexOf("base.OnSourceInitialized(e);", StringComparison.Ordinal);
+        var styleIndex = initialization.IndexOf(
+            "TrayPopupWindowStyle.ApplyToolWindow(this);",
+            StringComparison.Ordinal);
+        var themeIndex = initialization.IndexOf(
+            "ThemeHelper?.Attach(this,isFlyout:true);",
+            StringComparison.Ordinal);
+        Assert.True(baseIndex >= 0, "Source initialization must call the base implementation.");
+        Assert.True(styleIndex > baseIndex, "Popup styling must follow base source initialization.");
+        Assert.True(themeIndex > styleIndex, "Theme attachment must follow popup styling.");
+
+        var handleIndex = styling.IndexOf(
+            "varhandle=newSystem.Windows.Interop.WindowInteropHelper(window).Handle;",
+            StringComparison.Ordinal);
+        var guardIndex = styling.IndexOf(
+            "if(handle==IntPtr.Zero){return;}",
+            StringComparison.Ordinal);
+        var targetIndex = styling.IndexOf(
+            "if(HwndSource.FromHwnd(handle)?.CompositionTargetisHwndTargettarget)",
+            StringComparison.Ordinal);
+        var renderModeIndex = styling.IndexOf(
+            "target.RenderMode=RenderMode.SoftwareOnly;",
+            StringComparison.Ordinal);
+        var nativeStyleIndex = styling.IndexOf(
+            "NativeMethods.GetWindowLongPtr(",
+            StringComparison.Ordinal);
+        Assert.True(handleIndex >= 0, "Popup styling must read the existing popup HWND.");
+        Assert.True(guardIndex > handleIndex, "Popup styling must guard a missing HWND.");
+        Assert.True(targetIndex > guardIndex, "Software rendering must resolve the composition target after the handle guard.");
+        Assert.True(renderModeIndex > targetIndex, "Software rendering must be assigned to the popup target.");
+        Assert.True(nativeStyleIndex > renderModeIndex, "Software rendering must precede native tool window styling.");
+
+        Assert.DoesNotContain("ProcessRenderMode", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("RenderOptions", compact, StringComparison.Ordinal);
+        Assert.Equal(1, compact.Split("RenderMode=", StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
     public void AccountControllerRoutesEveryAccountActionByEventQuotaAccountId()
     {
         var source = TrackedFiles.ReadText(ControllerPath);

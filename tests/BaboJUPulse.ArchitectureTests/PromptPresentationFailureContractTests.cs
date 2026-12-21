@@ -41,7 +41,10 @@ public sealed class PromptPresentationFailureContractTests
             report,
             StringComparison.Ordinal);
         AssertOrdered(report, "if (IsStopping() || _dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished)", "return;");
-        AssertOrdered(report, "_persistentNoticeFallback is not { } fallback", "fallback(message.Body);");
+        AssertOrdered(
+            report,
+            "_persistentNoticeFallback is not { } fallback",
+            "fallback(message.Body, ToFeedbackSeverity(message.Tone));");
         Assert.Contains(
             "catch (Exception exception) when (IsPresentationFailure(exception))",
             report,
@@ -51,6 +54,11 @@ public sealed class PromptPresentationFailureContractTests
         Assert.DoesNotContain("EnqueuePendingNoticeLocked", report, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", report, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowStartupFailure", report, StringComparison.Ordinal);
+
+        var severity = SettingsContractSyntax.MethodText(source, "ToFeedbackSeverity");
+        Assert.Contains("tone == PulsePromptTone.Information", severity, StringComparison.Ordinal);
+        Assert.Contains("TrayNoticeSeverity.Information", severity, StringComparison.Ordinal);
+        Assert.Contains("TrayNoticeSeverity.Warning", severity, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -98,36 +106,45 @@ public sealed class PromptPresentationFailureContractTests
     }
 
     [Fact]
-    public void TraySettingsHostWiresExistingPersistentNoticePathIntoPromptHost()
+    public void TraySettingsHostWiresDedicatedFeedbackFallbackWithSeverityIntoPromptHost()
     {
         var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs");
         Assert.Contains(
-            "_promptHost = CreatePromptHost(popup, attachDialogTheme, showMessage);",
+            "_promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);",
             host,
             StringComparison.Ordinal);
         Assert.Contains(
-            "Action<string> persistentNoticeFallback",
+            "() => viewModel.ShowFeedbackNotice(message, severity)",
             host,
             StringComparison.Ordinal);
         Assert.Contains(
-            "new(popup.Dispatcher, attachDialogTheme, () => _stopping, persistentNoticeFallback);",
+            "() => _stopping,",
             host,
             StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowQuotaNotice", host, StringComparison.Ordinal);
 
         var promptHost = TrackedFiles.ReadText(HostPath);
         Assert.Contains(
-            "Action<string>? persistentNoticeFallback = null",
+            "Action<string, TrayNoticeSeverity>? persistentNoticeFallback = null",
             promptHost,
             StringComparison.Ordinal);
         Assert.Contains(
             "_persistentNoticeFallback = persistentNoticeFallback;",
             promptHost,
             StringComparison.Ordinal);
-        Assert.Contains("fallback(message.Body);", promptHost, StringComparison.Ordinal);
+        Assert.Contains(
+            "fallback(message.Body, ToFeedbackSeverity(message.Tone));",
+            promptHost,
+            StringComparison.Ordinal);
 
         var feedback = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOperationFeedback.cs");
         Assert.Contains("_promptHost.ShowNotice(", feedback, StringComparison.Ordinal);
         Assert.Contains("Describe(result)", feedback, StringComparison.Ordinal);
+
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
+        Assert.Contains("_viewModel.ShowQuotaNotice(message)", controller, StringComparison.Ordinal);
+        var factory = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiControllerFactory.cs");
+        Assert.Contains("viewModel.ShowQuotaNotice(message)", factory, StringComparison.Ordinal);
     }
 
     private static void AssertOrdered(string scope, string first, string second)

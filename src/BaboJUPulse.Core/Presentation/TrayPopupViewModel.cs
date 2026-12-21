@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using BaboJUPulse.Core.Metrics;
@@ -8,10 +9,12 @@ namespace BaboJUPulse.Core.Presentation;
 public sealed class TrayPopupViewModel : INotifyPropertyChanged
 {
     private const double Gibibyte = 1024.0 * 1024 * 1024;
+    private const int MaximumFeedbackNotices = 32;
 
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _freshnessExpiry;
     private readonly TimeSpan _gpuFreshnessExpiry;
+    private readonly ObservableCollection<TrayFeedbackNotice> _feedbackNotices = [];
     private string _cpuValue = "Warming up";
     private string _cpuStatus = "Waiting for the first CPU baseline.";
     private string _cpuRetained = string.Empty;
@@ -64,6 +67,9 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         _freshnessExpiry = freshnessExpiry;
         Quota = new QuotaPopupViewModel(timeProvider);
         AccountList = new AccountListViewModel(timeProvider);
+        FeedbackNotices = new ReadOnlyObservableCollection<TrayFeedbackNotice>(_feedbackNotices);
+        _feedbackNotices.CollectionChanged += (_, _) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasFeedbackNotices)));
         AccountList.PropertyChanged += OnAccountListPropertyChanged;
     }
 
@@ -72,6 +78,10 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     public QuotaPopupViewModel Quota { get; }
 
     public AccountListViewModel AccountList { get; }
+
+    public ReadOnlyObservableCollection<TrayFeedbackNotice> FeedbackNotices { get; }
+
+    public bool HasFeedbackNotices => _feedbackNotices.Count > 0;
 
     public MetricPresentationViewModel Metrics { get; } = new();
 
@@ -263,6 +273,52 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     }
 
     public void ShowQuotaNotice(string message) => Quota.ShowNotice(message);
+
+    /// <summary>
+    /// Retains one distinct account-operation fallback notice with its severity until it
+    /// is read and dismissed. It is independent of regular quota notices, collection
+    /// recovery, and quota refresh. Identical messages are deduplicated and warning
+    /// severity wins over information for the same message.
+    /// </summary>
+    public void ShowFeedbackNotice(string message, TrayNoticeSeverity severity)
+    {
+        var notice = new TrayFeedbackNotice(message, severity);
+        for (var index = 0; index < _feedbackNotices.Count; index++)
+        {
+            var existing = _feedbackNotices[index];
+            if (!string.Equals(existing.Message, message, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            if (existing.Severity != severity && severity == TrayNoticeSeverity.Warning)
+            {
+                _feedbackNotices[index] = notice;
+            }
+
+            return;
+        }
+
+        if (_feedbackNotices.Count >= MaximumFeedbackNotices)
+        {
+            return;
+        }
+
+        _feedbackNotices.Add(notice);
+    }
+
+    public void DismissFeedbackNotice(string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        for (var index = 0; index < _feedbackNotices.Count; index++)
+        {
+            if (string.Equals(_feedbackNotices[index].Message, message, StringComparison.Ordinal))
+            {
+                _feedbackNotices.RemoveAt(index);
+                return;
+            }
+        }
+    }
 
     /// <summary>
     /// Publishes a persistent collection-level notice. It replaces a transient action

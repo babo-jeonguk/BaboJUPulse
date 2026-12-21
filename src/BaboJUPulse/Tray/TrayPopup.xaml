@@ -300,6 +300,96 @@
               </Grid>
             </Border>
 
+            <ItemsControl ItemsSource="{Binding FeedbackNotices}"
+                          Visibility="{Binding HasFeedbackNotices, Converter={StaticResource BooleanToVisibilityConverter}}"
+                          HorizontalContentAlignment="Stretch"
+                          Margin="0,8,0,0"
+                          AutomationProperties.Name="Account operation notices">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Margin="0,0,0,6"
+                          HorizontalAlignment="Stretch"
+                          AutomationProperties.Name="{Binding AccessibleName}">
+                    <Border.Style>
+                      <Style TargetType="{x:Type Border}" BasedOn="{StaticResource PulseCallout}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                            <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Status.Caution.Fill}" />
+                            <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </Border.Style>
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <Path Grid.Column="0"
+                            VerticalAlignment="Top"
+                            Margin="0,2,8,0">
+                        <Path.Style>
+                          <Style TargetType="{x:Type Path}" BasedOn="{StaticResource PulseIconPath}">
+                            <Setter Property="Data" Value="{StaticResource Icon.Info}" />
+                            <Setter Property="Stroke" Value="{DynamicResource Brush.Text.Accent}" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                                <Setter Property="Data" Value="{StaticResource Icon.Warning}" />
+                                <Setter Property="Stroke" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </Path.Style>
+                      </Path>
+                      <StackPanel Grid.Column="1">
+                        <TextBlock Text="{Binding SeverityLabel}">
+                          <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseLabelText}">
+                              <Setter Property="FontSize" Value="11" />
+                              <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Accent}" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding Message}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,2,0,0">
+                          <TextBlock.Style>
+                            <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseBodyText}">
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                                  <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>
+                      </StackPanel>
+                      <Button Grid.Column="2"
+                              Style="{StaticResource PulseRowActionButton}"
+                              VerticalAlignment="Top"
+                              Margin="6,0,0,0"
+                              Tag="{Binding Message}"
+                              Click="OnDismissFeedbackNoticeClick"
+                              ToolTip="Dismiss notice"
+                              AutomationProperties.Name="{Binding DismissAccessibleName}"
+                              AutomationProperties.HelpText="Dismiss this notice.">
+                        <Path Data="{StaticResource Icon.Close}"
+                              Style="{StaticResource PulseIconPath}"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
             <ListBox Style="{StaticResource PulseInlineListBox}"
                      ItemContainerStyle="{StaticResource PulseListBoxItem}"
                      ItemsSource="{Binding AccountList.Items}"

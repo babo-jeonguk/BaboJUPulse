@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Threading;
+using BaboJUPulse.Core.Presentation;
 
 namespace BaboJUPulse.Tray;
 
@@ -53,7 +54,7 @@ internal sealed class PulsePromptHost
     private readonly Dispatcher _dispatcher;
     private readonly Action<Window> _attachDialogTheme;
     private readonly Func<bool> _isStopping;
-    private readonly Action<string>? _persistentNoticeFallback;
+    private readonly Action<string, TrayNoticeSeverity>? _persistentNoticeFallback;
     private readonly object _gate = new();
     private readonly List<PendingNotice> _pendingNotices = [];
     private PulsePromptDialog? _activePrompt;
@@ -66,7 +67,7 @@ internal sealed class PulsePromptHost
         Dispatcher dispatcher,
         Action<Window> attachDialogTheme,
         Func<bool> isStopping,
-        Action<string>? persistentNoticeFallback = null)
+        Action<string, TrayNoticeSeverity>? persistentNoticeFallback = null)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
@@ -588,7 +589,7 @@ internal sealed class PulsePromptHost
 
         try
         {
-            fallback(message.Body);
+            fallback(message.Body, ToFeedbackSeverity(message.Tone));
         }
         catch (Exception exception) when (IsPresentationFailure(exception))
         {
@@ -598,6 +599,11 @@ internal sealed class PulsePromptHost
                 ").");
         }
     }
+
+    private static TrayNoticeSeverity ToFeedbackSeverity(PulsePromptTone tone) =>
+        tone == PulsePromptTone.Information
+            ? TrayNoticeSeverity.Information
+            : TrayNoticeSeverity.Warning;
 
     private void RestoreOwnerFocus(Window owner)
     {

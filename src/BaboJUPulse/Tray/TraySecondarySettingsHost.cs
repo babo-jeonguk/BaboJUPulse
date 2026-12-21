@@ -40,7 +40,7 @@ internal sealed class TraySecondarySettingsHost : IDisposable
 
         _popup = popup;
         _sessions = new SettingsSessionOwnership();
-        _promptHost = CreatePromptHost(popup, attachDialogTheme, showMessage);
+        _promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);
         var context = new SettingsCoordinatorContext(
             popup,
             viewModel,
@@ -68,9 +68,14 @@ internal sealed class TraySecondarySettingsHost : IDisposable
 
     private PulsePromptHost CreatePromptHost(
         TrayPopup popup,
-        Action<Window> attachDialogTheme,
-        Action<string> persistentNoticeFallback) =>
-        new(popup.Dispatcher, attachDialogTheme, () => _stopping, persistentNoticeFallback);
+        TrayPopupViewModel viewModel,
+        Action<Window> attachDialogTheme) =>
+        new(
+            popup.Dispatcher,
+            attachDialogTheme,
+            () => _stopping,
+            (message, severity) => _ = popup.Dispatcher.InvokeAsync(
+                () => viewModel.ShowFeedbackNotice(message, severity)));
 
     internal Task LoadAsync(CancellationToken cancellationToken) =>
         _coordinator.LoadAsync(cancellationToken);

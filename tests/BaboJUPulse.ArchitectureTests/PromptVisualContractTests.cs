@@ -404,8 +404,8 @@ public sealed class PromptVisualContractTests
         Assert.DoesNotContain("MessageBox", accountUi, StringComparison.Ordinal);
         Assert.Contains("_promptHost = secondarySettings.PromptHost;", accountUi, StringComparison.Ordinal);
         var settingsHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs");
-        Assert.Contains("_promptHost = CreatePromptHost(popup, attachDialogTheme, showMessage);", settingsHost, StringComparison.Ordinal);
-        Assert.Contains("new(popup.Dispatcher, attachDialogTheme, () => _stopping, persistentNoticeFallback)", settingsHost, StringComparison.Ordinal);
+        Assert.Contains("_promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);", settingsHost, StringComparison.Ordinal);
+        Assert.Contains("() => viewModel.ShowFeedbackNotice(message, severity)", settingsHost, StringComparison.Ordinal);
         Assert.Contains("internal PulsePromptHost PromptHost => _promptHost;", settingsHost, StringComparison.Ordinal);
         Assert.Contains("_promptHost.Stop();", settingsHost, StringComparison.Ordinal);
         var stop = SettingsContractSyntax.MethodText(accountUi, "StopAsync");

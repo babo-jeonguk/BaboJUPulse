@@ -87,7 +87,7 @@ public sealed class PromptVisualContractTests
         var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/PulsePromptHost.cs");
         Assert.Contains("internal sealed class PulsePromptHost", source, StringComparison.Ordinal);
         Assert.Contains(
-            "return ShowPrompt(owner, message, affirmativeText, negativeText) == true;",
+            "return ShowPrompt(owner, message, affirmativeText, negativeText).DialogResult == true;",
             source,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -108,7 +108,7 @@ public sealed class PromptVisualContractTests
             StringComparison.Ordinal);
         Assert.Contains("MaximumPendingNotices = 32;", source, StringComparison.Ordinal);
         Assert.Contains(
-            "ShowPrompt(owner, message, affirmativeText: null, negativeText: null)",
+            "var outcome = ShowPrompt(owner, message, affirmativeText: null, negativeText: null);",
             source,
             StringComparison.Ordinal);
         Assert.Contains("_stopping = true;", source, StringComparison.Ordinal);
@@ -147,13 +147,17 @@ public sealed class PromptVisualContractTests
         AssertOrdered(
             showPrompt,
             "if (IsStopping() || OwnerWasLost(prompt) || !CanUseOwner(owner))",
-            "return result;");
+            "return new PromptOutcome(result, presented);");
+        Assert.Contains("new PromptOutcome(null, presented)", showPrompt, StringComparison.Ordinal);
+        Assert.Contains("prompt.Loaded += OnPresented;", showPrompt, StringComparison.Ordinal);
+        Assert.Contains("prompt.Loaded -= OnPresented;", showPrompt, StringComparison.Ordinal);
         Assert.Contains("_activePrompt is not null", showPrompt, StringComparison.Ordinal);
 
         var finallyText = PulsePromptContractSyntax.GetShowPromptFinally(source);
         Assert.Contains("_activePrompt = null;", finallyText, StringComparison.Ordinal);
         Assert.Contains("CloseWithoutConsent(prompt);", finallyText, StringComparison.Ordinal);
-        Assert.Contains("DrainPendingNotice();", finallyText, StringComparison.Ordinal);
+        Assert.Contains("SchedulePendingNoticeDrain();", finallyText, StringComparison.Ordinal);
+        Assert.DoesNotContain("DrainPendingNotice();", finallyText, StringComparison.Ordinal);
 
         var ownerless = SettingsContractSyntax.MethodText(source, "TryShowOwnerlessNotice");
         AssertOrdered(
@@ -194,7 +198,8 @@ public sealed class PromptVisualContractTests
         var closeWithoutConsent = SettingsContractSyntax.MethodText(source, "CloseWithoutConsent");
         Assert.Contains("prompt.Close();", closeWithoutConsent, StringComparison.Ordinal);
         Assert.Contains("catch (InvalidOperationException)", closeWithoutConsent, StringComparison.Ordinal);
-        Assert.DoesNotContain("DialogResult", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogResult = true", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogResult = false", source, StringComparison.Ordinal);
         AssertDoesNotContainGlobalPromptStateOrReopen(source);
     }
 
@@ -340,7 +345,8 @@ public sealed class PromptVisualContractTests
 
     private static void AssertDoesNotContainGlobalPromptStateOrReopen(string source)
     {
-        Assert.DoesNotContain("DialogResult", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogResult = true", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogResult = false", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Application.Current", source, StringComparison.Ordinal);
         Assert.DoesNotContain("owner.Show", source, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowNearCursor", source, StringComparison.Ordinal);
@@ -398,8 +404,8 @@ public sealed class PromptVisualContractTests
         Assert.DoesNotContain("MessageBox", accountUi, StringComparison.Ordinal);
         Assert.Contains("_promptHost = secondarySettings.PromptHost;", accountUi, StringComparison.Ordinal);
         var settingsHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs");
-        Assert.Contains("_promptHost = CreatePromptHost(popup, attachDialogTheme);", settingsHost, StringComparison.Ordinal);
-        Assert.Contains("new(popup.Dispatcher, attachDialogTheme, () => _stopping)", settingsHost, StringComparison.Ordinal);
+        Assert.Contains("_promptHost = CreatePromptHost(popup, attachDialogTheme, showMessage);", settingsHost, StringComparison.Ordinal);
+        Assert.Contains("new(popup.Dispatcher, attachDialogTheme, () => _stopping, persistentNoticeFallback)", settingsHost, StringComparison.Ordinal);
         Assert.Contains("internal PulsePromptHost PromptHost => _promptHost;", settingsHost, StringComparison.Ordinal);
         Assert.Contains("_promptHost.Stop();", settingsHost, StringComparison.Ordinal);
         var stop = SettingsContractSyntax.MethodText(accountUi, "StopAsync");

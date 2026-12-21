@@ -53,6 +53,7 @@ internal sealed class PulsePromptHost
     private readonly Dispatcher _dispatcher;
     private readonly Action<Window> _attachDialogTheme;
     private readonly Func<bool> _isStopping;
+    private readonly Action<string>? _persistentNoticeFallback;
     private readonly object _gate = new();
     private readonly List<PendingNotice> _pendingNotices = [];
     private PulsePromptDialog? _activePrompt;
@@ -64,7 +65,8 @@ internal sealed class PulsePromptHost
     internal PulsePromptHost(
         Dispatcher dispatcher,
         Action<Window> attachDialogTheme,
-        Func<bool> isStopping)
+        Func<bool> isStopping,
+        Action<string>? persistentNoticeFallback = null)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
@@ -72,6 +74,7 @@ internal sealed class PulsePromptHost
         _dispatcher = dispatcher;
         _attachDialogTheme = attachDialogTheme;
         _isStopping = isStopping;
+        _persistentNoticeFallback = persistentNoticeFallback;
     }
 
     internal bool Confirm(Window owner, PulsePromptMessage message, string affirmativeText) =>
@@ -87,15 +90,21 @@ internal sealed class PulsePromptHost
         ArgumentNullException.ThrowIfNull(message);
         ArgumentException.ThrowIfNullOrWhiteSpace(affirmativeText);
         ArgumentException.ThrowIfNullOrWhiteSpace(negativeText);
-        return ShowPrompt(owner, message, affirmativeText, negativeText) == true;
+        return ShowPrompt(owner, message, affirmativeText, negativeText).DialogResult == true;
     }
 
     internal void ShowNotice(Window owner, PulsePromptMessage message)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(message);
-        if (!CanUseOwner(owner) || IsStopping())
+        if (IsStopping())
         {
+            return;
+        }
+
+        if (!CanUseOwner(owner))
+        {
+            ReportUnpresentedNotice(message);
             return;
         }
 
@@ -113,7 +122,11 @@ internal sealed class PulsePromptHost
             }
         }
 
-        _ = ShowPrompt(owner, message, affirmativeText: null, negativeText: null);
+        var outcome = ShowPrompt(owner, message, affirmativeText: null, negativeText: null);
+        if (!outcome.Presented)
+        {
+            ReportUnpresentedNotice(message);
+        }
     }
 
     /// <summary>
@@ -229,7 +242,7 @@ internal sealed class PulsePromptHost
         _attachDialogTheme(window);
     }
 
-    private bool? ShowPrompt(
+    private PromptOutcome ShowPrompt(
         Window owner,
         PulsePromptMessage message,
         string? affirmativeText,
@@ -237,31 +250,34 @@ internal sealed class PulsePromptHost
     {
         if (!CanUseOwner(owner) || IsStopping())
         {
-            return null;
+            return new PromptOutcome(null, false);
         }
 
         lock (_gate)
         {
             if (IsStoppingLocked() || _activePrompt is not null)
             {
-                return null;
+                return new PromptOutcome(null, false);
             }
         }
 
         PulsePromptDialog? prompt = null;
         var leaseAcquired = false;
         var subscribed = false;
+        var presented = false;
+        void OnPresented(object? sender, RoutedEventArgs e) => presented = true;
         try
         {
             prompt = new PulsePromptDialog(message, affirmativeText, negativeText);
             prompt.Owner = owner;
+            prompt.Loaded += OnPresented;
             _attachDialogTheme(prompt);
 
             lock (_gate)
             {
                 if (IsStoppingLocked() || _activePrompt is not null || !CanUseOwner(owner))
                 {
-                    return null;
+                    return new PromptOutcome(null, false);
                 }
 
                 _activePrompt = prompt;
@@ -276,10 +292,10 @@ internal sealed class PulsePromptHost
             var result = prompt.ShowDialog();
             if (IsStopping() || OwnerWasLost(prompt) || !CanUseOwner(owner))
             {
-                return null;
+                return new PromptOutcome(null, presented);
             }
 
-            return result;
+            return new PromptOutcome(result, presented);
         }
         catch (Exception exception) when (IsPresentationFailure(exception))
         {
@@ -289,10 +305,15 @@ internal sealed class PulsePromptHost
                 " (" +
                 exception.GetType().Name +
                 ").");
-            return null;
+            return new PromptOutcome(null, presented);
         }
         finally
         {
+            if (prompt is not null)
+            {
+                prompt.Loaded -= OnPresented;
+            }
+
             if (subscribed)
             {
                 owner.Closing -= OnActiveOwnerClosing;
@@ -321,7 +342,7 @@ internal sealed class PulsePromptHost
                 RestoreOwnerFocus(owner);
             }
 
-            DrainPendingNotice();
+            SchedulePendingNoticeDrain();
         }
     }
 
@@ -433,7 +454,7 @@ internal sealed class PulsePromptHost
                 PendingNotice pending;
                 lock (_gate)
                 {
-                    if (_activePrompt is not null || _pendingNotices.Count == 0)
+                    if (_activePrompt is not null)
                     {
                         return;
                     }
@@ -444,16 +465,50 @@ internal sealed class PulsePromptHost
                         return;
                     }
 
+                    if (_pendingNotices.Count == 0)
+                    {
+                        return;
+                    }
+
                     pending = _pendingNotices[0];
                     _pendingNotices.RemoveAt(0);
                 }
 
-                if (!CanUseOwner(pending.Owner) || IsStopping())
+                if (IsStopping())
                 {
+                    lock (_gate)
+                    {
+                        _pendingNotices.Clear();
+                    }
+
+                    return;
+                }
+
+                if (!CanUseOwner(pending.Owner))
+                {
+                    ReportUnpresentedNotice(pending.Message);
                     continue;
                 }
 
-                _ = ShowPrompt(pending.Owner, pending.Message, affirmativeText: null, negativeText: null);
+                var outcome = ShowPrompt(
+                    pending.Owner,
+                    pending.Message,
+                    affirmativeText: null,
+                    negativeText: null);
+                if (!outcome.Presented)
+                {
+                    ReportUnpresentedNotice(pending.Message);
+                }
+
+                if (IsStopping())
+                {
+                    lock (_gate)
+                    {
+                        _pendingNotices.Clear();
+                    }
+
+                    return;
+                }
             }
         }
         finally
@@ -462,6 +517,85 @@ internal sealed class PulsePromptHost
             {
                 _drainingNotices = false;
             }
+        }
+    }
+
+    private void SchedulePendingNoticeDrain()
+    {
+        if (!_dispatcher.CheckAccess() ||
+            _dispatcher.HasShutdownStarted ||
+            _dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_drainingNotices || _activePrompt is not null || _pendingNotices.Count == 0)
+            {
+                return;
+            }
+
+            if (IsStoppingLocked())
+            {
+                _pendingNotices.Clear();
+                return;
+            }
+        }
+
+        try
+        {
+            _ = _dispatcher.InvokeAsync(DrainPendingNotice, DispatcherPriority.Normal);
+        }
+        catch (InvalidOperationException exception)
+        {
+            Trace.TraceWarning(
+                "BaboJUPulse could not schedule a prompt notice (" +
+                exception.GetType().Name +
+                ").");
+            ReportPendingNoticesAfterScheduleFailure();
+        }
+    }
+
+    private void ReportPendingNoticesAfterScheduleFailure()
+    {
+        List<PendingNotice> pending;
+        lock (_gate)
+        {
+            pending = [.. _pendingNotices];
+            _pendingNotices.Clear();
+        }
+
+        foreach (var notice in pending)
+        {
+            ReportUnpresentedNotice(notice.Message);
+        }
+    }
+
+    private void ReportUnpresentedNotice(PulsePromptMessage message)
+    {
+        if (IsStopping() || _dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        if (_persistentNoticeFallback is not { } fallback)
+        {
+            Trace.TraceWarning(
+                "BaboJUPulse could not present a prompt notice and no persistent notice path is available.");
+            return;
+        }
+
+        try
+        {
+            fallback(message.Body);
+        }
+        catch (Exception exception) when (IsPresentationFailure(exception))
+        {
+            Trace.TraceWarning(
+                "BaboJUPulse could not report an unpresented prompt notice (" +
+                exception.GetType().Name +
+                ").");
         }
     }
 
@@ -538,4 +672,6 @@ internal sealed class PulsePromptHost
             ResourceReferenceKeyNotFoundException;
 
     private sealed record PendingNotice(Window Owner, PulsePromptMessage Message);
+
+    private readonly record struct PromptOutcome(bool? DialogResult, bool Presented);
 }

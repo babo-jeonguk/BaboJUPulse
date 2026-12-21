@@ -12,16 +12,7 @@ public sealed class DialogVisualContractTests
 {
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
-    private static readonly string[] DialogNames =
-    [
-        "SettingsDialog",
-        "AddAccountWindow",
-        "CodexAccountDialog",
-        "OpenCodeGoAccountDialog",
-        "AccountAliasDialog",
-        "AntigravityManualRefreshDialog",
-        "SettingsDiscardDialog",
-    ];
+    private static readonly string[] DialogNames = DiscoverDialogNames();
 
     private static readonly string[] ErrorDialogNames =
     [
@@ -89,6 +80,19 @@ public sealed class DialogVisualContractTests
             "KeepEditingButton",
             "DiscardButton",
         ],
+        ["PulsePromptDialog"] =
+        [
+            "HeaderBar",
+            "CloseButton",
+            "ToneIcon",
+            "ToneText",
+            "HeadingText",
+            "BodyScrollViewer",
+            "BodyText",
+            "CancelButton",
+            "OkButton",
+            "ConfirmButton",
+        ],
     };
 
     [Fact]
@@ -99,6 +103,7 @@ public sealed class DialogVisualContractTests
             var xaml = ReadDialogXaml(dialogName);
             Assert.Contains("Style=\"{StaticResource PulseWindow}\"", xaml, StringComparison.Ordinal);
             var toolTipBase = dialogName is "SettingsDialog" or "SettingsDiscardDialog"
+                or "PulsePromptDialog"
                 or "AddAccountWindow" or "CodexAccountDialog" or "OpenCodeGoAccountDialog"
                 ? "{StaticResource SettingsToolTip}"
                 : "{StaticResource PulseToolTip}";
@@ -384,6 +389,7 @@ public sealed class DialogVisualContractTests
             "AddAccountWindow",
             "CodexAccountDialog",
             "OpenCodeGoAccountDialog",
+            "PulsePromptDialog",
         };
         foreach (var dialogName in DialogNames)
         {
@@ -426,7 +432,7 @@ public sealed class DialogVisualContractTests
         {
             var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml.cs");
             var centered = dialogName is "AddAccountWindow" or "CodexAccountDialog"
-                or "OpenCodeGoAccountDialog";
+                or "OpenCodeGoAccountDialog" or "PulsePromptDialog";
             Assert.Equal(centered ? 0 : 1, CountOccurrences(source, "DialogWorkArea.Attach(this);"));
             Assert.Equal(centered ? 1 : 0, CountOccurrences(source, "DialogWorkArea.AttachCentered(this);"));
         }
@@ -445,6 +451,7 @@ public sealed class DialogVisualContractTests
                      "ProviderEnrollmentFlow",
                      "SettingsDialogRunCoordinator",
                      "SettingsDiscardPromptHost",
+                     "PulsePromptHost",
                  })
         {
             var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{hostName}.cs");
@@ -482,11 +489,25 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void ScreenCenteredDialogsAreExactlySettingsAndTheAddAccountFlow()
     {
-        Assert.Equal(7, DialogNames.Length);
+        var screenCentered = DialogNames
+            .Where(dialogName =>
+                LoadDialogXaml(dialogName).Root?.Attribute("WindowStartupLocation")?.Value == "CenterScreen")
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        var ownerCentered = DialogNames
+            .Where(dialogName =>
+                LoadDialogXaml(dialogName).Root?.Attribute("WindowStartupLocation")?.Value == "CenterOwner")
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(
+            ["AddAccountWindow", "CodexAccountDialog", "OpenCodeGoAccountDialog", "SettingsDialog"],
+            screenCentered);
+        Assert.Equal(DialogNames.Length, screenCentered.Length + ownerCentered.Length);
+        Assert.Contains("PulsePromptDialog", ownerCentered);
+
         var settings = LoadDialogXaml("SettingsDialog");
         var window = settings.Root;
         Assert.NotNull(window);
-        Assert.Equal("CenterScreen", window.Attribute("WindowStartupLocation")?.Value);
         Assert.Equal("940", window.Attribute("Width")?.Value);
         Assert.Equal("462", window.Attribute("Height")?.Value);
         Assert.Equal("None", window.Attribute("WindowStyle")?.Value);
@@ -494,21 +515,14 @@ public sealed class DialogVisualContractTests
         Assert.Equal("False", window.Attribute("ShowInTaskbar")?.Value);
         Assert.Equal("Settings", window.Attribute("Title")?.Value);
 
-        var centeredDialogs = new[]
-        {
-            "SettingsDialog",
-            "AddAccountWindow",
-            "CodexAccountDialog",
-            "OpenCodeGoAccountDialog",
-        };
-        foreach (var dialogName in centeredDialogs)
+        foreach (var dialogName in screenCentered)
         {
             Assert.Equal(
                 "CenterScreen",
                 LoadDialogXaml(dialogName).Root?.Attribute("WindowStartupLocation")?.Value);
         }
 
-        foreach (var dialogName in DialogNames.Except(centeredDialogs, StringComparer.Ordinal))
+        foreach (var dialogName in ownerCentered)
         {
             Assert.Equal(
                 "CenterOwner",
@@ -991,6 +1005,22 @@ public sealed class DialogVisualContractTests
 
     private static string ReadDialogXaml(string dialogName) =>
         TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml");
+
+    private static string[] DiscoverDialogNames() =>
+        TrackedFiles.All()
+            .Where(path =>
+                path.StartsWith("src/BaboJUPulse/", StringComparison.Ordinal) &&
+                path.EndsWith(".xaml", StringComparison.Ordinal))
+            .Select(path => (Path: path, Document: XDocument.Parse(TrackedFiles.ReadText(path))))
+            .Where(candidate =>
+                candidate.Document.Root?.Name.LocalName == "Window" &&
+                !string.Equals(
+                    candidate.Document.Root.Attribute("WindowStartupLocation")?.Value,
+                    "Manual",
+                    StringComparison.Ordinal))
+            .Select(candidate => System.IO.Path.GetFileNameWithoutExtension(candidate.Path))
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToArray();
 
     private static string? Named(XElement element) =>
         element.Attribute(XName.Get("Name", XamlNamespace))?.Value;

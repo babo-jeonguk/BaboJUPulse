@@ -260,7 +260,6 @@ internal sealed class AccountActionHost
         await AccountAddFlow.AddAccountAsync(
             _accountManager,
             _popup,
-            _showMessage,
             _showAccountCollectionNotice,
             _enrollmentFlow,
             _attachDialogTheme,

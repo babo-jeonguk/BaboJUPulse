@@ -1,5 +1,6 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Preferences;
+using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Accounts;
@@ -18,6 +19,9 @@ internal sealed class AccountManager : IDisposable
 {
     internal const string ReadOnlyCollectionRecoveryMessage =
         "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.";
+
+    internal const string AccountLimitMessage =
+        "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
 
     private readonly LocalAccountStore _store;
     private readonly AccountRuntimeSet _runtimes;
@@ -65,44 +69,27 @@ internal sealed class AccountManager : IDisposable
 
     internal IReadOnlyList<AccountProviderChoice> Providers => _enrollment.Providers;
 
-    internal async Task<IReadOnlyList<AccountProviderChoice>> GetAvailableProvidersAsync(
+    /// <summary>
+    /// Reads one coherent availability snapshot for the Add account window from the
+    /// current local **Account Collection** and the supported provider compositions. The
+    /// projection shares provider-local reservation policy and reason logic in Core; it
+    /// never enables a provider from a stale list or mutates local state.
+    /// </summary>
+    internal async Task<AddAccountAvailability> GetAddAccountAvailabilityAsync(
         CancellationToken cancellationToken)
     {
         var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        if (load.IsReadOnly)
+        var supportedProviders = new ProviderId[_enrollment.Providers.Count];
+        for (var index = 0; index < supportedProviders.Length; index++)
         {
-            return [];
+            supportedProviders[index] = _enrollment.Providers[index].ProviderId;
         }
 
-        if (load.Accounts.Count >= ProviderEnrollmentPolicy.MaximumAccounts)
-        {
-            return [];
-        }
-
-        var reserved = load.Accounts
-            .Select(account => account.ProviderId)
-            .ToHashSet(StringComparer.Ordinal);
-        return _enrollment.Providers
-            .Where(provider =>
-                ProviderEnrollmentPolicy.AllowsMultipleAccounts(provider.ProviderId.Value) ||
-                !reserved.Contains(provider.ProviderId.Value))
-            .ToArray();
-    }
-
-    internal static string DescribeUnavailableProviders(LocalAccountLoadResult load)
-    {
-        ArgumentNullException.ThrowIfNull(load);
-        if (load.IsReadOnly)
-        {
-            return ReadOnlyCollectionRecoveryMessage;
-        }
-
-        if (load.Accounts.Count >= ProviderEnrollmentPolicy.MaximumAccounts)
-        {
-            return "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
-        }
-
-        return "Antigravity already has its one supported account in this release. Remove the existing Antigravity account before adding another; Claude Code, Codex, and OpenCode Go still allow another account with a distinct context.";
+        return AddAccountAvailabilityProjector.Project(
+            load,
+            supportedProviders,
+            ReadOnlyCollectionRecoveryMessage,
+            AccountLimitMessage);
     }
 
     internal AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>

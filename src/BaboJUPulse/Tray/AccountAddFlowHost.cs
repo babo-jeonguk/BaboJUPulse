@@ -1,130 +1,134 @@
 using System.Windows;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// WPF adapter for the portable Add account flow coordinator. It resolves provider
-/// availability, shows the chooser, creates attached enrollment drafts, and delegates
-/// confirmed enrollment writes to the existing provider enrollment flow.
+/// WPF adapter for one Add account invocation. It owns the single modal window lifetime,
+/// gates a second Add request while an invocation is active, projects availability and
+/// handles read-only tray notices, and routes confirmations only to the active editor.
 /// </summary>
 internal sealed class AccountAddFlowHost : IAddAccountFlowHost
 {
     private readonly AccountManager _accountManager;
     private readonly Window _owner;
-    private readonly Action<string> _showMessage;
     private readonly Action<string> _showAccountCollectionNotice;
     private readonly ProviderEnrollmentFlow _enrollmentFlow;
     private readonly Action<Window> _attachDialogTheme;
+    private AddAccountWindow? _activeWindow;
+    private bool _activeInvocation;
+    private string? _reportedReadOnlyMessage;
 
     internal AccountAddFlowHost(
         AccountManager accountManager,
         Window owner,
-        Action<string> showMessage,
         Action<string> showAccountCollectionNotice,
         ProviderEnrollmentFlow enrollmentFlow,
         Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(owner);
-        ArgumentNullException.ThrowIfNull(showMessage);
         ArgumentNullException.ThrowIfNull(showAccountCollectionNotice);
         ArgumentNullException.ThrowIfNull(enrollmentFlow);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _accountManager = accountManager;
         _owner = owner;
-        _showMessage = showMessage;
         _showAccountCollectionNotice = showAccountCollectionNotice;
         _enrollmentFlow = enrollmentFlow;
         _attachDialogTheme = attachDialogTheme;
     }
 
-    public async Task<AddAccountProviderAvailability> GetAvailabilityAsync(
+    internal async Task RunAsync(CancellationToken cancellationToken)
+    {
+        if (_activeInvocation)
+        {
+            return;
+        }
+
+        _activeInvocation = true;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        try
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            _reportedReadOnlyMessage = null;
+            var window = new AddAccountWindow(this, _enrollmentFlow, linked.Token)
+            {
+                Owner = _owner,
+            };
+            try
+            {
+                _attachDialogTheme(window);
+                window.ShowDialog();
+            }
+            finally
+            {
+                window.DisposeWindow();
+            }
+        }
+        finally
+        {
+            await linked.CancelAsync().ConfigureAwait(true);
+            _activeWindow = null;
+            _activeInvocation = false;
+        }
+    }
+
+    internal void AttachWindow(AddAccountWindow window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        _activeWindow = window;
+    }
+
+    internal void DetachWindow(AddAccountWindow window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+        if (ReferenceEquals(_activeWindow, window))
+        {
+            _activeWindow = null;
+        }
+    }
+
+    public async Task<AddAccountAvailability> GetAvailabilityAsync(
+        CancellationToken cancellationToken) =>
+        await _accountManager
+            .GetAddAccountAvailabilityAsync(cancellationToken)
+            .ConfigureAwait(true);
+
+    public async Task<AddAccountSubmissionResult> SubmitAsync(
+        AddAccountSubmissionConfirmation confirmation,
         CancellationToken cancellationToken)
     {
-        var providers = await _accountManager
-            .GetAvailableProvidersAsync(cancellationToken)
+        ArgumentNullException.ThrowIfNull(confirmation);
+        if (_activeWindow is not { } window)
+        {
+            return AddAccountSubmissionResult.NoEligibleTarget(
+                "The Add account window is not active.");
+        }
+
+        return await window
+            .SubmitActiveEditorAsync(confirmation, cancellationToken)
             .ConfigureAwait(true);
-        if (providers.Count == 0)
-        {
-            var load = await _accountManager
-                .LoadAsync(cancellationToken)
-                .ConfigureAwait(true);
-            return new AddAccountProviderAvailability(
-                [],
-                AccountManager.DescribeUnavailableProviders(load),
-                load.IsReadOnly);
-        }
-
-        var choices = new ProviderEnrollmentChoice[providers.Count];
-        for (var index = 0; index < providers.Count; index++)
-        {
-            var provider = providers[index];
-            choices[index] = new ProviderEnrollmentChoice(
-                provider.ProviderId,
-                provider.DisplayName,
-                provider.Detail);
-        }
-
-        return new AddAccountProviderAvailability(
-            EnrollmentPresentation.Project(choices),
-            UnavailableMessage: null,
-            IsReadOnlyCollection: false);
     }
 
-    public void ShowUnavailable(AddAccountProviderAvailability availability)
+    public void ApplyState(AddAccountFlowState state)
     {
-        ArgumentNullException.ThrowIfNull(availability);
-        var message = availability.UnavailableMessage ?? string.Empty;
-        if (availability.IsReadOnlyCollection)
+        ArgumentNullException.ThrowIfNull(state);
+        if (!_activeInvocation)
         {
-            _showAccountCollectionNotice(message);
+            return;
         }
-        else
+
+        var status = state.Availability.StatusMessage;
+        if (state.Availability.IsReadOnlyCollection &&
+            !string.IsNullOrWhiteSpace(status) &&
+            !string.Equals(_reportedReadOnlyMessage, status, StringComparison.Ordinal))
         {
-            _showMessage(message);
+            _reportedReadOnlyMessage = status;
+            _showAccountCollectionNotice(status);
         }
+
+        _activeWindow?.ApplyState(state);
     }
-
-    public ProviderId? ShowChooser(
-        IReadOnlyList<ProviderEnrollmentPresentation> eligibleProviders,
-        ProviderId? rememberedProvider)
-    {
-        ArgumentNullException.ThrowIfNull(eligibleProviders);
-        var choices = new AccountProviderChoice[eligibleProviders.Count];
-        for (var index = 0; index < eligibleProviders.Count; index++)
-        {
-            var provider = eligibleProviders[index];
-            choices[index] = new AccountProviderChoice(
-                provider.ProviderId,
-                provider.DisplayName,
-                provider.RowSubline);
-        }
-
-        var dialog = new ProviderChooserDialog(choices, rememberedProvider)
-        {
-            Owner = _owner,
-        };
-        _attachDialogTheme(dialog);
-        if (dialog.ShowDialog() != true || dialog.SelectedProvider is not { } selected)
-        {
-            return null;
-        }
-
-        return selected.ProviderId;
-    }
-
-    public IAddAccountEnrollmentDraft CreateEnrollmentDraft(ProviderId providerId) =>
-        _enrollmentFlow.CreateAddDraft(providerId);
-
-    public async Task EnrollAsync(
-        ProviderId providerId,
-        IAddAccountEnrollmentDraft draft,
-        CancellationToken cancellationToken) =>
-        await _enrollmentFlow
-            .EnrollAddAsync(providerId, draft, cancellationToken)
-            .ConfigureAwait(true);
 }

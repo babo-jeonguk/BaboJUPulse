@@ -1,20 +1,17 @@
 using System.Windows;
 using BaboJUPulse.Accounts;
-using BaboJUPulse.Core.Presentation;
 
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// The provider chooser and add-account entry path. It delegates eligibility refreshes,
-/// per-provider draft retention, navigation, and cleanup to the portable coordinator so
-/// Back never writes an Account or credential and re-entry always uses fresh eligibility.
+/// The one Add account entry path. It delegates single-window lifetime, availability
+/// rechecks, editor epochs, and completion transitions to the portable coordinator.
 /// </summary>
 internal static class AccountAddFlow
 {
     internal static async Task AddAccountAsync(
         AccountManager accountManager,
         Window owner,
-        Action<string> showMessage,
         Action<string> showAccountCollectionNotice,
         ProviderEnrollmentFlow enrollmentFlow,
         Action<Window> attachDialogTheme,
@@ -22,7 +19,6 @@ internal static class AccountAddFlow
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(owner);
-        ArgumentNullException.ThrowIfNull(showMessage);
         ArgumentNullException.ThrowIfNull(showAccountCollectionNotice);
         ArgumentNullException.ThrowIfNull(enrollmentFlow);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
@@ -30,10 +26,9 @@ internal static class AccountAddFlow
         var host = new AccountAddFlowHost(
             accountManager,
             owner,
-            showMessage,
             showAccountCollectionNotice,
             enrollmentFlow,
             attachDialogTheme);
-        await AddAccountFlowCoordinator.RunAsync(host, cancellationToken).ConfigureAwait(true);
+        await host.RunAsync(cancellationToken).ConfigureAwait(true);
     }
 }

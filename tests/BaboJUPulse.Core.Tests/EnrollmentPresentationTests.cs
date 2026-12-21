@@ -69,7 +69,6 @@ public sealed class EnrollmentPresentationTests
     {
         var codex = EnrollmentPresentation.Describe(Codex, "Codex", "detail");
         Assert.Equal(string.Empty, codex.DetailsIntro);
-        Assert.Equal(string.Empty, codex.ChooserDetailsIntro);
         Assert.Contains("Protection is at the Windows user boundary", DetailsText(codex), StringComparison.Ordinal);
         Assert.Contains("Leave blank only for the first Codex account", DetailsText(codex), StringComparison.Ordinal);
         Assert.Contains("Codex home is independent of executable discovery", DetailsText(codex), StringComparison.Ordinal);
@@ -112,57 +111,8 @@ public sealed class EnrollmentPresentationTests
     }
 
     [Fact]
-    public void ChooserDetailsAddVerificationNoticeOnlyForUnverifiedProvidersAndAvailabilityGuidance()
+    public void FallbackPresentationRemainsNeutralAndExplicit()
     {
-        const string chooserNotice =
-            "BaboJUPulse cannot verify which remote subscription an account actually uses; accounts are separated only by local context.";
-
-        var codex = EnrollmentPresentation.Describe(Codex, "Codex", "detail");
-        Assert.Equal(string.Empty, codex.ChooserDetailsIntro);
-        foreach (var provider in new[] { Claude, OpenCode, Antigravity })
-        {
-            var presentation = EnrollmentPresentation.Describe(provider, provider.Value, "detail");
-            Assert.Equal(chooserNotice, presentation.ChooserDetailsIntro);
-        }
-
-        var claudeDetails = EnrollmentPresentation.Describe(Claude, "Claude Code", "detail");
-        Assert.Contains(
-            claudeDetails.DetailsBlocks,
-            block => block.Heading == "Directory");
-        Assert.Contains(
-            claudeDetails.ChooserDetailsBlocks,
-            block => block.Heading == "Accounts"
-                && block.Body.Contains("distinct local contexts", StringComparison.Ordinal));
-        Assert.Contains(
-            claudeDetails.ChooserDetailsBlocks,
-            block => block.Heading == "Availability"
-                && block.Body.Contains("Unavailable providers stay listed", StringComparison.Ordinal)
-                && block.Body.Contains("Already added", StringComparison.Ordinal)
-                && block.Body.Contains("read-only", StringComparison.Ordinal));
-        Assert.Equal(
-            claudeDetails.DetailsBlocks.Count + EnrollmentPresentation.AvailabilityBlocks.Count,
-            claudeDetails.ChooserDetailsBlocks.Count);
-    }
-
-    [Fact]
-    public void ProjectionPreservesEligibleProviderOrderAndFallbackBehavior()
-    {
-        IReadOnlyList<ProviderEnrollmentChoice> choices =
-        [
-            new ProviderEnrollmentChoice(OpenCode, "OpenCode Go (unverified local context)", "verbose"),
-            new ProviderEnrollmentChoice(Codex, "Codex", "verbose"),
-            new ProviderEnrollmentChoice(Antigravity, "Antigravity (unverified local context)", "verbose"),
-            new ProviderEnrollmentChoice(Claude, "Claude Code (unverified local context)", "verbose"),
-        ];
-
-        var projected = EnrollmentPresentation.Project(choices);
-        Assert.Equal(
-            ["OpenCode Go", "Codex", "Antigravity", "Claude Code"],
-            projected.Select(item => item.DisplayName).ToArray());
-        Assert.Equal(
-            ["Workspace not verified", "Local app-server", "CLI sign-in not verified", "Subscription not verified"],
-            projected.Select(item => item.RowSubline).ToArray());
-
         var fallbackId = new ProviderId("custom-provider");
         var fallback = EnrollmentPresentation.Describe(fallbackId, "Custom Provider", "Custom detail");
         Assert.Equal("Custom Provider", fallback.DisplayName);
@@ -170,21 +120,6 @@ public sealed class EnrollmentPresentationTests
         Assert.False(fallback.HasNotice);
         Assert.Equal("One account", fallback.CardinalityPill);
         Assert.Empty(fallback.Facts);
-    }
-
-    [Fact]
-    public void SelectionGuardReturnsRememberedEligibleProviderOrFirstRowOrNone()
-    {
-        var options = EnrollmentPresentation.Project(
-        [
-            new ProviderEnrollmentChoice(Codex, "Codex", "detail"),
-            new ProviderEnrollmentChoice(Claude, "Claude Code", "detail"),
-        ]);
-
-        Assert.Equal(-1, EnrollmentPresentation.FindInitialSelectionIndex([], Codex));
-        Assert.Equal(1, EnrollmentPresentation.FindInitialSelectionIndex(options, Claude));
-        Assert.Equal(0, EnrollmentPresentation.FindInitialSelectionIndex(options, OpenCode));
-        Assert.Equal(0, EnrollmentPresentation.FindInitialSelectionIndex(options, null));
     }
 
     [Fact]

@@ -1,0 +1,100 @@
+<UserControl x:Class="BaboJUPulse.Tray.CodexEnrollmentEditor"
+             x:ClassModifier="internal"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/BaboJUPulse;component/Tray/EnrollmentStyles.xaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <StackPanel>
+    <Border Style="{StaticResource SettingsCard}">
+      <StackPanel>
+        <TextBlock Text="Codex executable (required)"
+                   Style="{StaticResource EnrollmentFieldLabel}" />
+        <Grid Margin="0,4,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBox x:Name="ExecutablePathTextBox"
+                   Grid.Column="0"
+                   Style="{StaticResource PulseTextBox}"
+                   AutomationProperties.Name="Codex executable (required)"
+                   AutomationProperties.HelpText="Select a Windows-native .exe." />
+          <Button x:Name="BrowseExecutableButton"
+                  Grid.Column="1"
+                  Style="{StaticResource SettingsStandardButton}"
+                  Content="Browse..."
+                  MinHeight="32"
+                  Height="32"
+                  Margin="8,0,0,0"
+                  Click="OnBrowseExecutableClick"
+                  AutomationProperties.Name="Browse for Codex executable" />
+        </Grid>
+        <StackPanel x:Name="CandidatePanel"
+                    Margin="0,6,0,0"
+                    Visibility="Collapsed">
+          <TextBlock Text="Detected local paths (choose one):"
+                     Style="{StaticResource EnrollmentFieldHint}"
+                     Margin="0,0,0,0" />
+          <ComboBox x:Name="CandidateComboBox"
+                    Style="{StaticResource PulseComboBox}"
+                    Margin="0,4,0,0"
+                    AutomationProperties.Name="Detected local path candidates"
+                    AutomationProperties.HelpText="Choose one detected path, edit the field manually, or use Browse." />
+        </StackPanel>
+
+        <TextBlock Text="Codex home (optional)"
+                   Style="{StaticResource EnrollmentFieldLabel}"
+                   Margin="0,10,0,0" />
+        <Grid Margin="0,4,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBox x:Name="CodexHomeTextBox"
+                   Grid.Column="0"
+                   Style="{StaticResource PulseTextBox}"
+                   AutomationProperties.Name="Codex home (optional)"
+                   AutomationProperties.HelpText="Leave blank only for the first default Codex account; additional accounts require a distinct existing home." />
+          <Button x:Name="BrowseHomeButton"
+                  Grid.Column="1"
+                  Style="{StaticResource SettingsStandardButton}"
+                  Content="Browse..."
+                  MinHeight="32"
+                  Height="32"
+                  Margin="8,0,0,0"
+                  Click="OnBrowseHomeClick"
+                  AutomationProperties.Name="Browse for Codex home" />
+        </Grid>
+        <TextBlock Text="Blank only for the first default account; additional accounts need a distinct existing home."
+                   Style="{StaticResource EnrollmentFieldHint}" />
+
+        <TextBlock Text="Account alias (required)"
+                   Style="{StaticResource EnrollmentFieldLabel}"
+                   Margin="0,10,0,0" />
+        <TextBox x:Name="AliasTextBox"
+                 Style="{StaticResource PulseTextBox}"
+                 MaxLength="80"
+                 Margin="0,4,0,0"
+                 AutomationProperties.Name="Account alias (required)"
+                 AutomationProperties.HelpText="Choose a recognizable label." />
+      </StackPanel>
+    </Border>
+
+    <Border Style="{StaticResource SettingsAlertCard}" Margin="0,10,0,0">
+      <CheckBox x:Name="ConsentCheckBox"
+                Style="{StaticResource PulseCheckBox}"
+                AutomationProperties.Name="{Binding ShortConsent}"
+                AutomationProperties.HelpText="{Binding FullConsent}">
+        <TextBlock x:Name="ConsentText"
+                   Text="{Binding ShortConsent}"
+                   TextWrapping="Wrap"
+                   FontSize="13" />
+      </CheckBox>
+    </Border>
+  </StackPanel>
+</UserControl>

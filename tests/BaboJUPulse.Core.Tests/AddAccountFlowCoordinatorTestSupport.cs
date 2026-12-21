@@ -12,7 +12,7 @@ internal sealed class InvocationScenario : IDisposable
     private static readonly ProviderId Antigravity = new("antigravity");
 
     private readonly FakeInvocationHost _host = new();
-    private readonly AddAccountInvocation _invocation;
+    private readonly AddAccountFlowCoordinator _invocation;
     private readonly List<TaskCompletionSource<AddAccountAvailability>> _heldAvailability = [];
     private readonly CancellationTokenSource _lifetime = new();
     private TaskCompletionSource<AddAccountSubmissionResult>? _heldSubmission;
@@ -22,7 +22,7 @@ internal sealed class InvocationScenario : IDisposable
 
     internal InvocationScenario()
     {
-        _invocation = new AddAccountInvocation(_host);
+        _invocation = new AddAccountFlowCoordinator(_host);
     }
 
     internal AddAccountFlowPhase Phase => _invocation.State.Phase;
@@ -320,7 +320,7 @@ internal sealed class InvocationScenario : IDisposable
         return false;
     }
 
-    private sealed class FakeInvocationHost : IAddAccountInvocationHost
+    private sealed class FakeInvocationHost : IAddAccountFlowHost
     {
         private readonly Queue<Func<CancellationToken, Task<AddAccountAvailability>>> _availability = new();
         private readonly Queue<Func<AddAccountSubmissionConfirmation, CancellationToken, Task<AddAccountSubmissionResult>>> _submissions = new();

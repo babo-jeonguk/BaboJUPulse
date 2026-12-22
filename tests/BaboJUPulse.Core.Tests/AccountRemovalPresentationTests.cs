@@ -36,14 +36,4 @@ public sealed class AccountRemovalPresentationTests
         Assert.Contains(deleted, removal.DeletedText, StringComparison.Ordinal);
         Assert.Contains(kept, removal.KeptText, StringComparison.Ordinal);
     }
-
-    [Fact]
-    public void UnknownAccountStatesEveryPossibleEffect()
-    {
-        var removal = AccountRemovalPresentation.Describe(null);
-
-        Assert.Equal("This account", removal.AccountName);
-        Assert.Contains("credentials, and captured quota", removal.DeletedText, StringComparison.Ordinal);
-        Assert.Contains("Provider access and any statusLine command", removal.KeptText, StringComparison.Ordinal);
-    }
 }

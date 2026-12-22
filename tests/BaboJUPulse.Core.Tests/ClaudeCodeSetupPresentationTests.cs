@@ -17,7 +17,7 @@ public sealed class ClaudeCodeSetupPresentationTests
         Assert.True(setup.IsAvailable);
         Assert.Equal("Finish Claude Code setup", setup.Heading);
         Assert.Equal(
-            "\"<forwarder-path>\" --capture generation-1 --context context-1",
+            "<forwarder-path> --capture generation-1 --context context-1",
             setup.CommandTemplate);
         Assert.DoesNotContain("\\\"", setup.CommandTemplate, StringComparison.Ordinal);
         Assert.DoesNotContain("\n", setup.CommandTemplate, StringComparison.Ordinal);
@@ -71,7 +71,7 @@ public sealed class ClaudeCodeSetupPresentationTests
 
         Assert.True(setup.IsAvailable);
         Assert.Equal(
-            "\"<forwarder-path>\" --capture generation-1 --context context-1",
+            "<forwarder-path> --capture generation-1 --context context-1",
             setup.CommandTemplate);
         Assert.Equal("settings.json", setup.SettingsPath);
     }

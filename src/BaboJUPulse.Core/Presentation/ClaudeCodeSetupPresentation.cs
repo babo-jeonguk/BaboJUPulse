@@ -64,7 +64,7 @@ public sealed record ClaudeCodeSetupPresentation(
             IsAvailable: true,
             Heading: SetupHeading,
             ContextNotice: UnverifiedNotice,
-            CommandTemplate: $"\"{HelperPlaceholder}\" --capture {generation} --context {context}",
+            CommandTemplate: $"{HelperPlaceholder} --capture {generation} --context {context}",
             SettingsPath: TryReadSetting(configuration, "configDirectory", out var directory)
                 ? $"{directory.TrimEnd('\\', '/')}\\{SettingsFileName}"
                 : SettingsFileName,

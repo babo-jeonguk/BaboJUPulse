@@ -5,7 +5,7 @@ namespace BaboJUPulse.Core.Tests;
 
 public sealed class ClaudeCodeSetupGuideTests
 {
-    private const string Template = "\"<forwarder-path>\" --capture generation-1 --context context-1";
+    private const string Template = "<forwarder-path> --capture generation-1 --context context-1";
 
     [Fact]
     public void StepsAdvanceFromHelperToCopyToPaste()
@@ -21,29 +21,34 @@ public sealed class ClaudeCodeSetupGuideTests
     }
 
     [Fact]
-    public void CopyingThePlaceholderDoesNotCompleteAnyStep()
+    public void CopyIsUnavailableUntilTheHelperIsChosen()
     {
-        var copied = CreateGuide().MarkCopied();
+        var start = CreateGuide();
+        Assert.False(start.CanCopy);
+        Assert.False(start.SelectExistingStatusLine(true).CanCopy);
+        Assert.True(SelectHelper(start, @"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe").CanCopy);
+        Assert.False(new ClaudeCodeSetupGuide(ClaudeCodeSetupPresentation.Unavailable).CanCopy);
 
-        Assert.Contains("<forwarder-path>", copied.CopyText, StringComparison.Ordinal);
+        var copied = start.MarkCopied();
+        Assert.Same(start, copied);
         AssertSteps(copied, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
     }
 
     [Theory]
-    [InlineData(@"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "C:/Tools/BaboJUPulse.ClaudeCode.StatusLine.exe")]
-    [InlineData(@"D:\내 도구\BaboJUPulse.ClaudeCode.StatusLine.exe", "D:/내 도구/BaboJUPulse.ClaudeCode.StatusLine.exe")]
-    [InlineData(@"c:\It's\babojupulse.claudecode.statusline.EXE", "c:/It's/babojupulse.claudecode.statusline.EXE")]
-    public void SettingsEntryIsValidJsonForTheChosenHelper(string path, string expectedPath)
+    [InlineData(@"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "C:/Tools/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1")]
+    [InlineData(@"C:\My Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'C:/My Tools/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
+    [InlineData(@"D:\도구\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'D:/도구/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
+    [InlineData(@"c:\It's\babojupulse.claudecode.statusline.EXE", "powershell -NoProfile -Command \"& 'c:/It''s/babojupulse.claudecode.statusline.EXE' --capture generation-1 --context context-1\"")]
+    [InlineData("C:\\It\u2019s\\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'C:/It\u2019\u2019s/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
+    public void CommandInvokesTheChosenHelperInEitherShell(string path, string expectedCommand)
     {
         var guide = SelectHelper(CreateGuide(), path);
 
         using var settings = JsonDocument.Parse($"{{{guide.CopyText}}}");
         var statusLine = settings.RootElement.GetProperty("statusLine");
         Assert.Equal("command", statusLine.GetProperty("type").GetString());
-        Assert.Equal(
-            $"\"{expectedPath}\" --capture generation-1 --context context-1",
-            statusLine.GetProperty("command").GetString());
-        Assert.Contains(expectedPath, guide.CopyText, StringComparison.Ordinal);
+        Assert.Equal(expectedCommand, statusLine.GetProperty("command").GetString());
+        Assert.Equal(expectedCommand, guide.SelectExistingStatusLine(true).CopyText);
     }
 
     [Fact]
@@ -53,7 +58,7 @@ public sealed class ClaudeCodeSetupGuideTests
             .SelectExistingStatusLine(true);
 
         Assert.Equal(
-            "\"C:/Tools/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture generation-1 --context context-1",
+            "C:/Tools/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1",
             guide.CopyText);
     }
 
@@ -78,6 +83,7 @@ public sealed class ClaudeCodeSetupGuideTests
     [InlineData(@"C:\$HOME\BaboJUPulse.ClaudeCode.StatusLine.exe")]
     [InlineData(@"C:\a`b\BaboJUPulse.ClaudeCode.StatusLine.exe")]
     [InlineData("C:\\a\"b\\BaboJUPulse.ClaudeCode.StatusLine.exe")]
+    [InlineData("C:\\a\u201Db\\BaboJUPulse.ClaudeCode.StatusLine.exe")]
     public void RejectsPathsThatAreNotTheHelperOrCannotBeQuotedSafely(string path) =>
         Assert.Null(CreateGuide().SelectHelper(path));
 

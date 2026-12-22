@@ -87,7 +87,7 @@ public sealed class EnrollmentPresentationTests
         AssertConsent(Codex, "start this Codex app-server", "read this account's quota");
         AssertConsent(Claude, "create a local capture marker", "read quota from the helper I install");
         AssertConsent(OpenCode, "store this key in Windows Credential Manager", "send it to the OpenCode Go usage endpoint to read quota");
-        AssertConsent(Antigravity, "inspect this executable now", "run it once after each Refresh I confirm");
+        AssertConsent(Antigravity, "inspect this executable now", "run its fixed quota command once after each Refresh I confirm");
     }
 
     [Fact]

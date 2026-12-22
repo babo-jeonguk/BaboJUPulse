@@ -14,7 +14,7 @@ namespace BaboJUPulse.Tray;
 internal sealed class AddAccountClaudeSetupView
 {
     private const string HelperRejectedMessage =
-        "Choose " + ClaudeCodeSetupGuide.HelperFileName + " in a local folder without $ or ` in its path.";
+        "Choose " + ClaudeCodeSetupGuide.HelperFileName + " in a local folder without $, `, or curly double quotes in its path.";
 
     private readonly AddAccountBody _body;
     private ClaudeCodeSetupGuide? _guide;
@@ -43,7 +43,6 @@ internal sealed class AddAccountClaudeSetupView
         _body.ClaudeSetupPanel.Visibility = Visibility.Visible;
         _body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
         _body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
-        _body.CopySetupCommandButton.IsEnabled = next.IsAvailable;
     }
 
     internal void Clear()
@@ -59,6 +58,7 @@ internal sealed class AddAccountClaudeSetupView
     {
         _guide = guide;
         _body.ClaudeSetupPanel.DataContext = guide;
+        _body.CopySetupCommandButton.IsEnabled = guide.CanCopy;
         Emphasize(_body.BrowseSetupHelperButton, guide.HelperStep);
         Emphasize(_body.CopySetupCommandButton, guide.CopyStep);
         ClearFeedback();
@@ -120,7 +120,7 @@ internal sealed class AddAccountClaudeSetupView
 
     private void OnCopyClick(object sender, RoutedEventArgs e)
     {
-        if (_guide is not { CopyText.Length: > 0 } guide)
+        if (_guide is not { CanCopy: true } guide)
         {
             return;
         }

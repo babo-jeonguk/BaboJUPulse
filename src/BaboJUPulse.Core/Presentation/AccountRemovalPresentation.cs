@@ -15,17 +15,9 @@ public sealed record AccountRemovalPresentation(
 {
     private const string KeptStatusLine = "Your statusLine command · remove it yourself";
 
-    public static AccountRemovalPresentation Describe(AccountConfiguration? configuration)
+    public static AccountRemovalPresentation Describe(AccountConfiguration configuration)
     {
-        if (configuration is null)
-        {
-            return new AccountRemovalPresentation(
-                "This account",
-                string.Empty,
-                "Local settings, credentials, and captured quota",
-                "Provider access and any statusLine command");
-        }
-
+        ArgumentNullException.ThrowIfNull(configuration);
         var providerName = EnrollmentPresentation.Describe(
             new ProviderId(configuration.ProviderId),
             configuration.ProviderId,

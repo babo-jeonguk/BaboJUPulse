@@ -979,7 +979,7 @@ public sealed class EnrollmentVisualContractTests
             "Show(new ClaudeCodeSetupGuide(next));");
         Assert.Contains("_body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;", render, StringComparison.Ordinal);
         Assert.Contains("_body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;", render, StringComparison.Ordinal);
-        Assert.Contains("_body.CopySetupCommandButton.IsEnabled = next.IsAvailable;", render, StringComparison.Ordinal);
+        Assert.DoesNotContain("CopySetupCommandButton.IsEnabled", render, StringComparison.Ordinal);
 
         var clear = MethodBody(setupView, "void Clear()");
         Assert.Contains("_guide = null;", clear, StringComparison.Ordinal);
@@ -990,6 +990,7 @@ public sealed class EnrollmentVisualContractTests
 
         var show = MethodBody(setupView, "void Show(");
         Assert.Contains("Emphasize(_body.BrowseSetupHelperButton, guide.HelperStep);", show, StringComparison.Ordinal);
+        Assert.Contains("_body.CopySetupCommandButton.IsEnabled = guide.CanCopy;", show, StringComparison.Ordinal);
         Assert.Contains("Emphasize(_body.CopySetupCommandButton, guide.CopyStep);", show, StringComparison.Ordinal);
 
         // Clipboard access stays a single write of the displayed text behind the explicit click.
@@ -998,7 +999,7 @@ public sealed class EnrollmentVisualContractTests
         var copyClick = MethodBody(setupView, "void OnCopyClick");
         AssertInOrder(
             copyClick,
-            "if (_guide is not { CopyText.Length: > 0 } guide)",
+            "if (_guide is not { CanCopy: true } guide)",
             "return;",
             "Clipboard.SetText(guide.CopyText);",
             "exception is ExternalException or InvalidOperationException",

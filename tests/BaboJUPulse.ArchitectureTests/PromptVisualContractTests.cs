@@ -436,9 +436,22 @@ public sealed class PromptVisualContractTests
         var dispose = SettingsContractSyntax.MethodText(accountUi, "Dispose");
         AssertOrdered(dispose, "_promptHost.Stop();", "lock (_lifetimeGate)");
         var remove = SettingsContractSyntax.MethodText(accountUi, "RemoveAsync");
+        // An account that no longer resolves is explained, never confirmed or removed.
         AssertOrdered(
             remove,
-            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, _accountManager.GetConfiguration(accountId)))",
+            "if (_accountManager.GetConfiguration(accountId) is not { } configuration)",
+            "_showMessage(\"This account is no longer available.\");");
+        AssertOrdered(
+            remove,
+            "_showMessage(\"This account is no longer available.\");",
+            "return;");
+        AssertOrdered(
+            remove,
+            "return;",
+            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration))");
+        AssertOrdered(
+            remove,
+            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration))",
             "if (cancellationToken.IsCancellationRequested)");
         AssertOrdered(
             remove,

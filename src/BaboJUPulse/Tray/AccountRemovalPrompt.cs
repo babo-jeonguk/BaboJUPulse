@@ -13,10 +13,11 @@ internal static class AccountRemovalPrompt
     internal static bool Confirm(
         PulsePromptHost promptHost,
         Window owner,
-        AccountConfiguration? configuration)
+        AccountConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(promptHost);
         ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(configuration);
         var removal = AccountRemovalPresentation.Describe(configuration);
         return promptHost.Confirm(
             owner,

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -20,8 +21,17 @@ public sealed record ClaudeCodeSetupGuide
 {
     public const string HelperFileName = "BaboJUPulse.ClaudeCode.StatusLine.exe";
 
-    // These end or expand inside the double-quoted path in Git Bash or PowerShell.
-    private static readonly char[] UnsafePathCharacters = ['"', '$', '`'];
+    // These end or expand inside a double-quoted argument in Git Bash or PowerShell, which
+    // also treats curly double quotes as quotes.
+    private static readonly SearchValues<char> UnsafePathCharacters =
+        SearchValues.Create("\"$`\u201C\u201D\u201E");
+
+    // A path of only these characters means the same thing unquoted in both shells.
+    private static readonly SearchValues<char> PlainPathCharacters = SearchValues.Create(
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/:._-");
+
+    // PowerShell accepts each of these as a single quote, so each one must be doubled.
+    private static readonly char[] SingleQuotes = ['\'', '\u2018', '\u2019', '\u201A', '\u201B'];
 
     public ClaudeCodeSetupGuide(ClaudeCodeSetupPresentation setup)
     {
@@ -42,6 +52,9 @@ public sealed record ClaudeCodeSetupGuide
 
     public bool HasHelper => HelperPath is not null;
 
+    /// <summary>False until the text names a real helper, so a placeholder is never copied.</summary>
+    public bool CanCopy => Setup.IsAvailable && HasHelper;
+
     /// <summary>
     /// Exactly what the screen shows and Copy writes: a <c>statusLine</c> settings entry, or
     /// the bare command when an existing status line script must run it.
@@ -56,10 +69,7 @@ public sealed record ClaudeCodeSetupGuide
             }
 
             var command = HelperPath is { } helper
-                ? Setup.CommandTemplate.Replace(
-                    ClaudeCodeSetupPresentation.HelperPlaceholder,
-                    helper,
-                    StringComparison.Ordinal)
+                ? CreateCommand(Setup.CommandTemplate, helper)
                 : Setup.CommandTemplate;
             return HasExistingStatusLine ? command : CreateSettingsEntry(command);
         }
@@ -94,7 +104,7 @@ public sealed record ClaudeCodeSetupGuide
             normalized[1] == ':' &&
             normalized[2] == '/';
         if (!isLocalDrivePath ||
-            normalized.IndexOfAny(UnsafePathCharacters) >= 0 ||
+            normalized.AsSpan().ContainsAny(UnsafePathCharacters) ||
             !normalized.EndsWith($"/{HelperFileName}", StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -108,7 +118,24 @@ public sealed record ClaudeCodeSetupGuide
             ? this
             : this with { HasExistingStatusLine = hasExistingStatusLine, IsCopied = false };
 
-    public ClaudeCodeSetupGuide MarkCopied() => this with { IsCopied = true };
+    public ClaudeCodeSetupGuide MarkCopied() => CanCopy ? this with { IsCopied = true } : this;
+
+    // Claude Code runs the command in Git Bash or PowerShell. A quoted path is only a string
+    // in PowerShell, so a plain path stays unquoted and any other path is invoked with `&`.
+    private static string CreateCommand(string template, string helper)
+    {
+        if (!helper.AsSpan().ContainsAnyExcept(PlainPathCharacters))
+        {
+            return FillHelper(template, helper);
+        }
+
+        var literal = string.Concat(helper.Select(static character =>
+            SingleQuotes.Contains(character) ? new string(character, 2) : character.ToString()));
+        return $"powershell -NoProfile -Command \"{FillHelper(template, $"& '{literal}'")}\"";
+    }
+
+    private static string FillHelper(string template, string helper) =>
+        template.Replace(ClaudeCodeSetupPresentation.HelperPlaceholder, helper, StringComparison.Ordinal);
 
     private static string CreateSettingsEntry(string command)
     {

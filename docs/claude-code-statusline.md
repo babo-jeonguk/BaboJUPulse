@@ -11,7 +11,7 @@ Each BaboJUPulse Claude Code Account declares one existing configuration directo
 - Use a Windows-native Claude Code installation.
 - For each Account, create or choose a separate existing configuration directory and launch Claude Code with `CLAUDE_CONFIG_DIR` set to that directory. Sign in to the intended local context there. Do not create, copy, or edit credentials automatically.
 - Enroll the Claude Code account in the BaboJUPulse **Tray Popup**, select that existing configuration directory, and consent to the local capture setup. Additional Accounts must select a different existing directory. Reusing the same effective directory is rejected even through case, trailing separators, junctions, symbolic links, drive substitution, or supported short-name aliases.
-- After enrollment succeeds, the same Add account window shows `Finish Claude Code setup` with that Account's exact forwarding command template. Use Copy or select the read-only text manually; Copy stores only that template. The forwarding command must name that Account's generation and context. Missing setup metadata leaves Copy disabled with manual guidance; Done closes the setup without changing the enrolled Account.
+- After enrollment succeeds, the same Add account window shows `Finish Claude Code setup` with that Account's exact forwarding command. Choose the helper to enable Copy, which copies exactly the text shown: a `statusLine` settings entry, or only the command if you already have a status line. The forwarding command must name that Account's generation and context. Missing setup metadata shows that no command is available instead of the steps; Done closes the setup without changing the enrolled Account.
 - Keep one active forwarding producer per local context. The first Claude Code session observed after enrollment is selected for local ordering. A new session, a second concurrent session, or `/clear` is a different producer. If it reports different values, BaboJUPulse shows the account as conflicted instead of choosing one session's cached value. Use one ordinary session at a time, or remove and re-enroll before switching sessions.
 - Stop old Claude Code sessions, remove and re-enroll the account, and install the new forwarding command before switching accounts, organizations, or configuration directories. A same-directory change is not detectable.
 - Only forward from the context you intend to monitor. Never forward a colleague's or another account's session into this enrollment.
@@ -35,14 +35,14 @@ The setup screen builds the text for you. Choose the helper executable, say whet
 - **None yet** copies a `statusLine` entry with the helper path and JSON escaping filled in. Paste it inside the outer braces of the `settings.json` shown on the screen, and add a comma if other settings follow it.
 - **Already have one** copies only the command, to run from your own wrapper as described below.
 
-If you copy before choosing the helper, the text contains `<forwarder-path>`, which you replace yourself. The helper path must be on a local drive and must not contain `$` or a backtick, because the status line shell expands them.
+Copy stays disabled until you choose the helper. The helper path must be on a local drive and must not contain `$`, a backtick, or curly double quotes, because the status line shell interprets them.
 
 Example only. Use the path and the two values from your own command. If you already have other settings, add the entry rather than replacing the file.
 
 Raw command:
 
 ```text
-"C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe" --capture generation-1 --context context-1
+C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1
 ```
 
 The same value as a user `statusLine` setting:
@@ -51,12 +51,18 @@ The same value as a user `statusLine` setting:
 {
   "statusLine": {
     "type": "command",
-    "command": "\"C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture generation-1 --context context-1"
+    "command": "C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1"
   }
 }
 ```
 
-Use forward slashes in the command string and keep the quotes around the helper path. Replace only the helper path with the full path to your `.exe`; leave the `--capture` and `--context` values from your Account unchanged.
+Claude Code runs the command in Git Bash or PowerShell. PowerShell treats a quoted path as text rather than a program, so leave a plain path unquoted. If the path contains a space or any character other than ASCII letters, digits, `/`, `:`, `.`, `_`, and `-`, the setup screen wraps the command instead, doubling any apostrophe in the path:
+
+```text
+powershell -NoProfile -Command "& 'C:/My Tools/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1"
+```
+
+Use forward slashes in the command string. Replace only the helper path with the full path to your `.exe`; leave the `--capture` and `--context` values from your Account unchanged.
 
 ### No existing status line
 
@@ -66,7 +72,7 @@ Add one `statusLine` command in the user settings for the configuration director
 {
   "statusLine": {
     "type": "command",
-    "command": "\"<forwarder-path>\" --capture <generation> --context <context>"
+    "command": "<forwarder-path> --capture <generation> --context <context>"
   }
 }
 ```

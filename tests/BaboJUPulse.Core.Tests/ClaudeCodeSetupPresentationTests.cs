@@ -141,7 +141,7 @@ public sealed class ClaudeCodeSetupPresentationTests
         Assert.Equal("Account added; setup command unavailable.", setup.UnavailableMessage);
         Assert.Contains("No command for this account", setup.UnavailableExplanation, StringComparison.Ordinal);
         Assert.Contains("Don't reuse another account's", setup.UnavailableExplanation, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, new ClaudeCodeSetupGuide(setup, isSettingsFileEmpty: false).CopyText);
+        Assert.Equal(string.Empty, new ClaudeCodeSetupGuide(setup).CopyText);
     }
 
     [Fact]

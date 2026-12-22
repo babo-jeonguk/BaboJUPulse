@@ -10,7 +10,8 @@ namespace BaboJUPulse.Tray;
 /// <summary>
 /// In-window Claude Code setup steps. Copy writes exactly the text on screen and Open file
 /// starts an editor, each only on an explicit click. While the steps are visible, a local
-/// read-only check shows when the first status line data arrives.
+/// read-only watch checks the account capture and, until data arrives, classifies only the
+/// saved statusLine.
 /// </summary>
 internal sealed class AddAccountClaudeSetupView
 {
@@ -18,6 +19,7 @@ internal sealed class AddAccountClaudeSetupView
     private readonly ClaudeCodeSetupReceiptReader _receipts = new(TimeProvider.System);
     private readonly ClaudeCodeSetupWatch _watch = new();
     private ClaudeCodeSetupGuide? _guide;
+    private long _session;
 
     internal AddAccountClaudeSetupView(AddAccountBody body)
     {
@@ -25,7 +27,6 @@ internal sealed class AddAccountClaudeSetupView
         _body = body;
         _body.CopySetupCommandButton.Click += OnCopyClick;
         _body.OpenSettingsButton.Click += OnOpenSettingsClick;
-        _body.HasStatusLineCheckBox.Click += OnHasStatusLineClick;
     }
 
     internal void Render(ClaudeCodeSetupPresentation? setup)
@@ -37,22 +38,23 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
+        var session = ++_session;
         _watch.Stop();
         ClearFeedback();
-        _body.HasStatusLineCheckBox.IsChecked = false;
-        Show(new ClaudeCodeSetupGuide(next, HasNothingToKeep(next)));
+        Show(new ClaudeCodeSetupGuide(next));
         _body.ClaudeSetupPanel.Visibility = Visibility.Visible;
         _body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
         _body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
         if (next.IsAvailable)
         {
-            Watch(next);
+            Watch(next, session);
         }
     }
 
     internal void Clear()
     {
         _watch.Stop();
+        _session++;
         _guide = null;
         _body.ClaudeSetupPanel.DataContext = null;
         _body.ClaudeSetupPanel.Visibility = Visibility.Collapsed;
@@ -63,25 +65,24 @@ internal sealed class AddAccountClaudeSetupView
 
     private void Show(ClaudeCodeSetupGuide guide)
     {
-        var receiptChanged = _guide?.Receipt != guide.Receipt;
+        var textChanged = _guide?.ReceiptText != guide.ReceiptText;
         _guide = guide;
         _body.ClaudeSetupPanel.DataContext = guide;
-        _body.CopySetupCommandButton.IsEnabled = guide.Setup.IsAvailable;
+        _body.CopySetupCommandButton.IsEnabled = guide.Setup.IsAvailable && guide.CanCopy;
         _body.OpenSettingsButton.IsEnabled = guide.Setup.HasSettingsFolder;
-        Emphasize(_body.CopySetupCommandButton, guide.CopyStep == ClaudeCodeSetupStepState.Current);
+        Emphasize(
+            _body.CopySetupCommandButton,
+            guide.CopyStep == ClaudeCodeSetupStepState.Current && guide.CanCopy);
         Emphasize(
             _body.OpenSettingsButton,
-            guide.PasteStep == ClaudeCodeSetupStepState.Current && !guide.IsOpened);
-        if (receiptChanged)
+            guide.Setup.HasSettingsFolder &&
+            (guide.SettingsState == ClaudeCodeSettingsState.Invalid ||
+             (guide.PasteStep == ClaudeCodeSetupStepState.Current && !guide.IsOpened)));
+        if (textChanged)
         {
             SettingsDialogAnnouncer.Announce(_body.SetupReceiptText, guide.ReceiptText);
         }
     }
-
-    private static bool HasNothingToKeep(ClaudeCodeSetupPresentation setup) =>
-        setup.HasSettingsFolder &&
-        ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command) is
-            ClaudeCodeSettingsState.NoFile or ClaudeCodeSettingsState.EmptyObject;
 
     // Only the next button is primary, so color alone shows what to do next.
     private static void Emphasize(Button button, bool isNext) =>
@@ -89,18 +90,29 @@ internal sealed class AddAccountClaudeSetupView
             FrameworkElement.StyleProperty,
             isNext ? "SettingsPrimaryButton" : "SettingsStandardButton");
 
-    private void Watch(ClaudeCodeSetupPresentation setup) =>
+    private void Watch(ClaudeCodeSetupPresentation setup, long session)
+    {
+        Func<ClaudeCodeSettingsState>? inspect = setup.HasSettingsFolder
+            ? () => ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)
+            : null;
         _ = _watch.StartAsync(
             () => _receipts.Read(setup.CaptureGeneration, setup.CaptureContext),
-            receipt => _ = _body.Dispatcher.InvokeAsync(() => ShowReceipt(setup, receipt)),
+            inspect,
+            sample => _ = _body.Dispatcher.InvokeAsync(() => ShowSample(setup, session, sample)),
             TimeProvider.System);
+    }
 
-    private void ShowReceipt(ClaudeCodeSetupPresentation setup, PassiveReceiptStatus receipt)
+    private void ShowSample(
+        ClaudeCodeSetupPresentation setup,
+        long session,
+        ClaudeCodeSetupSample sample)
     {
-        // A queued report can arrive after the setup closed or moved to another account.
-        if (_guide is { } guide && ReferenceEquals(guide.Setup, setup) && guide.Receipt != receipt)
+        // A queued report can arrive after the setup closed, rendered again, or switched.
+        if (session == _session &&
+            _guide is { } guide &&
+            ReferenceEquals(guide.Setup, setup))
         {
-            Show(guide.WithReceipt(receipt));
+            Show(guide.WithSample(sample));
         }
     }
 
@@ -117,29 +129,32 @@ internal sealed class AddAccountClaudeSetupView
         SettingsDialogAnnouncer.Announce(target, message);
     }
 
-    private void OnHasStatusLineClick(object sender, RoutedEventArgs e)
+    private async void OnCopyClick(object sender, RoutedEventArgs e)
     {
-        if (_guide is { } guide)
-        {
-            ClearFeedback();
-            Show(guide.WithStatusLine(_body.HasStatusLineCheckBox.IsChecked == true));
-        }
-    }
-
-    private void OnCopyClick(object sender, RoutedEventArgs e)
-    {
-        if (_guide is not { Setup.IsAvailable: true } guide)
+        if (_guide is not { Setup.IsAvailable: true, CanCopy: true } guide)
         {
             return;
         }
 
-        // The file can change while the steps are open, so the text is chosen again here.
-        guide = guide.WithSettingsFile(HasNothingToKeep(guide.Setup));
-        Show(guide);
+        var current = await ReinspectAsync(guide.Setup, _session);
+        if (current is null)
+        {
+            return;
+        }
+
+        if (current.CopyText != guide.CopyText)
+        {
+            Show(current);
+            SetFeedback(_body.OpenFeedbackText, null);
+            SetFeedback(_body.CopyFeedbackText, "The file changed. Copy the new text.");
+            return;
+        }
+
+        Show(current);
         SetFeedback(_body.OpenFeedbackText, null);
         try
         {
-            Clipboard.SetText(guide.CopyText);
+            Clipboard.SetText(current.CopyText);
         }
         catch (Exception exception) when (
             exception is ExternalException or InvalidOperationException)
@@ -148,19 +163,23 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
-        Show(guide.MarkCopied());
+        Show(current.MarkCopied());
         SetFeedback(_body.CopyFeedbackText, "Copied");
     }
 
-    private void OnOpenSettingsClick(object sender, RoutedEventArgs e)
+    private async void OnOpenSettingsClick(object sender, RoutedEventArgs e)
     {
         if (_guide is not { Setup.HasSettingsFolder: true } guide)
         {
             return;
         }
 
-        // After the first opening, a longer file is most likely the user's own paste.
-        var current = guide.IsOpened ? guide : guide.WithSettingsFile(HasNothingToKeep(guide.Setup));
+        var current = await ReinspectAsync(guide.Setup, _session);
+        if (current is null)
+        {
+            return;
+        }
+
         if (current.CopyText != guide.CopyText)
         {
             // The user may have copied the old text by hand, so this does not depend on Copy.
@@ -170,6 +189,7 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
+        Show(current);
         if (!ClaudeSettingsEditor.TryOpen(guide.Setup.SettingsPath))
         {
             SetFeedback(_body.OpenFeedbackText, "Couldn't open it. Open this path in your editor.");
@@ -179,4 +199,38 @@ internal sealed class AddAccountClaudeSetupView
         SetFeedback(_body.OpenFeedbackText, null);
         Show(current.MarkOpened());
     }
+
+    private async Task<ClaudeCodeSetupGuide?> ReinspectAsync(
+        ClaudeCodeSetupPresentation setup,
+        long session)
+    {
+        if (!setup.HasSettingsFolder)
+        {
+            return IsCurrent(session, setup) ? _guide : null;
+        }
+
+        // The file can change while the steps are open, so it is read again off the UI thread.
+        var state = await Task.Run(
+            () => ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command));
+        return await _body.Dispatcher.InvokeAsync(() => ApplyInspection(session, setup, state));
+    }
+
+    private ClaudeCodeSetupGuide? ApplyInspection(
+        long session,
+        ClaudeCodeSetupPresentation setup,
+        ClaudeCodeSettingsState state)
+    {
+        // A result that arrived after Clear, a new Render, or an account switch is ignored.
+        if (!IsCurrent(session, setup) || _guide is not { } guide)
+        {
+            return null;
+        }
+
+        return guide.WithSettingsState(state);
+    }
+
+    private bool IsCurrent(long session, ClaudeCodeSetupPresentation setup) =>
+        session == _session &&
+        _guide is { } guide &&
+        ReferenceEquals(guide.Setup, setup);
 }

@@ -3,7 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Deciders:** Maintainer
-- **Amended by:** [ADR-0013](0013-claude-code-independent-capture-contexts.md) for the single-context scope, and [ADR-0018](0018-bundled-claude-code-helper-and-setup-receipt.md) for helper distribution and setup
+- **Amended by:** [ADR-0013](0013-claude-code-independent-capture-contexts.md) for the single-context scope, [ADR-0018](0018-bundled-claude-code-helper-and-setup-receipt.md) for helper distribution and setup, and [ADR-0020](0020-claude-code-setup-diagnosis.md) for the setup-only read of the user-level `statusLine`
 
 ## Context
 

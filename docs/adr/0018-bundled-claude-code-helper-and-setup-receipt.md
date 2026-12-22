@@ -4,6 +4,7 @@
 - **Date:** 2026-12-22
 - **Deciders:** Maintainer
 - **Amends:** [ADR-0009](0009-claude-code-passive-capture.md) in part: how the helper is distributed, and what setup shows. The user still installs the forwarding command.
+- **Amended by:** [ADR-0020](0020-claude-code-setup-diagnosis.md) for setup diagnosis: the app may read the user-level `statusLine` while setup is open, and setup can be reopened.
 - **Related:** [ADR-0013](0013-claude-code-independent-capture-contexts.md)
 
 ## Context

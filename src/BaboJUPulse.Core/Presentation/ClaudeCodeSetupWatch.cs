@@ -3,9 +3,9 @@ using BaboJUPulse.Core.Quotas;
 namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
-/// Repeats one local receipt check while the setup screen is open. Checks never overlap,
-/// and the watch ends at the first receipt or on cancellation. Reports arrive on a worker
-/// thread; the screen moves them to its own.
+/// Repeats one local receipt and settings check while the setup screen is open. Checks
+/// never overlap, and the watch ends at the first receipt or on cancellation. Reports
+/// arrive on a worker thread; the screen moves them to its own.
 /// </summary>
 public sealed class ClaudeCodeSetupWatch
 {
@@ -16,8 +16,9 @@ public sealed class ClaudeCodeSetupWatch
 
     /// <summary>Replaces any running watch. The task ends when the watch does.</summary>
     public async Task StartAsync(
-        Func<PassiveReceiptStatus> read,
-        Action<PassiveReceiptStatus> report,
+        Func<PassiveReceiptStatus> readReceipt,
+        Func<ClaudeCodeSettingsState>? inspectSettings,
+        Action<ClaudeCodeSetupSample> report,
         TimeProvider timeProvider)
     {
         Stop();
@@ -29,7 +30,8 @@ public sealed class ClaudeCodeSetupWatch
 
         try
         {
-            await RunAsync(read, report, timeProvider, source.Token).ConfigureAwait(false);
+            await RunAsync(readReceipt, inspectSettings, report, timeProvider, source.Token)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -55,23 +57,51 @@ public sealed class ClaudeCodeSetupWatch
     }
 
     private static async Task RunAsync(
-        Func<PassiveReceiptStatus> read,
-        Action<PassiveReceiptStatus> report,
+        Func<PassiveReceiptStatus> readReceipt,
+        Func<ClaudeCodeSettingsState>? inspectSettings,
+        Action<ClaudeCodeSetupSample> report,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(read);
+        ArgumentNullException.ThrowIfNull(readReceipt);
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ClaudeCodeSetupSample? reported = null;
+        ClaudeCodeSetupSample? pending = null;
         try
         {
             while (true)
             {
-                // The read takes a cross-process lock, so it must not run on the UI thread.
-                var status = await Task.Run(read, cancellationToken).ConfigureAwait(false);
+                // The reads touch local files and a cross-process lock, so they must not
+                // run on the UI thread.
+                var sample = await Task.Run(
+                    () => ReadSample(readReceipt, inspectSettings),
+                    cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                report(status);
-                if (status == PassiveReceiptStatus.Received)
+                if (NeedsConfirmation(reported, sample))
+                {
+                    if (pending == sample)
+                    {
+                        report(sample);
+                        reported = sample;
+                        pending = null;
+                    }
+                    else
+                    {
+                        pending = sample;
+                    }
+                }
+                else
+                {
+                    pending = null;
+                    if (reported != sample)
+                    {
+                        report(sample);
+                        reported = sample;
+                    }
+                }
+
+                if (sample.Receipt == PassiveReceiptStatus.Received)
                 {
                     return;
                 }
@@ -84,4 +114,32 @@ public sealed class ClaudeCodeSetupWatch
             // Closing the setup screen ends the watch.
         }
     }
+
+    private static ClaudeCodeSetupSample ReadSample(
+        Func<PassiveReceiptStatus> readReceipt,
+        Func<ClaudeCodeSettingsState>? inspectSettings)
+    {
+        var receipt = readReceipt();
+        if (receipt == PassiveReceiptStatus.Received || inspectSettings is null)
+        {
+            return new ClaudeCodeSetupSample(receipt, SettingsState: null);
+        }
+
+        return new ClaudeCodeSetupSample(receipt, inspectSettings());
+    }
+
+    private static bool NeedsConfirmation(
+        ClaudeCodeSetupSample? reported,
+        ClaudeCodeSetupSample sample) =>
+        IsConfirmedState(reported?.SettingsState) &&
+        sample.SettingsState is ClaudeCodeSettingsState.Invalid
+            or ClaudeCodeSettingsState.NoFile
+            or ClaudeCodeSettingsState.Unreadable;
+
+    private static bool IsConfirmedState(ClaudeCodeSettingsState? state) =>
+        state is ClaudeCodeSettingsState.NoStatusLine
+            or ClaudeCodeSettingsState.EmptyObject
+            or ClaudeCodeSettingsState.CurrentCommand
+            or ClaudeCodeSettingsState.OldCommand
+            or ClaudeCodeSettingsState.OtherStatusLine;
 }

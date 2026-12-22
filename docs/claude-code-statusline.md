@@ -1,10 +1,10 @@
 # Claude Code status line forwarding
 
-BaboJUPulse can show the two subscription quota windows that Claude Code reports through its documented status line. The source is passive: BaboJUPulse reads a bounded local snapshot produced by a helper that ships with the app and that Claude Code runs. It does not start Claude Code, make a model request, read credentials or transcripts, or edit Claude settings.
+BaboJUPulse can show the two subscription quota windows that Claude Code reports through its documented status line. The source is passive: BaboJUPulse reads a bounded local snapshot produced by a helper that ships with the app and that Claude Code runs. It does not start Claude Code, make a model request, read credentials or transcripts, or edit Claude settings. While the setup screen is open, it checks only the user-level `statusLine` in the declared folder's `settings.json` and never writes the file ([ADR-0020](adr/0020-claude-code-setup-diagnosis.md)).
 
 This is an **unverified local capture context**, not a verified subscription identity. The status-line payload has no stable account identifier and no backend source timestamp. A value received again is not necessarily a new backend sample.
 
-Each BaboJUPulse Claude Code Account declares one existing configuration directory that you use as `CLAUDE_CONFIG_DIR`. The directory is a routing and collision guard only: BaboJUPulse does not read its settings, credentials, or contents. Distinct directories are local contexts, not proof of distinct subscriptions. A copied command, a wrapper that broadcasts one payload to several helpers, a shared environment credential or keyless Console login, a project or managed status line, or a same-directory login change can defeat the intended routing.
+Each BaboJUPulse Claude Code Account declares one existing configuration directory that you use as `CLAUDE_CONFIG_DIR`. The directory is a routing and collision guard only. Enrollment and refresh do not read its settings, credentials, or contents. While setup is open, the setup screen reads only the top-level `statusLine` in that folder's `settings.json`, read-only and bounded, and never writes it. Distinct directories are local contexts, not proof of distinct subscriptions. A copied command, a wrapper that broadcasts one payload to several helpers, a shared environment credential or keyless Console login, a project or managed status line, or a same-directory login change can defeat the intended routing.
 
 ## Before you start
 
@@ -32,12 +32,20 @@ The helper:
 
 Open the Claude Code user settings for the configuration folder you selected for this Account (`CLAUDE_CONFIG_DIR`). Change only the user `statusLine` setting for that folder, not project or managed settings.
 
-The setup screen builds the text for you:
+The setup screen builds the text for you and names the saved `statusLine` state:
 
-1. **Copy** the text shown. The app checks only whether `settings.json` exists and how long it is, never what it says. If the file has settings, the text is one `statusLine` entry to paste directly after the first `{`. If the file is missing or too short to hold any setting, such as `{}`, the text is the complete file. A link counts as a file with settings. The app checks again when you copy and when you first open the file, and asks you to copy again if the answer changed. Before pasting over a file, make sure that it is still empty. If a longer file turns out to have no settings inside its braces, delete the comma at the end of the pasted entry; if it has no braces at all, put the entry between `{` and `}` without that comma.
-   - Tick **Already have a statusLine** if your settings contain one. The text becomes only the command, to run from your own wrapper as described below. A second `statusLine` entry would not work.
-2. **Open file** opens that `settings.json` in Notepad. If the file does not exist, let Notepad create it. Paste and save.
-3. Use Claude Code with that configuration folder. The screen changes from **Waiting** to **Connected** when the first status line data arrives. It does not verify the subscription.
+- `Not saved yet`: the file is missing, the object is empty, or it has no `statusLine`. `NoFile` copies the complete document. `EmptyObject` copies one entry without a trailing comma to paste between `{` and `}`. `NoStatusLine` copies one entry with a trailing comma to paste after the first `{`.
+- `Old command`: the file holds an old helper command or another enrollment's command. Copy gives the forwarding command as one JSON string literal, to replace the value after `"command":`.
+- `Other status line in use`: another `statusLine` is configured. Copy gives only the bare command, to run from your own wrapper as described below.
+- `Fix settings.json`: the file is not an object, has an ambiguous `statusLine`, or has a conflicting shape. Nothing is copied; open the file and fix it.
+- `Can't read settings.json`: the file is a link, a directory, too large, locked, or unreadable. Copy gives the bare command; check the file yourself.
+- `Saved. Run Claude Code`: this enrollment's command is saved. Copy and paste show done without a click.
+- `Connected`: status line data reached this Account. This is not verified subscription identity.
+- `Checking` before the first check, or `Waiting` for an Account without a declared folder.
+
+1. **Copy** the text shown. The app reads only the top-level `statusLine` in that folder's `settings.json`, at most 256 KiB, while setup is open. It refuses links and directories and ignores the file's other values. It checks again when you copy and when you open the file. If the text changed, it shows the new text and asks you to copy again; it does not copy or open for you.
+2. **Open file** opens that `settings.json` in Notepad. If the file does not exist, let Notepad create it. Paste and save. The app does not write the file or create a directory.
+3. Run Claude Code in Windows, not WSL, with that configuration folder. The screen changes to **Connected** when the first status line data arrives. It does not verify the subscription.
 
 If the app folder is on a network path without a drive letter, or its path contains `$`, a backtick, or curly double quotes, the screen asks you to move the app, because the status line shell interprets those characters. If the helper is missing, restore the complete app folder.
 

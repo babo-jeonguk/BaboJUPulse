@@ -64,6 +64,19 @@
                  FontSize="16"
                  TextWrapping="Wrap"
                  Margin="0" />
+      <Border x:Name="SetupReceiptPill"
+              Style="{StaticResource EnrollmentReceiptPill}"
+              Visibility="{Binding Setup.IsAvailable, Converter={StaticResource BooleanToVisibilityConverter}}"
+              Margin="0,8,0,0">
+        <StackPanel Orientation="Horizontal">
+          <Ellipse Style="{StaticResource EnrollmentReceiptDot}" />
+          <TextBlock x:Name="SetupReceiptText"
+                     Text="{Binding ReceiptText}"
+                     Style="{StaticResource EnrollmentReceiptText}"
+                     AutomationProperties.Name="{Binding ReceiptText}"
+                     AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+      </Border>
       <TextBlock x:Name="SetupContextNoticeText"
                  Text="{Binding Setup.ContextNotice}"
                  Style="{StaticResource EnrollmentFieldHint}"
@@ -94,6 +107,10 @@
                        Style="{StaticResource EnrollmentCodeBrace}"
                        Margin="2,6,2,1"
                        Visibility="{Binding PastesInsideBraces, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <TextBlock Text="&quot;command&quot;: "
+                       Style="{StaticResource EnrollmentCodeBrace}"
+                       Margin="2,6,2,1"
+                       Visibility="{Binding ShowsCommandKey, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <TextBox x:Name="SetupCommandTextBox"
                      Style="{StaticResource EnrollmentCodeTextBox}"
                      Text="{Binding CopyText, Mode=OneWay}"
@@ -111,7 +128,6 @@
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <Button x:Name="CopySetupCommandButton"
                       Grid.Column="0"
@@ -126,14 +142,6 @@
                          VerticalAlignment="Center"
                          TextWrapping="Wrap"
                          AutomationProperties.LiveSetting="Polite" />
-              <CheckBox x:Name="HasStatusLineCheckBox"
-                        Grid.Column="2"
-                        Style="{StaticResource PulseCheckBox}"
-                        Content="Already have a statusLine"
-                        Margin="8,0,0,0"
-                        VerticalAlignment="Center"
-                        AutomationProperties.Name="settings.json already has a statusLine"
-                        AutomationProperties.HelpText="Copy only the command, to run from your own status line script." />
             </Grid>
           </StackPanel>
         </Grid>
@@ -152,8 +160,7 @@
                        Text="{Binding PasteTitle}"
                        Style="{StaticResource EnrollmentStepTitle}"
                        AutomationProperties.ItemStatus="{Binding PasteStep}" />
-            <Grid x:Name="SetupPasteIntoSettings"
-                  Visibility="{Binding HasStatusLine, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+            <Grid x:Name="SetupPasteIntoSettings">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -178,7 +185,7 @@
                        Style="{StaticResource EnrollmentFieldHint}"
                        TextWrapping="Wrap"
                        Margin="0"
-                       Visibility="{Binding HasStatusLine, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                       Visibility="{Binding UsesStatusLineScript, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <TextBlock x:Name="OpenFeedbackText"
                        Style="{StaticResource EnrollmentFieldHint}"
                        Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
@@ -198,17 +205,9 @@
                           Content="3"
                           Tag="{Binding UseStep}" />
           <StackPanel Grid.Column="1">
-            <TextBlock Text="Use Claude Code. It runs the helper."
+            <TextBlock Text="Run Claude Code in Windows, not WSL"
                        Style="{StaticResource EnrollmentStepTitle}"
                        AutomationProperties.ItemStatus="{Binding UseStep}" />
-            <Border x:Name="SetupReceiptPill" Style="{StaticResource EnrollmentReceiptPill}">
-              <StackPanel Orientation="Horizontal">
-                <Ellipse Style="{StaticResource EnrollmentReceiptDot}" />
-                <TextBlock x:Name="SetupReceiptText"
-                           Style="{StaticResource EnrollmentReceiptText}"
-                           AutomationProperties.LiveSetting="Polite" />
-              </StackPanel>
-            </Border>
           </StackPanel>
         </Grid>
       </StackPanel>

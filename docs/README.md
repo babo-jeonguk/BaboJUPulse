@@ -11,7 +11,7 @@ Each document has one authoritative responsibility.
 | [Product scope](product-scope.md) | Intended capabilities, constraints, and non-goals |
 | [Architecture](architecture.md) | Current shape, boundaries, and open decisions |
 | [Development](development.md) | Setup, build/run, test execution, documentation validation commands, and troubleshooting |
-| [Claude Code status line](claude-code-statusline.md) | Setup with the bundled helper, coexistence, freshness wording, and removal |
+| [Claude Code status line](claude-code-statusline.md) | Setup with the bundled helper, bounded read-only `statusLine` setup diagnosis, coexistence, freshness wording, and removal |
 | [Antigravity manual refresh](antigravity-manual-refresh.md) | New-enrollment manual CLI selection, per-acquisition confirmation, executable/session preflight, bounded process contract, states, and rollback |
 | [Antigravity status line](antigravity-statusline.md) | Legacy passive forwarding-helper installation, email confirmation, coexistence, freshness wording, and removal |
 | [Coding standards](../CODING_STANDARDS.md) | Acceptable code, architectural constraints, and prohibited practices |

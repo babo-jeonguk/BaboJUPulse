@@ -24,7 +24,7 @@ public sealed class ClaudeCodeSettingsInspectorTests : IDisposable
     [Fact]
     public void MissingFileInAnExistingFolderIsNoFile()
     {
-        Assert.Equal(ClaudeCodeSettingsState.NoFile, InspectMissing());
+        Assert.Equal(ClaudeCodeSettingsState.NoFile, Inspect());
         Assert.Equal(
             ClaudeCodeSettingsState.Unreadable,
             ClaudeCodeSettingsInspector.Inspect(
@@ -134,23 +134,15 @@ public sealed class ClaudeCodeSettingsInspectorTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "plain")]
-    [InlineData(@"C:\My Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell")]
-    [InlineData(@"D:\도구\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell")]
-    [InlineData(@"C:\It's\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell")]
-    [InlineData("C:\\It\u2019s\\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell")]
-    public void HelperCommandPathsRoundTripThroughTheSettingsFile(string helperPath, string shape)
+    [InlineData(@"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe")]
+    [InlineData(@"C:\My Tools\BaboJUPulse.ClaudeCode.StatusLine.exe")]
+    [InlineData(@"D:\도구\BaboJUPulse.ClaudeCode.StatusLine.exe")]
+    [InlineData(@"C:\It's\BaboJUPulse.ClaudeCode.StatusLine.exe")]
+    [InlineData("C:\\It\u2019s\\BaboJUPulse.ClaudeCode.StatusLine.exe")]
+    public void HelperCommandPathsRoundTripThroughTheSettingsFile(string helperPath)
     {
         var command = ClaudeCodeHelperCommand.TryCreate(helperPath, Generation, Context);
-        Assert.NotNull(command);
-        if (shape == "plain")
-        {
-            Assert.Equal(ClaudeCodeSettingsState.CurrentCommand, InspectFor(command));
-        }
-        else
-        {
-            Assert.Equal(ClaudeCodeSettingsState.CurrentCommand, InspectFor(command));
-        }
+        Assert.Equal(ClaudeCodeSettingsState.CurrentCommand, InspectFor(command));
     }
 
     [Fact]
@@ -341,9 +333,6 @@ public sealed class ClaudeCodeSettingsInspectorTests : IDisposable
 
     private ClaudeCodeSettingsState InspectPowerShell() =>
         ClaudeCodeSettingsInspector.Inspect(SettingsPath, ExpectedPowerShell);
-
-    private ClaudeCodeSettingsState InspectMissing() =>
-        ClaudeCodeSettingsInspector.Inspect(SettingsPath, ExpectedPlain);
 
     private ClaudeCodeSettingsState InspectFor(string? command)
     {

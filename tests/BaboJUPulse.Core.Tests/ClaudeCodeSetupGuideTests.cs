@@ -9,12 +9,79 @@ public sealed class ClaudeCodeSetupGuideTests
     private const string Command =
         "powershell -NoProfile -Command \"& 'C:/My Tools/helper.exe' --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\"";
 
+    [Theory]
+    [InlineData(ClaudeCodeSettingsState.NoFile, "Not saved yet", ClaudeCodeSetupPillTone.Neutral)]
+    [InlineData(ClaudeCodeSettingsState.NoStatusLine, "Not saved yet", ClaudeCodeSetupPillTone.Neutral)]
+    [InlineData(ClaudeCodeSettingsState.EmptyObject, "Not saved yet", ClaudeCodeSetupPillTone.Neutral)]
+    [InlineData(ClaudeCodeSettingsState.OldCommand, "Old command", ClaudeCodeSetupPillTone.Caution)]
+    [InlineData(ClaudeCodeSettingsState.OtherStatusLine, "Other status line in use", ClaudeCodeSetupPillTone.Caution)]
+    [InlineData(ClaudeCodeSettingsState.Invalid, "Fix settings.json", ClaudeCodeSetupPillTone.Critical)]
+    [InlineData(ClaudeCodeSettingsState.Unreadable, "Can't read settings.json", ClaudeCodeSetupPillTone.Caution)]
+    [InlineData(ClaudeCodeSettingsState.CurrentCommand, "Saved. Run Claude Code", ClaudeCodeSetupPillTone.Accent)]
+    public void PillNamesTheSavedStateAndTone(
+        ClaudeCodeSettingsState state,
+        string label,
+        ClaudeCodeSetupPillTone tone)
+    {
+        var guide = CreateGuide(state);
+
+        Assert.Equal(label, guide.ReceiptText);
+        Assert.Equal(tone, guide.PillTone);
+    }
+
+    [Fact]
+    public void BeforeTheFirstCheckShowsCheckingNeutral()
+    {
+        var guide = CreateGuide();
+
+        Assert.Equal("Checking", guide.ReceiptText);
+        Assert.Equal(ClaudeCodeSetupPillTone.Neutral, guide.PillTone);
+        Assert.False(guide.CanCopy);
+        Assert.Equal(string.Empty, guide.CopyText);
+        AssertSteps(guide, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
+    }
+
+    [Fact]
+    public void AReceivedReceiptWinsOverEveryFileState()
+    {
+        foreach (var state in Enum.GetValues<ClaudeCodeSettingsState>())
+        {
+            var guide = CreateGuide(state).WithReceipt(PassiveReceiptStatus.Received);
+
+            Assert.Equal("Connected", guide.ReceiptText);
+            Assert.Equal(ClaudeCodeSetupPillTone.Healthy, guide.PillTone);
+            Assert.True(guide.IsConnected);
+            AssertSteps(guide, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done);
+        }
+
+        var received = CreateGuide(ClaudeCodeSettingsState.CurrentCommand)
+            .WithReceipt(PassiveReceiptStatus.Received);
+        var later = received.WithSample(new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.Invalid));
+
+        Assert.True(later.IsConnected);
+        Assert.Equal("Connected", later.ReceiptText);
+    }
+
+    [Theory]
+    [InlineData(PassiveReceiptStatus.Conflict, "Two sessions disagree. Use one at a time.")]
+    [InlineData(PassiveReceiptStatus.Unavailable, "Can't read this account's capture.")]
+    public void CaptureProblemsKeepTheirTextAndNeverShowConnected(
+        PassiveReceiptStatus receipt,
+        string expected)
+    {
+        var guide = CreateGuide(ClaudeCodeSettingsState.CurrentCommand).WithReceipt(receipt);
+
+        Assert.True(guide.HasReceiptProblem);
+        Assert.False(guide.IsConnected);
+        Assert.Equal(expected, guide.ReceiptText);
+        Assert.Equal(ClaudeCodeSetupPillTone.Critical, guide.PillTone);
+    }
+
     [Fact]
     public void OnlyAReceiptCompletesPastingAndUse()
     {
-        var start = CreateGuide();
+        var start = CreateGuide(ClaudeCodeSettingsState.NoStatusLine);
         AssertSteps(start, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
-        Assert.Equal("Waiting", start.ReceiptText);
 
         var copied = start.MarkCopied();
         AssertSteps(copied, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending);
@@ -28,120 +95,225 @@ public sealed class ClaudeCodeSetupGuideTests
         Assert.Equal("Connected", received.ReceiptText);
     }
 
-    [Theory]
-    [InlineData(PassiveReceiptStatus.Conflict, "Use one at a time")]
-    [InlineData(PassiveReceiptStatus.Unavailable, "Can't read")]
-    public void ProblemsAreNeverShownAsConnected(PassiveReceiptStatus receipt, string expected)
+    [Fact]
+    public void SavedCurrentCommandCompletesCopyAndPasteWithoutAClick()
     {
-        var guide = CreateGuide().MarkCopied().MarkOpened().WithReceipt(receipt);
+        var guide = CreateGuide(ClaudeCodeSettingsState.CurrentCommand);
 
-        Assert.True(guide.HasReceiptProblem);
+        AssertSteps(guide, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current);
         Assert.False(guide.IsConnected);
-        Assert.Contains(expected, guide.ReceiptText, StringComparison.Ordinal);
-        Assert.Equal(ClaudeCodeSetupStepState.Current, guide.UseStep);
-    }
-
-    [Theory]
-    [InlineData("\"theme\": \"dark\" }")]
-    [InlineData("\"hooks\": { \"a\": [] }, \"theme\": \"dark\" }")]
-    public void EntryPastedAfterTheFirstBraceKeepsTheOtherSettings(string existing)
-    {
-        var guide = CreateGuide();
-
-        using var settings = JsonDocument.Parse($"{{\n{guide.CopyText}\n{existing}");
-
-        AssertStatusLine(settings.RootElement);
-        Assert.Equal("dark", settings.RootElement.GetProperty("theme").GetString());
-        Assert.True(guide.PastesInsideBraces);
-        Assert.Equal("Paste after the first { and save", guide.PasteTitle);
     }
 
     [Fact]
-    public void EmptyFileGetsACompleteDocument()
+    public void InvalidFileHasNothingToCopyAndPointsAtTheFile()
     {
-        var guide = CreateGuide(isSettingsFileEmpty: true);
+        var guide = CreateGuide(ClaudeCodeSettingsState.Invalid);
 
-        using var settings = JsonDocument.Parse(guide.CopyText);
-
-        AssertStatusLine(settings.RootElement);
-        Assert.False(guide.PastesInsideBraces);
-        Assert.Equal("Paste over the empty file and save", guide.PasteTitle);
+        Assert.Equal(string.Empty, guide.CopyText);
+        Assert.False(guide.CanCopy);
+        Assert.Equal("Fix the file and save", guide.PasteTitle);
+        AssertSteps(guide, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending);
+        Assert.Same(guide, guide.MarkCopied());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ExistingStatusLineGetsOnlyTheCommandAndNeedsNoFile(bool isSettingsFileEmpty)
+    [Fact]
+    public void NoDeclaredFolderKeepsTheManualWaitingBehaviour()
     {
-        var guide = CreateGuide(isSettingsFileEmpty).WithStatusLine(true);
+        var guide = CreateGuide(hasSettingsFolder: false);
+
+        Assert.Equal("Waiting", guide.ReceiptText);
+        Assert.Equal(ClaudeCodeSetupPillTone.Neutral, guide.PillTone);
+        Assert.Equal($"{EntryWithoutComma},", guide.CopyText);
+        Assert.Equal("Paste after the first { and save", guide.PasteTitle);
+        Assert.True(guide.PastesInsideBraces);
+        AssertSteps(guide, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
+
+        var copied = guide.MarkCopied();
+        AssertSteps(copied, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Current);
+    }
+
+    [Fact]
+    public void NoFileGetsACompleteDocument()
+    {
+        var guide = CreateGuide(ClaudeCodeSettingsState.NoFile);
+
+        using var parsed = JsonDocument.Parse(guide.CopyText);
+
+        AssertStatusLine(parsed.RootElement, Command);
+        Assert.False(guide.PastesInsideBraces);
+        Assert.False(guide.ShowsCommandKey);
+        Assert.Equal("Paste into the empty file and save", guide.PasteTitle);
+    }
+
+    [Fact]
+    public void EmptyObjectGetsAnEntryWithoutATrailingComma()
+    {
+        var guide = CreateGuide(ClaudeCodeSettingsState.EmptyObject);
+        var synthetic = "{\n}";
+        var applied = synthetic.Insert(1, $"\n{guide.CopyText}\n");
+        using var parsed = JsonDocument.Parse(applied);
+
+        Assert.Equal(EntryWithoutComma, guide.CopyText);
+        Assert.DoesNotContain("},", guide.CopyText, StringComparison.Ordinal);
+        Assert.True(guide.PastesInsideBraces);
+        Assert.False(guide.ShowsCommandKey);
+        Assert.Equal("Paste between { and } and save", guide.PasteTitle);
+        AssertStatusLine(parsed.RootElement, Command);
+        AssertSingleStatusLine(parsed.RootElement);
+    }
+
+    [Fact]
+    public void NoStatusLineEntryPastedAfterTheFirstBraceKeepsOtherSettings()
+    {
+        var guide = CreateGuide(ClaudeCodeSettingsState.NoStatusLine);
+        var synthetic = "{\"theme\":\"dark\",\"hooks\":{\"a\":[]}}";
+        var applied = $"{synthetic[0]}\n{guide.CopyText}\n{synthetic[1..]}";
+        using var parsed = JsonDocument.Parse(applied);
+
+        Assert.Equal($"{EntryWithoutComma},", guide.CopyText);
+        Assert.True(guide.PastesInsideBraces);
+        Assert.False(guide.ShowsCommandKey);
+        Assert.Equal("Paste after the first { and save", guide.PasteTitle);
+        AssertStatusLine(parsed.RootElement, Command);
+        AssertSingleStatusLine(parsed.RootElement);
+        Assert.Equal("dark", parsed.RootElement.GetProperty("theme").GetString());
+        Assert.Equal(0, parsed.RootElement.GetProperty("hooks").GetProperty("a").GetArrayLength());
+    }
+
+    [Fact]
+    public void OldCommandCopyIsOneJsonStringLiteralForCommand()
+    {
+        var guide = CreateGuide(ClaudeCodeSettingsState.OldCommand);
+        var oldLiteral = "\"C:/Old/helper.exe --capture old --context old\"";
+        var synthetic =
+            "{\"theme\":\"dark\",\"statusLine\":{\"type\":\"command\",\"command\":" +
+            oldLiteral + ",\"padding\":1}}";
+        var applied = synthetic.Replace(oldLiteral, guide.CopyText, StringComparison.Ordinal);
+        using var parsed = JsonDocument.Parse(applied);
+        using var copy = JsonDocument.Parse(guide.CopyText);
+
+        Assert.Equal(Command, copy.RootElement.GetString());
+        Assert.True(guide.ShowsCommandKey);
+        Assert.False(guide.PastesInsideBraces);
+        Assert.Equal("Replace the old command and save", guide.PasteTitle);
+        AssertStatusLine(parsed.RootElement, Command);
+        AssertSingleStatusLine(parsed.RootElement);
+        Assert.Equal(1, parsed.RootElement.GetProperty("statusLine").GetProperty("padding").GetInt32());
+        Assert.Equal("dark", parsed.RootElement.GetProperty("theme").GetString());
+    }
+
+    [Fact]
+    public void CurrentCommandCopyReplacesTheSameCommandWithoutChangingOtherSettings()
+    {
+        var guide = CreateGuide(ClaudeCodeSettingsState.CurrentCommand);
+        var oldLiteral = JsonSerializer.Serialize("C:/Old/helper.exe");
+        var synthetic =
+            "{\"theme\":\"dark\",\"statusLine\":{\"type\":\"command\",\"command\":" +
+            oldLiteral + "}}";
+        var applied = synthetic.Replace(oldLiteral, guide.CopyText, StringComparison.Ordinal);
+        using var parsed = JsonDocument.Parse(applied);
+
+        Assert.True(guide.ShowsCommandKey);
+        Assert.Equal("Replace the command and save", guide.PasteTitle);
+        AssertStatusLine(parsed.RootElement, Command);
+        AssertSingleStatusLine(parsed.RootElement);
+        Assert.Equal("dark", parsed.RootElement.GetProperty("theme").GetString());
+    }
+
+    [Fact]
+    public void OtherStatusLineGetsTheBareCommandAndExistingScriptHint()
+    {
+        var guide = CreateGuide(ClaudeCodeSettingsState.OtherStatusLine);
 
         Assert.Equal(Command, guide.CopyText);
+        Assert.Equal("Add to your status line script", guide.PasteTitle);
+        Assert.True(guide.UsesStatusLineScript);
         Assert.False(guide.PastesInsideBraces);
+        Assert.False(guide.ShowsCommandKey);
         Assert.Equal(ClaudeCodeSetupStepState.Current, guide.MarkCopied().UseStep);
+    }
+
+    [Fact]
+    public void UnreadableGetsTheBareCommandAndTheUserChecksTheFile()
+    {
+        var guide = CreateGuide(ClaudeCodeSettingsState.Unreadable);
+
+        Assert.Equal(Command, guide.CopyText);
+        Assert.Equal("Check settings.json yourself", guide.PasteTitle);
+        Assert.False(guide.UsesStatusLineScript);
+        Assert.Equal(ClaudeCodeSetupStepState.Current, guide.CopyStep);
     }
 
     [Fact]
     public void ChangingTheTextRequiresCopyingAgainButKeepsTheReceipt()
     {
-        var copied = CreateGuide()
+        var copied = CreateGuide(ClaudeCodeSettingsState.NoStatusLine)
             .MarkCopied()
             .MarkOpened()
             .WithReceipt(PassiveReceiptStatus.Conflict);
 
-        Assert.Same(copied, copied.WithStatusLine(false));
-        var changed = copied.WithStatusLine(true);
+        Assert.Same(copied, copied.WithSettingsState(ClaudeCodeSettingsState.NoStatusLine));
+        var changed = copied.WithSettingsState(ClaudeCodeSettingsState.OldCommand);
         Assert.Equal(ClaudeCodeSetupStepState.Current, changed.CopyStep);
+        Assert.False(changed.IsCopied);
         Assert.False(changed.IsOpened);
         Assert.Equal(PassiveReceiptStatus.Conflict, changed.Receipt);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AFileThatChangedNeedsTheOtherTextCopied(bool wasEmpty)
+    [Fact]
+    public void TheSameBareCommandKeepsClicksAcrossUnreadableAndScriptStates()
     {
-        var copied = CreateGuide(wasEmpty).MarkCopied();
+        var copied = CreateGuide(ClaudeCodeSettingsState.OtherStatusLine)
+            .MarkCopied()
+            .MarkOpened();
 
-        Assert.Same(copied, copied.WithSettingsFile(wasEmpty));
-        var changed = copied.WithSettingsFile(!wasEmpty);
-        Assert.False(changed.IsCopied);
-        Assert.Equal(wasEmpty, changed.PastesInsideBraces);
-        Assert.NotEqual(copied.CopyText, changed.CopyText);
-        Assert.NotEqual(copied.PasteTitle, changed.PasteTitle);
-        Assert.True(copied.WithStatusLine(true).MarkCopied().WithSettingsFile(!wasEmpty).IsCopied);
+        var changed = copied.WithSettingsState(ClaudeCodeSettingsState.Unreadable);
+
+        Assert.True(changed.IsCopied);
+        Assert.True(changed.IsOpened);
+        Assert.Equal(Command, changed.CopyText);
     }
 
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void TextSelectedByHandIsAlsoOutdatedOnlyWhenItChanged(bool wasEmpty)
+    [Fact]
+    public void SampleAppliesFileStateAndKeepsPriorStateWhenReceived()
     {
-        var notMarkedCopied = CreateGuide(wasEmpty);
-        var script = notMarkedCopied.WithStatusLine(true);
+        var guide = CreateGuide(ClaudeCodeSettingsState.NoStatusLine)
+            .WithSample(new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.OldCommand));
+        Assert.Equal(ClaudeCodeSettingsState.OldCommand, guide.SettingsState);
 
-        Assert.NotEqual(notMarkedCopied.CopyText, notMarkedCopied.WithSettingsFile(!wasEmpty).CopyText);
-        Assert.Equal(notMarkedCopied.CopyText, notMarkedCopied.WithSettingsFile(wasEmpty).CopyText);
-        Assert.Equal(script.CopyText, script.WithSettingsFile(!wasEmpty).CopyText);
+        var received = guide.WithSample(new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, null));
+        Assert.True(received.IsConnected);
+        Assert.Equal(ClaudeCodeSettingsState.OldCommand, received.SettingsState);
     }
 
     [Fact]
     public void UnavailableSetupOffersNothingToCopyOrOpen()
     {
-        var guide = new ClaudeCodeSetupGuide(
-            ClaudeCodeSetupPresentation.HelperMissing,
-            isSettingsFileEmpty: true);
+        var guide = new ClaudeCodeSetupGuide(ClaudeCodeSetupPresentation.HelperMissing);
 
         Assert.Equal(string.Empty, guide.CopyText);
+        Assert.False(guide.CanCopy);
         Assert.Same(guide, guide.MarkCopied());
         Assert.Same(guide, guide.MarkOpened());
+        Assert.Equal(ClaudeCodeSetupStepState.Pending, guide.CopyStep);
     }
 
-    private static void AssertStatusLine(JsonElement root)
+    private const string EntryWithoutComma =
+        "  \"statusLine\": {\n" +
+        "    \"type\": \"command\",\n" +
+        "    \"command\": \"powershell -NoProfile -Command \\\"& 'C:/My Tools/helper.exe' --capture " +
+        "11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\\\"\"\n" +
+        "  }";
+
+    private static void AssertStatusLine(JsonElement root, string command)
     {
         var statusLine = root.GetProperty("statusLine");
         Assert.Equal("command", statusLine.GetProperty("type").GetString());
-        Assert.Equal(Command, statusLine.GetProperty("command").GetString());
+        Assert.Equal(command, statusLine.GetProperty("command").GetString());
     }
+
+    private static void AssertSingleStatusLine(JsonElement root) =>
+        Assert.Equal(1, root.EnumerateObject().Count(property => property.Name == "statusLine"));
 
     private static void AssertSteps(
         ClaudeCodeSetupGuide guide,
@@ -154,13 +326,15 @@ public sealed class ClaudeCodeSetupGuideTests
         Assert.Equal(use, guide.UseStep);
     }
 
-    private static ClaudeCodeSetupGuide CreateGuide(bool isSettingsFileEmpty = false) =>
+    private static ClaudeCodeSetupGuide CreateGuide(
+        ClaudeCodeSettingsState? state = null,
+        bool hasSettingsFolder = true) =>
         new(
             ClaudeCodeSetupPresentation.Unavailable with
             {
                 IsAvailable = true,
                 Command = Command,
-                SettingsPath = @"C:\Synthetic\settings.json",
+                SettingsPath = hasSettingsFolder ? @"C:\Synthetic\settings.json" : "settings.json",
             },
-            isSettingsFileEmpty);
+            state);
 }

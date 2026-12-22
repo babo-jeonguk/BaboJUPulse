@@ -4,9 +4,10 @@ namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
 /// <summary>
 /// The provider-local Claude Code context policy. It treats the selected configuration
-/// directory as a user-declared local routing and collision boundary. It never reads the
-/// directory contents, settings, credentials, or authentication state and never performs
-/// a provider request.
+/// directory as a user-declared local routing and collision boundary. Enrollment and
+/// refresh read only directory identity, never its contents, settings, credentials, or
+/// authentication state, and never perform a provider request. The setup view separately
+/// checks only `statusLine` in its settings file while setup is open.
 /// </summary>
 internal static class ClaudeCodeContextPolicy
 {

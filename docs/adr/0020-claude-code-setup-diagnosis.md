@@ -1,0 +1,88 @@
+# ADR-0020: Claude Code setup diagnosis
+
+- **Status:** Accepted
+- **Date:** 2026-12-23
+- **Deciders:** Maintainer
+- **Amends:** [ADR-0018](0018-bundled-claude-code-helper-and-setup-receipt.md) in part: the app may read the user-level `statusLine` while setup is open.
+- **Related:** [ADR-0009](0009-claude-code-passive-capture.md), [ADR-0013](0013-claude-code-independent-capture-contexts.md)
+
+## Context
+
+[ADR-0018](0018-bundled-claude-code-helper-and-setup-receipt.md) shows setup steps and a receipt check, but the screen can stay at `Waiting` without saying why. A saved command from an earlier enrollment is ignored by the helper. A saved command that Windows Claude Code has not run yet looks the same. Claude Code inside WSL uses another configuration folder. These cases need different next steps.
+
+The maintainer decided to show the exact current situation, for the user's convenience, without adding explanatory prose. The screen keeps teaching through placement, size, and color. An exact answer needs one change to ADR-0018: while the setup screen is open, the app reads the user-level `statusLine` of the declared configuration folder. It never writes the file.
+
+## Decision
+
+### Setup diagnosis
+
+While the Claude Code setup steps are visible, `ClaudeCodeSetupWatch` runs one non-overlapping loop about every two seconds, off the UI thread. Each tick reads the account's own setup receipt. Only when the receipt is not `Received` does it inspect the declared folder's `settings.json`. It reports one immutable sample. It ends at the first receipt or on Stop. Two consecutive equal samples are not announced again.
+
+The inspector reads only the top-level `statusLine` member. It refuses a directory or a reparse point. It opens one handle with read access and read/write/delete sharing, reads at most 256 KiB plus one byte, accepts one UTF-8 byte order mark, and rejects invalid UTF-8, other encodings, comments, trailing commas, trailing data, a root that is not an object, nesting deeper than 64, duplicate `statusLine` names including escaped spellings, duplicate or non-string `command`, and a present `type` other than `"command"`. Unrelated duplicate names are ignored. Unrelated values are skipped and never materialized as strings.
+
+The result is one closed state: `NoFile`, `NoStatusLine`, `EmptyObject`, `CurrentCommand`, `OldCommand`, `OtherStatusLine`, `Invalid`, or `Unreadable`. Only that state leaves the inspector. A missing file in an existing folder or an empty or whitespace-only file is `NoFile`. A missing folder, a link, a directory, an oversized file, and I/O, sharing, or access failures are `Unreadable`.
+
+A separate pure matcher classifies the decoded command. `CurrentCommand` means the decoded command equals the setup command, or names the same helper path with folded separators and case-insensitive comparison and the same two GUIDs in a form the app itself generates: the plain path form or the `powershell -NoProfile -Command "& '...' ..."` form. `OldCommand` means the whole command is a single invocation of a file named exactly `BaboJUPulse.ClaudeCode.StatusLine.exe` with `--capture` and `--context` GUIDs, but another enrollment, path, or quoting/backslash spelling. Wrappers, pipelines, operators, extra tokens, and scripts are `OtherStatusLine`. The matcher never opens or stats a path found in the file.
+
+A tick that turns a previously valid state into `Invalid`, `NoFile`, or `Unreadable` waits for the same result on the next tick before showing it, because editors can write a file in two steps. A received receipt always wins over the file state. The setup screen shows these pill labels and tones:
+
+| State | Label | Tone |
+| --- | --- | --- |
+| Before the first check | `Checking` | Neutral |
+| No file, no `statusLine`, or empty object | `Not saved yet` | Neutral |
+| Old command or another helper path | `Old command` | Caution |
+| Another `statusLine` | `Other status line in use` | Caution |
+| Not a JSON object or ambiguous `statusLine` | `Fix settings.json` | Critical |
+| File cannot be read | `Can't read settings.json` | Caution |
+| This enrollment's command | `Saved. Run Claude Code` | Accent |
+| First data received | `Connected` | Healthy |
+| Existing conflict or unreadable capture | Unchanged | Unchanged |
+
+An account without a declared configuration folder keeps the manual setup path with `Waiting`.
+
+The copy text and paste title follow the state. `NoFile` copies a complete document. `EmptyObject` copies one entry without a trailing comma to paste between `{` and `}`. `NoStatusLine` copies one entry with a trailing comma to paste after the first `{`. `OldCommand` copies the forwarding command as one JSON string literal, shown after `"command":`, to replace the old value. `OtherStatusLine` copies the bare command for the user's own wrapper and keeps the existing script hint. `Invalid` offers nothing to copy and points at the file. `Unreadable` copies the bare command and tells the user to check the file. `CurrentCommand` marks copy and paste done without a click and makes use current. The `Already have a statusLine` checkbox is removed. The last step says to run Claude Code in Windows, not WSL. Only one primary button is shown, and Open file is primary for `Invalid`.
+
+An explicit Copy or Open file inspects the file again off the UI thread first. If the text to paste changed, the screen shows the new text and does not copy or open, and says `The file changed. Copy the new text.` Open file remains allowed for the other states. A late result after Clear, a new Render, or an account switch is ignored using a session token checked on the dispatcher.
+
+### Reopening setup
+
+An enabled Claude Code **Account** that has never received data shows `Not connected` in the **Tray Popup** and offers `Finish setup`. It opens the same setup screen for that **Account** with the same command. It does not enroll the account again, refresh quota, change configuration, or change settings.
+
+## Privacy contract
+
+Only the closed state leaves the inspector. File content, the found command, its identifiers, and its path are never shown, stored, logged, or put into an exception message. A path found in the file is never opened or stat-ed. The file is read only while the setup screen is open. Enrollment and the regular quota refresh do not read it. The app does not write settings, create files or directories, run the helper, run a script named in the file, contact a provider, or follow links. A project, managed, or WSL configuration is not scanned. Copy and Open file remain explicit clicks, and copying is not proof that the user saved anything.
+
+## Alternatives considered
+
+- **Keep `Waiting` and add more help text.** Rejected. It still does not distinguish an old command, an unsaved command, another status line, and a broken file.
+- **Have the helper report setup telemetry.** Rejected. The helper runs only after Claude Code invokes the status line, so it cannot explain why the command is missing, old, or replaced. It also adds state and crosses the privacy boundary for a setup-only question.
+- **Watch every Claude folder.** Rejected. The account declares one folder. Reading other folders would widen the privacy scope and guess another account's configuration.
+- **Write `settings.json` for the user.** Rejected, for the reasons in ADR-0009. The user keeps control of the file and can review the paste.
+- **Scan WSL configuration folders.** Rejected. WSL is out of scope. The screen instead tells the user to run Claude Code in Windows.
+
+## Consequences
+
+### Positive
+
+- The screen names the exact situation and the next action in a few words.
+- Copy and paste text fits the file, including replacing an old command with one JSON string literal.
+- Received data still wins, and the setup view never writes or executes anything.
+
+### Negative
+
+- While setup is open, the app reads a bounded part of one file it previously did not read.
+- A two-step editor write can delay a failure label by one check interval.
+- The state can change again after the last check; the screen still describes only what the file said at that check.
+
+### Risks and limits
+
+- A project or managed status line can still suppress the user command. Setup does not inspect those layers.
+- An unreadable or partly written file can stay unknown for one tick because of the two-step confirmation.
+- A file larger than 256 KiB is treated as `Unreadable` rather than parsed partially.
+- Windows runtime behavior, including Notepad save timing, real file sharing, and screen-reader announcements, needs manual acceptance.
+
+## References
+
+- [Issue #113](https://github.com/babo-jeonguk/BaboJUPulse/issues/113)
+- [ADR-0009](0009-claude-code-passive-capture.md), [ADR-0013](0013-claude-code-independent-capture-contexts.md), and [ADR-0018](0018-bundled-claude-code-helper-and-setup-receipt.md)
+- [Claude Code status line](../claude-code-statusline.md) and [Architecture](../architecture.md)

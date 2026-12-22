@@ -7,8 +7,9 @@ namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 /// explicit configuration-directory declaration, generation marker, snapshot reader,
 /// consent gate, and cleanup capability. Shared account code sees only the provider
 /// composition contract. A configuration directory is a user-declared local routing and
-/// collision boundary; it is not a verified subscription identity and its contents are
-/// never read.
+/// collision boundary; it is not a verified subscription identity. Enrollment and refresh
+/// do not read its contents; the setup view checks only `statusLine` in its settings file
+/// while setup is open.
 /// </summary>
 public sealed class ClaudeCodeProviderComposition :
     IProviderLocalStateEnrollment,

@@ -109,7 +109,7 @@ An Antigravity **Account** context whose values come from the current Windows CL
 _Avoid_: verified account, current user account, CLI identity
 
 **Declared Configuration Context**:
-An existing local directory that the user explicitly names for one Claude Code **Account** and uses as that Account's `CLAUDE_CONFIG_DIR`. BaboJUPulse uses it only as a routing declaration and collision guard: it does not read the directory's settings, credentials, or contents, and the directory does not prove a distinct login or subscription.
+An existing local directory that the user explicitly names for one Claude Code **Account** and uses as that Account's `CLAUDE_CONFIG_DIR`. BaboJUPulse uses it as a routing declaration and collision guard. Enrollment and refresh do not read the directory's settings, credentials, or contents. While the setup screen is open, a bounded read-only setup check may inspect only the top-level `statusLine` in that directory's `settings.json` and never writes the file. The directory does not prove a distinct login or subscription.
 _Avoid_: verified profile, account directory identity, login proof
 
 **Quota**:

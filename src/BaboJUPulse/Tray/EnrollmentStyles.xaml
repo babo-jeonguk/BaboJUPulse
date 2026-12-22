@@ -576,11 +576,17 @@
     <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
     <Setter Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
     <Style.Triggers>
-      <DataTrigger Binding="{Binding IsConnected}" Value="True">
-        <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
+      <DataTrigger Binding="{Binding PillTone}" Value="Caution">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
       </DataTrigger>
-      <DataTrigger Binding="{Binding HasReceiptProblem}" Value="True">
+      <DataTrigger Binding="{Binding PillTone}" Value="Critical">
         <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Accent">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Healthy">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
       </DataTrigger>
     </Style.Triggers>
   </Style>
@@ -592,11 +598,17 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Fill" Value="{DynamicResource Brush.Text.Tertiary}" />
     <Style.Triggers>
-      <DataTrigger Binding="{Binding IsConnected}" Value="True">
-        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
+      <DataTrigger Binding="{Binding PillTone}" Value="Caution">
+        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
       </DataTrigger>
-      <DataTrigger Binding="{Binding HasReceiptProblem}" Value="True">
+      <DataTrigger Binding="{Binding PillTone}" Value="Critical">
         <Setter Property="Fill" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Accent">
+        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Healthy">
+        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
       </DataTrigger>
     </Style.Triggers>
   </Style>
@@ -606,11 +618,17 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
     <Style.Triggers>
-      <DataTrigger Binding="{Binding IsConnected}" Value="True">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
+      <DataTrigger Binding="{Binding PillTone}" Value="Caution">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
       </DataTrigger>
-      <DataTrigger Binding="{Binding HasReceiptProblem}" Value="True">
+      <DataTrigger Binding="{Binding PillTone}" Value="Critical">
         <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Accent">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Healthy">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
       </DataTrigger>
     </Style.Triggers>
   </Style>

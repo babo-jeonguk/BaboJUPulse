@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Markup;
+using System.Windows.Media;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Tray;
 
@@ -15,6 +17,13 @@ namespace BaboJUPulse;
 /// </summary>
 internal static class AppStartup
 {
+    /// <summary>
+    /// Requests software rendering for every WPF surface in the process. Must run before
+    /// the first surface is created; individual windows set no render mode.
+    /// </summary>
+    internal static void RequestSoftwareRendering() =>
+        RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+
     internal static void Run(Action start, Action fail)
     {
         ArgumentNullException.ThrowIfNull(start);

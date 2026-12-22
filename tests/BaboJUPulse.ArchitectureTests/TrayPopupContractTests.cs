@@ -709,7 +709,7 @@ public sealed class TrayPopupContractTests
     }
 
     [Fact]
-    public void PopupLimitsSoftwareRenderingToItselfDuringSourceInitialization()
+    public void PopupAppliesNativeToolWindowStyleBeforeThemeAttachment()
     {
         var source = TrackedFiles.ReadText(CodePath);
         var compact = Compact(source);
@@ -733,24 +733,12 @@ public sealed class TrayPopupContractTests
         var guardIndex = styling.IndexOf(
             "if(handle==IntPtr.Zero){return;}",
             StringComparison.Ordinal);
-        var targetIndex = styling.IndexOf(
-            "if(HwndSource.FromHwnd(handle)?.CompositionTargetisHwndTargettarget)",
-            StringComparison.Ordinal);
-        var renderModeIndex = styling.IndexOf(
-            "target.RenderMode=RenderMode.SoftwareOnly;",
-            StringComparison.Ordinal);
         var nativeStyleIndex = styling.IndexOf(
             "NativeMethods.GetWindowLongPtr(",
             StringComparison.Ordinal);
         Assert.True(handleIndex >= 0, "Popup styling must read the existing popup HWND.");
         Assert.True(guardIndex > handleIndex, "Popup styling must guard a missing HWND.");
-        Assert.True(targetIndex > guardIndex, "Software rendering must resolve the composition target after the handle guard.");
-        Assert.True(renderModeIndex > targetIndex, "Software rendering must be assigned to the popup target.");
-        Assert.True(nativeStyleIndex > renderModeIndex, "Software rendering must precede native tool window styling.");
-
-        Assert.DoesNotContain("ProcessRenderMode", compact, StringComparison.Ordinal);
-        Assert.DoesNotContain("RenderOptions", compact, StringComparison.Ordinal);
-        Assert.Equal(1, compact.Split("RenderMode=", StringSplitOptions.None).Length - 1);
+        Assert.True(nativeStyleIndex > guardIndex, "Native tool window styling must follow the handle guard.");
     }
 
     [Fact]

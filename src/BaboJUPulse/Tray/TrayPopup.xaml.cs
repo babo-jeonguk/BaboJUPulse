@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Threading;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
@@ -288,11 +287,6 @@ internal static class TrayPopupWindowStyle
         if (handle == IntPtr.Zero)
         {
             return;
-        }
-
-        if (HwndSource.FromHwnd(handle)?.CompositionTarget is HwndTarget target)
-        {
-            target.RenderMode = RenderMode.SoftwareOnly;
         }
 
         var currentStyle = IntPtr.Size == 8

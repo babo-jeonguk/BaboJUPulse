@@ -32,6 +32,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        AppStartup.RequestSoftwareRendering();
         base.OnStartup(e);
         AppStartup.Run(Start, FailStartup);
     }

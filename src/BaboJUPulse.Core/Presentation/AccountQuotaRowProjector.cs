@@ -23,20 +23,23 @@ internal sealed record AccountQuotaRowProjection(
     bool ShowTwinMeters,
     AccountQuotaMeterSlot Primary,
     AccountQuotaMeterSlot Secondary,
+    MonthlyQuotaMeter? MonthlyQuota,
     string Plan,
     string ContextNote,
     string WindowsText,
     string LastSyncText);
 
 /// <summary>
-/// Projects one account state into the compact twin-window row model and per-row
-/// capability flags without assuming provider-specific window keys.
+/// Projects one account state into compact quota windows and per-row capability flags.
 /// </summary>
 internal static class AccountQuotaRowProjector
 {
     private const string EmptySlotText = "—";
     private const string PrimaryDefaultLabel = "5h";
     private const string SecondaryDefaultLabel = "7d";
+    private const string MonthlyLabel = "1mo";
+    private const string MonthlyWindowKey = "monthly";
+    private static readonly ProviderId OpenCodeGo = new("opencode-go");
 
     internal static AccountQuotaRowProjection Project(
         QuotaAccountState state,
@@ -47,8 +50,13 @@ internal static class AccountQuotaRowProjector
 
         var authorizationKind = state.Account.AuthorizationKind;
         var isManual = state.RequiresManualRefreshConfirmation;
-        var meters = ProjectMeters(state, isEnabled, now);
         var observation = state.Observation;
+        var allowMeters = QuotaPresentationPolicy.CanShowCurrentMeters(state, isEnabled);
+        var windows = observation?.Windows ?? [];
+        var percentWindows = SelectPercentWindows(windows);
+        var meters = state.Account.ProviderId == OpenCodeGo
+            ? ProjectOpenCodeGoMeters(percentWindows, allowMeters, now)
+            : ProjectMeters(percentWindows, allowMeters, now);
         return new AccountQuotaRowProjection(
             ProviderDisplayName.Format(state.Account.ProviderId),
             ProviderDisplayName.FormatCompact(state.Account.ProviderId),
@@ -63,43 +71,61 @@ internal static class AccountQuotaRowProjector
             meters.ShowTwinMeters,
             meters.Primary,
             meters.Secondary,
+            meters.MonthlyQuota,
             observation?.PlanLabel ?? string.Empty,
             ProjectContextNote(authorizationKind, isManual),
-            ProjectWindowsText(observation, now),
+            ProjectWindowsText(windows, meters.MonthlyQuota, allowMeters, now),
             ProjectLastSyncText(observation));
     }
 
     private static AccountQuotaMeterProjection ProjectMeters(
-        QuotaAccountState state,
-        bool isEnabled,
+        List<QuotaWindow> percentWindows,
+        bool allowMeters,
         DateTimeOffset now)
     {
-        var observation = state.Observation;
-        if (observation is null)
-        {
-            return EmptyMeters(showTwinMeters: false);
-        }
-
-        var percentWindows = SelectPercentWindows(observation.Windows);
-        if (percentWindows.Count == 0)
-        {
-            return EmptyMeters(showTwinMeters: false);
-        }
-
-        var allowMeters = QuotaPresentationPolicy.CanShowCurrentMeters(state, isEnabled);
         var selection = SelectWindows(percentWindows);
-        var primary = FormatSlot(selection.Primary, PrimaryDefaultLabel, allowMeters, now);
-        var secondary = FormatSlot(selection.Secondary, SecondaryDefaultLabel, allowMeters, now);
+        var primary = FormatSlot(
+            selection.Primary, FormatWindowLabel(selection.Primary, PrimaryDefaultLabel), allowMeters, now);
+        var secondary = FormatSlot(
+            selection.Secondary, FormatWindowLabel(selection.Secondary, SecondaryDefaultLabel), allowMeters, now);
         var hasCurrentWindow = allowMeters &&
             percentWindows.Any(window => !IsExpired(window, now));
-        return new AccountQuotaMeterProjection(hasCurrentWindow, primary, secondary);
+        return new AccountQuotaMeterProjection(hasCurrentWindow, primary, secondary, MonthlyQuota: null);
     }
 
-    private static AccountQuotaMeterProjection EmptyMeters(bool showTwinMeters) =>
-        new(
-            showTwinMeters,
-            new AccountQuotaMeterSlot(PrimaryDefaultLabel, null, EmptySlotText, PresentationTone.Stale),
-            new AccountQuotaMeterSlot(SecondaryDefaultLabel, null, EmptySlotText, PresentationTone.Stale));
+    private static AccountQuotaMeterProjection ProjectOpenCodeGoMeters(
+        List<QuotaWindow> windows,
+        bool allowMeters,
+        DateTimeOffset now)
+    {
+        var primary = FormatSlot(
+            windows.Find(window => window.Key == "rolling"), PrimaryDefaultLabel, allowMeters, now);
+        var secondary = FormatSlot(
+            windows.Find(window => window.Key == "weekly"), SecondaryDefaultLabel, allowMeters, now);
+        var monthly = FormatMonthlySlot(windows.Find(window => window.Key == MonthlyWindowKey), allowMeters, now);
+        var hasCurrentWindow = primary.UsedPercent.HasValue || secondary.UsedPercent.HasValue || monthly.HasMeter;
+        return new AccountQuotaMeterProjection(hasCurrentWindow, primary, secondary, monthly);
+    }
+
+    private static MonthlyQuotaMeter FormatMonthlySlot(QuotaWindow? window, bool allowMeters, DateTimeOffset now)
+    {
+        if (!allowMeters || window is null)
+        {
+            return new MonthlyQuotaMeter(
+                MonthlyLabel, null, EmptySlotText, PresentationTone.Stale, "Monthly quota unavailable. Reset time unavailable");
+        }
+
+        var view = QuotaWindowView.From(window, now);
+        if (view.MeterPercent is not double remaining)
+        {
+            return new MonthlyQuotaMeter(
+                MonthlyLabel, null, "Expired", PresentationTone.Stale, $"Monthly quota expired. {view.ResetText}");
+        }
+
+        var used = FormatSlot(window, MonthlyLabel, allowMeters: true, now);
+        var detail = string.Create(CultureInfo.CurrentCulture, $"Monthly quota: {remaining:0.#}% left · {view.ResetText}");
+        return new MonthlyQuotaMeter(used.Label, used.UsedPercent, used.PercentText, used.Tone, detail);
+    }
 
     private static List<QuotaWindow> SelectPercentWindows(IReadOnlyList<QuotaWindow> windows)
     {
@@ -206,16 +232,15 @@ internal static class AccountQuotaRowProjector
 
     private static AccountQuotaMeterSlot FormatSlot(
         QuotaWindow? window,
-        string defaultLabel,
+        string label,
         bool allowMeters,
         DateTimeOffset now)
     {
         if (window is null)
         {
-            return new AccountQuotaMeterSlot(defaultLabel, null, EmptySlotText, PresentationTone.Stale);
+            return new AccountQuotaMeterSlot(label, null, EmptySlotText, PresentationTone.Stale);
         }
 
-        var label = FormatWindowLabel(window, defaultLabel);
         if (IsExpired(window, now))
         {
             return new AccountQuotaMeterSlot(label, null, "Expired", PresentationTone.Stale);
@@ -238,8 +263,13 @@ internal static class AccountQuotaRowProjector
             UsageColorScale.GetTone(normalized));
     }
 
-    private static string FormatWindowLabel(QuotaWindow window, string fallback)
+    private static string FormatWindowLabel(QuotaWindow? window, string fallback)
     {
+        if (window is null)
+        {
+            return fallback;
+        }
+
         if (window.Duration is { } duration)
         {
             if (duration <= TimeSpan.FromHours(24) &&
@@ -282,18 +312,29 @@ internal static class AccountQuotaRowProjector
             : string.Empty;
     }
 
-    private static string ProjectWindowsText(QuotaObservation? observation, DateTimeOffset now)
+    private static string ProjectWindowsText(
+        IReadOnlyList<QuotaWindow> windows,
+        MonthlyQuotaMeter? monthly,
+        bool allowMeters,
+        DateTimeOffset now)
     {
-        if (observation is null || observation.Windows.Count == 0)
+        var lines = new List<string>(windows.Count + 1);
+        foreach (var window in windows)
         {
-            return string.Empty;
+            if (monthly is not null && window.Key == MonthlyWindowKey)
+            {
+                continue;
+            }
+
+            var view = QuotaWindowView.From(window, now);
+            lines.Add(monthly is not null && !allowMeters
+                ? $"{view.Label}: Unavailable"
+                : $"{view.Label}: {view.ValueText} · {view.ResetText}");
         }
 
-        var lines = new List<string>(observation.Windows.Count);
-        foreach (var window in observation.Windows)
+        if (monthly is not null)
         {
-            var view = QuotaWindowView.From(window, now);
-            lines.Add($"{view.Label}: {view.ValueText} · {view.ResetText}");
+            lines.Add(monthly.DetailText);
         }
 
         return string.Join("\n", lines);
@@ -307,7 +348,8 @@ internal static class AccountQuotaRowProjector
     private sealed record AccountQuotaMeterProjection(
         bool ShowTwinMeters,
         AccountQuotaMeterSlot Primary,
-        AccountQuotaMeterSlot Secondary);
+        AccountQuotaMeterSlot Secondary,
+        MonthlyQuotaMeter? MonthlyQuota);
 
     private sealed record WindowSelection(QuotaWindow? Primary, QuotaWindow? Secondary);
 }

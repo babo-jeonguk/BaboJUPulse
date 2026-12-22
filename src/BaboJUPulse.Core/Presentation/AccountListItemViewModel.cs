@@ -33,6 +33,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     private double? _secondaryUsedPercent;
     private string _secondaryPercentText = "—";
     private PresentationTone _secondaryTone = PresentationTone.Stale;
+    private MonthlyQuotaMeter? _monthlyQuota;
     private string _plan = string.Empty;
     private string _contextNote = string.Empty;
     private string _windowsText = string.Empty;
@@ -196,6 +197,23 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         private set => SetField(ref _secondaryTone, value);
     }
 
+    public MonthlyQuotaMeter? MonthlyQuota
+    {
+        get => _monthlyQuota;
+        private set
+        {
+            if (SetField(ref _monthlyQuota, value))
+            {
+                RaisePropertyChanged(nameof(ShowMonthlyQuota));
+                RaisePropertyChanged(nameof(AccessibleHelpText));
+            }
+        }
+    }
+
+    public bool ShowMonthlyQuota => MonthlyQuota is not null;
+
+    public string AccessibleHelpText => MonthlyQuota?.DetailText ?? string.Empty;
+
     public string TooltipText
     {
         get
@@ -247,6 +265,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         _contextNote = projection.ContextNote;
         _windowsText = projection.WindowsText;
         _lastSyncText = projection.LastSyncText;
+        MonthlyQuota = projection.MonthlyQuota;
         RefreshDisplayAlias();
     }
 

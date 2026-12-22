@@ -252,6 +252,7 @@ public sealed class AccountQuotaRowTests
     [InlineData(false, QuotaFailureKind.BindingUnavailable, QuotaRefreshStatus.BindingUnavailable, "Binding unavailable")]
     [InlineData(false, QuotaFailureKind.AuthRequired, QuotaRefreshStatus.AuthRequired, "Sign-in required")]
     [InlineData(false, QuotaFailureKind.Transient, QuotaRefreshStatus.TransientFailure, "Retrying")]
+    [InlineData(false, QuotaFailureKind.Malformed, QuotaRefreshStatus.Malformed, "Malformed")]
     public void DisabledStaleAndOtherFailuresKeepPriorityOverNotConnected(
         bool withObservation,
         QuotaFailureKind? failureKind,

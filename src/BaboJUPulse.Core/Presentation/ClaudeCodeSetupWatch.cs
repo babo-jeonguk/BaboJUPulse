@@ -76,7 +76,7 @@ public sealed class ClaudeCodeSetupWatch
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ClaudeCodeSetupSample? reported = null;
-        ClaudeCodeSetupSample? pending = null;
+        ClaudeCodeSettingsState? pendingFailure = null;
         try
         {
             while (true)
@@ -96,32 +96,51 @@ public sealed class ClaudeCodeSetupWatch
                     return;
                 }
 
-                if (tick.Sample is { } sample)
+                if (tick.Sample is not { } sample)
                 {
-                    if (NeedsConfirmation(reported, sample))
+                    pendingFailure = null;
+                }
+                else if (sample.Receipt == PassiveReceiptStatus.Received)
+                {
+                    report(tick.Start, sample);
+                    return;
+                }
+                else if (!IsFailureState(sample.SettingsState))
+                {
+                    pendingFailure = null;
+                    report(tick.Start, sample);
+                    reported = sample;
+                }
+                else if (pendingFailure is not null)
+                {
+                    // Two consecutive failure ticks confirm the latest file state.
+                    pendingFailure = null;
+                    report(tick.Start, sample);
+                    reported = sample;
+                }
+                else if (reported is { SettingsState: { } confirmedState } &&
+                    IsConfirmedState(confirmedState))
+                {
+                    pendingFailure = sample.SettingsState;
+                    if (sample.Receipt is PassiveReceiptStatus.Conflict or PassiveReceiptStatus.Unavailable)
                     {
-                        if (pending == sample)
-                        {
-                            report(tick.Start, sample);
-                            reported = sample;
-                            pending = null;
-                        }
-                        else
-                        {
-                            pending = sample;
-                        }
+                        var receiptSample = sample with { SettingsState = confirmedState };
+                        report(tick.Start, receiptSample);
+                        reported = receiptSample;
                     }
-                    else
-                    {
-                        pending = null;
-                        report(tick.Start, sample);
-                        reported = sample;
-                    }
-
-                    if (sample.Receipt == PassiveReceiptStatus.Received)
-                    {
-                        return;
-                    }
+                }
+                else if (reported?.SettingsState is null &&
+                    sample.Receipt is PassiveReceiptStatus.Conflict or PassiveReceiptStatus.Unavailable)
+                {
+                    pendingFailure = sample.SettingsState;
+                    var receiptSample = sample with { SettingsState = null };
+                    report(tick.Start, receiptSample);
+                    reported = receiptSample;
+                }
+                else
+                {
+                    report(tick.Start, sample);
+                    reported = sample;
                 }
 
                 await Task.Delay(Interval, timeProvider, cancellationToken).ConfigureAwait(false);
@@ -194,11 +213,8 @@ public sealed class ClaudeCodeSetupWatch
         }
     }
 
-    private static bool NeedsConfirmation(
-        ClaudeCodeSetupSample? reported,
-        ClaudeCodeSetupSample sample) =>
-        IsConfirmedState(reported?.SettingsState) &&
-        sample.SettingsState is ClaudeCodeSettingsState.Invalid
+    private static bool IsFailureState(ClaudeCodeSettingsState? state) =>
+        state is ClaudeCodeSettingsState.Invalid
             or ClaudeCodeSettingsState.NoFile
             or ClaudeCodeSettingsState.Unreadable;
 

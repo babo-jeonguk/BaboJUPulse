@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.ClaudeCode;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -58,6 +59,22 @@ public sealed class ClaudeCodeProviderTests
 
         Assert.False(result.IsSuccess);
         Assert.Equal(QuotaFailureKind.NotAvailable, result.Failure?.Kind);
+    }
+
+    [Fact]
+    public async Task MissingMarkerIsMalformedInsteadOfNoData()
+    {
+        using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
+        await context.WriteAsync("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":25}}}""");
+        var paths = ClaudeCodeCapturePaths.Create(context.Root, context.Generation);
+        File.Delete(paths.MarkerPath);
+
+        var result = await context.CreateProvider().ReadQuotaAsync(
+            context.Configuration.CreateQuotaAccount(),
+            CancellationToken.None);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(QuotaFailureKind.Malformed, result.Failure?.Kind);
     }
 
     [Fact]

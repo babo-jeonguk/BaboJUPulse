@@ -31,6 +31,34 @@ public sealed class ClaudeCodeSetupSessionTests
     }
 
     [Fact]
+    public void ReceiptOnlySampleDoesNotMakeAnOlderOpenClickSeemCurrent()
+    {
+        var session = CreateSession();
+        var initialStart = session.BeginInspection();
+        _ = session.ApplySample(
+            initialStart,
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.OldCommand));
+        _ = session.MarkCopied();
+        var clickGuide = session.Guide;
+        Assert.True(clickGuide.IsCopied);
+
+        var clickStart = session.BeginInspection();
+        var receivedStart = session.BeginInspection();
+        var received = session.ApplySample(
+            receivedStart,
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, SettingsState: null));
+        var click = session.ApplyInspection(clickStart, clickGuide, ClaudeCodeSettingsState.NoStatusLine);
+
+        Assert.True(received.Accepted);
+        Assert.True(received.Changed);
+        Assert.True(click.Accepted);
+        Assert.Equal(ClaudeCodeSetupReinspectionOutcome.TextChanged, click.Outcome);
+        Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
+        Assert.True(session.Guide.IsConnected);
+        Assert.Equal("Connected", session.Guide.ReceiptText);
+    }
+
+    [Fact]
     public void OlderClickAfterNewerSampleContinuesWithProceedOutcome()
     {
         var session = CreateSession();

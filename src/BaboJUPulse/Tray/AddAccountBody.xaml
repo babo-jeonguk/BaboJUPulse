@@ -103,6 +103,28 @@
             <TextBlock Text="Copy this"
                        Style="{StaticResource EnrollmentStepTitle}"
                        AutomationProperties.ItemStatus="{Binding CopyStep}" />
+            <StackPanel x:Name="SetupLayoutChoicePanel"
+                        Orientation="Horizontal"
+                        Margin="0,0,0,4"
+                        Visibility="{Binding HasLayoutChoice, Converter={StaticResource BooleanToVisibilityConverter}}">
+              <RadioButton x:Name="SetupLayoutEmptyFileRadio"
+                           Style="{StaticResource EnrollmentRadioButton}"
+                           GroupName="ClaudeSetupLayout"
+                           Content="Empty file"
+                           AutomationProperties.Name="Empty file"
+                           Margin="0,0,12,0" />
+              <RadioButton x:Name="SetupLayoutHasSettingsRadio"
+                           Style="{StaticResource EnrollmentRadioButton}"
+                           GroupName="ClaudeSetupLayout"
+                           Content="Has settings"
+                           AutomationProperties.Name="Has settings"
+                           Margin="0,0,12,0" />
+              <RadioButton x:Name="SetupLayoutHasStatusLineRadio"
+                           Style="{StaticResource EnrollmentRadioButton}"
+                           GroupName="ClaudeSetupLayout"
+                           Content="Has statusLine"
+                           AutomationProperties.Name="Has statusLine" />
+            </StackPanel>
             <TextBlock Text="{}{"
                        Style="{StaticResource EnrollmentCodeBrace}"
                        Margin="2,6,2,1"

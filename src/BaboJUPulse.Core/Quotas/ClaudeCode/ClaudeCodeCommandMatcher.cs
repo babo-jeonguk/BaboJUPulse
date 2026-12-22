@@ -17,10 +17,10 @@ public static class ClaudeCodeCommandMatcher
     private const int OptionsLength = 9 + 1 + GuidLength + 1 + 9 + 1 + GuidLength;
 
     private static readonly char[] PathSeparators = ['/', '\\'];
-    private static readonly SearchValues<char> UnquotedPathForbidden =
-        SearchValues.Create(" \t\r\n\"'|&;<>()$`");
-    private static readonly SearchValues<char> OuterShellUnsafe =
-        SearchValues.Create("\"$`\u201C\u201D\u201E\r\n");
+    private static readonly SearchValues<char> DoubleQuotedShellUnsafe =
+        SearchValues.Create("\"$`!\u201C\u201D\u201E\r\n");
+    private static readonly SearchValues<char> SingleQuoteVariants =
+        SearchValues.Create("'\u2018\u2019\u201A\u201B");
 
     private enum CommandForm
     {
@@ -96,7 +96,7 @@ public static class ClaudeCodeCommandMatcher
         }
 
         var path = pathToken;
-        if (path.AsSpan().ContainsAny(OuterShellUnsafe) ||
+        if (path.AsSpan().ContainsAny(DoubleQuotedShellUnsafe) ||
             !ClaudeCodeHelperCommand.IsSupportedPath(path) ||
             !ClaudeCodeHelperCommand.IsPlainPath(path))
         {
@@ -200,7 +200,9 @@ public static class ClaudeCodeCommandMatcher
         }
 
         return ClaudeCodeHelperCommand.TryUnquotePath(content[3..close], out var path) &&
-            !path.AsSpan().ContainsAny(OuterShellUnsafe) &&
+            !path.AsSpan().ContainsAny(DoubleQuotedShellUnsafe) &&
+            !path.Contains("\\\\", StringComparison.Ordinal) &&
+            !path.Contains('\0') &&
             HasHelperFileName(path);
     }
 
@@ -244,24 +246,55 @@ public static class ClaudeCodeCommandMatcher
             }
 
             path = pathPart[1..^1];
-            if (path.Length == 0 ||
-                (quote == '"' && path.AsSpan().ContainsAny(OuterShellUnsafe)) ||
-                path.Contains('\r') ||
-                path.Contains('\n'))
+            if (path.Length == 0)
             {
                 return false;
             }
 
-            return true;
+            return quote == '"'
+                ? IsLiteralDoubleQuotedPath(path)
+                : IsLiteralSingleQuotedPath(path);
         }
 
-        if (pathPart.AsSpan().ContainsAny(UnquotedPathForbidden) ||
-            pathPart.AsSpan().ContainsAny(OuterShellUnsafe))
+        if (!IsLiteralUnquotedDrivePath(pathPart))
         {
             return false;
         }
 
         path = pathPart;
+        return true;
+    }
+
+    private static bool IsLiteralDoubleQuotedPath(string path) =>
+        !path.AsSpan().ContainsAny(DoubleQuotedShellUnsafe) &&
+        !path.Contains("\\\\", StringComparison.Ordinal) &&
+        !path.EndsWith('\\') &&
+        !path.Contains('\0');
+
+    private static bool IsLiteralSingleQuotedPath(string path) =>
+        !path.AsSpan().ContainsAny(SingleQuoteVariants) &&
+        !path.Contains('\r') &&
+        !path.Contains('\n') &&
+        !path.Contains('\0');
+
+    private static bool IsLiteralUnquotedDrivePath(string path)
+    {
+        if (path.Length <= 3 ||
+            !char.IsAsciiLetter(path[0]) ||
+            path[1] != ':' ||
+            (path[2] != '/' && path[2] != '\\'))
+        {
+            return false;
+        }
+
+        foreach (var character in path)
+        {
+            if (character != '\\' && !ClaudeCodeHelperCommand.IsPlainPathCharacter(character))
+            {
+                return false;
+            }
+        }
+
         return true;
     }
 

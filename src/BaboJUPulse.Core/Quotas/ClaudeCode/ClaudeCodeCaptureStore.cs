@@ -256,7 +256,6 @@ internal sealed class ClaudeCodeCaptureStore
                 marker.Generation == generation &&
                 marker.ContextMarker == contextMarker => null,
             ClaudeCodeMarkerParseOutcome.Success => QuotaFailureKind.AccountMismatch,
-            ClaudeCodeMarkerParseOutcome.Missing => QuotaFailureKind.NotAvailable,
             ClaudeCodeMarkerParseOutcome.UnsupportedVersion => QuotaFailureKind.Unsupported,
             _ => QuotaFailureKind.Malformed,
         };

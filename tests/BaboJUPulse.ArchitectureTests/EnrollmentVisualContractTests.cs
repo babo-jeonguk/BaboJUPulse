@@ -220,6 +220,7 @@ public sealed class EnrollmentVisualContractTests
                      "EnrollmentFactTemplate",
                      "EnrollmentStepBadge",
                      "EnrollmentReceiptPill",
+                     "EnrollmentRadioButton",
                  })
         {
             Assert.Contains(
@@ -1058,7 +1059,11 @@ public sealed class EnrollmentVisualContractTests
             "previous.SettingsState != guide.SettingsState",
             "ClearFeedback();");
         Assert.Contains(
-            "guide.SettingsState != ClaudeCodeSettingsState.Unreadable",
+            "var copyIsNext = guide.CopyStep == ClaudeCodeSetupStepState.Current;",
+            show,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "!copyIsNext &&",
             show,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -1132,7 +1137,9 @@ public sealed class EnrollmentVisualContractTests
             "Show(session.MarkOpened());");
         Assert.DoesNotContain("await", open[open.IndexOf("var result = session.ApplyInspection", StringComparison.Ordinal)..], StringComparison.Ordinal);
         Assert.DoesNotContain("Dispatcher", open, StringComparison.Ordinal);
-        Assert.DoesNotContain("HasStatusLine", setupView, StringComparison.Ordinal);
+        Assert.DoesNotContain("HasStatusLineCheckBox", setupView, StringComparison.Ordinal);
+        Assert.Contains("OnLayoutChoiceChecked", setupView, StringComparison.Ordinal);
+        Assert.Contains("session.ChooseLayout(choice)", setupView, StringComparison.Ordinal);
         foreach (var forbidden in new[] { "RaiseEvent", "File.", "Process.", "MessageBox", "Trace.", "HttpClient", "Credential" })
         {
             Assert.DoesNotContain(forbidden, setupView, StringComparison.Ordinal);
@@ -1245,8 +1252,29 @@ public sealed class EnrollmentVisualContractTests
         Assert.Equal("Auto", command.Attribute("ScrollViewer.VerticalScrollBarVisibility")?.Value);
         var copy = NamedElement(copyStep, "CopySetupCommandButton");
         Assert.Equal("Copy exactly the text shown.", copy.Attribute("AutomationProperties.HelpText")?.Value);
+        var layoutChoice = NamedElement(copyStep, "SetupLayoutChoicePanel");
+        Assert.Equal("Horizontal", layoutChoice.Attribute("Orientation")?.Value);
+        Assert.Contains(
+            "HasLayoutChoice",
+            layoutChoice.Attribute("Visibility")?.Value ?? string.Empty,
+            StringComparison.Ordinal);
+        var radios = layoutChoice.Elements()
+            .Where(element => element.Name.LocalName == "RadioButton")
+            .ToList();
+        Assert.Equal(3, radios.Count);
+        Assert.Equal(
+            ["Empty file", "Has settings", "Has statusLine"],
+            radios.Select(radio => radio.Attribute("Content")?.Value ?? string.Empty).ToArray());
+        Assert.All(radios, radio =>
+        {
+            Assert.Equal("{StaticResource EnrollmentRadioButton}", radio.Attribute("Style")?.Value);
+            Assert.Equal("ClaudeSetupLayout", radio.Attribute("GroupName")?.Value);
+            Assert.False(string.IsNullOrWhiteSpace(radio.Attribute("AutomationProperties.Name")?.Value));
+            Assert.Equal(radio.Attribute("Content")?.Value, radio.Attribute("AutomationProperties.Name")?.Value);
+        });
+        Assert.True(copyStep.IndexOf(layoutChoice) < copyStep.IndexOf(command));
         Assert.True(copyStep.IndexOf(command) < copyStep.IndexOf(copy));
-        Assert.DoesNotContain(copyStep, element => element.Name.LocalName is "CheckBox" or "RadioButton");
+        Assert.DoesNotContain(copyStep, element => element.Name.LocalName == "CheckBox");
         Assert.DoesNotContain("HasStatusLineCheckBox", bodyText, StringComparison.Ordinal);
         Assert.Contains(
             copyStep,

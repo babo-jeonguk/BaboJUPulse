@@ -22,6 +22,7 @@ internal sealed class AddAccountClaudeSetupView
     private ClaudeCodeSetupSession? _session;
     private ClaudeCodeSetupPresentation? _watchSetup;
     private bool _watchStarted;
+    private bool _syncingLayoutChoice;
 
     internal AddAccountClaudeSetupView(AddAccountBody body)
     {
@@ -29,6 +30,9 @@ internal sealed class AddAccountClaudeSetupView
         _body = body;
         _body.CopySetupCommandButton.Click += OnCopyClick;
         _body.OpenSettingsButton.Click += OnOpenSettingsClick;
+        _body.SetupLayoutEmptyFileRadio.Checked += OnLayoutChoiceChecked;
+        _body.SetupLayoutHasSettingsRadio.Checked += OnLayoutChoiceChecked;
+        _body.SetupLayoutHasStatusLineRadio.Checked += OnLayoutChoiceChecked;
     }
 
     internal void Render(ClaudeCodeSetupPresentation? setup, bool watchNow = true)
@@ -97,23 +101,37 @@ internal sealed class AddAccountClaudeSetupView
         var textChanged = previous?.ReceiptText != guide.ReceiptText;
         var feedbackStale = previous is not null &&
             (previous.SettingsState != guide.SettingsState ||
+             previous.LayoutChoice != guide.LayoutChoice ||
              !string.Equals(previous.CopyText, guide.CopyText, StringComparison.Ordinal) ||
              previous.Receipt != guide.Receipt);
         _guide = guide;
         _body.ClaudeSetupPanel.DataContext = guide;
+        _syncingLayoutChoice = true;
+        try
+        {
+            _body.SetupLayoutEmptyFileRadio.IsChecked =
+                guide.LayoutChoice == ClaudeCodeSetupLayout.EmptyFile;
+            _body.SetupLayoutHasSettingsRadio.IsChecked =
+                guide.LayoutChoice == ClaudeCodeSetupLayout.HasSettings;
+            _body.SetupLayoutHasStatusLineRadio.IsChecked =
+                guide.LayoutChoice == ClaudeCodeSetupLayout.HasStatusLine;
+        }
+        finally
+        {
+            _syncingLayoutChoice = false;
+        }
+
         _body.CopySetupCommandButton.IsEnabled = guide.Setup.IsAvailable && guide.CanCopy;
         _body.CopySetupCommandButton.Visibility =
             guide.SettingsState == ClaudeCodeSettingsState.CurrentCommand
                 ? Visibility.Collapsed
                 : Visibility.Visible;
         _body.OpenSettingsButton.IsEnabled = guide.Setup.HasSettingsFolder;
-        Emphasize(
-            _body.CopySetupCommandButton,
-            guide.CopyStep == ClaudeCodeSetupStepState.Current &&
-            guide.CanCopy &&
-            guide.SettingsState != ClaudeCodeSettingsState.Unreadable);
+        var copyIsNext = guide.CopyStep == ClaudeCodeSetupStepState.Current;
+        Emphasize(_body.CopySetupCommandButton, copyIsNext);
         Emphasize(
             _body.OpenSettingsButton,
+            !copyIsNext &&
             guide.Setup.HasSettingsFolder &&
             (guide.SettingsState is ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.Unreadable ||
              (guide.PasteStep == ClaudeCodeSetupStepState.Current && !guide.IsOpened)));
@@ -126,6 +144,21 @@ internal sealed class AddAccountClaudeSetupView
         {
             SettingsDialogAnnouncer.Announce(_body.SetupReceiptText, guide.ReceiptText);
         }
+    }
+
+    private void OnLayoutChoiceChecked(object sender, RoutedEventArgs e)
+    {
+        if (_syncingLayoutChoice || _session is not { } session)
+        {
+            return;
+        }
+
+        var choice = ReferenceEquals(sender, _body.SetupLayoutEmptyFileRadio)
+            ? ClaudeCodeSetupLayout.EmptyFile
+            : ReferenceEquals(sender, _body.SetupLayoutHasSettingsRadio)
+                ? ClaudeCodeSetupLayout.HasSettings
+                : ClaudeCodeSetupLayout.HasStatusLine;
+        Show(session.ChooseLayout(choice));
     }
 
     // Only the next button is primary, so color alone shows what to do next.

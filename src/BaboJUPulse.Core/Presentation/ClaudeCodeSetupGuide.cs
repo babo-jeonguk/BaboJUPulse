@@ -27,6 +27,13 @@ public enum ClaudeCodeSetupReinspectionOutcome
     TextChanged,
 }
 
+public enum ClaudeCodeSetupLayout
+{
+    EmptyFile,
+    HasSettings,
+    HasStatusLine,
+}
+
 /// <summary>
 /// Immutable progress through the three Claude Code setup steps: copy, paste, use. The
 /// text is ready to paste, so the screen does not have to explain commas, braces, or JSON
@@ -47,6 +54,18 @@ public sealed record ClaudeCodeSetupGuide
 
     /// <summary>Null before the first check, or for an account without a declared folder.</summary>
     public ClaudeCodeSettingsState? SettingsState { get; private init; }
+
+    /// <summary>
+    /// The user's manual layout choice while the file layout is unknown: an unreadable file
+    /// or an account without a declared folder.
+    /// </summary>
+    public ClaudeCodeSetupLayout? LayoutChoice { get; private init; }
+
+    public bool HasLayoutChoice =>
+        Setup.IsAvailable &&
+        !IsConnected &&
+        (SettingsState == ClaudeCodeSettingsState.Unreadable ||
+         (SettingsState is null && !Setup.HasSettingsFolder));
 
     public bool IsCopied { get; private init; }
 
@@ -72,7 +91,9 @@ public sealed record ClaudeCodeSetupGuide
     /// <summary>True when the copied entry goes between the file's existing braces.</summary>
     public bool PastesInsideBraces =>
         Setup.IsAvailable &&
-        SettingsState is ClaudeCodeSettingsState.EmptyObject or ClaudeCodeSettingsState.NoStatusLine;
+        (HasLayoutChoice
+            ? LayoutChoice == ClaudeCodeSetupLayout.HasSettings
+            : SettingsState is ClaudeCodeSettingsState.EmptyObject or ClaudeCodeSettingsState.NoStatusLine);
 
     /// <summary>True when the copied string literal follows "command": in the file.</summary>
     public bool ShowsCommandKey =>
@@ -80,24 +101,34 @@ public sealed record ClaudeCodeSetupGuide
 
     /// <summary>True when the bare command goes into the user's own status line script.</summary>
     public bool UsesStatusLineScript =>
-        Setup.IsAvailable && SettingsState == ClaudeCodeSettingsState.OtherStatusLine;
+        Setup.IsAvailable &&
+        (HasLayoutChoice
+            ? LayoutChoice == ClaudeCodeSetupLayout.HasStatusLine
+            : SettingsState == ClaudeCodeSettingsState.OtherStatusLine);
 
     public string PasteTitle =>
         !Setup.IsAvailable
             ? string.Empty
-            : SettingsState switch
-            {
-                ClaudeCodeSettingsState.NoFile => "Paste into the empty file and save",
-                ClaudeCodeSettingsState.EmptyObject => "Paste between { and } and save",
-                ClaudeCodeSettingsState.NoStatusLine => "Paste after the first { and save",
-                ClaudeCodeSettingsState.OldCommand => "Replace the old command and save",
-                ClaudeCodeSettingsState.OtherStatusLine => "Add to your status line script",
-                ClaudeCodeSettingsState.Invalid => "Fix the file and save",
-                ClaudeCodeSettingsState.Unreadable => "Add this entry to settings.json",
-                ClaudeCodeSettingsState.CurrentCommand => "Saved in settings.json",
-                _ when OutcomeUsesManualEntry() => "Add this entry to settings.json",
-                _ => "Checking settings.json",
-            };
+            : HasLayoutChoice
+                ? LayoutChoice switch
+                {
+                    ClaudeCodeSetupLayout.EmptyFile => "Replace everything in the file and save",
+                    ClaudeCodeSetupLayout.HasSettings => "Paste after the first { and save",
+                    ClaudeCodeSetupLayout.HasStatusLine => "Add to your status line script",
+                    _ => string.Empty,
+                }
+                : SettingsState switch
+                {
+                    ClaudeCodeSettingsState.NoFile => "Paste into the empty file and save",
+                    ClaudeCodeSettingsState.EmptyObject => "Paste between { and } and save",
+                    ClaudeCodeSettingsState.NoStatusLine => "Paste after the first { and save",
+                    ClaudeCodeSettingsState.OldCommand => "Replace the old command and save",
+                    ClaudeCodeSettingsState.OtherStatusLine => "Add to your status line script",
+                    ClaudeCodeSettingsState.Invalid => "Fix the file and save",
+                    ClaudeCodeSettingsState.Unreadable => string.Empty,
+                    ClaudeCodeSettingsState.CurrentCommand => "Saved in settings.json",
+                    _ => "Checking settings.json",
+                };
 
     public string ReceiptText =>
         Receipt switch
@@ -130,6 +161,22 @@ public sealed record ClaudeCodeSetupGuide
                 return ClaudeCodeSetupStepState.Done;
             }
 
+            if (HasLayoutChoice)
+            {
+                if (LayoutChoice is null)
+                {
+                    return Setup.HasSettingsFolder
+                        ? ClaudeCodeSetupStepState.Pending
+                        : ClaudeCodeSetupStepState.Current;
+                }
+
+                return IsCopied
+                    ? ClaudeCodeSetupStepState.Done
+                    : CanCopy
+                        ? ClaudeCodeSetupStepState.Current
+                        : ClaudeCodeSetupStepState.Pending;
+            }
+
             if (!CanCopy)
             {
                 return ClaudeCodeSetupStepState.Pending;
@@ -152,6 +199,18 @@ public sealed record ClaudeCodeSetupGuide
             if (IsConnected || SettingsState == ClaudeCodeSettingsState.CurrentCommand)
             {
                 return ClaudeCodeSetupStepState.Done;
+            }
+
+            if (HasLayoutChoice)
+            {
+                if (LayoutChoice is null)
+                {
+                    return SettingsState == ClaudeCodeSettingsState.Unreadable
+                        ? ClaudeCodeSetupStepState.Current
+                        : ClaudeCodeSetupStepState.Pending;
+                }
+
+                return IsCopied ? ClaudeCodeSetupStepState.Current : ClaudeCodeSetupStepState.Pending;
             }
 
             if (SettingsState == ClaudeCodeSettingsState.Invalid)
@@ -208,10 +267,26 @@ public sealed record ClaudeCodeSetupGuide
             return this;
         }
 
-        var updated = this with { SettingsState = settingsState };
+        var layoutUnknown = settingsState == ClaudeCodeSettingsState.Unreadable ||
+            (settingsState is null && !Setup.HasSettingsFolder);
+        var updated = this with
+        {
+            SettingsState = settingsState,
+            LayoutChoice = layoutUnknown ? LayoutChoice : null,
+        };
         return updated.CopyText == CopyText
             ? updated
             : updated with { IsCopied = false, IsOpened = false };
+    }
+
+    public ClaudeCodeSetupGuide WithLayoutChoice(ClaudeCodeSetupLayout? choice)
+    {
+        if (!HasLayoutChoice || choice == LayoutChoice)
+        {
+            return this;
+        }
+
+        return this with { LayoutChoice = choice, IsCopied = false, IsOpened = false };
     }
 
     public ClaudeCodeSetupGuide WithSample(ClaudeCodeSetupSample sample)
@@ -258,24 +333,32 @@ public sealed record ClaudeCodeSetupGuide
     public ClaudeCodeSetupGuide MarkOpened() =>
         Setup.HasSettingsFolder ? this with { IsOpened = true } : this;
 
-    private string CreateCopyText() =>
-        SettingsState switch
+    private string CreateCopyText()
+    {
+        if (HasLayoutChoice)
+        {
+            return LayoutChoice switch
+            {
+                ClaudeCodeSetupLayout.EmptyFile => CreateSettingsDocument(Setup.Command),
+                ClaudeCodeSetupLayout.HasSettings => $"{CreateSettingsEntry(Setup.Command)},",
+                ClaudeCodeSetupLayout.HasStatusLine => Setup.Command,
+                _ => string.Empty,
+            };
+        }
+
+        return SettingsState switch
         {
             ClaudeCodeSettingsState.NoFile => CreateSettingsDocument(Setup.Command),
             ClaudeCodeSettingsState.EmptyObject => CreateSettingsEntry(Setup.Command),
             ClaudeCodeSettingsState.NoStatusLine => $"{CreateSettingsEntry(Setup.Command)},",
             ClaudeCodeSettingsState.OldCommand => CreateJsonString(Setup.Command),
             ClaudeCodeSettingsState.OtherStatusLine => Setup.Command,
-            ClaudeCodeSettingsState.Unreadable => CreateSettingsEntry(Setup.Command),
-            ClaudeCodeSettingsState.CurrentCommand or ClaudeCodeSettingsState.Invalid => string.Empty,
-            _ when OutcomeUsesManualEntry() => CreateSettingsEntry(Setup.Command),
+            ClaudeCodeSettingsState.Unreadable or
+                ClaudeCodeSettingsState.CurrentCommand or
+                ClaudeCodeSettingsState.Invalid => string.Empty,
             _ => string.Empty,
         };
-
-    private bool OutcomeUsesManualEntry() =>
-        Setup.IsAvailable &&
-        SettingsState is null &&
-        !Setup.HasSettingsFolder;
+    }
 
     private string FileReceiptText =>
         !Setup.HasSettingsFolder

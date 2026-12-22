@@ -78,7 +78,8 @@ public sealed class ClaudeCodeSetupSession
             }
 
             var before = _guide;
-            var settingsFresh = inspection > _lastAppliedInspection;
+            var hasSettingsState = sample.SettingsState is not null;
+            var settingsFresh = hasSettingsState && inspection > _lastAppliedInspection;
             var receiptFresh = sample.Receipt == PassiveReceiptStatus.Received ||
                 inspection > _lastAppliedReceipt;
             if (!settingsFresh && !receiptFresh)
@@ -91,9 +92,9 @@ public sealed class ClaudeCodeSetupSession
             }
 
             var updated = before;
-            if (settingsFresh)
+            if (settingsFresh && sample.SettingsState is { } settingsState)
             {
-                updated = updated.WithSettingsState(sample.SettingsState ?? before.SettingsState);
+                updated = updated.WithSettingsState(settingsState);
                 _lastAppliedInspection = inspection;
             }
 
@@ -148,6 +149,20 @@ public sealed class ClaudeCodeSetupSession
                 Changed: changed,
                 _guide,
                 outcome);
+        }
+    }
+
+    public ClaudeCodeSetupGuide ChooseLayout(ClaudeCodeSetupLayout choice)
+    {
+        lock (_gate)
+        {
+            if (_closed)
+            {
+                return _guide;
+            }
+
+            _guide = _guide.WithLayoutChoice(choice);
+            return _guide;
         }
     }
 

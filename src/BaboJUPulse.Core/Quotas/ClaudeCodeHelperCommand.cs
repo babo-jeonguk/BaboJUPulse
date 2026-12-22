@@ -74,6 +74,8 @@ public static class ClaudeCodeHelperCommand
     internal static bool IsPlainPath(string forwardslashPath) =>
         !forwardslashPath.AsSpan().ContainsAnyExcept(PlainPathCharacters);
 
+    internal static bool IsPlainPathCharacter(char value) => PlainPathCharacters.Contains(value);
+
     internal static string QuotePath(string path) =>
         string.Concat(path.Select(static character =>
             SingleQuotes.Contains(character) ? new string(character, 2) : character.ToString()));

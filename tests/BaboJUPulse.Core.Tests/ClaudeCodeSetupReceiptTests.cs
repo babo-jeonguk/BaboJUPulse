@@ -28,7 +28,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
     }
 
     [Fact]
-    public void AnotherContextOrInvalidMetadataIsNeverReceived()
+    public void AnotherContextInvalidMetadataOrMissingMarkerIsNeverReceived()
     {
         var (store, generation, context) = CreateStoreWithEnrollment(Start);
         Assert.True(store.Write(generation, context, Payload(10, 20), Start));
@@ -36,7 +36,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
 
         Assert.Equal(PassiveReceiptStatus.Unavailable, Read(generation, Guid.NewGuid()));
         Assert.Equal(PassiveReceiptStatus.Unavailable, reader.Read("generation-1", context.ToString("D")));
-        Assert.Equal(PassiveReceiptStatus.Waiting, Read(Guid.NewGuid(), context));
+        Assert.Equal(PassiveReceiptStatus.Unavailable, Read(Guid.NewGuid(), context));
     }
 
     [Fact]
@@ -209,6 +209,88 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, failure),
             (await reports.NextAsync()).Sample);
+        watcher.Stop();
+        await watch.WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task ConflictReceiptIsReportedWhileAlternatingFileFailuresWaitForConfirmation()
+    {
+        var clock = new ManualTimeProvider(Start);
+        var reports = new ReportQueue();
+        var failures = new[] { ClaudeCodeSettingsState.Invalid, ClaudeCodeSettingsState.Unreadable };
+        var failureIndex = 0;
+        long start = 0;
+        var watcher = new ClaudeCodeSetupWatch();
+        var watch = watcher.StartAsync(
+            () => ++start,
+            () => start >= 3 ? PassiveReceiptStatus.Received : PassiveReceiptStatus.Conflict,
+            () => failures[failureIndex++],
+            reports.Add,
+            clock);
+
+        var first = await reports.NextAsync();
+        Assert.Equal(1, first.Start);
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Conflict, SettingsState: null),
+            first.Sample);
+
+        await AdvanceToNextReadAsync(clock);
+        var second = await reports.NextAsync();
+        Assert.Equal(2, second.Start);
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Conflict, ClaudeCodeSettingsState.Unreadable),
+            second.Sample);
+
+        await AdvanceToNextReadAsync(clock);
+        var third = await reports.NextAsync();
+        Assert.Equal(3, third.Start);
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, SettingsState: null),
+            third.Sample);
+        await watch.WaitAsync(Timeout);
+        watcher.Stop();
+    }
+
+    [Fact]
+    public async Task ConflictReceiptWithAnUnconfirmedFailureKeepsTheLastConfirmedFileState()
+    {
+        var clock = new ManualTimeProvider(Start);
+        var reports = new ReportQueue();
+        var state = ClaudeCodeSettingsState.CurrentCommand;
+        var reads = 0;
+        long start = 0;
+        var watcher = new ClaudeCodeSetupWatch();
+        var watch = watcher.StartAsync(
+            () => ++start,
+            () => start == 1 ? PassiveReceiptStatus.Waiting : PassiveReceiptStatus.Conflict,
+            () =>
+            {
+                reads++;
+                return state;
+            },
+            reports.Add,
+            clock);
+
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.CurrentCommand),
+            (await reports.NextAsync()).Sample);
+
+        state = ClaudeCodeSettingsState.Invalid;
+        await AdvanceToNextReadAsync(clock);
+        var second = await reports.NextAsync();
+        Assert.Equal(2, second.Start);
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Conflict, ClaudeCodeSettingsState.CurrentCommand),
+            second.Sample);
+
+        await AdvanceToNextReadAsync(clock);
+        var third = await reports.NextAsync();
+        Assert.Equal(3, third.Start);
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Conflict, ClaudeCodeSettingsState.Invalid),
+            third.Sample);
+        Assert.True(reads >= 3);
         watcher.Stop();
         await watch.WaitAsync(Timeout);
     }

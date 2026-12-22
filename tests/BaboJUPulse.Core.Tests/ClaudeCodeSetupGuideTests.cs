@@ -60,6 +60,12 @@ public sealed class ClaudeCodeSetupGuideTests
 
         Assert.True(later.IsConnected);
         Assert.Equal("Connected", later.ReceiptText);
+
+        var noFolder = CreateGuide(hasSettingsFolder: false)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.HasSettings)
+            .WithReceipt(PassiveReceiptStatus.Received);
+        Assert.False(noFolder.HasLayoutChoice);
+        Assert.Equal(string.Empty, noFolder.CopyText);
     }
 
     [Theory]
@@ -124,12 +130,20 @@ public sealed class ClaudeCodeSetupGuideTests
 
         Assert.Equal("Waiting", guide.ReceiptText);
         Assert.Equal(ClaudeCodeSetupPillTone.Neutral, guide.PillTone);
-        Assert.Equal(EntryWithoutComma, guide.CopyText);
-        Assert.Equal("Add this entry to settings.json", guide.PasteTitle);
+        Assert.True(guide.HasLayoutChoice);
+        Assert.Null(guide.LayoutChoice);
+        Assert.Equal(string.Empty, guide.CopyText);
+        Assert.Equal(string.Empty, guide.PasteTitle);
+        Assert.False(guide.CanCopy);
         Assert.False(guide.PastesInsideBraces);
         AssertSteps(guide, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
 
-        var copied = guide.MarkCopied();
+        var chosen = guide.WithLayoutChoice(ClaudeCodeSetupLayout.HasSettings);
+        Assert.Equal($"{EntryWithoutComma},", chosen.CopyText);
+        Assert.Equal("Paste after the first { and save", chosen.PasteTitle);
+        Assert.True(chosen.PastesInsideBraces);
+
+        var copied = chosen.MarkCopied();
         AssertSteps(copied, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Current);
     }
 
@@ -229,50 +243,178 @@ public sealed class ClaudeCodeSetupGuideTests
         Assert.Equal(ClaudeCodeSetupStepState.Current, guide.MarkCopied().UseStep);
     }
 
-    [Fact]
-    public void UnreadableGetsAnEntryWithoutAPositionHint()
+    [Theory]
+    [InlineData(ClaudeCodeSettingsState.Unreadable, true)]
+    [InlineData(null, false)]
+    public void UnknownLayoutHasNoCopyTextAndNoPreselectedChoice(
+        ClaudeCodeSettingsState? state,
+        bool hasSettingsFolder)
     {
-        var guide = CreateGuide(ClaudeCodeSettingsState.Unreadable);
+        var guide = CreateGuide(state, hasSettingsFolder);
 
-        Assert.Equal(EntryWithoutComma, guide.CopyText);
-        Assert.Equal("Add this entry to settings.json", guide.PasteTitle);
-        Assert.False(guide.UsesStatusLineScript);
+        Assert.True(guide.HasLayoutChoice);
+        Assert.Null(guide.LayoutChoice);
+        Assert.Equal(string.Empty, guide.CopyText);
+        Assert.Equal(string.Empty, guide.PasteTitle);
+        Assert.False(guide.CanCopy);
         Assert.False(guide.PastesInsideBraces);
-        Assert.True(guide.CanCopy);
-        Assert.Equal(ClaudeCodeSetupStepState.Current, guide.CopyStep);
+        Assert.False(guide.UsesStatusLineScript);
+        if (state == ClaudeCodeSettingsState.Unreadable)
+        {
+            AssertSteps(
+                guide,
+                ClaudeCodeSetupStepState.Pending,
+                ClaudeCodeSetupStepState.Current,
+                ClaudeCodeSetupStepState.Pending);
+        }
+        else
+        {
+            AssertSteps(
+                guide,
+                ClaudeCodeSetupStepState.Current,
+                ClaudeCodeSetupStepState.Pending,
+                ClaudeCodeSetupStepState.Pending);
+        }
     }
 
     [Theory]
     [InlineData(ClaudeCodeSettingsState.Unreadable, true)]
     [InlineData(null, false)]
-    public void UnknownLayoutEntryAppliesToEmptyOtherKeysAndReplacement(
+    public void ChoosingEmptyFileCopiesACompleteDocumentAndAsksToReplaceTheFile(
         ClaudeCodeSettingsState? state,
         bool hasSettingsFolder)
     {
-        var guide = CreateGuide(state, hasSettingsFolder);
-        Assert.Equal(EntryWithoutComma, guide.CopyText);
-        Assert.Equal("Add this entry to settings.json", guide.PasteTitle);
-        Assert.False(guide.PastesInsideBraces);
-        var empty = $"{{\n{guide.CopyText}\n}}";
-        var withOtherKeys = $"{{\"theme\":\"dark\",\n{guide.CopyText}\n}}";
-        var existing =
-            "{\"theme\":\"dark\",\"statusLine\":{\"type\":\"command\",\"command\":\"C:/Old/helper.exe\"}}";
-        var statusIndex = existing.IndexOf("\"statusLine\"", StringComparison.Ordinal);
-        var replaced = $"{existing[..statusIndex]}{guide.CopyText}}}";
+        var guide = CreateGuide(state, hasSettingsFolder)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.EmptyFile);
 
-        foreach (var document in new[] { empty, withOtherKeys, replaced })
+        Assert.Equal(CreateExpectedDocument(), guide.CopyText);
+        Assert.Equal("Replace everything in the file and save", guide.PasteTitle);
+        Assert.False(guide.PastesInsideBraces);
+        Assert.False(guide.UsesStatusLineScript);
+        Assert.False(guide.ShowsCommandKey);
+        Assert.True(guide.CanCopy);
+        AssertSteps(
+            guide,
+            ClaudeCodeSetupStepState.Current,
+            ClaudeCodeSetupStepState.Pending,
+            ClaudeCodeSetupStepState.Pending);
+    }
+
+    [Theory]
+    [InlineData(ClaudeCodeSettingsState.Unreadable, true)]
+    [InlineData(null, false)]
+    public void ChoosingHasSettingsCopiesAnEntryWithATrailingCommaForAfterTheFirstBrace(
+        ClaudeCodeSettingsState? state,
+        bool hasSettingsFolder)
+    {
+        var guide = CreateGuide(state, hasSettingsFolder)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.HasSettings);
+
+        Assert.Equal($"{EntryWithoutComma},", guide.CopyText);
+        Assert.Equal("Paste after the first { and save", guide.PasteTitle);
+        Assert.True(guide.PastesInsideBraces);
+        Assert.False(guide.UsesStatusLineScript);
+        Assert.False(guide.ShowsCommandKey);
+        Assert.True(guide.CanCopy);
+    }
+
+    [Theory]
+    [InlineData(ClaudeCodeSettingsState.Unreadable, true)]
+    [InlineData(null, false)]
+    public void ChoosingHasStatusLineCopiesTheBareCommandForTheScript(
+        ClaudeCodeSettingsState? state,
+        bool hasSettingsFolder)
+    {
+        var guide = CreateGuide(state, hasSettingsFolder)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.HasStatusLine);
+
+        Assert.Equal(Command, guide.CopyText);
+        Assert.Equal("Add to your status line script", guide.PasteTitle);
+        Assert.False(guide.PastesInsideBraces);
+        Assert.True(guide.UsesStatusLineScript);
+        Assert.False(guide.ShowsCommandKey);
+        Assert.True(guide.CanCopy);
+    }
+
+    [Fact]
+    public void UnknownLayoutChoicesApplyExactlyAsTheUiInstructs()
+    {
+        var emptyGuide = CreateGuide(ClaudeCodeSettingsState.Unreadable)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.EmptyFile);
+        const string emptyFile = "";
+        const string emptyObjectFile = "{}";
+        var appliedToEmptyFile = emptyFile + emptyGuide.CopyText;
+        var appliedToEmptyObject = emptyGuide.CopyText;
+        Assert.NotEqual(emptyObjectFile, appliedToEmptyObject);
+        foreach (var document in new[] { appliedToEmptyFile, appliedToEmptyObject })
         {
             using var parsed = JsonDocument.Parse(document);
             AssertStatusLine(parsed.RootElement, Command);
             AssertSingleStatusLine(parsed.RootElement);
         }
 
-        using var emptyParsed = JsonDocument.Parse(empty);
-        Assert.Single(emptyParsed.RootElement.EnumerateObject());
-        using var otherParsed = JsonDocument.Parse(withOtherKeys);
-        Assert.Equal("dark", otherParsed.RootElement.GetProperty("theme").GetString());
-        using var replacedParsed = JsonDocument.Parse(replaced);
-        Assert.Equal("dark", replacedParsed.RootElement.GetProperty("theme").GetString());
+        var hasSettingsGuide = CreateGuide(ClaudeCodeSettingsState.Unreadable)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.HasSettings);
+        var withOtherKeys = "{\"theme\":\"dark\",\"hooks\":{\"a\":[]}}";
+        var settingsApplied = $"{withOtherKeys[0]}\n{hasSettingsGuide.CopyText}\n{withOtherKeys[1..]}";
+        using (var parsed = JsonDocument.Parse(settingsApplied))
+        {
+            AssertStatusLine(parsed.RootElement, Command);
+            AssertSingleStatusLine(parsed.RootElement);
+            Assert.Equal("dark", parsed.RootElement.GetProperty("theme").GetString());
+            Assert.Equal(0, parsed.RootElement.GetProperty("hooks").GetProperty("a").GetArrayLength());
+        }
+
+        var hasStatusLineGuide = CreateGuide(ClaudeCodeSettingsState.Unreadable)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.HasStatusLine);
+        var customScriptSettings =
+            "{\"theme\":\"dark\",\"statusLine\":{\"type\":\"command\",\"command\":\"C:/Old/custom-script.cmd\"}}";
+        Assert.Equal(Command, hasStatusLineGuide.CopyText);
+        using var customScript = JsonDocument.Parse(customScriptSettings);
+        Assert.Equal(
+            "C:/Old/custom-script.cmd",
+            customScript.RootElement.GetProperty("statusLine").GetProperty("command").GetString());
+        Assert.Equal("dark", customScript.RootElement.GetProperty("theme").GetString());
+        AssertSingleStatusLine(customScript.RootElement);
+    }
+
+    [Fact]
+    public void ChangingOrResolvingTheLayoutResetsCopyProgressAndKnownStateWins()
+    {
+        var copied = CreateGuide(ClaudeCodeSettingsState.Unreadable)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.EmptyFile)
+            .MarkCopied()
+            .MarkOpened();
+        Assert.True(copied.IsCopied);
+        Assert.True(copied.IsOpened);
+
+        var same = copied.WithLayoutChoice(ClaudeCodeSetupLayout.EmptyFile);
+        Assert.Same(copied, same);
+
+        var changed = copied.WithLayoutChoice(ClaudeCodeSetupLayout.HasSettings);
+        Assert.Equal(ClaudeCodeSetupLayout.HasSettings, changed.LayoutChoice);
+        Assert.False(changed.IsCopied);
+        Assert.False(changed.IsOpened);
+        Assert.Equal($"{EntryWithoutComma},", changed.CopyText);
+
+        var resolved = changed.WithSettingsState(ClaudeCodeSettingsState.NoStatusLine);
+        Assert.False(resolved.HasLayoutChoice);
+        Assert.Null(resolved.LayoutChoice);
+        Assert.Equal($"{EntryWithoutComma},", resolved.CopyText);
+        Assert.Equal("Paste after the first { and save", resolved.PasteTitle);
+
+        var viaSample = changed.WithSample(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.OtherStatusLine));
+        Assert.False(viaSample.HasLayoutChoice);
+        Assert.Null(viaSample.LayoutChoice);
+        Assert.Equal(Command, viaSample.CopyText);
+        Assert.Equal("Add to your status line script", viaSample.PasteTitle);
+        Assert.True(viaSample.UsesStatusLineScript);
+
+        var ignoredWithoutUnknownLayout = CreateGuide(ClaudeCodeSettingsState.NoStatusLine)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.HasStatusLine);
+        Assert.Null(ignoredWithoutUnknownLayout.LayoutChoice);
+        Assert.Equal($"{EntryWithoutComma},", ignoredWithoutUnknownLayout.CopyText);
     }
 
     [Fact]
@@ -302,8 +444,16 @@ public sealed class ClaudeCodeSetupGuideTests
 
         Assert.False(changed.IsCopied);
         Assert.False(changed.IsOpened);
-        Assert.Equal(EntryWithoutComma, changed.CopyText);
-        Assert.Equal("Add this entry to settings.json", changed.PasteTitle);
+        Assert.True(changed.HasLayoutChoice);
+        Assert.Null(changed.LayoutChoice);
+        Assert.Equal(string.Empty, changed.CopyText);
+        Assert.Equal(string.Empty, changed.PasteTitle);
+        Assert.False(changed.CanCopy);
+        AssertSteps(
+            changed,
+            ClaudeCodeSetupStepState.Pending,
+            ClaudeCodeSetupStepState.Current,
+            ClaudeCodeSetupStepState.Pending);
     }
 
     [Fact]
@@ -376,6 +526,9 @@ public sealed class ClaudeCodeSetupGuideTests
         "    \"command\": \"powershell -NoProfile -Command \\\"& 'C:/My Tools/helper.exe' --capture " +
         "11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\\\"\"\n" +
         "  }";
+
+    private static string CreateExpectedDocument() =>
+        $"{{\n{EntryWithoutComma}\n}}";
 
     private static void AssertStatusLine(JsonElement root, string command)
     {

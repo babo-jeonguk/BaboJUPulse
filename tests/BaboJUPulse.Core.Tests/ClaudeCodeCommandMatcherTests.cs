@@ -62,6 +62,65 @@ public sealed class ClaudeCodeCommandMatcherTests
         Assert.Equal(ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeCommandMatcher.Match(saved, expected));
     }
 
+    [Theory]
+    [InlineData("*")]
+    [InlineData("?")]
+    [InlineData("[a]")]
+    [InlineData("{a,b}")]
+    [InlineData("~user")]
+    [InlineData("%TEMP%")]
+    [InlineData("!x")]
+    [InlineData("#x")]
+    [InlineData("x=1")]
+    public void UnquotedDynamicPathsAreNotOldLiteralInvocations(string dynamicPart)
+    {
+        var expected = CreateCommand(@"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe");
+        var saved =
+            $"C:/Tools/{dynamicPart}/BaboJUPulse.ClaudeCode.StatusLine.exe " +
+            $"--capture {Generation} --context {Context}";
+
+        Assert.Equal(ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeCommandMatcher.Match(saved, expected));
+    }
+
+    [Fact]
+    public void QuotedPathsThatOneShellCanRewriteAreOther()
+    {
+        var expected = CreateCommand(@"C:\My Tools\BaboJUPulse.ClaudeCode.StatusLine.exe");
+        var commands = new[]
+        {
+            $"\"C:/Tools/!x/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture {Generation} --context {Context}",
+            $"\"C:/Tools\\\\x/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture {Generation} --context {Context}",
+            $"\"C:/Tools\\BaboJUPulse.ClaudeCode.StatusLine.exe\\\" --capture {Generation} --context {Context}",
+            $"'C:/Tools\u2019x/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture {Generation} --context {Context}",
+            $"powershell -NoProfile -Command \"& 'C:/Tools/!x/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture {Generation} --context {Context}\"",
+            $"powershell -NoProfile -Command \"& 'C:/Tools\\\\x/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture {Generation} --context {Context}\"",
+        };
+
+        foreach (var saved in commands)
+        {
+            Assert.Equal(ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeCommandMatcher.Match(saved, expected));
+        }
+    }
+
+    [Fact]
+    public void GenuineBackslashAndQuotedOldPathsRemainOld()
+    {
+        var expected = CreateCommand(@"C:\App\BaboJUPulse.ClaudeCode.StatusLine.exe");
+        var commands = new[]
+        {
+            $@"C:\Old\BaboJUPulse.ClaudeCode.StatusLine.exe --capture {Generation} --context {Context}",
+            $"\"C:/Old Tools/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture {Generation} --context {Context}",
+            $"\"C:\\Old Tools\\BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture {Generation} --context {Context}",
+            $"'C:/Old Tools/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture {Generation} --context {Context}",
+            $"powershell -NoProfile -Command \"& 'C:\\Old Tools\\BaboJUPulse.ClaudeCode.StatusLine.exe' --capture {Generation} --context {Context}\"",
+        };
+
+        foreach (var saved in commands)
+        {
+            Assert.Equal(ClaudeCodeSettingsState.OldCommand, ClaudeCodeCommandMatcher.Match(saved, expected));
+        }
+    }
+
     [Fact]
     public void TheSamePathWithAnotherGuidCaseIsCurrent()
     {

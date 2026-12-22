@@ -36,14 +36,10 @@ internal sealed class AddAccountWindowView
         _editorHost = new AddAccountEditorHost(_shell, _body.EditorHost);
         _setupView = new AddAccountClaudeSetupView(
             _body.ClaudeSetupPanel,
-            _body.SetupCommandPanel,
-            _body.SetupContextNoticeText,
+            _body.SetupAvailableBeforeCopy,
+            _body.SetupAvailableAfterCopy,
             _body.SetupUnavailableText,
-            _body.SetupTemplateLabel,
-            _body.SetupCommandTextBox,
             _body.CopySetupCommandButton,
-            _body.SetupPlaceholderExplanationText,
-            _body.SetupInstructionsText,
             _body.CopyFeedbackText);
         EnrollmentShellPresenter.SetHeader(
             _shell,

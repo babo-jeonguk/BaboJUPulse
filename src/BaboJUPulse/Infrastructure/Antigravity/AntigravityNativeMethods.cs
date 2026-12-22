@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
@@ -132,6 +133,45 @@ internal static partial class AntigravityNativeMethods
         string? currentDirectory,
         ref StartupInfo startupInfo,
         out ProcessInformation processInformation);
+
+    [DllImport("kernel32.dll", EntryPoint = "GetEnvironmentStringsW", SetLastError = true)]
+    internal static extern IntPtr GetEnvironmentStrings();
+
+    [DllImport("kernel32.dll", EntryPoint = "FreeEnvironmentStringsW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static extern bool FreeEnvironmentStrings(IntPtr environmentBlock);
+
+    internal static bool TryReadCurrentEnvironmentBlock([NotNullWhen(true)] out char[]? block)
+    {
+        block = null;
+        var pointer = GetEnvironmentStrings();
+        if (pointer == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        try
+        {
+            unsafe
+            {
+                var start = (char*)pointer;
+                var length = 0;
+                while (!(start[length] == '\0' && start[length + 1] == '\0'))
+                {
+                    length++;
+                }
+
+                length += 2;
+                block = new ReadOnlySpan<char>(start, length).ToArray();
+            }
+
+            return true;
+        }
+        finally
+        {
+            _ = FreeEnvironmentStrings(pointer);
+        }
+    }
 
     [LibraryImport(
         "kernel32.dll",

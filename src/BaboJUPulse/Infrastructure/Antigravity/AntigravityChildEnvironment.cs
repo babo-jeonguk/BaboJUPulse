@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 
 namespace BaboJUPulse.Infrastructure.Antigravity;
@@ -12,42 +11,86 @@ internal static class AntigravityChildEnvironment
     internal const string DisableAutoUpdateVariable = "AGY_CLI_DISABLE_AUTO_UPDATE";
 
     internal static bool TryBuildCurrentEnvironmentBlock(
-        [NotNullWhen(true)] out char[]? environmentBlock) =>
-        TryBuild(Environment.GetEnvironmentVariables(), out environmentBlock);
-
-    internal static bool TryBuild(
-        IDictionary environment,
         [NotNullWhen(true)] out char[]? environmentBlock)
     {
-        ArgumentNullException.ThrowIfNull(environment);
         environmentBlock = null;
-        var entries = new List<(string Name, string Value)>();
-        foreach (DictionaryEntry entry in environment)
+        if (!AntigravityNativeMethods.TryReadCurrentEnvironmentBlock(out var sourceBlock))
         {
-            if (entry.Key is not string name || entry.Value is not string value)
-            {
-                return false;
-            }
-
-            if (name.Length == 0 ||
-                name.Contains('=') ||
-                name.Contains('\0') ||
-                value.Contains('\0'))
-            {
-                return false;
-            }
-
-            if (string.Equals(name, DisableAutoUpdateVariable, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            entries.Add((name, value));
+            return false;
         }
 
-        entries.Add((DisableAutoUpdateVariable, "true"));
-        entries.Sort(static (left, right) =>
-            StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name));
+        return TryBuild(sourceBlock, out environmentBlock);
+    }
+
+    internal static bool TryBuild(
+        ReadOnlySpan<char> sourceBlock,
+        [NotNullWhen(true)] out char[]? environmentBlock)
+    {
+        environmentBlock = null;
+        if (sourceBlock.Length < 4 ||
+            sourceBlock[^1] != '\0' ||
+            sourceBlock[^2] != '\0')
+        {
+            return false;
+        }
+
+        var entries = new List<(string Name, string Value)>();
+        var position = 0;
+        var sawTerminator = false;
+        while (position < sourceBlock.Length)
+        {
+            var terminator = sourceBlock[position..].IndexOf('\0');
+            if (terminator < 0)
+            {
+                return false;
+            }
+
+            if (terminator == 0)
+            {
+                if (position != sourceBlock.Length - 1)
+                {
+                    return false;
+                }
+
+                sawTerminator = true;
+                position++;
+                break;
+            }
+
+            var segment = sourceBlock.Slice(position, terminator);
+            var separatorAfterFirst = segment.Length > 1 ? segment[1..].IndexOf('=') : -1;
+            if (separatorAfterFirst < 0)
+            {
+                return false;
+            }
+
+            var separator = separatorAfterFirst + 1;
+
+            var name = segment[..separator].ToString();
+            var value = segment[(separator + 1)..].ToString();
+            if (!string.Equals(name, DisableAutoUpdateVariable, StringComparison.OrdinalIgnoreCase))
+            {
+                entries.Add((name, value));
+            }
+
+            position += terminator + 1;
+        }
+
+        if (!sawTerminator || position != sourceBlock.Length)
+        {
+            return false;
+        }
+
+        var insertIndex = 0;
+        while (insertIndex < entries.Count &&
+               StringComparer.OrdinalIgnoreCase.Compare(
+                   entries[insertIndex].Name,
+                   DisableAutoUpdateVariable) < 0)
+        {
+            insertIndex++;
+        }
+
+        entries.Insert(insertIndex, (DisableAutoUpdateVariable, "true"));
         var length = 1;
         foreach (var (name, value) in entries)
         {
@@ -55,15 +98,15 @@ internal static class AntigravityChildEnvironment
         }
 
         var block = new char[length];
-        var position = 0;
+        var output = 0;
         foreach (var (name, value) in entries)
         {
-            name.CopyTo(0, block, position, name.Length);
-            position += name.Length;
-            block[position++] = '=';
-            value.CopyTo(0, block, position, value.Length);
-            position += value.Length;
-            block[position++] = '\0';
+            name.CopyTo(0, block, output, name.Length);
+            output += name.Length;
+            block[output++] = '=';
+            value.CopyTo(0, block, output, value.Length);
+            output += value.Length;
+            block[output++] = '\0';
         }
 
         environmentBlock = block;

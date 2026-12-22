@@ -1034,6 +1034,7 @@ public sealed class EnrollmentVisualContractTests
     {
         var constructor = MethodBody(setupView, "AddAccountClaudeSetupView(");
         Assert.Contains("_copyButton.Click += OnCopyClick;", constructor, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnCopyClick(", constructor, StringComparison.Ordinal);
         var render = MethodBody(setupView, "void Render");
         var availableIf = render.IndexOf("if (_current.IsAvailable)", StringComparison.Ordinal);
         Assert.True(availableIf >= 0);
@@ -1042,6 +1043,11 @@ public sealed class EnrollmentVisualContractTests
         var availableEnd = availableOpen + availableBranch.Length + 2;
         var renderPrefix = render[..availableIf];
         var unavailableBranch = render[availableEnd..];
+        Assert.EndsWith("return;", availableBranch.TrimEnd(), StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(availableBranch, "return;"));
+        var availableEnable = availableBranch.IndexOf("_copyButton.IsEnabled = true;", StringComparison.Ordinal);
+        var availableReturn = availableBranch.LastIndexOf("return;", StringComparison.Ordinal);
+        Assert.True(availableEnable >= 0 && availableEnable < availableReturn);
         Assert.Contains("_current = setup ?? ClaudeCodeSetupPresentation.Unavailable;", renderPrefix, StringComparison.Ordinal);
         Assert.Contains("_panel.DataContext = _current;", renderPrefix, StringComparison.Ordinal);
         Assert.Contains("_panel.Visibility = Visibility.Visible;", renderPrefix, StringComparison.Ordinal);
@@ -1073,6 +1079,11 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("_copyFeedback.Visibility = Visibility.Collapsed;", clear, StringComparison.Ordinal);
         Assert.DoesNotContain("Clipboard", clear, StringComparison.Ordinal);
 
+        Assert.Equal(2, CountOccurrences(setupView, "OnCopyClick"));
+        Assert.Equal(1, CountOccurrences(setupView, "OnCopyClick("));
+        Assert.DoesNotContain("OnCopyClick", render, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnCopyClick", clear, StringComparison.Ordinal);
+        Assert.DoesNotContain("RaiseEvent", setupView, StringComparison.Ordinal);
         var copyClick = MethodBody(setupView, "void OnCopyClick");
         var guardIndex = copyClick.IndexOf(
             "if (_current is not { IsAvailable: true, CommandTemplate.Length: > 0 } setup)",

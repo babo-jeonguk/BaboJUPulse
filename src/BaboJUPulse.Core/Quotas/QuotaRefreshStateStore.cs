@@ -16,6 +16,7 @@ internal sealed class QuotaRefreshStateStore
     private int _consecutiveTransientFailures;
     private bool _refreshInFlight;
     private bool _suspended;
+    private QuotaRefreshStatus _statusBeforeRefresh;
 
     internal bool IsSuspended
     {
@@ -73,6 +74,7 @@ internal sealed class QuotaRefreshStateStore
     {
         lock (_gate)
         {
+            _statusBeforeRefresh = _status;
             _refreshInFlight = true;
             _lastAttemptAt = now;
             _status = QuotaRefreshStatus.Refreshing;
@@ -85,6 +87,10 @@ internal sealed class QuotaRefreshStateStore
         lock (_gate)
         {
             _refreshInFlight = false;
+            if (_status == QuotaRefreshStatus.Refreshing)
+            {
+                _status = _statusBeforeRefresh;
+            }
         }
     }
 
@@ -252,7 +258,7 @@ internal sealed class QuotaRefreshStateStore
         var isStale = _observation is { } observation &&
             now - observation.ObservedAt >= staleAfter;
         var status = _status;
-        if (_failure is null && isStale && _observation is not null)
+        if (_failure is null && isStale && _observation is not null && !_refreshInFlight)
         {
             status = QuotaRefreshStatus.Stale;
         }

@@ -31,7 +31,8 @@ internal sealed class QuotaRefreshScenario : IDisposable
         double minimumManualMinutes = 2,
         double readTimeoutMilliseconds = 30000,
         double cleanupGraceMilliseconds = 2000,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        bool explicitManual = false)
     {
         _start = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
         _account = CreateAccount();
@@ -51,12 +52,15 @@ internal sealed class QuotaRefreshScenario : IDisposable
                 minimumManualMinutes,
                 readTimeoutMilliseconds,
                 cleanupGraceMilliseconds),
-            Publish);
+            Publish,
+            explicitManual);
     }
 
     internal DateTimeOffset Start => _start;
 
     internal QuotaAccount Account => _account;
+
+    internal TimeProvider Time => _time;
 
     internal int Calls => _provider.Calls;
 
@@ -97,6 +101,8 @@ internal sealed class QuotaRefreshScenario : IDisposable
     internal Task<QuotaAccountState> WaitAsync() => _probe.Ready.WaitAsync(TimeSpan.FromSeconds(5));
 
     internal bool RequestManual() => _coordinator.RequestRefresh(QuotaRefreshTrigger.Manual);
+
+    internal bool RequestExplicitManual() => _coordinator.Manual.TryRequest();
 
     internal bool RequestScheduled() => _coordinator.RequestRefresh(QuotaRefreshTrigger.Scheduled);
 
@@ -162,7 +168,8 @@ internal sealed class QuotaRefreshScenario : IDisposable
         QuotaRefreshFakeProvider provider,
         TimeProvider time,
         QuotaRefreshPolicy policy,
-        Action<QuotaAccountState> publish) =>
+        Action<QuotaAccountState> publish,
+        bool explicitManual) =>
         new(
             account,
             provider,
@@ -172,6 +179,9 @@ internal sealed class QuotaRefreshScenario : IDisposable
                 TimeProvider = time,
                 Delay = static (_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken),
                 JitterSample = static () => 0.5,
+                AllowsAutomaticRefresh = !explicitManual,
+                IsExplicitManual = explicitManual,
+                AllowsNotifications = !explicitManual,
             },
             publish);
 

@@ -34,7 +34,7 @@ One request admits at most one attempt. A second request while an attempt is in 
 ## What the display means
 
 - **Not checked** means this application session has not performed a manual read. Restart, disable/enable, removal, re-enrollment, and context replacement return to this state. A previous result is never restored as current.
-- **Refreshing** means one admitted attempt is running.
+- **Refreshing** means one admitted attempt is running, even while retained values are stale; retained values stay stale until a new result arrives.
 - **Current (unverified)** means the bounded structured response was accepted. The value time is the local read time; provider source time is unavailable.
 - **Stale** means the retained value exceeded the shared stale age. Its original retrieval time and age remain visible.
 - **No subscription quota** means the structured response contained no usable subscription bucket, or the CLI reported an API-key sign-in with no subscription quota. It is not zero.

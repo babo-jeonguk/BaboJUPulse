@@ -49,10 +49,12 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
         _release = new TaskCompletionSource<QuotaReadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    internal void ReleaseSuccess()
+    internal void ReleaseSuccess() => ReleaseSuccess(_observation);
+
+    internal void ReleaseSuccess(QuotaObservation observation)
     {
         _blocked = false;
-        _release?.TrySetResult(QuotaReadResult.Success(_observation));
+        _release?.TrySetResult(QuotaReadResult.Success(observation));
     }
 
     internal async Task WaitForCallsAsync(int count)

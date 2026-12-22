@@ -111,6 +111,19 @@ public sealed class ClaudeCodeSetupGuideTests
         Assert.True(copied.WithStatusLine(true).MarkCopied().WithSettingsFile(!wasEmpty).IsCopied);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TextSelectedByHandIsAlsoOutdatedOnlyWhenItChanged(bool wasEmpty)
+    {
+        var notMarkedCopied = CreateGuide(wasEmpty);
+        var script = notMarkedCopied.WithStatusLine(true);
+
+        Assert.NotEqual(notMarkedCopied.CopyText, notMarkedCopied.WithSettingsFile(!wasEmpty).CopyText);
+        Assert.Equal(notMarkedCopied.CopyText, notMarkedCopied.WithSettingsFile(wasEmpty).CopyText);
+        Assert.Equal(script.CopyText, script.WithSettingsFile(!wasEmpty).CopyText);
+    }
+
     [Fact]
     public void UnavailableSetupOffersNothingToCopyOrOpen()
     {

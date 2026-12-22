@@ -159,11 +159,12 @@ internal sealed class AddAccountClaudeSetupView
 
         // After the first opening, a longer file is most likely the user's own paste.
         var current = guide.IsOpened ? guide : guide.WithSettingsFile(HasNothingToKeep(guide.Setup));
-        if (guide.IsCopied && !current.IsCopied)
+        if (current.CopyText != guide.CopyText)
         {
+            // The user may have copied the old text by hand, so this does not depend on Copy.
             Show(current);
             SetFeedback(_body.CopyFeedbackText, null);
-            SetFeedback(_body.OpenFeedbackText, "The file changed. Copy again.");
+            SetFeedback(_body.OpenFeedbackText, "The file changed. Copy the new text.");
             return;
         }
 

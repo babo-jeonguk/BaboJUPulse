@@ -1019,8 +1019,8 @@ public sealed class EnrollmentVisualContractTests
         AssertInOrder(
             MethodBody(setupView, "void OnOpenSettingsClick"),
             "guide.WithSettingsFile(HasNothingToKeep(guide.Setup));",
-            "if (guide.IsCopied && !current.IsCopied)",
-            "The file changed. Copy again.",
+            "if (current.CopyText != guide.CopyText)",
+            "The file changed. Copy the new text.",
             "return;",
             "if (!ClaudeSettingsEditor.TryOpen(guide.Setup.SettingsPath))",
             "Couldn't open it. Open this path in your editor.",

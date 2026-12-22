@@ -19,6 +19,8 @@ public static class ClaudeCodeCommandMatcher
     private static readonly char[] PathSeparators = ['/', '\\'];
     private static readonly SearchValues<char> UnquotedPathForbidden =
         SearchValues.Create(" \t\r\n\"'|&;<>()$`");
+    private static readonly SearchValues<char> OuterShellUnsafe =
+        SearchValues.Create("\"$`\u201C\u201D\u201E\r\n");
 
     private enum CommandForm
     {
@@ -93,8 +95,9 @@ public static class ClaudeCodeCommandMatcher
             return false;
         }
 
-        var path = FoldSeparators(pathToken);
-        if (!ClaudeCodeHelperCommand.IsSupportedPath(path) ||
+        var path = pathToken;
+        if (path.AsSpan().ContainsAny(OuterShellUnsafe) ||
+            !ClaudeCodeHelperCommand.IsSupportedPath(path) ||
             !ClaudeCodeHelperCommand.IsPlainPath(path))
         {
             return false;
@@ -197,6 +200,7 @@ public static class ClaudeCodeCommandMatcher
         }
 
         return ClaudeCodeHelperCommand.TryUnquotePath(content[3..close], out var path) &&
+            !path.AsSpan().ContainsAny(OuterShellUnsafe) &&
             HasHelperFileName(path);
     }
 
@@ -240,10 +244,19 @@ public static class ClaudeCodeCommandMatcher
             }
 
             path = pathPart[1..^1];
-            return path.Length > 0;
+            if (path.Length == 0 ||
+                (quote == '"' && path.AsSpan().ContainsAny(OuterShellUnsafe)) ||
+                path.Contains('\r') ||
+                path.Contains('\n'))
+            {
+                return false;
+            }
+
+            return true;
         }
 
-        if (pathPart.AsSpan().ContainsAny(UnquotedPathForbidden))
+        if (pathPart.AsSpan().ContainsAny(UnquotedPathForbidden) ||
+            pathPart.AsSpan().ContainsAny(OuterShellUnsafe))
         {
             return false;
         }

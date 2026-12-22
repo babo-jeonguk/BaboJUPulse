@@ -32,7 +32,7 @@ public sealed class ClaudeCodeSetupReceiptReader
         return result switch
         {
             { Snapshot: not null } => PassiveReceiptStatus.Received,
-            { Failure: QuotaFailureKind.NotAvailable } => PassiveReceiptStatus.Waiting,
+            { Failure: QuotaFailureKind.NotAvailable or QuotaFailureKind.Transient } => PassiveReceiptStatus.Waiting,
             { Failure: QuotaFailureKind.Conflict } => PassiveReceiptStatus.Conflict,
             _ => PassiveReceiptStatus.Unavailable,
         };

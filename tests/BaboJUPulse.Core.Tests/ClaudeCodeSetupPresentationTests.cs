@@ -194,6 +194,31 @@ public sealed class ClaudeCodeSetupPresentationTests
     }
 
     [Fact]
+    public void ReopenStatusResolvesAliasAndUnavailableMessageWhileAddKeepsItsText()
+    {
+        var accountId = QuotaAccountId.New();
+        var available = Create(
+            CreateConfiguration(accountId, "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"),
+            accountId);
+
+        Assert.Equal("Work account", available.ResolveReopenStatusText(" Work account "));
+        Assert.Equal("Finish Claude Code setup", available.ResolveReopenStatusText(" "));
+        Assert.Equal(
+            "Work account: Setup command unavailable.",
+            ClaudeCodeSetupPresentation.HelperMissing.ResolveReopenStatusText("Work account"));
+        Assert.Equal(
+            "Setup command unavailable.",
+            ClaudeCodeSetupPresentation.HelperMissing.ResolveReopenStatusText(" "));
+        Assert.DoesNotContain(
+            "Account added",
+            ClaudeCodeSetupPresentation.HelperMissing.ResolveReopenStatusText("Work account"),
+            StringComparison.Ordinal);
+        Assert.Equal(
+            "Account added; setup command unavailable.",
+            ClaudeCodeSetupPresentation.HelperMissing.UnavailableMessage);
+    }
+
+    [Fact]
     public void MissingOrUnsupportedHelperIsUnavailableWithItsOwnRecovery()
     {
         var accountId = QuotaAccountId.New();

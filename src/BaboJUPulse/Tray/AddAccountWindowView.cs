@@ -141,9 +141,7 @@ internal sealed class AddAccountWindowView
         _setupView.Render(setup);
         EnrollmentShellPresenter.SetStatus(
             _shell,
-            setup.IsAvailable
-                ? string.IsNullOrWhiteSpace(reopen.Alias) ? "Finish setup" : reopen.Alias
-                : setup.UnavailableMessage,
+            setup.ResolveReopenStatusText(reopen.Alias),
             setup.IsAvailable ? EnrollmentStatusTone.Ready : EnrollmentStatusTone.Pending);
         EnrollmentShellPresenter.SetActions(
             _shell,

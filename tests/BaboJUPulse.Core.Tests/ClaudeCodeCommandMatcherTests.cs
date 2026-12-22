@@ -24,16 +24,42 @@ public sealed class ClaudeCodeCommandMatcherTests
     }
 
     [Fact]
-    public void TheSamePlainPathWithOtherSeparatorsOrCaseIsCurrent()
+    public void TheSamePlainPathWithAnotherCaseIsCurrent()
     {
         var expected = CreateCommand(@"C:\App\BaboJUPulse.ClaudeCode.StatusLine.exe");
         var saved =
-            "c:\\app\\babojupulse.claudecode.statusline.EXE " +
+            "c:/app/babojupulse.claudecode.statusline.EXE " +
             $"--capture {Generation} --context {Context}";
 
         Assert.Equal(
             ClaudeCodeSettingsState.CurrentCommand,
             ClaudeCodeCommandMatcher.Match(saved, expected));
+    }
+
+    [Fact]
+    public void APlainBackslashSpellingIsNotCurrent()
+    {
+        var expected = CreateCommand(@"C:\App\BaboJUPulse.ClaudeCode.StatusLine.exe");
+        var saved =
+            @"c:\app\babojupulse.claudecode.statusline.EXE " +
+            $"--capture {Generation} --context {Context}";
+
+        Assert.Equal(
+            ClaudeCodeSettingsState.OldCommand,
+            ClaudeCodeCommandMatcher.Match(saved, expected));
+    }
+
+    [Theory]
+    [InlineData("\"C:/$(echo x)/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222")]
+    [InlineData("\"C:/`whoami`/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222")]
+    [InlineData("\"C:/$HOME/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222")]
+    [InlineData("powershell -NoProfile -Command \"& 'C:/$(echo x)/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\"")]
+    [InlineData("powershell -NoProfile -Command \"& 'C:/`whoami`/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\"")]
+    public void ExpandedQuotedPathsAreNotOldLiteralInvocations(string saved)
+    {
+        var expected = CreateCommand(@"C:\My Tools\BaboJUPulse.ClaudeCode.StatusLine.exe");
+
+        Assert.Equal(ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeCommandMatcher.Match(saved, expected));
     }
 
     [Fact]

@@ -48,7 +48,6 @@ public static class ClaudeCodeSettingsInspector
             return ClaudeCodeSettingsState.Unreadable;
         }
 
-        byte[] content;
         try
         {
             using var stream = new FileStream(
@@ -58,10 +57,7 @@ public static class ClaudeCodeSettingsInspector
                 FileShare.ReadWrite | FileShare.Delete,
                 bufferSize: 4096,
                 FileOptions.SequentialScan);
-            if (!TryReadBounded(stream, out content))
-            {
-                return ClaudeCodeSettingsState.Unreadable;
-            }
+            return InspectOpen(settingsPath, stream, expectedCommand);
         }
         catch (FileNotFoundException)
         {
@@ -77,8 +73,46 @@ public static class ClaudeCodeSettingsInspector
         {
             return ClaudeCodeSettingsState.Unreadable;
         }
+    }
 
-        return Parse(content, expectedCommand);
+    internal static ClaudeCodeSettingsState InspectOpen(
+        string settingsPath,
+        Stream stream,
+        string expectedCommand)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(settingsPath);
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(expectedCommand);
+
+        var attributes = TryGetAttributes(settingsPath);
+        if (attributes is not { } currentAttributes ||
+            (currentAttributes & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0)
+        {
+            return ClaudeCodeSettingsState.Unreadable;
+        }
+
+        try
+        {
+            return TryReadBounded(stream, out var content)
+                ? Parse(content, expectedCommand)
+                : ClaudeCodeSettingsState.Unreadable;
+        }
+        catch (Exception exception) when (IsFileSystemFailure(exception))
+        {
+            return ClaudeCodeSettingsState.Unreadable;
+        }
+    }
+
+    private static FileAttributes? TryGetAttributes(string settingsPath)
+    {
+        try
+        {
+            return File.GetAttributes(settingsPath);
+        }
+        catch (Exception exception) when (IsFileSystemFailure(exception))
+        {
+            return null;
+        }
     }
 
     private static bool TryReadBounded(Stream stream, out byte[] content)

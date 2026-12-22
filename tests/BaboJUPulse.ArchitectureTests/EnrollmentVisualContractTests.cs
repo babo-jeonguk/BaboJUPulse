@@ -1024,12 +1024,26 @@ public sealed class EnrollmentVisualContractTests
             "session == _session",
             "ReferenceEquals(guide.Setup, setup)",
             "Show(guide.WithSample(sample));");
+        var show = MethodBody(setupView, "void Show(");
         AssertInOrder(
-            MethodBody(setupView, "void Show("),
+            show,
             "var previous = _guide;",
             "var feedbackStale = previous is not null",
             "previous.SettingsState != guide.SettingsState",
             "ClearFeedback();");
+        Assert.Contains(
+            "guide.SettingsState != ClaudeCodeSettingsState.Unreadable",
+            show,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "guide.SettingsState is ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.Unreadable",
+            show,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "guide.SettingsState == ClaudeCodeSettingsState.CurrentCommand",
+            show,
+            StringComparison.Ordinal);
+        Assert.Contains("Visibility.Collapsed", show, StringComparison.Ordinal);
 
         var inspect = MethodBody(setupView, "Task<ClaudeCodeSettingsState> InspectAsync(");
         Assert.Contains("Task.Run(() => ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command))", inspect, StringComparison.Ordinal);

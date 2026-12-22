@@ -83,7 +83,7 @@ internal sealed class ClaudeCodeCaptureStore
         using var coordination = ClaudeCodeCaptureLock.TryAcquire(paths, CoordinationTimeout);
         if (coordination is null)
         {
-            return ClaudeCodeCaptureReadResult.Failed(QuotaFailureKind.NotAvailable);
+            return ClaudeCodeCaptureReadResult.Failed(QuotaFailureKind.Transient);
         }
 
         var markerRead = ReadMarker(paths);

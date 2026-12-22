@@ -124,9 +124,9 @@ public sealed class ClaudeCodeSetupGuideTests
 
         Assert.Equal("Waiting", guide.ReceiptText);
         Assert.Equal(ClaudeCodeSetupPillTone.Neutral, guide.PillTone);
-        Assert.Equal($"{EntryWithoutComma},", guide.CopyText);
-        Assert.Equal("Paste after the first { and save", guide.PasteTitle);
-        Assert.True(guide.PastesInsideBraces);
+        Assert.Equal(EntryWithoutComma, guide.CopyText);
+        Assert.Equal("Add this entry to settings.json", guide.PasteTitle);
+        Assert.False(guide.PastesInsideBraces);
         AssertSteps(guide, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
 
         var copied = guide.MarkCopied();
@@ -204,21 +204,16 @@ public sealed class ClaudeCodeSetupGuideTests
     }
 
     [Fact]
-    public void CurrentCommandCopyReplacesTheSameCommandWithoutChangingOtherSettings()
+    public void CurrentCommandHasAFinishedPasteTitleAndNothingToCopy()
     {
         var guide = CreateGuide(ClaudeCodeSettingsState.CurrentCommand);
-        var oldLiteral = JsonSerializer.Serialize("C:/Old/helper.exe");
-        var synthetic =
-            "{\"theme\":\"dark\",\"statusLine\":{\"type\":\"command\",\"command\":" +
-            oldLiteral + "}}";
-        var applied = synthetic.Replace(oldLiteral, guide.CopyText, StringComparison.Ordinal);
-        using var parsed = JsonDocument.Parse(applied);
 
-        Assert.True(guide.ShowsCommandKey);
-        Assert.Equal("Replace the command and save", guide.PasteTitle);
-        AssertStatusLine(parsed.RootElement, Command);
-        AssertSingleStatusLine(parsed.RootElement);
-        Assert.Equal("dark", parsed.RootElement.GetProperty("theme").GetString());
+        Assert.Equal(string.Empty, guide.CopyText);
+        Assert.False(guide.CanCopy);
+        Assert.False(guide.ShowsCommandKey);
+        Assert.False(guide.PastesInsideBraces);
+        Assert.Equal("Saved in settings.json", guide.PasteTitle);
+        AssertSteps(guide, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current);
     }
 
     [Fact]
@@ -235,14 +230,49 @@ public sealed class ClaudeCodeSetupGuideTests
     }
 
     [Fact]
-    public void UnreadableGetsTheBareCommandAndTheUserChecksTheFile()
+    public void UnreadableGetsAnEntryWithoutAPositionHint()
     {
         var guide = CreateGuide(ClaudeCodeSettingsState.Unreadable);
 
-        Assert.Equal(Command, guide.CopyText);
-        Assert.Equal("Check settings.json yourself", guide.PasteTitle);
+        Assert.Equal(EntryWithoutComma, guide.CopyText);
+        Assert.Equal("Add this entry to settings.json", guide.PasteTitle);
         Assert.False(guide.UsesStatusLineScript);
+        Assert.False(guide.PastesInsideBraces);
+        Assert.True(guide.CanCopy);
         Assert.Equal(ClaudeCodeSetupStepState.Current, guide.CopyStep);
+    }
+
+    [Theory]
+    [InlineData(ClaudeCodeSettingsState.Unreadable, true)]
+    [InlineData(null, false)]
+    public void UnknownLayoutEntryAppliesToEmptyOtherKeysAndReplacement(
+        ClaudeCodeSettingsState? state,
+        bool hasSettingsFolder)
+    {
+        var guide = CreateGuide(state, hasSettingsFolder);
+        Assert.Equal(EntryWithoutComma, guide.CopyText);
+        Assert.Equal("Add this entry to settings.json", guide.PasteTitle);
+        Assert.False(guide.PastesInsideBraces);
+        var empty = $"{{\n{guide.CopyText}\n}}";
+        var withOtherKeys = $"{{\"theme\":\"dark\",\n{guide.CopyText}\n}}";
+        var existing =
+            "{\"theme\":\"dark\",\"statusLine\":{\"type\":\"command\",\"command\":\"C:/Old/helper.exe\"}}";
+        var statusIndex = existing.IndexOf("\"statusLine\"", StringComparison.Ordinal);
+        var replaced = $"{existing[..statusIndex]}{guide.CopyText}}}";
+
+        foreach (var document in new[] { empty, withOtherKeys, replaced })
+        {
+            using var parsed = JsonDocument.Parse(document);
+            AssertStatusLine(parsed.RootElement, Command);
+            AssertSingleStatusLine(parsed.RootElement);
+        }
+
+        using var emptyParsed = JsonDocument.Parse(empty);
+        Assert.Single(emptyParsed.RootElement.EnumerateObject());
+        using var otherParsed = JsonDocument.Parse(withOtherKeys);
+        Assert.Equal("dark", otherParsed.RootElement.GetProperty("theme").GetString());
+        using var replacedParsed = JsonDocument.Parse(replaced);
+        Assert.Equal("dark", replacedParsed.RootElement.GetProperty("theme").GetString());
     }
 
     [Fact]
@@ -262,7 +292,7 @@ public sealed class ClaudeCodeSetupGuideTests
     }
 
     [Fact]
-    public void TheSameBareCommandKeepsClicksAcrossUnreadableAndScriptStates()
+    public void UnreadableEntryDiffersFromOtherStatusLineScriptCopy()
     {
         var copied = CreateGuide(ClaudeCodeSettingsState.OtherStatusLine)
             .MarkCopied()
@@ -270,9 +300,10 @@ public sealed class ClaudeCodeSetupGuideTests
 
         var changed = copied.WithSettingsState(ClaudeCodeSettingsState.Unreadable);
 
-        Assert.True(changed.IsCopied);
-        Assert.True(changed.IsOpened);
-        Assert.Equal(Command, changed.CopyText);
+        Assert.False(changed.IsCopied);
+        Assert.False(changed.IsOpened);
+        Assert.Equal(EntryWithoutComma, changed.CopyText);
+        Assert.Equal("Add this entry to settings.json", changed.PasteTitle);
     }
 
     [Fact]
@@ -295,7 +326,8 @@ public sealed class ClaudeCodeSetupGuideTests
     [InlineData(ClaudeCodeSettingsState.NoStatusLine, ClaudeCodeSettingsState.OldCommand, ClaudeCodeSetupReinspectionOutcome.TextChanged)]
     [InlineData(ClaudeCodeSettingsState.OldCommand, ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeSetupReinspectionOutcome.TextChanged)]
     [InlineData(ClaudeCodeSettingsState.NoFile, ClaudeCodeSettingsState.EmptyObject, ClaudeCodeSetupReinspectionOutcome.TextChanged)]
-    [InlineData(ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeSettingsState.Unreadable, ClaudeCodeSetupReinspectionOutcome.Proceed)]
+    [InlineData(ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeSettingsState.Unreadable, ClaudeCodeSetupReinspectionOutcome.TextChanged)]
+    [InlineData(ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeSetupReinspectionOutcome.Proceed)]
     [InlineData(ClaudeCodeSettingsState.NoStatusLine, ClaudeCodeSettingsState.NoStatusLine, ClaudeCodeSetupReinspectionOutcome.Proceed)]
     public void ReinspectionDistinguishesStateOnlyChangesFromACopyTextChange(
         ClaudeCodeSettingsState before,

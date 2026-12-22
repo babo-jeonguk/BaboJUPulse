@@ -72,13 +72,11 @@ public sealed record ClaudeCodeSetupGuide
     /// <summary>True when the copied entry goes between the file's existing braces.</summary>
     public bool PastesInsideBraces =>
         Setup.IsAvailable &&
-        SettingsState is ClaudeCodeSettingsState.EmptyObject or ClaudeCodeSettingsState.NoStatusLine ||
-        OutcomeUsesManualEntry();
+        SettingsState is ClaudeCodeSettingsState.EmptyObject or ClaudeCodeSettingsState.NoStatusLine;
 
     /// <summary>True when the copied string literal follows "command": in the file.</summary>
     public bool ShowsCommandKey =>
-        Setup.IsAvailable &&
-        SettingsState is ClaudeCodeSettingsState.OldCommand or ClaudeCodeSettingsState.CurrentCommand;
+        Setup.IsAvailable && SettingsState == ClaudeCodeSettingsState.OldCommand;
 
     /// <summary>True when the bare command goes into the user's own status line script.</summary>
     public bool UsesStatusLineScript =>
@@ -95,9 +93,9 @@ public sealed record ClaudeCodeSetupGuide
                 ClaudeCodeSettingsState.OldCommand => "Replace the old command and save",
                 ClaudeCodeSettingsState.OtherStatusLine => "Add to your status line script",
                 ClaudeCodeSettingsState.Invalid => "Fix the file and save",
-                ClaudeCodeSettingsState.Unreadable => "Check settings.json yourself",
-                ClaudeCodeSettingsState.CurrentCommand => "Replace the command and save",
-                _ when OutcomeUsesManualEntry() => "Paste after the first { and save",
+                ClaudeCodeSettingsState.Unreadable => "Add this entry to settings.json",
+                ClaudeCodeSettingsState.CurrentCommand => "Saved in settings.json",
+                _ when OutcomeUsesManualEntry() => "Add this entry to settings.json",
                 _ => "Checking settings.json",
             };
 
@@ -266,12 +264,11 @@ public sealed record ClaudeCodeSetupGuide
             ClaudeCodeSettingsState.NoFile => CreateSettingsDocument(Setup.Command),
             ClaudeCodeSettingsState.EmptyObject => CreateSettingsEntry(Setup.Command),
             ClaudeCodeSettingsState.NoStatusLine => $"{CreateSettingsEntry(Setup.Command)},",
-            ClaudeCodeSettingsState.OldCommand or ClaudeCodeSettingsState.CurrentCommand =>
-                CreateJsonString(Setup.Command),
+            ClaudeCodeSettingsState.OldCommand => CreateJsonString(Setup.Command),
             ClaudeCodeSettingsState.OtherStatusLine => Setup.Command,
-            ClaudeCodeSettingsState.Unreadable => Setup.Command,
-            ClaudeCodeSettingsState.Invalid => string.Empty,
-            _ when OutcomeUsesManualEntry() => $"{CreateSettingsEntry(Setup.Command)},",
+            ClaudeCodeSettingsState.Unreadable => CreateSettingsEntry(Setup.Command),
+            ClaudeCodeSettingsState.CurrentCommand or ClaudeCodeSettingsState.Invalid => string.Empty,
+            _ when OutcomeUsesManualEntry() => CreateSettingsEntry(Setup.Command),
             _ => string.Empty,
         };
 

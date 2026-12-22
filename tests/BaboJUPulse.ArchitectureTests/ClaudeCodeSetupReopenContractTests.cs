@@ -107,9 +107,7 @@ public sealed class ClaudeCodeSetupReopenContractTests
             "\"Close setup\",",
             "Icon.Settings",
             "_setupView.Render(setup);",
-            "setup.IsAvailable",
-            "reopen.Alias",
-            "setup.UnavailableMessage",
+            "setup.ResolveReopenStatusText(reopen.Alias)",
             "EnrollmentStatusTone.Ready",
             "EnrollmentStatusTone.Pending",
             "cancelVisible: false",
@@ -117,6 +115,7 @@ public sealed class ClaudeCodeSetupReopenContractTests
             "doneVisible: true",
             "EnrollmentShellPresenter.SetDoneEnabled(_shell, true);");
         Assert.DoesNotContain("Account added", render, StringComparison.Ordinal);
+        Assert.DoesNotContain("UnavailableMessage", render, StringComparison.Ordinal);
         Assert.Contains("_setupOnly = true;", render, StringComparison.Ordinal);
         Assert.Contains("_editorHost.UpdateClaudeDetails();", render, StringComparison.Ordinal);
         Assert.Contains(

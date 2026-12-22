@@ -280,6 +280,23 @@ public sealed class ClaudeCodeSettingsInspectorTests : IDisposable
     }
 
     [Fact]
+    public void InspectOpenRejectsAPathThatBecameADirectoryAfterOpening()
+    {
+        WriteText(CurrentDocument);
+        using var stream = new FileStream(
+            SettingsPath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete);
+        File.Delete(SettingsPath);
+        Directory.CreateDirectory(SettingsPath);
+
+        Assert.Equal(
+            ClaudeCodeSettingsState.Unreadable,
+            ClaudeCodeSettingsInspector.InspectOpen(SettingsPath, stream, ExpectedPlain));
+    }
+
+    [Fact]
     public void ALinkIsUnreadable()
     {
         var target = Path.Combine(_directory.FullName, "target.json");

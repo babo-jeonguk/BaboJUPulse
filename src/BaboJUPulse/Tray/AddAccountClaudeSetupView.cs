@@ -74,14 +74,20 @@ internal sealed class AddAccountClaudeSetupView
         _guide = guide;
         _body.ClaudeSetupPanel.DataContext = guide;
         _body.CopySetupCommandButton.IsEnabled = guide.Setup.IsAvailable && guide.CanCopy;
+        _body.CopySetupCommandButton.Visibility =
+            guide.SettingsState == ClaudeCodeSettingsState.CurrentCommand
+                ? Visibility.Collapsed
+                : Visibility.Visible;
         _body.OpenSettingsButton.IsEnabled = guide.Setup.HasSettingsFolder;
         Emphasize(
             _body.CopySetupCommandButton,
-            guide.CopyStep == ClaudeCodeSetupStepState.Current && guide.CanCopy);
+            guide.CopyStep == ClaudeCodeSetupStepState.Current &&
+            guide.CanCopy &&
+            guide.SettingsState != ClaudeCodeSettingsState.Unreadable);
         Emphasize(
             _body.OpenSettingsButton,
             guide.Setup.HasSettingsFolder &&
-            (guide.SettingsState == ClaudeCodeSettingsState.Invalid ||
+            (guide.SettingsState is ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.Unreadable ||
              (guide.PasteStep == ClaudeCodeSetupStepState.Current && !guide.IsOpened)));
         if (feedbackStale)
         {

@@ -106,7 +106,7 @@ public static class EnrollmentPresentation
             [
                 new EnrollmentFact("EnrollmentIcon.CredentialManager", "Key stored in", "Windows Credential Manager"),
                 new EnrollmentFact("EnrollmentIcon.Endpoint", "Key sent to", "https://opencode.ai/inference/go/v1/usage"),
-                new EnrollmentFact("Icon.Key", "Key scope", "Usage: Read is enough"),
+                new EnrollmentFact("Icon.Key", "Key scope", "Prefer restricted Usage: Read"),
                 new EnrollmentFact("EnrollmentIcon.Revoke", "Revoke in", "OpenCode Console"),
             ],
             consent: "I consent to store this key in Windows Credential Manager and send it to the OpenCode Go usage endpoint to read quota.");

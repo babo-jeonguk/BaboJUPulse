@@ -71,7 +71,7 @@ public sealed class EnrollmentPresentationTests
             OpenCode,
             ("Key stored in", "Windows Credential Manager"),
             ("Key sent to", "https://opencode.ai/inference/go/v1/usage"),
-            ("Key scope", "Usage: Read"),
+            ("Key scope", "Prefer restricted Usage: Read"),
             ("Revoke in", "OpenCode Console"));
         AssertFacts(
             Antigravity,

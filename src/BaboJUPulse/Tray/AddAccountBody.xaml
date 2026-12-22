@@ -98,7 +98,7 @@
                        Text="{Binding HelperText, Mode=OneWay}"
                        ToolTipService.IsEnabled="{Binding HasHelper}"
                        AutomationProperties.Name="Status line helper"
-                       AutomationProperties.HelpText="Browse to BaboJUPulse.ClaudeCode.StatusLine.exe.">
+                       AutomationProperties.HelpText="Browse to BaboJUPulse.ClaudeCode.StatusLine.exe from the BaboJUPulse Windows publish.">
                 <TextBox.Style>
                   <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource EnrollmentCodeTextBox}">
                     <Style.Triggers>
@@ -121,6 +121,18 @@
                       Margin="8,0,0,0"
                       AutomationProperties.Name="Browse for status line helper" />
             </Grid>
+            <TextBlock x:Name="SetupHelperSourceText"
+                       Text="From the BaboJUPulse Windows publish">
+              <TextBlock.Style>
+                <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource EnrollmentFieldHint}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding HasHelper}" Value="True">
+                      <Setter Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
             <TextBlock x:Name="SetupHelperFeedbackText"
                        Style="{StaticResource EnrollmentFieldHint}"
                        Foreground="{DynamicResource Brush.Status.Critical.Foreground}"

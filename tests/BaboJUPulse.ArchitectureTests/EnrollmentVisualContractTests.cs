@@ -1068,6 +1068,9 @@ public sealed class EnrollmentVisualContractTests
                 .Single(element => element.Attribute("Style")?.Value == "{StaticResource EnrollmentStepBadge}")
                 .Attribute("Tag")?.Value ?? string.Empty).ToArray());
 
+        var helperSource = NamedElement(steps[0].Descendants(), "SetupHelperSourceText");
+        Assert.Equal("From the BaboJUPulse Windows publish", helperSource.Attribute("Text")?.Value);
+
         var copyStep = steps[1].Descendants().ToList();
         var command = NamedElement(copyStep, "SetupCommandTextBox");
         Assert.Equal("{Binding CopyText, Mode=OneWay}", command.Attribute("Text")?.Value);

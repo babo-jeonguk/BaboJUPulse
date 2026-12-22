@@ -73,6 +73,19 @@ public sealed class ManualRefreshControl
             _attemptPending = true;
         }
 
+        if (!_isAvailable())
+        {
+            lock (_reservationGate)
+            {
+                if (_attemptPending)
+                {
+                    _attemptPending = false;
+                }
+            }
+
+            return false;
+        }
+
         _signalWake();
         return true;
     }

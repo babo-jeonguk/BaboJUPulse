@@ -222,6 +222,29 @@ public sealed class QuotaManualRefreshAdmissionTests
     }
 
     [Fact]
+    public void StopBetweenAvailabilityCheckAndReservationRejectsWithoutPendingOrWake()
+    {
+        var state = new QuotaRefreshStateStore();
+        state.SetInitialStatus(QuotaRefreshStatus.NotChecked);
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        var checks = 0;
+        var wakes = 0;
+        var control = new ManualRefreshControl(
+            state,
+            new QuotaRefreshPolicy(minimumManualRefreshAge: TimeSpan.Zero),
+            time,
+            static () => false,
+            () => ++checks == 1,
+            () => wakes++,
+            isExplicitManual: true);
+
+        Assert.False(control.TryRequest());
+        Assert.Equal(2, checks);
+        Assert.Equal(0, wakes);
+        Assert.False(control.IsPending);
+    }
+
+    [Fact]
     public async Task ManualSourceIsNotEligibleForQuotaOrRecoveryAlerts()
     {
         using var scenario = new ManualRefreshScenario();

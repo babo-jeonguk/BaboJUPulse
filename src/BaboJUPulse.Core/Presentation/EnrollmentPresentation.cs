@@ -122,7 +122,7 @@ public static class EnrollmentPresentation
             noticeSupport: "Current sign-in only",
             facts:
             [
-                new EnrollmentFact("EnrollmentIcon.Executable", "Runs", "Once per Refresh you confirm"),
+                new EnrollmentFact("EnrollmentIcon.Executable", "Runs", "Once per Refresh"),
                 new EnrollmentFact("EnrollmentIcon.CredentialManager", "Accepts", "Google-signed antigravity.exe or agy.exe"),
                 new EnrollmentFact("EnrollmentIcon.NoLaunch", "Never reads", "Credentials or transcripts"),
                 new EnrollmentFact("EnrollmentIcon.CloseSessions", "Each Refresh", "Close Antigravity sessions first"),

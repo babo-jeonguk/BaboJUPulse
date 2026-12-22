@@ -232,6 +232,22 @@ public sealed class QuotaStatusPresentationTests
         Assert.Equal(PresentationTone.Stale, popup.StatusTone);
     }
 
+    [Theory]
+    [InlineData(QuotaRefreshStatus.NotChecked)]
+    [InlineData(QuotaRefreshStatus.Waiting)]
+    public void ManualPopupNotCheckedTextDescribesOneActionWithoutConfirmation(
+        QuotaRefreshStatus status)
+    {
+        var state = State(status, isExplicitManual: true);
+        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
+
+        popup.Update(state, isEnabled: true);
+
+        Assert.Equal(
+            "Not checked. Close existing Antigravity sessions, then Refresh to read the current unverified CLI sign-in once.",
+            popup.StatusText);
+    }
+
     [Fact]
     public void ExecutableRejectionShowsReAddAccountOnlyForExplicitManual()
     {

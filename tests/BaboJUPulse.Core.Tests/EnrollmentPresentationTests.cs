@@ -75,7 +75,7 @@ public sealed class EnrollmentPresentationTests
             ("Revoke in", "OpenCode Console"));
         AssertFacts(
             Antigravity,
-            ("Runs", "Once per Refresh you confirm"),
+            ("Runs", "Once per Refresh"),
             ("Accepts", "Google-signed antigravity.exe or agy.exe"),
             ("Each Refresh", "Close Antigravity sessions first"),
             ("New login or file", "Remove, then add again"));

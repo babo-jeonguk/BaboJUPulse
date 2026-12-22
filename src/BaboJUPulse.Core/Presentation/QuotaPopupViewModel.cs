@@ -386,7 +386,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         var status = state.Status switch
         {
             QuotaRefreshStatus.NotChecked or QuotaRefreshStatus.Waiting =>
-                "Not checked. Refresh runs the selected CLI once after you confirm the current unverified CLI sign-in and close existing Antigravity sessions.",
+                "Not checked. Close existing Antigravity sessions, then Refresh to read the current unverified CLI sign-in once.",
             QuotaRefreshStatus.Refreshing => "Reading the current Antigravity CLI sign-in...",
             QuotaRefreshStatus.Ready =>
                 "Quota read from the current unverified CLI sign-in; identity and source time are unavailable.",

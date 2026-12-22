@@ -584,8 +584,7 @@ internal sealed class TrayPopupWindowController
             _popup.IsActive,
             _isExitRequested,
             ComponentDispatcher.IsThreadModal,
-            _viewModel?.IsExplicitManualReadRunning == true,
-            _wasActivated);
+            _viewModel?.IsExplicitManualReadRunning == true);
         if (outcome == TrayPopupDeactivationAction.Hide)
         {
             _popup.HidePopup();

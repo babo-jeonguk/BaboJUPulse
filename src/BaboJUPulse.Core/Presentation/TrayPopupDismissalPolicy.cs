@@ -27,8 +27,7 @@ public static class TrayPopupDismissalPolicy
     {
         if (input.ExitRequested ||
             !input.PopupVisible ||
-            !input.WasActivated ||
-            !input.CanDismissOnDeactivate)
+            !input.WasActivated)
         {
             return TrayPopupDeactivationAction.Ignore;
         }
@@ -41,6 +40,11 @@ public static class TrayPopupDismissalPolicy
         if (input.PointerButtonDown)
         {
             return TrayPopupDeactivationAction.Hide;
+        }
+
+        if (!input.CanDismissOnDeactivate)
+        {
+            return TrayPopupDeactivationAction.Ignore;
         }
 
         return input.ExplicitManualReadRunning
@@ -77,16 +81,16 @@ public static class TrayPopupDismissalPolicy
         bool popupActive,
         bool exitRequested,
         bool ownModalOpen,
-        bool explicitManualReadRunning,
-        bool wasActivated)
+        bool explicitManualReadRunning)
     {
-        if (!popupVisible ||
-            popupActive ||
-            exitRequested ||
-            ownModalOpen ||
-            !wasActivated)
+        if (!popupVisible || popupActive || exitRequested)
         {
             return TrayPopupDeactivationAction.Ignore;
+        }
+
+        if (ownModalOpen)
+        {
+            return TrayPopupDeactivationAction.HoldForModal;
         }
 
         return explicitManualReadRunning

@@ -183,6 +183,45 @@ public sealed class QuotaManualRefreshAdmissionTests
     }
 
     [Fact]
+    public async Task AvailabilityCheckDoesNotRunUnderTheReservationGate()
+    {
+        var state = new QuotaRefreshStateStore();
+        state.SetInitialStatus(QuotaRefreshStatus.NotChecked);
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        var availabilityEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stateReadCompleted = new ManualResetEventSlim();
+        var control = new ManualRefreshControl(
+            state,
+            new QuotaRefreshPolicy(minimumManualRefreshAge: TimeSpan.Zero),
+            time,
+            static () => false,
+            () =>
+            {
+                availabilityEntered.TrySetResult();
+                if (!stateReadCompleted.Wait(TimeSpan.FromSeconds(2)))
+                {
+                    throw new TimeoutException(
+                        "The availability check blocked the reservation gate against a state read.");
+                }
+
+                return true;
+            },
+            static () => { },
+            isExplicitManual: true);
+        var stateRead = Task.Run(async () =>
+        {
+            await availabilityEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            _ = control.IsPending;
+            stateReadCompleted.Set();
+        });
+
+        var admitted = control.TryRequest();
+
+        Assert.True(admitted);
+        await stateRead.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
     public async Task ManualSourceIsNotEligibleForQuotaOrRecoveryAlerts()
     {
         using var scenario = new ManualRefreshScenario();

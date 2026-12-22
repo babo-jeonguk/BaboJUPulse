@@ -51,11 +51,14 @@ public sealed class ManualRefreshControl
 
     public bool TryRequest()
     {
+        if (!_isExplicitManual || !_isAvailable())
+        {
+            return false;
+        }
+
         lock (_reservationGate)
         {
-            if (!_isExplicitManual ||
-                !_isAvailable() ||
-                _attemptPending ||
+            if (_attemptPending ||
                 _attemptActive ||
                 _state.IsSuspended ||
                 _state.IsRefreshInFlight ||

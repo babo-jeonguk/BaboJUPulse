@@ -278,9 +278,14 @@ public static class ClaudeCodeSettingsInspector
             return ClaudeCodeSettingsState.Invalid;
         }
 
-        if (!hasCommand || command is null)
+        if (!hasCommand)
         {
             return ClaudeCodeSettingsState.OtherStatusLine;
+        }
+
+        if (!hasType || command is null)
+        {
+            return ClaudeCodeSettingsState.Invalid;
         }
 
         return ClaudeCodeCommandMatcher.Match(command, expectedCommand);

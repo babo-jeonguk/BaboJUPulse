@@ -1024,52 +1024,71 @@ public sealed class EnrollmentVisualContractTests
             "session == _session",
             "ReferenceEquals(guide.Setup, setup)",
             "Show(guide.WithSample(sample));");
-
-        // A result that arrives after Clear, a new Render, or an account switch is ignored.
         AssertInOrder(
-            MethodBody(setupView, "ClaudeCodeSetupGuide? ApplyInspection("),
-            "if (!IsCurrent(session, setup) || _guide is not { } guide)",
-            "return null;",
-            "return guide.WithSettingsState(state);");
-        AssertInOrder(
-            MethodBody(setupView, "Task<ClaudeCodeSetupGuide?> ReinspectAsync("),
-            "if (!setup.HasSettingsFolder)",
-            "var state = await Task.Run(",
-            "ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)",
-            "return await _body.Dispatcher.InvokeAsync(() => ApplyInspection(session, setup, state));");
+            MethodBody(setupView, "void Show("),
+            "var previous = _guide;",
+            "var feedbackStale = previous is not null",
+            "previous.SettingsState != guide.SettingsState",
+            "ClearFeedback();");
 
-        // Clipboard and editor access each stay behind one explicit click.
+        var inspect = MethodBody(setupView, "Task<ClaudeCodeSettingsState> InspectAsync(");
+        Assert.Contains("Task.Run(() => ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command))", inspect, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dispatcher", inspect, StringComparison.Ordinal);
+
+        // Clipboard and editor access each stay behind one explicit click. The off-thread
+        // inspection is the only await; after it the current guide is derived and shown in
+        // the same synchronous block.
         Assert.Equal(2, CountOccurrences(setupView, "OnCopyClick"));
         Assert.Equal(1, CountOccurrences(setupView, "Clipboard."));
+        var copy = MethodBody(setupView, "void OnCopyClick");
         AssertInOrder(
-            MethodBody(setupView, "void OnCopyClick"),
+            copy,
             "if (_guide is not { Setup.IsAvailable: true, CanCopy: true } guide)",
             "return;",
-            "var current = await ReinspectAsync(guide.Setup, _session);",
-            "if (current is null)",
-            "return;",
-            "if (current.CopyText != guide.CopyText)",
+            "var session = _session;",
+            "await InspectAsync(setup)",
+            "if (session != _session",
+            "_guide is not { } current",
+            "ReferenceEquals(current.Setup, setup)",
+            "var updated = state is { } inspected",
+            "ClaudeCodeSetupGuide.ClassifyReinspection(current, updated);",
+            "if (outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)",
             "The file changed. Copy the new text.",
             "return;",
-            "Clipboard.SetText(current.CopyText);",
+            "if (outcome == ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)",
+            "Show(updated);",
+            "return;",
+            "Clipboard.SetText(updated.CopyText);",
             "exception is ExternalException or InvalidOperationException",
             "Couldn't copy. Select the text and copy it.",
             "return;",
-            "Show(current.MarkCopied());");
+            "Show(updated.MarkCopied());");
+        Assert.DoesNotContain("await", copy[copy.IndexOf("_guide is not { } current", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.DoesNotContain("Dispatcher", copy, StringComparison.Ordinal);
         Assert.Equal(2, CountOccurrences(setupView, "OnOpenSettingsClick"));
         Assert.Equal(1, CountOccurrences(setupView, "ClaudeSettingsEditor.TryOpen("));
+        var open = MethodBody(setupView, "void OnOpenSettingsClick");
         AssertInOrder(
-            MethodBody(setupView, "void OnOpenSettingsClick"),
+            open,
             "if (_guide is not { Setup.HasSettingsFolder: true } guide)",
             "return;",
-            "var current = await ReinspectAsync(guide.Setup, _session);",
-            "if (current.CopyText != guide.CopyText)",
+            "var session = _session;",
+            "var state = await InspectAsync(setup);",
+            "if (session != _session",
+            "_guide is not { } current",
+            "ReferenceEquals(current.Setup, setup)",
+            "var updated = current.WithSettingsState(state);",
+            "ClaudeCodeSetupGuide.ClassifyReinspection(current, updated);",
+            "Show(updated);",
+            "if (outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)",
             "The file changed. Copy the new text.",
             "return;",
-            "if (!ClaudeSettingsEditor.TryOpen(guide.Setup.SettingsPath))",
+            "if (!ClaudeSettingsEditor.TryOpen(setup.SettingsPath))",
             "Couldn't open it. Open this path in your editor.",
             "return;",
-            "Show(current.MarkOpened());");
+            "Show(updated.MarkOpened());");
+        Assert.DoesNotContain("await", open[open.IndexOf("_guide is not { } current", StringComparison.Ordinal)..], StringComparison.Ordinal);
+        Assert.DoesNotContain("Dispatcher", open, StringComparison.Ordinal);
         Assert.DoesNotContain("HasStatusLine", setupView, StringComparison.Ordinal);
         foreach (var forbidden in new[] { "RaiseEvent", "File.", "Process.", "MessageBox", "Trace.", "HttpClient", "Credential" })
         {

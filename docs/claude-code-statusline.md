@@ -37,7 +37,7 @@ The setup screen builds the text for you and names the saved `statusLine` state:
 - `Not saved yet`: the file is missing, the object is empty, or it has no `statusLine`. `NoFile` copies the complete document. `EmptyObject` copies one entry without a trailing comma to paste between `{` and `}`. `NoStatusLine` copies one entry with a trailing comma to paste after the first `{`.
 - `Old command`: the file holds an old helper command or another enrollment's command. Copy gives the forwarding command as one JSON string literal, to replace the value after `"command":`.
 - `Other status line in use`: another `statusLine` is configured. Copy gives only the bare command, to run from your own wrapper as described below.
-- `Fix settings.json`: the file is not an object, has an ambiguous `statusLine`, or has a conflicting shape. Nothing is copied; open the file and fix it.
+- `Fix settings.json`: the file is not an object, has an ambiguous `statusLine`, or has a conflicting shape such as a `command` without `type`. Nothing is copied; open the file and fix it.
 - `Can't read settings.json`: the file is a link, a directory, too large, locked, or unreadable. Copy gives the bare command; check the file yourself.
 - `Saved. Run Claude Code`: this enrollment's command is saved. Copy and paste show done without a click.
 - `Connected`: status line data reached this Account. This is not verified subscription identity.

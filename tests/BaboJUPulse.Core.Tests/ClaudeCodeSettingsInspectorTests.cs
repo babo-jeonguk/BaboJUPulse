@@ -13,9 +13,9 @@ public sealed class ClaudeCodeSettingsInspectorTests : IDisposable
         "C:/App/helpers/claude-code/BaboJUPulse.ClaudeCode.StatusLine.exe " +
         "--capture 11111111-1111-4111-8111-111111111111 " +
         "--context 22222222-2222-4222-8222-222222222222";
-    private static readonly string ExpectedPowerShell =
+    private const string ExpectedPowerShell =
         "powershell -NoProfile -Command \"& 'C:/My Tools/BaboJUPulse.ClaudeCode.StatusLine.exe' " +
-        $"--capture {Generation} --context {Context}\"";
+        "--capture " + Generation + " --context " + Context + "\"";
 
     private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("babojupulse-settings-");
 
@@ -201,12 +201,25 @@ public sealed class ClaudeCodeSettingsInspectorTests : IDisposable
     [InlineData("null")]
     [InlineData("[]")]
     [InlineData("{\"padding\":1}")]
-    [InlineData("{\"command\":\"echo hi\"}")]
+    [InlineData("{\"type\":\"command\"}")]
+    [InlineData("{\"type\":\"command\",\"command\":\"echo hi\"}")]
     public void AnotherStatusLineOrCommandShapeIsOther(string statusLine)
     {
         WriteText("{\"statusLine\":" + statusLine + "}");
 
         Assert.Equal(ClaudeCodeSettingsState.OtherStatusLine, Inspect());
+    }
+
+    [Theory]
+    [InlineData("{\"statusLine\":{\"command\":\"" + ExpectedPlain + "\"}}")]
+    [InlineData("{\"statusLine\":{\"command\":\"C:/Old/BaboJUPulse.ClaudeCode.StatusLine.exe --capture " + Generation + " --context " + Context + "\"}}")]
+    [InlineData("{\"statusLine\":{\"command\":\"echo hi\"}}")]
+    [InlineData("{\"statusLine\":{\"command\":\"" + ExpectedPowerShell + "\"}}")]
+    public void AStatusLineWithACommandButNoTypeIsInvalid(string content)
+    {
+        WriteText(content);
+
+        Assert.Equal(ClaudeCodeSettingsState.Invalid, InspectPowerShell());
     }
 
     [Theory]

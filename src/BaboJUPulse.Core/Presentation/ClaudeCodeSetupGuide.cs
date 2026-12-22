@@ -20,6 +20,13 @@ public enum ClaudeCodeSetupPillTone
     Healthy,
 }
 
+public enum ClaudeCodeSetupReinspectionOutcome
+{
+    Proceed,
+    ShowUpdatedState,
+    TextChanged,
+}
+
 /// <summary>
 /// Immutable progress through the three Claude Code setup steps: copy, paste, use. The
 /// text is ready to paste, so the screen does not have to explain commas, braces, or JSON
@@ -52,7 +59,9 @@ public sealed record ClaudeCodeSetupGuide
     public bool HasReceiptProblem =>
         Receipt is PassiveReceiptStatus.Conflict or PassiveReceiptStatus.Unavailable;
 
-    public bool CanCopy => CopyText.Length > 0;
+    public bool CanCopy =>
+        CopyText.Length > 0 &&
+        SettingsState is not (ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.CurrentCommand);
 
     /// <summary>Exactly what the screen shows and Copy writes.</summary>
     public string CopyText =>
@@ -222,6 +231,28 @@ public sealed record ClaudeCodeSetupGuide
 
     public ClaudeCodeSetupGuide WithReceipt(PassiveReceiptStatus receipt) =>
         IsConnected ? this : this with { Receipt = receipt };
+
+    /// <summary>
+    /// Decides what a re-inspection may do next. Invalid and an already saved command
+    /// need no copy or open stop; another state with different copy text requires the
+    /// user to copy again.
+    /// </summary>
+    public static ClaudeCodeSetupReinspectionOutcome ClassifyReinspection(
+        ClaudeCodeSetupGuide previous,
+        ClaudeCodeSetupGuide updated)
+    {
+        ArgumentNullException.ThrowIfNull(previous);
+        ArgumentNullException.ThrowIfNull(updated);
+
+        if (updated.SettingsState is ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.CurrentCommand)
+        {
+            return ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState;
+        }
+
+        return string.Equals(updated.CopyText, previous.CopyText, StringComparison.Ordinal)
+            ? ClaudeCodeSetupReinspectionOutcome.Proceed
+            : ClaudeCodeSetupReinspectionOutcome.TextChanged;
+    }
 
     public ClaudeCodeSetupGuide MarkCopied() =>
         Setup.IsAvailable && CanCopy ? this with { IsCopied = true } : this;

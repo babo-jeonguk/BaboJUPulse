@@ -102,6 +102,7 @@ public sealed class ClaudeCodeSetupGuideTests
 
         AssertSteps(guide, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current);
         Assert.False(guide.IsConnected);
+        Assert.False(guide.CanCopy);
     }
 
     [Fact]
@@ -284,6 +285,45 @@ public sealed class ClaudeCodeSetupGuideTests
         var received = guide.WithSample(new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, null));
         Assert.True(received.IsConnected);
         Assert.Equal(ClaudeCodeSettingsState.OldCommand, received.SettingsState);
+    }
+
+    [Theory]
+    [InlineData(ClaudeCodeSettingsState.NoStatusLine, ClaudeCodeSettingsState.Invalid, ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)]
+    [InlineData(ClaudeCodeSettingsState.OldCommand, ClaudeCodeSettingsState.CurrentCommand, ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)]
+    [InlineData(ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeSettingsState.CurrentCommand, ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)]
+    [InlineData(ClaudeCodeSettingsState.Invalid, ClaudeCodeSettingsState.Invalid, ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)]
+    [InlineData(ClaudeCodeSettingsState.NoStatusLine, ClaudeCodeSettingsState.OldCommand, ClaudeCodeSetupReinspectionOutcome.TextChanged)]
+    [InlineData(ClaudeCodeSettingsState.OldCommand, ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeSetupReinspectionOutcome.TextChanged)]
+    [InlineData(ClaudeCodeSettingsState.NoFile, ClaudeCodeSettingsState.EmptyObject, ClaudeCodeSetupReinspectionOutcome.TextChanged)]
+    [InlineData(ClaudeCodeSettingsState.OtherStatusLine, ClaudeCodeSettingsState.Unreadable, ClaudeCodeSetupReinspectionOutcome.Proceed)]
+    [InlineData(ClaudeCodeSettingsState.NoStatusLine, ClaudeCodeSettingsState.NoStatusLine, ClaudeCodeSetupReinspectionOutcome.Proceed)]
+    public void ReinspectionDistinguishesStateOnlyChangesFromACopyTextChange(
+        ClaudeCodeSettingsState before,
+        ClaudeCodeSettingsState after,
+        ClaudeCodeSetupReinspectionOutcome expected)
+    {
+        var previous = CreateGuide(before);
+        var updated = previous.WithSettingsState(after);
+
+        Assert.Equal(expected, ClaudeCodeSetupGuide.ClassifyReinspection(previous, updated));
+    }
+
+    [Fact]
+    public void ReinspectionOfAnInvalidOrSavedStateNeedsNoCopy()
+    {
+        var previous = CreateGuide(ClaudeCodeSettingsState.OldCommand)
+            .MarkCopied()
+            .MarkOpened();
+
+        var updated = previous.WithSettingsState(ClaudeCodeSettingsState.CurrentCommand);
+        var outcome = ClaudeCodeSetupGuide.ClassifyReinspection(previous, updated);
+
+        Assert.Equal(ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState, outcome);
+        Assert.Equal(ClaudeCodeSettingsState.CurrentCommand, updated.SettingsState);
+        Assert.False(updated.CanCopy);
+        Assert.Equal(ClaudeCodeSetupStepState.Done, updated.CopyStep);
+        Assert.Equal(ClaudeCodeSetupStepState.Done, updated.PasteStep);
+        Assert.Equal(ClaudeCodeSetupStepState.Current, updated.UseStep);
     }
 
     [Fact]

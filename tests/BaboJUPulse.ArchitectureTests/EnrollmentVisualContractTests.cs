@@ -972,17 +972,17 @@ public sealed class EnrollmentVisualContractTests
             "setup ?? ClaudeCodeSetupPresentation.Unavailable;",
             "if (_guide?.Setup == next)",
             "return;",
-            "StopWatch();",
+            "_watch.Stop();",
             "Show(new ClaudeCodeSetupGuide(next, isFileEmpty));",
             "if (next.IsAvailable)",
-            "WatchAsync(next);");
+            "Watch(next);");
         Assert.Contains("_body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;", render, StringComparison.Ordinal);
         Assert.Contains("_body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;", render, StringComparison.Ordinal);
 
         var clear = MethodBody(setupView, "void Clear()");
         AssertInOrder(
             clear,
-            "StopWatch();",
+            "_watch.Stop();",
             "_guide = null;",
             "_body.ClaudeSetupPanel.DataContext = null;",
             "_body.ClaudeSetupPanel.Visibility = Visibility.Collapsed;",
@@ -991,16 +991,14 @@ public sealed class EnrollmentVisualContractTests
             "ClearFeedback();");
 
         // A report that was queued before the setup closed must not repaint it.
-        AssertInOrder(
-            MethodBody(setupView, "Task WatchAsync("),
-            "ClaudeCodeSetupWatch.RunAsync(",
-            "_body.Dispatcher.InvokeAsync(() => ShowReceipt(watch, receipt))",
-            "watch.Token");
+        Assert.Contains(
+            "_body.Dispatcher.InvokeAsync(() => ShowReceipt(setup, receipt))",
+            setupView,
+            StringComparison.Ordinal);
         AssertInOrder(
             MethodBody(setupView, "void ShowReceipt("),
-            "ReferenceEquals(_watch, watch)",
+            "ReferenceEquals(guide.Setup, setup)",
             "Show(guide.WithReceipt(receipt));");
-        AssertInOrder(MethodBody(setupView, "void StopWatch("), "_watch = null;", "watch?.Cancel();");
 
         // Clipboard and editor access each stay behind one explicit click.
         Assert.Equal(2, CountOccurrences(setupView, "OnCopyClick"));

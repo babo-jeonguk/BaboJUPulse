@@ -7,7 +7,7 @@ namespace BaboJUPulse.Core.Tests;
 public sealed class ClaudeCodeSetupGuideTests
 {
     private const string Command =
-        "powershell -NoProfile -Command \"& 'C:/My Tools/helper.exe' --capture generation-1 --context context-1\"";
+        "powershell -NoProfile -Command \"& 'C:/My Tools/helper.exe' --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\"";
 
     [Fact]
     public void OnlyAReceiptCompletesPastingAndUse()

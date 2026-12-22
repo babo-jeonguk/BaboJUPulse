@@ -116,6 +116,7 @@
                       Style="{StaticResource SettingsStandardButton}"
                       Content="Copy"
                       AutomationProperties.Name="Copy setup text"
+                      AutomationProperties.ItemStatus="{Binding CopyStep}"
                       AutomationProperties.HelpText="Copy exactly the text shown." />
               <TextBlock x:Name="CopyFeedbackText"
                          Grid.Column="1"
@@ -168,7 +169,8 @@
                       MinHeight="32"
                       Height="32"
                       Margin="8,0,0,0"
-                      AutomationProperties.Name="Open settings.json in Notepad" />
+                      AutomationProperties.Name="Open settings.json in Notepad"
+                      AutomationProperties.ItemStatus="{Binding PasteStep}" />
             </Grid>
             <TextBlock x:Name="SetupPasteIntoScript"
                        Text="Send the same input to both commands. Example: docs/claude-code-statusline.md"
@@ -195,7 +197,7 @@
                           Content="3"
                           Tag="{Binding UseStep}" />
           <StackPanel Grid.Column="1">
-            <TextBlock Text="Use Claude Code" Style="{StaticResource EnrollmentStepTitle}" />
+            <TextBlock Text="Use Claude Code. It runs the helper." Style="{StaticResource EnrollmentStepTitle}" />
             <Border x:Name="SetupReceiptPill" Style="{StaticResource EnrollmentReceiptPill}">
               <StackPanel Orientation="Horizontal">
                 <Ellipse Style="{StaticResource EnrollmentReceiptDot}" />

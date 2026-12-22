@@ -23,7 +23,7 @@ public static class ClaudeCodeHelperCommand
     private static readonly char[] SingleQuotes = ['\'', '\u2018', '\u2019', '\u201A', '\u201B'];
 
     /// <summary>
-    /// Returns null when the path is not the helper on a drive-letter path or cannot be
+    /// Returns null when an identifier is not a canonical GUID, or when the path is not the helper on a drive-letter path or cannot be
     /// quoted safely in the status line shell.
     /// </summary>
     public static string? TryCreate(string helperPath, string generation, string context)
@@ -37,6 +37,8 @@ public static class ClaudeCodeHelperCommand
             path[1] == ':' &&
             path[2] == '/';
         if (!isDriveLetterPath ||
+            !Guid.TryParseExact(generation, "D", out _) ||
+            !Guid.TryParseExact(context, "D", out _) ||
             path.AsSpan().ContainsAny(UnsafePathCharacters) ||
             !path.EndsWith($"/{HelperFileName}", StringComparison.OrdinalIgnoreCase))
         {

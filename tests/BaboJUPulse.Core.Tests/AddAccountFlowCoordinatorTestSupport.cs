@@ -456,8 +456,8 @@ internal sealed class InvocationScenario : IDisposable
                 AuthorizationKind = QuotaAuthorizationKind.LocalCapture,
                 ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    [ClaudeCodeProviderComposition.CaptureGenerationKey] = "generation-1",
-                    [ClaudeCodeProviderComposition.CaptureContextKey] = "context-1",
+                    [ClaudeCodeProviderComposition.CaptureGenerationKey] = "11111111-1111-4111-8111-111111111111",
+                    [ClaudeCodeProviderComposition.CaptureContextKey] = "22222222-2222-4222-8222-222222222222",
                     [ClaudeCodeProviderComposition.ConfigDirectoryKey] = @"C:\Synthetic\ClaudeConfig",
                 },
             };

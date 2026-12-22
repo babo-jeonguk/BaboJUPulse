@@ -20,7 +20,7 @@ The helper stays a separate silent console program. Claude Code runs it; the app
 
 ### Setup steps
 
-The screen shows one text to paste: an entry to add, or a complete file when `settings.json` is missing or empty. The app decides this from whether the file exists and its length, and never reads the file. Only the user knows whether a `statusLine` already exists, so one checkbox switches the text to the bare command for their own script.
+The screen shows one text to paste: an entry to add, or a complete file when `settings.json` is missing or too short to hold any setting. The app decides this from whether the file exists and its length, and never reads the file. A file it cannot inspect counts as holding settings, so the screen never suggests replacing settings that exist. Only the user knows whether a `statusLine` already exists, so one checkbox switches the text to the bare command for their own script.
 
 An explicit click opens the declared directory's `settings.json` in Windows Notepad, started by its full system path. The `.json` association is not used, because it can be missing or can run another program. The app does not create the file or a directory. Copying and opening are recorded only as clicks, never as proof that the user saved anything.
 
@@ -36,7 +36,7 @@ While the setup screen is open, the app reads that account's own capture about e
 - **Let the app executable act as the helper.** Rejected. Every status line update would start the WPF app and depend on its single-instance and output behavior.
 - **Ask the user what the file holds.** Rejected. A choice between settings, empty, and existing status line asked for facts the app can mostly infer from the file length.
 - **Edit `settings.json` for the user.** Rejected, for the reasons in ADR-0009.
-- **Embed a digest of the helper in the app.** Rejected for now. It would detect a damaged copy, but not a malicious one, and it couples the two builds. A helper that does not run leaves setup at `Waiting`.
+- **Embed a digest of the helper in the app.** Rejected for now. It would detect a helper that was replaced or mixed on its own, but not a replaced app folder or a later change, and it couples the two builds. The app checks only that the file exists, so the user must keep the app folder complete and protected from other writers.
 - **Keep a manual helper picker as a fallback.** Rejected. An incomplete app folder should be restored, not worked around with an unknown executable.
 - **Reuse the regular refresh for setup.** Rejected. Its interval is too long, and shortening it would change quota behavior for every account.
 
@@ -56,4 +56,8 @@ While the setup screen is open, the app reads that account's own capture about e
 ### Risks and limits
 
 - Notepad availability, its prompt for a missing file, and Git Bash invocation have not been verified on every supported Windows version.
+- A file of blank space, or an empty object with extra line breaks, gets the text for a file with settings. The trailing comma then has to be removed; the user guide says so.
+- Paths with spaces run through `powershell`, found on the normal search path of the status line shell.
+- `Connected` does not prove which executable wrote the data.
+- Two builds of the app at the same time in one source tree share the helper staging folder and are not supported.
 - A project or managed status line can still suppress the command. Setup then stays at `Waiting`.

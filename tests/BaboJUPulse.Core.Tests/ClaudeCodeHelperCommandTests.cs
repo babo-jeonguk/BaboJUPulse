@@ -5,14 +5,14 @@ namespace BaboJUPulse.Core.Tests;
 public sealed class ClaudeCodeHelperCommandTests
 {
     [Theory]
-    [InlineData(@"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "C:/Tools/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1")]
-    [InlineData(@"C:\My Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'C:/My Tools/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
-    [InlineData(@"D:\도구\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'D:/도구/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
-    [InlineData(@"c:\It's\babojupulse.claudecode.statusline.EXE", "powershell -NoProfile -Command \"& 'c:/It''s/babojupulse.claudecode.statusline.EXE' --capture generation-1 --context context-1\"")]
-    [InlineData("C:\\It\u2019s\\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'C:/It\u2019\u2019s/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
-    [InlineData(@"Z:\Mapped\BaboJUPulse.ClaudeCode.StatusLine.exe", "Z:/Mapped/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1")]
+    [InlineData(@"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "C:/Tools/BaboJUPulse.ClaudeCode.StatusLine.exe --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222")]
+    [InlineData(@"C:\My Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'C:/My Tools/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\"")]
+    [InlineData(@"D:\도구\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'D:/도구/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\"")]
+    [InlineData(@"c:\It's\babojupulse.claudecode.statusline.EXE", "powershell -NoProfile -Command \"& 'c:/It''s/babojupulse.claudecode.statusline.EXE' --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\"")]
+    [InlineData("C:\\It\u2019s\\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'C:/It\u2019\u2019s/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222\"")]
+    [InlineData(@"Z:\Mapped\BaboJUPulse.ClaudeCode.StatusLine.exe", "Z:/Mapped/BaboJUPulse.ClaudeCode.StatusLine.exe --capture 11111111-1111-4111-8111-111111111111 --context 22222222-2222-4222-8222-222222222222")]
     public void InvokesTheHelperInEitherShell(string path, string expected) =>
-        Assert.Equal(expected, ClaudeCodeHelperCommand.TryCreate(path, "generation-1", "context-1"));
+        Assert.Equal(expected, ClaudeCodeHelperCommand.TryCreate(path, "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"));
 
     [Theory]
     [InlineData("")]
@@ -25,5 +25,15 @@ public sealed class ClaudeCodeHelperCommandTests
     [InlineData("C:\\a\"b\\BaboJUPulse.ClaudeCode.StatusLine.exe")]
     [InlineData("C:\\a\u201Db\\BaboJUPulse.ClaudeCode.StatusLine.exe")]
     public void RejectsPathsThatAreNotTheHelperOrCannotBeQuotedSafely(string path) =>
-        Assert.Null(ClaudeCodeHelperCommand.TryCreate(path, "generation-1", "context-1"));
+        Assert.Null(ClaudeCodeHelperCommand.TryCreate(path, "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"));
+
+    [Theory]
+    [InlineData("generation", "22222222-2222-4222-8222-222222222222")]
+    [InlineData("11111111-1111-4111-8111-111111111111", "{22222222-2222-4222-8222-222222222222}")]
+    [InlineData("11111111-1111-4111-8111-111111111111 & x", "22222222-2222-4222-8222-222222222222")]
+    public void RejectsIdentifiersThatAreNotCanonicalGuids(string generation, string context) =>
+        Assert.Null(ClaudeCodeHelperCommand.TryCreate(
+            @"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe",
+            generation,
+            context));
 }

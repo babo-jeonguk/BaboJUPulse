@@ -34,7 +34,7 @@ Open the Claude Code user settings for the configuration folder you selected for
 
 The setup screen builds the text for you:
 
-1. **Copy** the text shown. The app checks only whether `settings.json` exists and how long it is, never what it says. If the file has settings, the text is one `statusLine` entry to paste directly after the first `{`. If the file is missing or empty, the text is the complete file.
+1. **Copy** the text shown. The app checks only whether `settings.json` exists and how long it is, never what it says. If the file has settings, the text is one `statusLine` entry to paste directly after the first `{`. If the file is missing or too short to hold any setting, such as `{}`, the text is the complete file. If a longer file turns out to have no settings inside its braces, delete the comma at the end of the pasted entry; if it has no braces at all, put the entry between `{` and `}` without that comma.
    - Tick **Already have a statusLine** if your settings contain one. The text becomes only the command, to run from your own wrapper as described below. A second `statusLine` entry would not work.
 2. **Open file** opens that `settings.json` in Notepad. If the file does not exist, let Notepad create it. Paste and save.
 3. Use Claude Code with that configuration folder. The screen changes from **Waiting** to **Connected** when the first status line data arrives. It does not verify the subscription.

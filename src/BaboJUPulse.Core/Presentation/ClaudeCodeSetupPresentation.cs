@@ -54,14 +54,10 @@ public sealed record ClaudeCodeSetupPresentation(
             return Unavailable;
         }
 
-        if (!TryReadSetting(
-                configuration,
-                "captureGeneration",
-                out var generation) ||
-            !TryReadSetting(
-                configuration,
-                "captureContext",
-                out var context))
+        if (!TryReadSetting(configuration, "captureGeneration", out var generation) ||
+            !TryReadSetting(configuration, "captureContext", out var context) ||
+            !Guid.TryParseExact(generation, "D", out _) ||
+            !Guid.TryParseExact(context, "D", out _))
         {
             return Unavailable;
         }

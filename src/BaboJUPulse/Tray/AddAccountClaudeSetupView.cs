@@ -16,8 +16,8 @@ internal sealed class AddAccountClaudeSetupView
 {
     private readonly AddAccountBody _body;
     private readonly ClaudeCodeSetupReceiptReader _receipts = new(TimeProvider.System);
+    private readonly ClaudeCodeSetupWatch _watch = new();
     private ClaudeCodeSetupGuide? _guide;
-    private CancellationTokenSource? _watch;
 
     internal AddAccountClaudeSetupView(AddAccountBody body)
     {
@@ -37,8 +37,8 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
-        StopWatch();
-        var isFileEmpty = next.HasSettingsFolder && ClaudeSettingsEditor.IsMissingOrEmpty(next.SettingsPath);
+        _watch.Stop();
+        var isFileEmpty = next.HasSettingsFolder && ClaudeCodeSettingsProbe.HasNothingToKeep(next.SettingsPath);
         ClearFeedback();
         _body.HasStatusLineCheckBox.IsChecked = false;
         Show(new ClaudeCodeSetupGuide(next, isFileEmpty));
@@ -47,13 +47,13 @@ internal sealed class AddAccountClaudeSetupView
         _body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
         if (next.IsAvailable)
         {
-            _ = WatchAsync(next);
+            Watch(next);
         }
     }
 
     internal void Clear()
     {
-        StopWatch();
+        _watch.Stop();
         _guide = null;
         _body.ClaudeSetupPanel.DataContext = null;
         _body.ClaudeSetupPanel.Visibility = Visibility.Collapsed;
@@ -85,31 +85,19 @@ internal sealed class AddAccountClaudeSetupView
             FrameworkElement.StyleProperty,
             isNext ? "SettingsPrimaryButton" : "SettingsStandardButton");
 
-    private async Task WatchAsync(ClaudeCodeSetupPresentation setup)
-    {
-        using var watch = new CancellationTokenSource();
-        _watch = watch;
-        await ClaudeCodeSetupWatch.RunAsync(
+    private void Watch(ClaudeCodeSetupPresentation setup) =>
+        _ = _watch.StartAsync(
             () => _receipts.Read(setup.CaptureGeneration, setup.CaptureContext),
-            receipt => _ = _body.Dispatcher.InvokeAsync(() => ShowReceipt(watch, receipt)),
-            TimeProvider.System,
-            watch.Token).ConfigureAwait(true);
-    }
+            receipt => _ = _body.Dispatcher.InvokeAsync(() => ShowReceipt(setup, receipt)),
+            TimeProvider.System);
 
-    private void ShowReceipt(CancellationTokenSource watch, PassiveReceiptStatus receipt)
+    private void ShowReceipt(ClaudeCodeSetupPresentation setup, PassiveReceiptStatus receipt)
     {
         // A queued report can arrive after the setup closed or moved to another account.
-        if (ReferenceEquals(_watch, watch) && _guide is { } guide && guide.Receipt != receipt)
+        if (_guide is { } guide && ReferenceEquals(guide.Setup, setup) && guide.Receipt != receipt)
         {
             Show(guide.WithReceipt(receipt));
         }
-    }
-
-    private void StopWatch()
-    {
-        var watch = _watch;
-        _watch = null;
-        watch?.Cancel();
     }
 
     private void ClearFeedback()

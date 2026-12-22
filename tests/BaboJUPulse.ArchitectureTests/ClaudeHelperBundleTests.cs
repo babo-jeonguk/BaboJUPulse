@@ -31,7 +31,10 @@ public sealed class ClaudeHelperBundleTests
         Assert.Equal("PreserveNewest", item.Attribute("CopyToPublishDirectory")?.Value);
         Assert.Equal("true", item.Attribute("ExcludeFromSingleFile")?.Value);
 
-        var target = bundle.Descendants("Target").Single();
+        var target = bundle.Descendants("Target").Single(element =>
+            element.Attribute("Name")?.Value == "PublishClaudeHelper");
+        Assert.Equal("ListClaudeHelperInputs", target.Attribute("DependsOnTargets")?.Value);
+        Assert.Equal("@(ClaudeHelperInput);$(ClaudeHelperInputList)", target.Attribute("Inputs")?.Value);
         var publish = target.Elements("Exec").Single().Attribute("Command")?.Value ?? string.Empty;
         Assert.Contains("-r win-x64 --self-contained true -p:PublishSingleFile=true", publish, StringComparison.Ordinal);
         Assert.Contains("--artifacts-path", publish, StringComparison.Ordinal);

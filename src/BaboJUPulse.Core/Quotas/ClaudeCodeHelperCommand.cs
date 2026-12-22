@@ -1,10 +1,10 @@
 using System.Buffers;
 
-namespace BaboJUPulse.Core.Presentation;
+namespace BaboJUPulse.Core.Quotas;
 
 /// <summary>
-/// Builds the status line command text for the bundled helper. It only formats a path: the
-/// helper is never opened or executed here.
+/// Owns the status line command text for the bundled helper. It only formats and parses a
+/// path: the helper is never opened or executed here.
 /// </summary>
 public static class ClaudeCodeHelperCommand
 {
@@ -14,7 +14,7 @@ public static class ClaudeCodeHelperCommand
 
     // These end or expand inside a double-quoted argument in Git Bash or PowerShell, which
     // also treats curly double quotes as quotes.
-    private static readonly SearchValues<char> UnsafePathCharacters =
+    internal static readonly SearchValues<char> UnsafePathCharacters =
         SearchValues.Create("\"$`\u201C\u201D\u201E");
 
     // A path of only these characters means the same thing unquoted in both shells.
@@ -22,7 +22,7 @@ public static class ClaudeCodeHelperCommand
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/:._-");
 
     // PowerShell accepts each of these as a single quote, so each one must be doubled.
-    private static readonly char[] SingleQuotes = ['\'', '\u2018', '\u2019', '\u201A', '\u201B'];
+    internal static readonly char[] SingleQuotes = ['\'', '\u2018', '\u2019', '\u201A', '\u201B'];
 
     /// <summary>
     /// True for a GUID in exactly the hyphenated form. Parsing alone would also accept spaces
@@ -44,15 +44,9 @@ public static class ClaudeCodeHelperCommand
         ArgumentException.ThrowIfNullOrWhiteSpace(generation);
         ArgumentException.ThrowIfNullOrWhiteSpace(context);
         var path = helperPath.Replace('\\', '/');
-        var isDriveLetterPath = path.Length > 3 &&
-            char.IsAsciiLetter(path[0]) &&
-            path[1] == ':' &&
-            path[2] == '/';
-        if (!isDriveLetterPath ||
+        if (!IsSupportedPath(path) ||
             !IsCanonicalId(generation) ||
-            !IsCanonicalId(context) ||
-            path.AsSpan().ContainsAny(UnsafePathCharacters) ||
-            !path.EndsWith($"/{HelperFileName}", StringComparison.OrdinalIgnoreCase))
+            !IsCanonicalId(context))
         {
             return null;
         }
@@ -66,8 +60,47 @@ public static class ClaudeCodeHelperCommand
             return $"{path} {arguments}";
         }
 
-        var literal = string.Concat(path.Select(static character =>
+        return $"powershell -NoProfile -Command \"& '{QuotePath(path)}' {arguments}\"";
+    }
+
+    internal static bool IsSupportedPath(string forwardslashPath) =>
+        forwardslashPath.Length > 3 &&
+        char.IsAsciiLetter(forwardslashPath[0]) &&
+        forwardslashPath[1] == ':' &&
+        forwardslashPath[2] == '/' &&
+        !forwardslashPath.AsSpan().ContainsAny(UnsafePathCharacters) &&
+        forwardslashPath.EndsWith($"/{HelperFileName}", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool IsPlainPath(string forwardslashPath) =>
+        !forwardslashPath.AsSpan().ContainsAnyExcept(PlainPathCharacters);
+
+    internal static string QuotePath(string path) =>
+        string.Concat(path.Select(static character =>
             SingleQuotes.Contains(character) ? new string(character, 2) : character.ToString()));
-        return $"powershell -NoProfile -Command \"& '{literal}' {arguments}\"";
+
+    internal static bool TryUnquotePath(string literal, out string path)
+    {
+        var builder = new System.Text.StringBuilder(literal.Length);
+        for (var index = 0; index < literal.Length; index++)
+        {
+            var character = literal[index];
+            if (!SingleQuotes.Contains(character))
+            {
+                _ = builder.Append(character);
+                continue;
+            }
+
+            if (index + 1 >= literal.Length || literal[index + 1] != character)
+            {
+                path = string.Empty;
+                return false;
+            }
+
+            _ = builder.Append(character);
+            index++;
+        }
+
+        path = builder.ToString();
+        return true;
     }
 }

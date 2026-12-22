@@ -79,7 +79,9 @@ internal sealed class AddAccountClaudeSetupView
     }
 
     private static bool HasNothingToKeep(ClaudeCodeSetupPresentation setup) =>
-        setup.HasSettingsFolder && ClaudeCodeSettingsProbe.HasNothingToKeep(setup.SettingsPath);
+        setup.HasSettingsFolder &&
+        ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command) is
+            ClaudeCodeSettingsState.NoFile or ClaudeCodeSettingsState.EmptyObject;
 
     // Only the next button is primary, so color alone shows what to do next.
     private static void Emphasize(Button button, bool isNext) =>

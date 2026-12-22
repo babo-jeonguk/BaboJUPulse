@@ -42,5 +42,25 @@ public sealed class ClaudeCodeSettingsProbeTests : IDisposable
         Assert.False(ClaudeCodeSettingsProbe.HasNothingToKeep(SettingsPath));
     }
 
+    [Theory]
+    [InlineData("{\"model\":\"synthetic\"}")]
+    [InlineData("{}")]
+    public void ALinkIsNeverReplacedBecauseItsLengthIsNotTheTargets(string content)
+    {
+        var target = Path.Combine(_directory.FullName, "target.json");
+        File.WriteAllText(target, content);
+        try
+        {
+            File.CreateSymbolicLink(SettingsPath, target);
+        }
+        catch (Exception exception) when (OperatingSystem.IsWindows() && exception is IOException or UnauthorizedAccessException)
+        {
+            // Windows allows links only with Developer Mode or elevation.
+            return;
+        }
+
+        Assert.False(ClaudeCodeSettingsProbe.HasNothingToKeep(SettingsPath));
+    }
+
     private string SettingsPath => Path.Combine(_directory.FullName, "settings.json");
 }

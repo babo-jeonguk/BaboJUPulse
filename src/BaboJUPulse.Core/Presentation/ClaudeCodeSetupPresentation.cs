@@ -56,8 +56,8 @@ public sealed record ClaudeCodeSetupPresentation(
 
         if (!TryReadSetting(configuration, "captureGeneration", out var generation) ||
             !TryReadSetting(configuration, "captureContext", out var context) ||
-            !Guid.TryParseExact(generation, "D", out _) ||
-            !Guid.TryParseExact(context, "D", out _))
+            !ClaudeCodeHelperCommand.IsCanonicalId(generation) ||
+            !ClaudeCodeHelperCommand.IsCanonicalId(context))
         {
             return Unavailable;
         }

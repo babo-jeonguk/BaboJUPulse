@@ -30,6 +30,8 @@ public sealed class ClaudeCodeHelperCommandTests
     [Theory]
     [InlineData("generation", "22222222-2222-4222-8222-222222222222")]
     [InlineData("11111111-1111-4111-8111-111111111111", "{22222222-2222-4222-8222-222222222222}")]
+    [InlineData("11111111-1111-4111-8111-111111111111\r\n", "22222222-2222-4222-8222-222222222222")]
+    [InlineData("11111111-1111-4111-8111-111111111111", " 22222222-2222-4222-8222-222222222222")]
     [InlineData("11111111-1111-4111-8111-111111111111 & x", "22222222-2222-4222-8222-222222222222")]
     public void RejectsIdentifiersThatAreNotCanonicalGuids(string generation, string context) =>
         Assert.Null(ClaudeCodeHelperCommand.TryCreate(

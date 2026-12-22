@@ -65,7 +65,7 @@ public sealed class ClaudeCodeSetupGuideTests
 
         AssertStatusLine(settings.RootElement);
         Assert.False(guide.PastesInsideBraces);
-        Assert.Equal("Paste as the whole file and save", guide.PasteTitle);
+        Assert.Equal("Paste over the empty file and save", guide.PasteTitle);
     }
 
     [Theory]
@@ -93,6 +93,22 @@ public sealed class ClaudeCodeSetupGuideTests
         Assert.Equal(ClaudeCodeSetupStepState.Current, changed.CopyStep);
         Assert.False(changed.IsOpened);
         Assert.Equal(PassiveReceiptStatus.Conflict, changed.Receipt);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFileThatChangedNeedsTheOtherTextCopied(bool wasEmpty)
+    {
+        var copied = CreateGuide(wasEmpty).MarkCopied();
+
+        Assert.Same(copied, copied.WithSettingsFile(wasEmpty));
+        var changed = copied.WithSettingsFile(!wasEmpty);
+        Assert.False(changed.IsCopied);
+        Assert.Equal(wasEmpty, changed.PastesInsideBraces);
+        Assert.NotEqual(copied.CopyText, changed.CopyText);
+        Assert.NotEqual(copied.PasteTitle, changed.PasteTitle);
+        Assert.True(copied.WithStatusLine(true).MarkCopied().WithSettingsFile(!wasEmpty).IsCopied);
     }
 
     [Fact]

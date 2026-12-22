@@ -973,7 +973,7 @@ public sealed class EnrollmentVisualContractTests
             "if (_guide?.Setup == next)",
             "return;",
             "_watch.Stop();",
-            "Show(new ClaudeCodeSetupGuide(next, isFileEmpty));",
+            "Show(new ClaudeCodeSetupGuide(next, HasNothingToKeep(next)));",
             "if (next.IsAvailable)",
             "Watch(next);");
         Assert.Contains("_body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;", render, StringComparison.Ordinal);
@@ -1007,6 +1007,8 @@ public sealed class EnrollmentVisualContractTests
             MethodBody(setupView, "void OnCopyClick"),
             "if (_guide is not { Setup.IsAvailable: true } guide)",
             "return;",
+            "guide = guide.WithSettingsFile(HasNothingToKeep(guide.Setup));",
+            "Show(guide);",
             "Clipboard.SetText(guide.CopyText);",
             "exception is ExternalException or InvalidOperationException",
             "Couldn't copy. Select the text and copy it.",
@@ -1016,10 +1018,14 @@ public sealed class EnrollmentVisualContractTests
         Assert.Equal(1, CountOccurrences(setupView, "ClaudeSettingsEditor.TryOpen("));
         AssertInOrder(
             MethodBody(setupView, "void OnOpenSettingsClick"),
+            "guide.WithSettingsFile(HasNothingToKeep(guide.Setup));",
+            "if (guide.IsCopied && !current.IsCopied)",
+            "The file changed. Copy again.",
+            "return;",
             "if (!ClaudeSettingsEditor.TryOpen(guide.Setup.SettingsPath))",
             "Couldn't open it. Open this path in your editor.",
             "return;",
-            "Show(guide.MarkOpened());");
+            "Show(current.MarkOpened());");
         foreach (var forbidden in new[] { "RaiseEvent", "File.", "Process.", "MessageBox", "Trace.", "HttpClient", "Credential" })
         {
             Assert.DoesNotContain(forbidden, setupView, StringComparison.Ordinal);
@@ -1092,6 +1098,12 @@ public sealed class EnrollmentVisualContractTests
             steps.Select(step => step.Elements()
                 .Single(element => element.Attribute("Style")?.Value == "{StaticResource EnrollmentStepBadge}")
                 .Attribute("Tag")?.Value ?? string.Empty).ToArray());
+
+        Assert.Equal(
+            ["{Binding CopyStep}", "{Binding PasteStep}", "{Binding UseStep}"],
+            steps.Select(step => step.Descendants()
+                .Single(element => element.Attribute("Style")?.Value == "{StaticResource EnrollmentStepTitle}")
+                .Attribute("AutomationProperties.ItemStatus")?.Value ?? string.Empty).ToArray());
 
         var copyStep = steps[0].Descendants().ToList();
         var command = NamedElement(copyStep, "SetupCommandTextBox");

@@ -87,7 +87,9 @@
                           Content="1"
                           Tag="{Binding CopyStep}" />
           <StackPanel Grid.Column="1">
-            <TextBlock Text="Copy this" Style="{StaticResource EnrollmentStepTitle}" />
+            <TextBlock Text="Copy this"
+                       Style="{StaticResource EnrollmentStepTitle}"
+                       AutomationProperties.ItemStatus="{Binding CopyStep}" />
             <TextBlock Text="{}{"
                        Style="{StaticResource EnrollmentCodeBrace}"
                        Margin="2,6,2,1"
@@ -116,7 +118,6 @@
                       Style="{StaticResource SettingsStandardButton}"
                       Content="Copy"
                       AutomationProperties.Name="Copy setup text"
-                      AutomationProperties.ItemStatus="{Binding CopyStep}"
                       AutomationProperties.HelpText="Copy exactly the text shown." />
               <TextBlock x:Name="CopyFeedbackText"
                          Grid.Column="1"
@@ -149,7 +150,8 @@
           <StackPanel Grid.Column="1">
             <TextBlock x:Name="SetupPasteTitle"
                        Text="{Binding PasteTitle}"
-                       Style="{StaticResource EnrollmentStepTitle}" />
+                       Style="{StaticResource EnrollmentStepTitle}"
+                       AutomationProperties.ItemStatus="{Binding PasteStep}" />
             <Grid x:Name="SetupPasteIntoSettings"
                   Visibility="{Binding HasStatusLine, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
               <Grid.ColumnDefinitions>
@@ -169,8 +171,7 @@
                       MinHeight="32"
                       Height="32"
                       Margin="8,0,0,0"
-                      AutomationProperties.Name="Open settings.json in Notepad"
-                      AutomationProperties.ItemStatus="{Binding PasteStep}" />
+                      AutomationProperties.Name="Open settings.json in Notepad" />
             </Grid>
             <TextBlock x:Name="SetupPasteIntoScript"
                        Text="Send the same input to both commands. Example: docs/claude-code-statusline.md"
@@ -197,7 +198,9 @@
                           Content="3"
                           Tag="{Binding UseStep}" />
           <StackPanel Grid.Column="1">
-            <TextBlock Text="Use Claude Code. It runs the helper." Style="{StaticResource EnrollmentStepTitle}" />
+            <TextBlock Text="Use Claude Code. It runs the helper."
+                       Style="{StaticResource EnrollmentStepTitle}"
+                       AutomationProperties.ItemStatus="{Binding UseStep}" />
             <Border x:Name="SetupReceiptPill" Style="{StaticResource EnrollmentReceiptPill}">
               <StackPanel Orientation="Horizontal">
                 <Ellipse Style="{StaticResource EnrollmentReceiptDot}" />

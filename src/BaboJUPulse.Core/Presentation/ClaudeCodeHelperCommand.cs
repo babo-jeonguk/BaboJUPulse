@@ -10,6 +10,8 @@ public static class ClaudeCodeHelperCommand
 {
     public const string HelperFileName = "BaboJUPulse.ClaudeCode.StatusLine.exe";
 
+    private const int CanonicalIdLength = 36;
+
     // These end or expand inside a double-quoted argument in Git Bash or PowerShell, which
     // also treats curly double quotes as quotes.
     private static readonly SearchValues<char> UnsafePathCharacters =
@@ -21,6 +23,16 @@ public static class ClaudeCodeHelperCommand
 
     // PowerShell accepts each of these as a single quote, so each one must be doubled.
     private static readonly char[] SingleQuotes = ['\'', '\u2018', '\u2019', '\u201A', '\u201B'];
+
+    /// <summary>
+    /// True for a GUID in exactly the hyphenated form. Parsing alone would also accept spaces
+    /// and line breaks around it.
+    /// </summary>
+    public static bool IsCanonicalId(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return value.Length == CanonicalIdLength && Guid.TryParseExact(value, "D", out _);
+    }
 
     /// <summary>
     /// Returns null when an identifier is not a canonical GUID, or when the path is not the helper on a drive-letter path or cannot be
@@ -37,8 +49,8 @@ public static class ClaudeCodeHelperCommand
             path[1] == ':' &&
             path[2] == '/';
         if (!isDriveLetterPath ||
-            !Guid.TryParseExact(generation, "D", out _) ||
-            !Guid.TryParseExact(context, "D", out _) ||
+            !IsCanonicalId(generation) ||
+            !IsCanonicalId(context) ||
             path.AsSpan().ContainsAny(UnsafePathCharacters) ||
             !path.EndsWith($"/{HelperFileName}", StringComparison.OrdinalIgnoreCase))
         {

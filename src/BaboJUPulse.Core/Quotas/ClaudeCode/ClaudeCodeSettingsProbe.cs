@@ -12,7 +12,7 @@ public static class ClaudeCodeSettingsProbe
 
     /// <summary>
     /// True only when the file is known to be missing or too short to hold a setting. A file
-    /// that cannot be inspected counts as holding settings.
+    /// that cannot be inspected, or is a link, counts as holding settings.
     /// </summary>
     public static bool HasNothingToKeep(string settingsPath)
     {
@@ -20,7 +20,8 @@ public static class ClaudeCodeSettingsProbe
         try
         {
             // Unlike FileInfo.Exists, this tells a missing file from an inaccessible one.
-            return !File.GetAttributes(settingsPath).HasFlag(FileAttributes.Directory) &&
+            // A link reports its own length, which says nothing about the file it opens.
+            return (File.GetAttributes(settingsPath) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == 0 &&
                 new FileInfo(settingsPath).Length <= LongestFileWithoutSettings;
         }
         catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)

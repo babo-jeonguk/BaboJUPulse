@@ -38,10 +38,9 @@ internal sealed class AddAccountClaudeSetupView
         }
 
         _watch.Stop();
-        var isFileEmpty = next.HasSettingsFolder && ClaudeCodeSettingsProbe.HasNothingToKeep(next.SettingsPath);
         ClearFeedback();
         _body.HasStatusLineCheckBox.IsChecked = false;
-        Show(new ClaudeCodeSetupGuide(next, isFileEmpty));
+        Show(new ClaudeCodeSetupGuide(next, HasNothingToKeep(next)));
         _body.ClaudeSetupPanel.Visibility = Visibility.Visible;
         _body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
         _body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
@@ -78,6 +77,9 @@ internal sealed class AddAccountClaudeSetupView
             SettingsDialogAnnouncer.Announce(_body.SetupReceiptText, guide.ReceiptText);
         }
     }
+
+    private static bool HasNothingToKeep(ClaudeCodeSetupPresentation setup) =>
+        setup.HasSettingsFolder && ClaudeCodeSettingsProbe.HasNothingToKeep(setup.SettingsPath);
 
     // Only the next button is primary, so color alone shows what to do next.
     private static void Emphasize(Button button, bool isNext) =>
@@ -129,6 +131,10 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
+        // The file can change while the steps are open, so the text is chosen again here.
+        guide = guide.WithSettingsFile(HasNothingToKeep(guide.Setup));
+        Show(guide);
+        SetFeedback(_body.OpenFeedbackText, null);
         try
         {
             Clipboard.SetText(guide.CopyText);
@@ -151,6 +157,16 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
+        // After the first opening, a longer file is most likely the user's own paste.
+        var current = guide.IsOpened ? guide : guide.WithSettingsFile(HasNothingToKeep(guide.Setup));
+        if (guide.IsCopied && !current.IsCopied)
+        {
+            Show(current);
+            SetFeedback(_body.CopyFeedbackText, null);
+            SetFeedback(_body.OpenFeedbackText, "The file changed. Copy again.");
+            return;
+        }
+
         if (!ClaudeSettingsEditor.TryOpen(guide.Setup.SettingsPath))
         {
             SetFeedback(_body.OpenFeedbackText, "Couldn't open it. Open this path in your editor.");
@@ -158,6 +174,6 @@ internal sealed class AddAccountClaudeSetupView
         }
 
         SetFeedback(_body.OpenFeedbackText, null);
-        Show(guide.MarkOpened());
+        Show(current.MarkOpened());
     }
 }

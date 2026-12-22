@@ -28,7 +28,7 @@ public sealed record ClaudeCodeSetupGuide
     public ClaudeCodeSetupPresentation Setup { get; }
 
     /// <summary>True when the settings file is missing or has no settings to keep.</summary>
-    public bool IsSettingsFileEmpty { get; }
+    public bool IsSettingsFileEmpty { get; private init; }
 
     /// <summary>Only the user knows this, because the app never reads the file.</summary>
     public bool HasStatusLine { get; private init; }
@@ -56,7 +56,7 @@ public sealed record ClaudeCodeSetupGuide
         HasStatusLine
             ? "Add to your status line script"
             : IsSettingsFileEmpty
-                ? "Paste as the whole file and save"
+                ? "Paste over the empty file and save"
                 : "Paste after the first { and save";
 
     public bool IsConnected => Receipt == PassiveReceiptStatus.Received;
@@ -96,6 +96,20 @@ public sealed record ClaudeCodeSetupGuide
         hasStatusLine == HasStatusLine
             ? this
             : this with { HasStatusLine = hasStatusLine, IsCopied = false, IsOpened = false };
+
+    /// <summary>
+    /// Applies a new look at the file. Text copied for the other case no longer fits, so it
+    /// has to be copied again; a bare command fits either way.
+    /// </summary>
+    public ClaudeCodeSetupGuide WithSettingsFile(bool isEmpty) =>
+        isEmpty == IsSettingsFileEmpty
+            ? this
+            : this with
+            {
+                IsSettingsFileEmpty = isEmpty,
+                IsCopied = IsCopied && HasStatusLine,
+                IsOpened = false,
+            };
 
     public ClaudeCodeSetupGuide MarkCopied() => Setup.IsAvailable ? this with { IsCopied = true } : this;
 

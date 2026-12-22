@@ -20,7 +20,7 @@ The helper stays a separate silent console program. Claude Code runs it; the app
 
 ### Setup steps
 
-The screen shows one text to paste: an entry to add, or a complete file when `settings.json` is missing or too short to hold any setting. The app decides this from whether the file exists and its length, and never reads the file. A file it cannot inspect counts as holding settings, so the screen never suggests replacing settings that exist. Only the user knows whether a `statusLine` already exists, so one checkbox switches the text to the bare command for their own script.
+The screen shows one text to paste: an entry to add, or a complete file when `settings.json` is missing or too short to hold any setting. The app decides this from whether the file exists and its length, and never reads the file. A link, or a file it cannot inspect, counts as holding settings. The app looks again when the user copies and when they first open the file; if the answer changed, the text must be copied again. A change after that is outside the app's view, so the step says to paste over an *empty* file. Only the user knows whether a `statusLine` already exists, so one checkbox switches the text to the bare command for their own script.
 
 An explicit click opens the declared directory's `settings.json` in Windows Notepad, started by its full system path. The `.json` association is not used, because it can be missing or can run another program. The app does not create the file or a directory. Copying and opening are recorded only as clicks, never as proof that the user saved anything.
 

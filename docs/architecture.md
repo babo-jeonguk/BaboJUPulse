@@ -14,6 +14,8 @@ The repository contains:
 
 The tray process uses `OnExplicitShutdown` and no `StartupUri`. It creates one **Tray Icon**, keeps CPU and RAM sampling independent of **Tray Popup** visibility, and exits only through the **Tray Icon**'s Exit command or session ending. Explorer recreation re-registers the icon through the notification-area mechanism.
 
+At startup the process requests software rendering for all WPF surfaces before the first one is created, and individual windows do not set their own render mode. Native and shell-drawn surfaces are outside this policy.
+
 [ADR-0002](adr/0002-static-analysis-and-architecture-enforcement.md)'s ArchUnitNET trigger applies now that the walking skeleton has a second production assembly. `DependencyBoundaryTests` enforces that Core does not depend on Windows UI or interop and that its namespaces remain cycle-free. Windows hosts and native adapters remain in the app assembly.
 
 ## Sampling lifetime, delivery, and freshness

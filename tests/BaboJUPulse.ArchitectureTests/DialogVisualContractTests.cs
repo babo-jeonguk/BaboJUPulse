@@ -14,11 +14,6 @@ public sealed class DialogVisualContractTests
 
     private static readonly string[] DialogNames = DiscoverDialogNames();
 
-    private static readonly string[] ErrorDialogNames =
-    [
-        "AntigravityManualRefreshDialog",
-    ];
-
     private static readonly Dictionary<string, string[]> RequiredNamedControls = new(StringComparer.Ordinal)
     {
         ["SettingsDialog"] =
@@ -67,11 +62,6 @@ public sealed class DialogVisualContractTests
             "Shell",
         ],
         ["AccountAliasDialog"] = ["AliasTextBox"],
-        ["AntigravityManualRefreshDialog"] =
-        [
-            "SessionsClosedCheckBox",
-            "ErrorTextBlock",
-        ],
         ["SettingsDiscardDialog"] =
         [
             "HeaderBar",
@@ -353,31 +343,35 @@ public sealed class DialogVisualContractTests
     }
 
     [Fact]
-    public void ErrorBearingDialogsUseStyledErrorCalloutAroundHiddenErrorText()
+    public void RetiredAntigravityConfirmationDialogAndTokenTypesAreGone()
     {
-        foreach (var dialogName in ErrorDialogNames)
+        var tracked = TrackedFiles.All();
+        foreach (var retired in new[]
+                 {
+                     "src/BaboJUPulse/Tray/AntigravityManualRefreshDialog.xaml",
+                     "src/BaboJUPulse/Tray/AntigravityManualRefreshDialog.xaml.cs",
+                     "src/BaboJUPulse.Core/Quotas/QuotaManualRefreshConfirmation.cs",
+                     "src/BaboJUPulse.Core/Quotas/ManualRefreshAdmission.cs",
+                 })
         {
-            var document = LoadDialogXaml(dialogName);
-            var errorText = document.Descendants()
-                .Single(element => Named(element) == "ErrorTextBlock");
+            Assert.DoesNotContain(retired, tracked);
+        }
 
-            Assert.Equal("Collapsed", errorText.Attribute("Visibility")?.Value);
-            Assert.Contains("PulseBodyText", errorText.Attribute("Style")?.Value ?? string.Empty, StringComparison.Ordinal);
-            Assert.Equal("{DynamicResource Brush.Status.Critical.Foreground}", errorText.Attribute("Foreground")?.Value);
-
-            var callout = errorText.Ancestors()
-                .FirstOrDefault(ancestor =>
-                    ancestor.Name.LocalName == "Border"
-                    && (ancestor.Attribute("Style")?.Value.Contains("PulseErrorCallout", StringComparison.Ordinal) ?? false));
-            Assert.NotNull(callout);
-            Assert.Equal(
-                "{Binding Visibility, ElementName=ErrorTextBlock}",
-                callout.Attribute("Visibility")?.Value);
-            Assert.Contains(
-                callout.Descendants(),
-                element =>
-                    element.Attribute("Data")?.Value == "{StaticResource Icon.Error}"
-                    && element.Attribute("Stroke")?.Value == "{DynamicResource Brush.Status.Critical.Foreground}");
+        foreach (var file in tracked.Where(path =>
+                     path.StartsWith("src/", StringComparison.Ordinal) &&
+                     (path.EndsWith(".cs", StringComparison.Ordinal) ||
+                      path.EndsWith(".xaml", StringComparison.Ordinal))))
+        {
+            var text = TrackedFiles.ReadText(file);
+            foreach (var retiredType in new[]
+                     {
+                         "AntigravityManualRefreshDialog",
+                         "QuotaManualRefreshConfirmation",
+                         "ManualRefreshAdmission",
+                     })
+            {
+                Assert.DoesNotContain(retiredType, text, StringComparison.Ordinal);
+            }
         }
     }
 

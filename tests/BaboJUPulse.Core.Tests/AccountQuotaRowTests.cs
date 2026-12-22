@@ -168,7 +168,7 @@ public sealed class AccountQuotaRowTests
         Assert.False(item.CanReplaceKey);
 
         item.Update(
-            CreateState(requiresManual: true, canRequestManualRefresh: false),
+            CreateState(isExplicitManual: true, canRequestManualRefresh: false),
             isEnabled: true);
         Assert.False(item.CanRefresh);
         Assert.False(item.CanRebind);
@@ -226,7 +226,7 @@ public sealed class AccountQuotaRowTests
         QuotaAuthorizationKind authorizationKind = QuotaAuthorizationKind.DelegatedProviderLogin,
         QuotaRefreshStatus status = QuotaRefreshStatus.Ready,
         bool isStale = false,
-        bool requiresManual = false,
+        bool isExplicitManual = false,
         bool canRequestManualRefresh = true,
         string providerId = "codex",
         string alias = "Work account",
@@ -253,7 +253,7 @@ public sealed class AccountQuotaRowTests
             Observation = observation,
             Status = status,
             IsStale = isStale,
-            RequiresManualRefreshConfirmation = requiresManual,
+            IsExplicitManual = isExplicitManual,
             CanRequestManualRefresh = canRequestManualRefresh,
         };
     }

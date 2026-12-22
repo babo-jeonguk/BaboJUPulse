@@ -11,8 +11,10 @@ public sealed class QuotaManualRefreshAdmissionTests
         using var scenario = new ManualRefreshScenario();
         scenario.Start();
 
-        Assert.Equal(QuotaRefreshStatus.NotChecked, scenario.GetState().Status);
-        Assert.True(scenario.GetState().CanRequestManualRefresh);
+        var state = scenario.GetState();
+        Assert.Equal(QuotaRefreshStatus.NotChecked, state.Status);
+        Assert.True(state.CanRequestManualRefresh);
+        Assert.True(state.IsExplicitManual);
         Assert.False(scenario.Request(QuotaRefreshTrigger.Startup));
         Assert.False(scenario.Request(QuotaRefreshTrigger.Scheduled));
         Assert.False(scenario.Request(QuotaRefreshTrigger.PopupOpen));
@@ -24,19 +26,17 @@ public sealed class QuotaManualRefreshAdmissionTests
     }
 
     [Fact]
-    public async Task OneConfirmedRequestStartsExactlyOneRead()
+    public async Task OneRequestStartsExactlyOneRead()
     {
         using var scenario = new ManualRefreshScenario();
         scenario.Start();
 
-        var confirmation = scenario.CreateConfirmation();
-        Assert.NotNull(confirmation);
-        Assert.True(scenario.Request(confirmation));
+        Assert.True(scenario.RequestManual());
         await scenario.Provider.WaitForCallsAsync(1);
 
         var ready = await scenario.WaitForStatusAsync(QuotaRefreshStatus.Ready);
         Assert.NotNull(ready.Observation);
-        Assert.True(ready.RequiresManualRefreshConfirmation);
+        Assert.True(ready.IsExplicitManual);
         Assert.False(ready.IsNotificationEligible);
 
         scenario.Advance(TimeSpan.FromHours(1));
@@ -47,21 +47,16 @@ public sealed class QuotaManualRefreshAdmissionTests
     }
 
     [Fact]
-    public async Task ASecondRequestWhileTheFirstIsReservedIsRejectedAndNotQueued()
+    public async Task ASecondRequestWhilePendingOrActiveIsIgnoredAndNotQueued()
     {
         using var scenario = new ManualRefreshScenario();
         scenario.Provider.Blocks();
         scenario.Start();
 
-        var first = scenario.CreateConfirmation();
-        var second = scenario.CreateConfirmation();
-        Assert.NotNull(first);
-        Assert.NotNull(second);
-
-        Assert.True(scenario.Request(first));
-        Assert.False(scenario.Request(second));
+        Assert.True(scenario.RequestManual());
+        Assert.False(scenario.RequestManual());
         await scenario.Provider.WaitForCallsAsync(1);
-        Assert.Null(scenario.CreateConfirmation());
+        Assert.False(scenario.RequestManual());
 
         scenario.Provider.ReleaseSuccess();
         await scenario.WaitForStatusAsync(QuotaRefreshStatus.Ready);
@@ -72,46 +67,40 @@ public sealed class QuotaManualRefreshAdmissionTests
     }
 
     [Fact]
-    public async Task MinimumManualAgeBlocksThenAdmitsALaterEligibleRequest()
+    public async Task TooEarlyRequestIsRejectedThenALaterEligibleRequestIsAdmitted()
     {
         using var scenario = new ManualRefreshScenario();
         scenario.Start();
 
-        var first = scenario.CreateConfirmation();
-        Assert.NotNull(first);
-        Assert.True(scenario.Request(first));
+        Assert.True(scenario.RequestManual());
         await scenario.WaitForStatusAsync(QuotaRefreshStatus.Ready);
 
-        Assert.Null(scenario.CreateConfirmation());
+        Assert.False(scenario.GetState().CanRequestManualRefresh);
+        Assert.False(scenario.RequestManual());
         scenario.Advance(TimeSpan.FromMinutes(2));
-        var second = scenario.CreateConfirmation();
-        Assert.NotNull(second);
-        Assert.True(scenario.Request(second));
+        Assert.True(scenario.GetState().CanRequestManualRefresh);
+        Assert.True(scenario.RequestManual());
         await scenario.Provider.WaitForCallsAsync(2);
 
         await scenario.StopAsync();
     }
 
     [Fact]
-    public async Task SimultaneousConfirmedRequestsAdmitExactlyOneAttempt()
+    public async Task SimultaneousRequestsAdmitExactlyOneAttempt()
     {
         using var scenario = new ManualRefreshScenario();
         scenario.Start();
-        var first = scenario.CreateConfirmation();
-        var second = scenario.CreateConfirmation();
-        Assert.NotNull(first);
-        Assert.NotNull(second);
 
         var barrier = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var firstTask = Task.Run(async () =>
         {
             await barrier.Task;
-            return scenario.Request(first);
+            return scenario.RequestManual();
         });
         var secondTask = Task.Run(async () =>
         {
             await barrier.Task;
-            return scenario.Request(second);
+            return scenario.RequestManual();
         });
         barrier.SetResult();
         var results = await Task.WhenAll(firstTask, secondTask);
@@ -125,71 +114,72 @@ public sealed class QuotaManualRefreshAdmissionTests
     }
 
     [Fact]
-    public async Task FailedManualReadRetainsThePriorObservationWithItsOriginalAge()
+    public async Task FailedManualReadRetainsThePriorObservationAndDoesNotRetry()
     {
         using var scenario = new ManualRefreshScenario();
         scenario.Start();
-        var first = scenario.CreateConfirmation();
-        Assert.NotNull(first);
-        Assert.True(scenario.Request(first));
+        Assert.True(scenario.RequestManual());
         var ready = await scenario.WaitForStatusAsync(QuotaRefreshStatus.Ready);
         Assert.NotNull(ready.Observation);
 
         scenario.Advance(TimeSpan.FromMinutes(2));
         scenario.Provider.ReturnsFailure(QuotaFailureKind.Transient);
-        var second = scenario.CreateConfirmation();
-        Assert.NotNull(second);
-        Assert.True(scenario.Request(second));
+        Assert.True(scenario.RequestManual());
         var failed = await scenario.WaitForStatusAsync(QuotaRefreshStatus.TransientFailure);
 
         Assert.NotNull(failed.Observation);
         Assert.Equal(ready.Observation.AcquiredAt, failed.Observation.AcquiredAt);
         Assert.Equal(ready.Observation.ObservedAt, failed.Observation.ObservedAt);
+        Assert.Equal(2, scenario.Calls);
+
+        scenario.Advance(TimeSpan.FromHours(1));
+        await scenario.WaitForNoAdditionalCallsAsync();
+        Assert.Equal(2, scenario.Calls);
 
         await scenario.StopAsync();
     }
 
     [Fact]
-    public void AnAutomaticCoordinatorCannotIssueOrAdmitAManualAttempt()
+    public void AnAutomaticCoordinatorCannotUseTheExplicitManualReservation()
     {
         using var scenario = new ManualRefreshScenario(automatic: true);
 
-        Assert.Null(scenario.CreateConfirmation());
+        Assert.False(scenario.IsExplicitManual);
+        Assert.False(scenario.RequestManual());
         Assert.Equal(0, scenario.Calls);
     }
 
     [Fact]
-    public async Task AStaleConfirmationFromAPreviousGenerationCannotAdmitARead()
-    {
-        using var oldScenario = new ManualRefreshScenario();
-        oldScenario.Start();
-        var stale = oldScenario.CreateConfirmation();
-        Assert.NotNull(stale);
-        await oldScenario.StopAsync();
-        oldScenario.Dispose();
-
-        using var newScenario = new ManualRefreshScenario();
-        newScenario.Start();
-        Assert.False(newScenario.Request(stale));
-        await newScenario.WaitForNoAdditionalCallsAsync();
-        Assert.Equal(0, newScenario.Calls);
-
-        await newScenario.StopAsync();
-    }
-
-    [Fact]
-    public async Task CancellationBeforeLaunchRejectsTheConfirmationWithoutARead()
+    public async Task AStoppedCoordinatorStartsNothing()
     {
         using var scenario = new ManualRefreshScenario();
         scenario.Start();
-        var confirmation = scenario.CreateConfirmation();
-        Assert.NotNull(confirmation);
-
         await scenario.StopAsync();
 
-        Assert.False(scenario.Request(confirmation));
+        Assert.False(scenario.RequestManual());
         await scenario.WaitForNoAdditionalCallsAsync();
         Assert.Equal(0, scenario.Calls);
+    }
+
+    [Fact]
+    public async Task AStoppedOldCoordinatorStartsNothingWhileTheNewCoordinatorReadsOnce()
+    {
+        using var oldScenario = new ManualRefreshScenario();
+        oldScenario.Start();
+        await oldScenario.StopAsync();
+
+        using var newScenario = new ManualRefreshScenario();
+        newScenario.Start();
+        Assert.False(oldScenario.RequestManual());
+        await oldScenario.WaitForNoAdditionalCallsAsync();
+        Assert.Equal(0, oldScenario.Calls);
+
+        Assert.True(newScenario.RequestManual());
+        await newScenario.Provider.WaitForCallsAsync(1);
+        await newScenario.WaitForStatusAsync(QuotaRefreshStatus.Ready);
+        Assert.Equal(1, newScenario.Calls);
+
+        await newScenario.StopAsync();
     }
 
     [Fact]
@@ -197,9 +187,7 @@ public sealed class QuotaManualRefreshAdmissionTests
     {
         using var scenario = new ManualRefreshScenario();
         scenario.Start();
-        var confirmation = scenario.CreateConfirmation();
-        Assert.NotNull(confirmation);
-        Assert.True(scenario.Request(confirmation));
+        Assert.True(scenario.RequestManual());
         var state = await scenario.WaitForStatusAsync(QuotaRefreshStatus.Ready);
 
         Assert.False(QuotaNotificationLookup.IsEligible(state));
@@ -250,7 +238,7 @@ internal sealed class ManualRefreshScenario : IDisposable
                     Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken),
                 JitterSample = static () => 0.5,
                 AllowsAutomaticRefresh = automatic,
-                RequiresManualRefreshConfirmation = !automatic,
+                IsExplicitManual = !automatic,
                 AllowsNotifications = automatic,
             },
             static _ => { });
@@ -259,16 +247,14 @@ internal sealed class ManualRefreshScenario : IDisposable
 
     internal int Calls => _provider.Calls;
 
+    internal bool IsExplicitManual => _coordinator.IsExplicitManual;
+
     internal void Start() => _coordinator.Start();
 
-    internal QuotaManualRefreshConfirmation? CreateConfirmation() =>
-        _coordinator.Manual.Create();
+    internal bool RequestManual() => _coordinator.Manual.TryRequest();
 
     internal bool Request(QuotaRefreshTrigger trigger) =>
         _coordinator.RequestRefresh(trigger);
-
-    internal bool Request(QuotaManualRefreshConfirmation confirmation) =>
-        _coordinator.Manual.TryRequest(confirmation);
 
     internal QuotaAccountState GetState() => _coordinator.GetState();
 

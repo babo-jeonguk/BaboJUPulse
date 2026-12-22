@@ -13,7 +13,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
     private readonly string _providerId;
     private readonly QuotaRefreshPolicy _policy;
     private readonly bool _allowsAutomaticRefresh;
-    private readonly bool _requiresManualRefreshConfirmation;
+    private readonly bool _isExplicitManual;
     private readonly bool _allowsNotifications;
     private readonly TimeProvider _timeProvider;
     private readonly Action<QuotaAccountState> _publish;
@@ -35,13 +35,13 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         Action<QuotaAccountState> publish)
     {
         Validate(account, provider, options, publish);
-        var components = CreateComponents(account.AccountId, provider, options);
+        var components = CreateComponents(provider, options);
         _account = account;
         _providerId = provider.ProviderId.Value;
         _publish = publish;
         _policy = components.Policy;
         _allowsAutomaticRefresh = components.AllowsAutomaticRefresh;
-        _requiresManualRefreshConfirmation = components.RequiresManualRefreshConfirmation;
+        _isExplicitManual = components.IsExplicitManual;
         _allowsNotifications = components.AllowsNotifications;
         _timeProvider = components.TimeProvider;
         _delay = components.Delay;
@@ -69,15 +69,13 @@ public sealed class QuotaRefreshCoordinator : IDisposable
     }
 
     private CoordinatorComponents CreateComponents(
-        QuotaAccountId accountId,
         IQuotaProvider provider,
         QuotaRefreshCoordinatorOptions options) =>
-        new(accountId, provider, options.Resolve(), _state, IsAvailable);
+        new(provider, options.Resolve(), _state, IsAvailable);
 
     private sealed class CoordinatorComponents
     {
         internal CoordinatorComponents(
-            QuotaAccountId accountId,
             IQuotaProvider provider,
             ResolvedQuotaRefreshOptions resolved,
             QuotaRefreshStateStore state,
@@ -89,7 +87,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
                 ((duration, cancellationToken) => Task.Delay(duration, resolved.TimeProvider, cancellationToken));
             JitterSample = resolved.JitterSample ?? Random.Shared.NextDouble;
             AllowsAutomaticRefresh = resolved.AllowsAutomaticRefresh;
-            RequiresManualRefreshConfirmation = resolved.RequiresManualRefreshConfirmation;
+            IsExplicitManual = resolved.IsExplicitManual;
             AllowsNotifications = resolved.AllowsNotifications;
             Lifetime = new QuotaRefreshLifetime(resolved.OwnedResource);
             var reader = new QuotaProviderReadExecutor(
@@ -99,14 +97,13 @@ public sealed class QuotaRefreshCoordinator : IDisposable
                 resolved.AcquireOperationLease);
             Reader = reader;
             Manual = new ManualRefreshControl(
-                accountId,
                 state,
                 resolved.Policy,
                 resolved.TimeProvider,
                 () => reader.IsOutstandingReadActive,
                 isAvailable,
                 Lifetime.SignalWake,
-                resolved.RequiresManualRefreshConfirmation);
+                resolved.IsExplicitManual);
         }
 
         internal QuotaRefreshPolicy Policy { get; }
@@ -125,16 +122,21 @@ public sealed class QuotaRefreshCoordinator : IDisposable
 
         internal bool AllowsAutomaticRefresh { get; }
 
-        internal bool RequiresManualRefreshConfirmation { get; }
+        internal bool IsExplicitManual { get; }
 
         internal bool AllowsNotifications { get; }
     }
 
     /// <summary>
-    /// The one-time confirmation boundary for an explicit manual source. An automatic
-    /// source never issues a confirmation.
+    /// The explicit manual admission boundary. An automatic source never admits a request
+    /// through it.
     /// </summary>
     public ManualRefreshControl Manual => _manual;
+
+    /// <summary>
+    /// Whether this coordinator belongs to an explicit manual source.
+    /// </summary>
+    public bool IsExplicitManual => _isExplicitManual;
 
     /// <summary>
     /// Replaces the display-only account metadata, for example after an alias change.
@@ -185,15 +187,15 @@ public sealed class QuotaRefreshCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Requests a refresh. A manual source rejects every request that does not carry a
-    /// current one-time confirmation; automatic sources keep their existing behavior.
+    /// Requests an automatic refresh trigger. An explicit manual source rejects every
+    /// trigger, including Manual; automatic sources keep their existing behavior.
     /// Returns false when the request is coalesced into an in-flight read, blocked by the
     /// manual minimum age, blocked by transient backoff, or blocked by an auth/mismatch
     /// suspension.
     /// </summary>
     public bool RequestRefresh(QuotaRefreshTrigger trigger)
     {
-        if (!_allowsAutomaticRefresh)
+        if (_isExplicitManual || !_allowsAutomaticRefresh)
         {
             return false;
         }
@@ -243,7 +245,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         {
             CanRequestManualRefresh = canRequest,
             IsNotificationEligible = _allowsNotifications,
-            RequiresManualRefreshConfirmation = _requiresManualRefreshConfirmation,
+            IsExplicitManual = _isExplicitManual,
         };
     }
 
@@ -419,7 +421,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             _publish(state with
             {
                 IsNotificationEligible = _allowsNotifications,
-                RequiresManualRefreshConfirmation = _requiresManualRefreshConfirmation,
+                IsExplicitManual = _isExplicitManual,
             });
         }
     }

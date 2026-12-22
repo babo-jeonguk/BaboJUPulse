@@ -38,7 +38,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     private PresentationTone _statusTone = PresentationTone.Stale;
     private bool _hasHistoricalWindows;
     private bool _hasBankedResets;
-    private bool _requiresManualRefreshConfirmation;
+    private bool _isExplicitManual;
     private bool _isLocalCapture;
 
     public QuotaPopupViewModel(TimeProvider? timeProvider = null)
@@ -162,13 +162,13 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         private set => SetField(ref _hasBankedResets, value);
     }
 
-    public bool RequiresManualRefreshConfirmation
+    public bool IsExplicitManual
     {
-        get => _requiresManualRefreshConfirmation;
+        get => _isExplicitManual;
         private set => SetFieldWithUnverifiedDependent(
-            ref _requiresManualRefreshConfirmation,
+            ref _isExplicitManual,
             value,
-            nameof(RequiresManualRefreshConfirmation));
+            nameof(IsExplicitManual));
     }
 
     public bool IsLocalCapture
@@ -180,7 +180,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             nameof(IsLocalCapture));
     }
 
-    public bool HasUnverifiedContext => IsLocalCapture || RequiresManualRefreshConfirmation;
+    public bool HasUnverifiedContext => IsLocalCapture || IsExplicitManual;
 
     public string AccessibleName
     {
@@ -274,7 +274,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                 .Select(window => QuotaWindowView.From(window, now, allowCurrentMeters))
                 .ToArray();
         var isLocalCapture = state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
-        var isManual = state.RequiresManualRefreshConfirmation;
+        var isManual = state.IsExplicitManual;
 
         IsConfigured = true;
         IsEnabled = isEnabled;
@@ -293,7 +293,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                 : string.Empty;
         HasContext = isLocalCapture || isManual;
         IsLocalCapture = isLocalCapture;
-        RequiresManualRefreshConfirmation = isManual;
+        IsExplicitManual = isManual;
         HasHistoricalWindows = windows.Count > 0 && !allowCurrentMeters;
         HasBankedResets = observation?.BankedResets is not null;
         StatusTone = QuotaPresentationPolicy.GetAccountStatusTone(state, isEnabled);
@@ -349,7 +349,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         ContextText = string.Empty;
         HasContext = false;
         IsLocalCapture = false;
-        RequiresManualRefreshConfirmation = false;
+        IsExplicitManual = false;
         HasHistoricalWindows = false;
         HasBankedResets = false;
         StatusTone = PresentationTone.Stale;
@@ -365,7 +365,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
     }
 
     private static string FormatStatus(QuotaAccountState state, bool isEnabled) =>
-        state.RequiresManualRefreshConfirmation
+        state.IsExplicitManual
             ? FormatManualStatus(state, isEnabled)
             : FormatAutomaticStatus(state, isEnabled);
 

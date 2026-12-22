@@ -136,13 +136,12 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     public bool TryRequestRefresh(QuotaRefreshTrigger trigger) =>
         _enabled &&
         _configuration is not null &&
-        !_providerFactory.RequiresManualRefreshConfirmation(_configuration) &&
+        !_providerFactory.IsExplicitManual(_configuration) &&
         _coordinator?.RequestRefresh(trigger) == true;
 
     /// <summary>
     /// The active coordinator when this Account is enabled. The host uses its explicit
-    /// manual boundary to issue and consume a per-acquisition confirmation; this runtime
-    /// does not itself hold consent.
+    /// manual boundary for one direct request; this runtime holds no consent state.
     /// </summary>
     public QuotaRefreshCoordinator? ActiveCoordinator
     {
@@ -170,7 +169,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 QuotaRefreshStatus.Waiting,
                 suspended: true,
                 IsNotificationEligibleFor(configuration),
-                RequiresManualRefreshConfirmationFor(configuration));
+                IsExplicitManualFor(configuration));
         }
     }
 
@@ -572,8 +571,8 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 OwnedResource = ownedResource,
                 AcquireOperationLease = AcquireOperationLease,
                 AllowsAutomaticRefresh = _providerFactory.AllowsAutomaticRefresh(configuration),
-                RequiresManualRefreshConfirmation =
-                    _providerFactory.RequiresManualRefreshConfirmation(configuration),
+                IsExplicitManual =
+                    _providerFactory.IsExplicitManual(configuration),
                 AllowsNotifications = _providerFactory.AllowsNotifications(configuration),
             },
             CreatePublisher(generation));
@@ -624,7 +623,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                     status,
                     suspended,
                     IsNotificationEligibleLocked(),
-                    RequiresManualRefreshConfirmationLocked()) with
+                    IsExplicitManualLocked()) with
                 {
                     Observation = observation,
                 };
@@ -667,7 +666,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         QuotaRefreshStatus status,
         bool suspended,
         bool isNotificationEligible,
-        bool requiresManualRefreshConfirmation) =>
+        bool isExplicitManual) =>
         new()
         {
             Account = account,
@@ -675,7 +674,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             IsSuspended = suspended,
             CanRequestManualRefresh = false,
             IsNotificationEligible = isNotificationEligible,
-            RequiresManualRefreshConfirmation = requiresManualRefreshConfirmation,
+            IsExplicitManual = isExplicitManual,
         };
 
     private bool IsNotificationEligibleFor(AccountConfiguration configuration) =>
@@ -685,12 +684,12 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         _configuration is { } configuration &&
         _providerFactory.AllowsNotifications(configuration);
 
-    private bool RequiresManualRefreshConfirmationFor(AccountConfiguration configuration) =>
-        _providerFactory.RequiresManualRefreshConfirmation(configuration);
+    private bool IsExplicitManualFor(AccountConfiguration configuration) =>
+        _providerFactory.IsExplicitManual(configuration);
 
-    private bool RequiresManualRefreshConfirmationLocked() =>
+    private bool IsExplicitManualLocked() =>
         _configuration is { } configuration &&
-        _providerFactory.RequiresManualRefreshConfirmation(configuration);
+        _providerFactory.IsExplicitManual(configuration);
 
     private sealed class OwnedQuotaResources : IDisposable
     {

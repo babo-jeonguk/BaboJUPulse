@@ -49,7 +49,7 @@ internal static class AccountQuotaRowProjector
         ArgumentNullException.ThrowIfNull(state);
 
         var authorizationKind = state.Account.AuthorizationKind;
-        var isManual = state.RequiresManualRefreshConfirmation;
+        var isManual = state.IsExplicitManual;
         var observation = state.Observation;
         var allowMeters = QuotaPresentationPolicy.CanShowCurrentMeters(state, isEnabled);
         var windows = observation?.Windows ?? [];

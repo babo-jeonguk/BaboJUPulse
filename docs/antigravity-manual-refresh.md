@@ -1,10 +1,10 @@
 # Antigravity manual CLI refresh
 
-BaboJUPulse can read Antigravity subscription quota only when you explicitly refresh the selected **Account** and confirm the current CLI sign-in. The source runs the Windows-native Antigravity CLI once with fixed arguments. It does not poll, retry, run in the background, make a model request, read credentials or auth files, install, update, or sign in.
+BaboJUPulse can read Antigravity subscription quota only when you explicitly refresh the selected **Account**. One click of **Refresh** starts at most one attempt, with no confirmation dialog and no repeated consent. Enrollment records your consent for the selected executable. The source runs the Windows-native Antigravity CLI once with fixed arguments. It does not poll, retry, run in the background, make a model request, read credentials or auth files, install, update, or sign in. The owned CLI child is told not to self-update; the app and user environments and the CLI installation are unchanged.
 
 This is an **Unverified Current CLI Sign-in Context**, not a verified subscription identity. The alias is only a label. The response has no stable account, subscription, workspace, organization, email, or backend source time, so the displayed value time is the local acquisition time.
 
-[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) decides the manual source and [ADR-0017](adr/0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md) supersedes its fixed release restriction and adds bounded enrollment path discovery. Legacy passive records remain documented in [Antigravity status line](antigravity-statusline.md); new enrollment uses the manual source.
+[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) decides the manual source, [ADR-0017](adr/0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md) supersedes its fixed release restriction and adds bounded enrollment path discovery, and [ADR-0019](adr/0019-single-action-antigravity-refresh.md) replaces the per-acquisition confirmation with single-action refresh and child-only update suppression. Legacy passive records remain documented in [Antigravity status line](antigravity-statusline.md); new enrollment uses the manual source.
 
 ## Before you start
 
@@ -19,23 +19,22 @@ This is an **Unverified Current CLI Sign-in Context**, not a verified subscripti
 1. Open the **Tray Popup** and choose **Add account**.
 2. Choose the Antigravity tile in the one Add account window and enter an alias. If an Antigravity Account already exists, the tile remains visible, disabled, and labeled `Already added`; remove the existing Account before adding a replacement.
 3. Review the visible notice: manual Refresh only, no background quota or recovery alerts, close all Antigravity sessions before each Refresh, and the current CLI sign-in is not verified. Review a single offered local candidate, choose explicitly if multiple paths are offered, or select the signed `antigravity.exe` or `agy.exe` manually with Browse.
-4. Confirm consent for the selected target. If the target field changes, consent is cleared and must be confirmed again. Enrollment inspects the file without executing it. No provider read occurs during enrollment or activation.
+4. Confirm consent for the selected target. If the target field changes, consent is cleared and must be confirmed again. Enrollment inspects the file without executing it. No provider read occurs during enrollment or activation. Consent is not asked again for each Refresh.
 5. A successful Antigravity enrollment closes the Add account window without a separate success message. A manual Account starts as **Not checked**, not as zero quota and not as an automatic read.
 
 ## Refresh
 
 1. Select the Account in the compact account list.
-2. Choose **Refresh** on the selected Account. Every attempt asks for the confirmation naming the current unverified CLI sign-in and the sessions-closed prerequisite; no approval is reused.
-3. Confirm that existing Antigravity sessions are closed. Consent is not stored or reused.
-4. BaboJUPulse rechecks the executable metadata, checks for an Antigravity process, and starts exactly one process with `-p /usage --output-format json`.
-5. The CLI process and any child it starts are owned by an application job object. Standard input is closed, standard output and standard error are drained concurrently with a 1 MiB per-stream bound, and the initial deadline is 18 seconds. A result is accepted only when the direct process exits with code 0, both streams reach end without overflow, read failure, or cancellation, and the owned tree naturally completes within that same deadline. Timeout, overflow, cancellation, disable, removal, re-enrollment, or shutdown terminates the owned tree and waits for actual completion; forced termination or an incomplete stream drain is an explicit failure, not a quota result.
+2. Close every existing Antigravity session, then choose **Refresh** on the selected Account. One activation starts one attempt; there is no confirmation dialog.
+3. BaboJUPulse rechecks the executable metadata, checks for an Antigravity process, and starts exactly one process with `-p /usage --output-format json`. The owned child receives `AGY_CLI_DISABLE_AUTO_UPDATE=true` in a child-only environment block so the CLI does not self-update.
+4. The CLI process and any child it starts are owned by an application job object. Standard input is closed, standard output and standard error are drained concurrently with a 1 MiB per-stream bound, and the initial deadline is 18 seconds. A result is accepted only when the direct process exits with code 0, both streams reach end without overflow, read failure, or cancellation, and the owned tree naturally completes within that same deadline. Timeout, overflow, cancellation, disable, removal, re-enrollment, or shutdown terminates the owned tree and waits for actual completion; forced termination or an incomplete stream drain is an explicit failure, not a quota result.
 
 One request admits at most one attempt. A second request while an attempt is in flight, or one inside the existing two-minute minimum manual age, is rejected rather than queued. There is no retry or fallback command.
 
 ## What the display means
 
 - **Not checked** means this application session has not performed a manual read. Restart, disable/enable, removal, re-enrollment, and context replacement return to this state. A previous result is never restored as current.
-- **Refreshing** means one confirmed attempt is running.
+- **Refreshing** means one admitted attempt is running.
 - **Current (unverified)** means the bounded structured response was accepted. The value time is the local read time; provider source time is unavailable.
 - **Stale** means the retained value exceeded the shared stale age. Its original retrieval time and age remain visible.
 - **No subscription quota** means the structured response contained no usable subscription bucket, or the CLI reported an API-key sign-in with no subscription quota. It is not zero.

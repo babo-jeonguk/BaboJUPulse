@@ -214,11 +214,11 @@ internal sealed class AccountUiController : IDisposable
         }
     }
 
-    private async void OnRefreshQuotaRequested(object? sender, AccountActionEventArgs e)
+    private void OnRefreshQuotaRequested(object? sender, AccountActionEventArgs e)
     {
         if (AccountFor(e) is { } account)
         {
-            await _actions.RefreshAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+            _actions.Refresh(account.AccountId);
         }
     }
 
@@ -356,32 +356,8 @@ internal sealed class AccountActionHost
             () => _accountManager.RemoveAsync(accountId, cancellationToken)).ConfigureAwait(true);
     }
 
-    internal async Task RefreshAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
+    internal void Refresh(QuotaAccountId accountId)
     {
-        var state = _accountManager.GetCurrentState(accountId);
-        if (state?.RequiresManualRefreshConfirmation == true)
-        {
-            var dialog = new AntigravityManualRefreshDialog
-            {
-                Owner = _popup,
-            };
-            _attachDialogTheme(dialog);
-            if (dialog.ShowDialog() != true)
-            {
-                return;
-            }
-
-            var confirmation = _accountManager.Refresh.CreateManualRefreshConfirmation(accountId);
-            if (confirmation is null ||
-                !_accountManager.Refresh.TryRequestManualRefresh(accountId, confirmation))
-            {
-                _showMessage(
-                    "Refresh is not available yet. Wait for the current read or the minimum refresh age, then try again.");
-            }
-
-            return;
-        }
-
-        _accountManager.Refresh.TryRequestRefresh(accountId, QuotaRefreshTrigger.Manual);
+        _ = _accountManager.Refresh.TryRequestRowRefresh(accountId);
     }
 }

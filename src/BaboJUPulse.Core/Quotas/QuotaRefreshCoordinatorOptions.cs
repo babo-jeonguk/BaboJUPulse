@@ -3,7 +3,7 @@ namespace BaboJUPulse.Core.Quotas;
 /// <summary>
 /// Construction inputs for one refresh coordinator. The defaults preserve the shared
 /// automatic provider behavior; an explicit manual source opts out of automatic startup
-/// and scheduled reads and requires a one-time confirmation for every attempt.
+/// and scheduled reads and accepts only direct manual requests.
 /// </summary>
 public sealed record QuotaRefreshCoordinatorOptions
 {
@@ -21,7 +21,7 @@ public sealed record QuotaRefreshCoordinatorOptions
 
     public bool AllowsAutomaticRefresh { get; init; } = true;
 
-    public bool RequiresManualRefreshConfirmation { get; init; }
+    public bool IsExplicitManual { get; init; }
 
     public bool AllowsNotifications { get; init; } = true;
 
@@ -37,7 +37,7 @@ public sealed record QuotaRefreshCoordinatorOptions
             OwnedResource,
             AcquireOperationLease,
             AllowsAutomaticRefresh,
-            RequiresManualRefreshConfirmation,
+            IsExplicitManual,
             AllowsNotifications);
     }
 }
@@ -50,5 +50,5 @@ internal sealed record ResolvedQuotaRefreshOptions(
     IDisposable? OwnedResource,
     Func<CancellationToken, Task<IDisposable>>? AcquireOperationLease,
     bool AllowsAutomaticRefresh,
-    bool RequiresManualRefreshConfirmation,
+    bool IsExplicitManual,
     bool AllowsNotifications);

@@ -1,16 +1,14 @@
 namespace BaboJUPulse.Core.Quotas;
 
 /// <summary>
-/// The explicit manual acquisition boundary for one coordinator generation. It issues
-/// one-time confirmation tokens, consumes them on the admission attempt, and reserves at
-/// most one attempt. The reservation is atomic across the pending-to-active hand-off, so
-/// two simultaneous callers cannot both be admitted. It never starts a read by itself;
-/// the coordinator loop owns execution.
+/// The explicit manual acquisition boundary for one coordinator generation. One request
+/// checks eligibility, reserves at most one attempt, and signals the loop once. The
+/// reservation is atomic across the pending-to-active hand-off, so two simultaneous
+/// callers cannot both be admitted. It never starts a read by itself; the coordinator
+/// loop owns execution.
 /// </summary>
 public sealed class ManualRefreshControl
 {
-    private readonly ManualRefreshAdmission _admission = new();
-    private readonly QuotaAccountId _accountId;
     private readonly QuotaRefreshStateStore _state;
     private readonly QuotaRefreshPolicy _policy;
     private readonly TimeProvider _timeProvider;
@@ -23,7 +21,6 @@ public sealed class ManualRefreshControl
     private bool _attemptActive;
 
     internal ManualRefreshControl(
-        QuotaAccountId accountId,
         QuotaRefreshStateStore state,
         QuotaRefreshPolicy policy,
         TimeProvider timeProvider,
@@ -32,7 +29,6 @@ public sealed class ManualRefreshControl
         Action signalWake,
         bool isExplicitManual)
     {
-        _accountId = accountId;
         _state = state;
         _policy = policy;
         _timeProvider = timeProvider;
@@ -53,37 +49,13 @@ public sealed class ManualRefreshControl
         }
     }
 
-    public QuotaManualRefreshConfirmation? Create()
+    public bool TryRequest()
     {
-        if (!_isExplicitManual ||
-            !_isAvailable() ||
-            _state.IsSuspended ||
-            _state.IsRefreshInFlight ||
-            _isOutstandingRead() ||
-            IsPending ||
-            !_state.CanManualRefresh(
-                _timeProvider.GetUtcNow(),
-                _policy.MinimumManualRefreshAge))
-        {
-            return null;
-        }
-
-        return _admission.Create(_accountId);
-    }
-
-    public bool TryRequest(QuotaManualRefreshConfirmation confirmation)
-    {
-        ArgumentNullException.ThrowIfNull(confirmation);
-        if (!_isExplicitManual ||
-            !_isAvailable() ||
-            !_admission.TryConsume(confirmation))
-        {
-            return false;
-        }
-
         lock (_reservationGate)
         {
-            if (_attemptPending ||
+            if (!_isExplicitManual ||
+                !_isAvailable() ||
+                _attemptPending ||
                 _attemptActive ||
                 _state.IsSuspended ||
                 _state.IsRefreshInFlight ||

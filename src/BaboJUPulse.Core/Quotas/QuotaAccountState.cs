@@ -33,11 +33,10 @@ public sealed record QuotaAccountState
     public bool IsNotificationEligible { get; init; } = true;
 
     /// <summary>
-    /// Whether every read requires a fresh user confirmation of the current unverified
-    /// CLI sign-in and the sessions-closed prerequisite. This is provider capability
-    /// state, not evidence that a confirmation was granted.
+    /// Whether this Account uses the explicit manual source. This is provider capability
+    /// state, not evidence that a manual request was admitted.
     /// </summary>
-    public bool RequiresManualRefreshConfirmation { get; init; }
+    public bool IsExplicitManual { get; init; }
 
     /// <summary>
     /// The enablement captured with this immutable state. It lets a freshness read publish

@@ -96,15 +96,15 @@ internal static class QuotaPresentationPolicy
         {
             QuotaRefreshStatus.NotChecked => "Not checked",
             QuotaRefreshStatus.Waiting or QuotaRefreshStatus.WaitingForData =>
-                state.RequiresManualRefreshConfirmation ? "Not checked" : "Waiting",
+                state.IsExplicitManual ? "Not checked" : "Waiting",
             QuotaRefreshStatus.Refreshing => "Refreshing",
-            QuotaRefreshStatus.Ready => state.RequiresManualRefreshConfirmation ? "Current (unverified)" : "Current",
+            QuotaRefreshStatus.Ready => state.IsExplicitManual ? "Current (unverified)" : "Current",
             QuotaRefreshStatus.Stale => "Stale",
             QuotaRefreshStatus.AuthRequired => "Sign-in required",
             QuotaRefreshStatus.PermissionDenied => "Permission denied",
             QuotaRefreshStatus.Unsupported => "Unsupported",
             QuotaRefreshStatus.TransientFailure =>
-                state.RequiresManualRefreshConfirmation ? "Refresh failed" : "Retrying",
+                state.IsExplicitManual ? "Refresh failed" : "Retrying",
             QuotaRefreshStatus.Malformed => "Malformed",
             QuotaRefreshStatus.IdentityUnavailable => "Identity unavailable",
             QuotaRefreshStatus.BindingUnavailable => "Binding unavailable",
@@ -122,6 +122,6 @@ internal static class QuotaPresentationPolicy
     {
         ArgumentNullException.ThrowIfNull(state);
         return state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture ||
-            state.RequiresManualRefreshConfirmation;
+            state.IsExplicitManual;
     }
 }

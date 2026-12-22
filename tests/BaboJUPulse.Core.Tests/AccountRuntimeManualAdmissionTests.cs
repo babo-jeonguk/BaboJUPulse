@@ -14,7 +14,7 @@ public sealed class AccountRuntimeManualAdmissionTests
         var state = fixture.Runtime.GetCurrentState();
         Assert.NotNull(state);
         Assert.Equal(QuotaRefreshStatus.NotChecked, state.Status);
-        Assert.True(state.RequiresManualRefreshConfirmation);
+        Assert.True(state.IsExplicitManual);
         Assert.False(state.IsNotificationEligible);
         await fixture.AssertNoCallsAsync();
 
@@ -26,14 +26,73 @@ public sealed class AccountRuntimeManualAdmissionTests
     }
 
     [Fact]
-    public async Task AConfirmedManualRequestStartsExactlyOneRead()
+    public async Task OneManualRequestStartsExactlyOneRead()
     {
         using var fixture = new RuntimeManualFixture();
         await fixture.ActivateAsync();
 
-        var confirmation = fixture.Runtime.ActiveCoordinator?.Manual.Create();
-        Assert.NotNull(confirmation);
-        Assert.True(fixture.Runtime.ActiveCoordinator?.Manual.TryRequest(confirmation));
+        var coordinator = fixture.Runtime.ActiveCoordinator;
+        Assert.NotNull(coordinator);
+        Assert.True(coordinator.Manual.TryRequest());
+        await fixture.Provider.WaitForCallsAsync(1);
+
+        var state = await fixture.WaitForObservationAsync();
+        Assert.NotNull(state.Observation);
+        await fixture.AssertNoAdditionalCallsAsync();
+        Assert.Equal(1, fixture.Provider.Calls);
+    }
+
+    [Fact]
+    public async Task ASecondRequestWhileActiveIsIgnoredAndNotQueued()
+    {
+        using var fixture = new RuntimeManualFixture();
+        fixture.Provider.Blocks();
+        await fixture.ActivateAsync();
+
+        var coordinator = fixture.Runtime.ActiveCoordinator;
+        Assert.NotNull(coordinator);
+        Assert.True(coordinator.Manual.TryRequest());
+        Assert.False(coordinator.Manual.TryRequest());
+        await fixture.Provider.WaitForCallsAsync(1);
+        Assert.False(coordinator.Manual.TryRequest());
+
+        fixture.Provider.ReleaseSuccess();
+        await fixture.WaitForObservationAsync();
+        await fixture.AssertNoAdditionalCallsAsync();
+        Assert.Equal(1, fixture.Provider.Calls);
+    }
+
+    [Fact]
+    public async Task AStoppedCoordinatorStartsNothing()
+    {
+        using var fixture = new RuntimeManualFixture();
+        await fixture.ActivateAsync();
+        var coordinator = fixture.Runtime.ActiveCoordinator;
+        Assert.NotNull(coordinator);
+
+        _ = await fixture.Runtime.StopAsync();
+
+        Assert.Null(fixture.Runtime.ActiveCoordinator);
+        Assert.False(coordinator.Manual.TryRequest());
+        await fixture.AssertNoCallsAsync();
+    }
+
+    [Fact]
+    public async Task AReplacedCoordinatorStartsNothingAndTheReplacementStartsOneRead()
+    {
+        using var fixture = new RuntimeManualFixture();
+        await fixture.ActivateAsync();
+        var oldCoordinator = fixture.Runtime.ActiveCoordinator;
+        Assert.NotNull(oldCoordinator);
+
+        await fixture.ActivateAsync();
+        var coordinator = fixture.Runtime.ActiveCoordinator;
+        Assert.NotNull(coordinator);
+        Assert.NotSame(oldCoordinator, coordinator);
+
+        Assert.False(oldCoordinator.Manual.TryRequest());
+        await fixture.AssertNoCallsAsync();
+        Assert.True(coordinator.Manual.TryRequest());
         await fixture.Provider.WaitForCallsAsync(1);
 
         var state = await fixture.WaitForObservationAsync();

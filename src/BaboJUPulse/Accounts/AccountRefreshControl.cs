@@ -4,9 +4,10 @@ using BaboJUPulse.Core.Quotas;
 namespace BaboJUPulse.Accounts;
 
 /// <summary>
-/// Routes explicit refresh intent to one selected Account. Automatic triggers and the
-/// one-time manual confirmation cross the same runtime boundary; no trigger is inferred
-/// from a popup event, and an alias or list index is never a lookup key.
+/// Routes refresh intent to one selected Account. The row Refresh action starts one
+/// explicit manual attempt when the active coordinator is explicit-manual and uses the
+/// existing Manual trigger otherwise; no trigger is inferred from a popup event, and an
+/// alias or list index is never a lookup key.
 /// </summary>
 internal sealed class AccountRefreshControl
 {
@@ -21,15 +22,16 @@ internal sealed class AccountRefreshControl
     internal bool TryRequestRefresh(QuotaAccountId accountId, QuotaRefreshTrigger trigger) =>
         _runtimes.TryGet(accountId, out var runtime) && runtime.TryRequestRefresh(trigger);
 
-    internal bool TryRequestManualRefresh(
-        QuotaAccountId accountId,
-        QuotaManualRefreshConfirmation confirmation) =>
-        _runtimes.TryGet(accountId, out var runtime) &&
-        runtime.ActiveCoordinator?.Manual.TryRequest(confirmation) == true;
+    internal bool TryRequestRowRefresh(QuotaAccountId accountId)
+    {
+        if (!_runtimes.TryGet(accountId, out var runtime) ||
+            runtime.ActiveCoordinator is not { } coordinator)
+        {
+            return false;
+        }
 
-    internal QuotaManualRefreshConfirmation? CreateManualRefreshConfirmation(
-        QuotaAccountId accountId) =>
-        _runtimes.TryGet(accountId, out var runtime)
-            ? runtime.ActiveCoordinator?.Manual.Create()
-            : null;
+        return coordinator.IsExplicitManual
+            ? coordinator.Manual.TryRequest()
+            : coordinator.RequestRefresh(QuotaRefreshTrigger.Manual);
+    }
 }

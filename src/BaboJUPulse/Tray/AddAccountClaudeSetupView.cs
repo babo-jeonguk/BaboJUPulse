@@ -19,7 +19,9 @@ internal sealed class AddAccountClaudeSetupView
     private readonly ClaudeCodeSetupReceiptReader _receipts = new(TimeProvider.System);
     private readonly ClaudeCodeSetupWatch _watch = new();
     private ClaudeCodeSetupGuide? _guide;
-    private long _session;
+    private ClaudeCodeSetupSession? _session;
+    private ClaudeCodeSetupPresentation? _watchSetup;
+    private bool _watchStarted;
 
     internal AddAccountClaudeSetupView(AddAccountBody body)
     {
@@ -29,7 +31,7 @@ internal sealed class AddAccountClaudeSetupView
         _body.OpenSettingsButton.Click += OnOpenSettingsClick;
     }
 
-    internal void Render(ClaudeCodeSetupPresentation? setup)
+    internal void Render(ClaudeCodeSetupPresentation? setup, bool watchNow = true)
     {
         var next = setup ?? ClaudeCodeSetupPresentation.Unavailable;
         if (_guide?.Setup == next)
@@ -38,29 +40,55 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
-        var session = ++_session;
         _watch.Stop();
+        CloseSession();
         ClearFeedback();
-        Show(new ClaudeCodeSetupGuide(next));
+        var session = new ClaudeCodeSetupSession(next);
+        _session = session;
+        _watchSetup = next;
+        _watchStarted = false;
+        Show(session.Guide);
         _body.ClaudeSetupPanel.Visibility = Visibility.Visible;
         _body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
         _body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
-        if (next.IsAvailable)
+        if (next.IsAvailable && watchNow)
         {
-            Watch(next, session);
+            StartWatch();
         }
+    }
+
+    internal void StartWatch()
+    {
+        if (_watchStarted ||
+            _session is not { } session ||
+            _watchSetup is not { } setup ||
+            !setup.IsAvailable)
+        {
+            return;
+        }
+
+        _watchStarted = true;
+        Watch(setup, session);
     }
 
     internal void Clear()
     {
         _watch.Stop();
-        _session++;
+        CloseSession();
+        _watchSetup = null;
+        _watchStarted = false;
         _guide = null;
         _body.ClaudeSetupPanel.DataContext = null;
         _body.ClaudeSetupPanel.Visibility = Visibility.Collapsed;
         _body.CopySetupCommandButton.IsEnabled = false;
         _body.OpenSettingsButton.IsEnabled = false;
         ClearFeedback();
+    }
+
+    private void CloseSession()
+    {
+        _session?.Close();
+        _session = null;
     }
 
     private void Show(ClaudeCodeSetupGuide guide)
@@ -106,29 +134,62 @@ internal sealed class AddAccountClaudeSetupView
             FrameworkElement.StyleProperty,
             isNext ? "SettingsPrimaryButton" : "SettingsStandardButton");
 
-    private void Watch(ClaudeCodeSetupPresentation setup, long session)
+    private void Watch(ClaudeCodeSetupPresentation setup, ClaudeCodeSetupSession session)
     {
         Func<ClaudeCodeSettingsState>? inspect = setup.HasSettingsFolder
             ? () => ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)
             : null;
-        _ = _watch.StartAsync(
+        var watch = _watch.StartAsync(
+            session.BeginInspection,
             () => _receipts.Read(setup.CaptureGeneration, setup.CaptureContext),
             inspect,
-            sample => _ = _body.Dispatcher.InvokeAsync(() => ShowSample(setup, session, sample)),
+            (start, sample) => _ = _body.Dispatcher.InvokeAsync(() => ShowSample(session, start, sample)),
             TimeProvider.System);
+        _ = ObserveWatchAsync(watch, session);
     }
 
-    private void ShowSample(
-        ClaudeCodeSetupPresentation setup,
-        long session,
-        ClaudeCodeSetupSample sample)
+    private async Task ObserveWatchAsync(Task watch, ClaudeCodeSetupSession session)
+    {
+        try
+        {
+            await watch.ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            if (ReferenceEquals(session, _session))
+            {
+                var start = session.BeginInspection();
+                if (start != 0)
+                {
+                    var result = session.ApplySample(
+                        start,
+                        new ClaudeCodeSetupSample(
+                            session.Guide.Receipt,
+                            ClaudeCodeSettingsState.Unreadable));
+                    if (result.Accepted && result.Changed)
+                    {
+                        Show(result.Guide);
+                    }
+                }
+            }
+        }
+    }
+
+    private void ShowSample(ClaudeCodeSetupSession session, long start, ClaudeCodeSetupSample sample)
     {
         // A queued report can arrive after the setup closed, rendered again, or switched.
-        if (session == _session &&
-            _guide is { } guide &&
-            ReferenceEquals(guide.Setup, setup))
+        if (!ReferenceEquals(session, _session))
         {
-            Show(guide.WithSample(sample));
+            return;
+        }
+
+        var result = session.ApplySample(start, sample);
+        if (result.Accepted && result.Changed)
+        {
+            Show(result.Guide);
         }
     }
 
@@ -147,44 +208,66 @@ internal sealed class AddAccountClaudeSetupView
 
     private async void OnCopyClick(object sender, RoutedEventArgs e)
     {
-        if (_guide is not { Setup.IsAvailable: true, CanCopy: true } guide)
+        if (_guide is not { Setup.IsAvailable: true, CanCopy: true } clickGuide ||
+            _session is not { } session)
         {
             return;
         }
 
-        var setup = guide.Setup;
-        var session = _session;
-        var state = setup.HasSettingsFolder ? await InspectAsync(setup) : (ClaudeCodeSettingsState?)null;
-        if (session != _session ||
-            _guide is not { } current ||
-            !ReferenceEquals(current.Setup, setup))
+        var start = session.BeginInspection();
+        if (start == 0)
         {
             return;
         }
 
-        var updated = state is { } inspected
-            ? current.WithSettingsState(inspected)
-            : current;
-        var outcome = ClaudeCodeSetupGuide.ClassifyReinspection(current, updated);
-        if (outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)
+        var setup = clickGuide.Setup;
+        ClaudeCodeSettingsState? state = null;
+        if (setup.HasSettingsFolder)
         {
-            Show(updated);
+            state = await InspectAsync(setup, session);
+            if (state is null || !ReferenceEquals(session, _session))
+            {
+                return;
+            }
+        }
+
+        var result = session.ApplyInspection(start, clickGuide, state);
+        if (!result.Accepted)
+        {
+            return;
+        }
+
+        if (result.Outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)
+        {
+            if (result.Changed)
+            {
+                Show(result.Guide);
+            }
+
             SetFeedback(_body.OpenFeedbackText, null);
             SetFeedback(_body.CopyFeedbackText, "The file changed. Copy the new text.");
             return;
         }
 
-        if (outcome == ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)
+        if (result.Outcome == ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)
         {
-            Show(updated);
+            if (result.Changed)
+            {
+                Show(result.Guide);
+            }
+
             return;
         }
 
-        Show(updated);
+        if (result.Changed)
+        {
+            Show(result.Guide);
+        }
+
         SetFeedback(_body.OpenFeedbackText, null);
         try
         {
-            Clipboard.SetText(updated.CopyText);
+            Clipboard.SetText(result.Guide.CopyText);
         }
         catch (Exception exception) when (
             exception is ExternalException or InvalidOperationException)
@@ -193,31 +276,43 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
-        Show(updated.MarkCopied());
+        Show(session.MarkCopied());
         SetFeedback(_body.CopyFeedbackText, "Copied");
     }
 
     private async void OnOpenSettingsClick(object sender, RoutedEventArgs e)
     {
-        if (_guide is not { Setup.HasSettingsFolder: true } guide)
+        if (_guide is not { Setup.HasSettingsFolder: true } clickGuide ||
+            _session is not { } session)
         {
             return;
         }
 
-        var setup = guide.Setup;
-        var session = _session;
-        var state = await InspectAsync(setup);
-        if (session != _session ||
-            _guide is not { } current ||
-            !ReferenceEquals(current.Setup, setup))
+        var start = session.BeginInspection();
+        if (start == 0)
         {
             return;
         }
 
-        var updated = current.WithSettingsState(state);
-        var outcome = ClaudeCodeSetupGuide.ClassifyReinspection(current, updated);
-        Show(updated);
-        if (outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)
+        var setup = clickGuide.Setup;
+        var state = await InspectAsync(setup, session);
+        if (state is null || !ReferenceEquals(session, _session))
+        {
+            return;
+        }
+
+        var result = session.ApplyInspection(start, clickGuide, state);
+        if (!result.Accepted)
+        {
+            return;
+        }
+
+        if (result.Changed)
+        {
+            Show(result.Guide);
+        }
+
+        if (result.Outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)
         {
             // The user may have copied the old text by hand, so this does not depend on Copy.
             SetFeedback(_body.CopyFeedbackText, null);
@@ -232,11 +327,15 @@ internal sealed class AddAccountClaudeSetupView
         }
 
         SetFeedback(_body.OpenFeedbackText, null);
-        Show(updated.MarkOpened());
+        Show(session.MarkOpened());
     }
 
-    private static Task<ClaudeCodeSettingsState> InspectAsync(ClaudeCodeSetupPresentation setup)
+    private static Task<ClaudeCodeSettingsState?> InspectAsync(
+        ClaudeCodeSetupPresentation setup,
+        ClaudeCodeSetupSession session)
     {
-        return Task.Run(() => ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command));
+        return Task.Run(() => session.IsClosed
+            ? (ClaudeCodeSettingsState?)null
+            : ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command));
     }
 }

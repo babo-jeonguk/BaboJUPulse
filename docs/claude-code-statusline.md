@@ -44,7 +44,7 @@ The setup screen builds the text for you and names the saved `statusLine` state:
 - `Connected`: status line data reached this Account. This is not verified subscription identity.
 - `Checking` before the first check, or `Waiting` for an Account without a declared folder.
 
-1. **Copy** the text shown. The app reads only the top-level `statusLine` in that folder's `settings.json`, at most 256 KiB, while setup is open. It refuses links and directories and ignores the file's other values. It checks again when you copy and when you open the file. If the text changed, it shows the new text and asks you to copy again; it does not copy or open for you.
+1. **Copy** the text shown. The app reads only the top-level `statusLine` in that folder's `settings.json`, at most 256 KiB, while setup is open and visible. It refuses links and directories, rechecks the path after opening, and ignores the file's other values. It checks again when you copy and when you open the file; a result that started before a newer applied check is ignored. If the text changed since the click, it shows the new text and asks you to copy again; it does not copy or open for you.
 2. **Open file** opens that `settings.json` in Notepad. If the file does not exist, let Notepad create it. Paste and save. The app does not write the file or create a directory.
 3. Run Claude Code in Windows, not WSL, with that configuration folder. The screen changes to **Connected** when the first status line data arrives. It does not verify the subscription.
 

@@ -138,7 +138,7 @@ internal sealed class AddAccountWindowView
         _editorHost.Unmount();
         _editorHost.UpdateClaudeDetails();
         var setup = reopen.Setup;
-        _setupView.Render(setup);
+        _setupView.Render(setup, watchNow: false);
         EnrollmentShellPresenter.SetStatus(
             _shell,
             setup.ResolveReopenStatusText(reopen.Alias),
@@ -153,7 +153,17 @@ internal sealed class AddAccountWindowView
 
     internal void ApplyInitialFocusIfNeeded()
     {
-        if (_initialFocusApplied || !_window.IsVisible || WindowStateClosed())
+        if (!_window.IsVisible)
+        {
+            return;
+        }
+
+        if (_setupOnly)
+        {
+            _setupView.StartWatch();
+        }
+
+        if (_initialFocusApplied || WindowStateClosed())
         {
             return;
         }

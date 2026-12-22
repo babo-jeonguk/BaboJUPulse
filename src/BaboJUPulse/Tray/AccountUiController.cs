@@ -225,9 +225,15 @@ internal sealed class AccountUiController : IDisposable
 
     private async void OnFinishSetupRequested(object? sender, AccountActionEventArgs e)
     {
-        if (AccountFor(e) is { } account)
+        try
         {
-            await _actions.FinishSetupAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+            if (AccountFor(e) is { } account)
+            {
+                await _actions.FinishSetupAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+            }
+        }
+        catch (OperationCanceledException)
+        {
         }
     }
 

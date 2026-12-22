@@ -44,13 +44,20 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
     {
         var clock = new ManualTimeProvider(Start);
         var reports = new ReportQueue();
-        var statuses = new Queue<PassiveReceiptStatus>(
-            [PassiveReceiptStatus.Waiting, PassiveReceiptStatus.Conflict, PassiveReceiptStatus.Received]);
+        var statuses = new[]
+        {
+            PassiveReceiptStatus.Waiting,
+            PassiveReceiptStatus.Conflict,
+            PassiveReceiptStatus.Received,
+        };
+        var index = 0;
         var inspections = 0;
+        long start = 0;
 
         var watcher = new ClaudeCodeSetupWatch();
         var watch = watcher.StartAsync(
-            statuses.Dequeue,
+            () => ++start,
+            () => statuses[index++],
             () =>
             {
                 inspections++;
@@ -59,19 +66,25 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
             reports.Add,
             clock);
 
+        var first = await reports.NextAsync();
+        Assert.Equal(1, first.Start);
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.NoStatusLine),
-            await reports.NextAsync());
+            first.Sample);
         await AdvanceToNextReadAsync(clock);
+        var second = await reports.NextAsync();
+        Assert.Equal(2, second.Start);
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Conflict, ClaudeCodeSettingsState.NoStatusLine),
-            await reports.NextAsync());
+            second.Sample);
         await AdvanceToNextReadAsync(clock);
+        var third = await reports.NextAsync();
+        Assert.Equal(3, third.Start);
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, SettingsState: null),
-            await reports.NextAsync());
+            third.Sample);
         await watch.WaitAsync(Timeout);
-        Assert.Empty(statuses);
+        Assert.Equal(statuses.Length, index);
         Assert.Equal(2, inspections);
         watcher.Stop();
     }
@@ -84,6 +97,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         var watcher = new ClaudeCodeSetupWatch();
 
         await watcher.StartAsync(
+            () => 1,
             () => PassiveReceiptStatus.Received,
             () =>
             {
@@ -96,7 +110,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         Assert.Equal(0, inspections);
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, SettingsState: null),
-            await reports.NextAsync());
+            (await reports.NextAsync()).Sample);
     }
 
     [Fact]
@@ -106,6 +120,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         var reports = new ReportQueue();
         var watcher = new ClaudeCodeSetupWatch();
         var watch = watcher.StartAsync(
+            () => 1,
             () => PassiveReceiptStatus.Waiting,
             inspectSettings: null,
             reports.Add,
@@ -113,20 +128,22 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
 
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, SettingsState: null),
-            await reports.NextAsync());
+            (await reports.NextAsync()).Sample);
         watcher.Stop();
         await watch.WaitAsync(Timeout);
     }
 
     [Fact]
-    public async Task TwoConsecutiveEqualSamplesAreNotAnnouncedAgain()
+    public async Task RepeatedEqualSamplesAreReportedForTheViewToSkip()
     {
         var clock = new ManualTimeProvider(Start);
         var reports = new ReportQueue();
         var state = ClaudeCodeSettingsState.NoStatusLine;
         var reads = 0;
+        long start = 0;
         var watcher = new ClaudeCodeSetupWatch();
         var watch = watcher.StartAsync(
+            () => ++start,
             () => PassiveReceiptStatus.Waiting,
             () =>
             {
@@ -136,19 +153,22 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
             reports.Add,
             clock);
 
-        Assert.Equal(
-            new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.NoStatusLine),
-            await reports.NextAsync());
+        var first = await reports.NextAsync();
+        Assert.Equal(1, first.Start);
+        Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, first.Sample.SettingsState);
         await AdvanceToNextReadAsync(clock);
+        var second = await reports.NextAsync();
+        Assert.Equal(2, second.Start);
+        Assert.Equal(first.Sample, second.Sample);
         await WaitUntilAsync(() => reads >= 2);
-        await WaitUntilAsync(() => clock.HasPendingTimer(ClaudeCodeSetupWatch.Interval));
-        Assert.False(reports.HasPending);
 
         state = ClaudeCodeSettingsState.OldCommand;
         await AdvanceToNextReadAsync(clock);
+        var third = await reports.NextAsync();
+        Assert.Equal(3, third.Start);
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.OldCommand),
-            await reports.NextAsync());
+            third.Sample);
         watcher.Stop();
         await watch.WaitAsync(Timeout);
     }
@@ -163,8 +183,10 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         var reports = new ReportQueue();
         var state = ClaudeCodeSettingsState.CurrentCommand;
         var reads = 0;
+        long start = 0;
         var watcher = new ClaudeCodeSetupWatch();
         var watch = watcher.StartAsync(
+            () => ++start,
             () => PassiveReceiptStatus.Waiting,
             () =>
             {
@@ -176,7 +198,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
 
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.CurrentCommand),
-            await reports.NextAsync());
+            (await reports.NextAsync()).Sample);
         state = failure;
         await AdvanceToNextReadAsync(clock);
         await WaitUntilAsync(() => reads >= 2);
@@ -186,20 +208,22 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         await AdvanceToNextReadAsync(clock);
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, failure),
-            await reports.NextAsync());
+            (await reports.NextAsync()).Sample);
         watcher.Stop();
         await watch.WaitAsync(Timeout);
     }
 
     [Fact]
-    public async Task ATransientFailureThatReturnsToTheShownStateIsNotShown()
+    public async Task ATransientFailureThatReturnsToTheShownStateIsReportedForTheView()
     {
         var clock = new ManualTimeProvider(Start);
         var reports = new ReportQueue();
         var state = ClaudeCodeSettingsState.CurrentCommand;
         var reads = 0;
+        long start = 0;
         var watcher = new ClaudeCodeSetupWatch();
         var watch = watcher.StartAsync(
+            () => ++start,
             () => PassiveReceiptStatus.Waiting,
             () =>
             {
@@ -211,7 +235,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
 
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.CurrentCommand),
-            await reports.NextAsync());
+            (await reports.NextAsync()).Sample);
         state = ClaudeCodeSettingsState.Invalid;
         await AdvanceToNextReadAsync(clock);
         await WaitUntilAsync(() => reads >= 2);
@@ -220,15 +244,113 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
 
         state = ClaudeCodeSettingsState.CurrentCommand;
         await AdvanceToNextReadAsync(clock);
-        await WaitUntilAsync(() => reads >= 3);
-        await WaitUntilAsync(() => clock.HasPendingTimer(ClaudeCodeSetupWatch.Interval));
-        Assert.False(reports.HasPending);
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.CurrentCommand),
+            (await reports.NextAsync()).Sample);
 
         state = ClaudeCodeSettingsState.OldCommand;
         await AdvanceToNextReadAsync(clock);
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.OldCommand),
-            await reports.NextAsync());
+            (await reports.NextAsync()).Sample);
+        watcher.Stop();
+        await watch.WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task StoppingDuringABlockedReceiptReadPreventsASettingsRead()
+    {
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var reports = new ReportQueue();
+        var inspections = 0;
+        var watcher = new ClaudeCodeSetupWatch();
+        var watch = watcher.StartAsync(
+            () => 1,
+            () =>
+            {
+                started.Set();
+                _ = release.Wait(TimeSpan.FromSeconds(10));
+                return PassiveReceiptStatus.Waiting;
+            },
+            () =>
+            {
+                inspections++;
+                return ClaudeCodeSettingsState.NoStatusLine;
+            },
+            reports.Add,
+            new ManualTimeProvider(Start));
+
+        Assert.True(started.Wait(TimeSpan.FromSeconds(5)));
+        watcher.Stop();
+        release.Set();
+        await watch.WaitAsync(Timeout);
+
+        Assert.Equal(0, inspections);
+        Assert.False(reports.HasPending);
+    }
+
+    [Fact]
+    public async Task AThrowingReceiptReaderKeepsTheLastStateAndRetries()
+    {
+        var clock = new ManualTimeProvider(Start);
+        var reports = new ReportQueue();
+        var reads = 0;
+        long start = 0;
+        var watcher = new ClaudeCodeSetupWatch();
+        var watch = watcher.StartAsync(
+            () => ++start,
+            () =>
+            {
+                reads++;
+                return reads == 1
+                    ? throw new InvalidOperationException("synthetic failure")
+                    : PassiveReceiptStatus.Waiting;
+            },
+            () => ClaudeCodeSettingsState.NoStatusLine,
+            reports.Add,
+            clock);
+
+        await WaitUntilAsync(() => reads >= 1);
+        await WaitUntilAsync(() => clock.HasPendingTimer(ClaudeCodeSetupWatch.Interval));
+        Assert.False(reports.HasPending);
+
+        await AdvanceToNextReadAsync(clock);
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.NoStatusLine),
+            (await reports.NextAsync()).Sample);
+        watcher.Stop();
+        await watch.WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task AThrowingSettingsReaderReportsUnreadableAndRetries()
+    {
+        var clock = new ManualTimeProvider(Start);
+        var reports = new ReportQueue();
+        var reads = 0;
+        long start = 0;
+        var watcher = new ClaudeCodeSetupWatch();
+        var watch = watcher.StartAsync(
+            () => ++start,
+            () => PassiveReceiptStatus.Waiting,
+            () =>
+            {
+                reads++;
+                return reads == 1
+                    ? throw new InvalidOperationException("synthetic failure")
+                    : ClaudeCodeSettingsState.CurrentCommand;
+            },
+            reports.Add,
+            clock);
+
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.Unreadable),
+            (await reports.NextAsync()).Sample);
+        await AdvanceToNextReadAsync(clock);
+        Assert.Equal(
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.CurrentCommand),
+            (await reports.NextAsync()).Sample);
         watcher.Stop();
         await watch.WaitAsync(Timeout);
     }
@@ -241,6 +363,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         for (var round = 0; round < 2; round++)
         {
             await watcher.StartAsync(
+                () => 1,
                 () => PassiveReceiptStatus.Received,
                 inspectSettings: null,
                 reports.Add,
@@ -249,7 +372,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
             watcher.Stop();
             Assert.Equal(
                 new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, SettingsState: null),
-                await reports.NextAsync());
+                (await reports.NextAsync()).Sample);
         }
     }
 
@@ -259,6 +382,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         var reports = new ReportQueue();
         var watcher = new ClaudeCodeSetupWatch();
         var watch = watcher.StartAsync(
+            () => 1,
             () => PassiveReceiptStatus.Waiting,
             inspectSettings: null,
             reports.Add,
@@ -279,6 +403,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         var second = new ReportQueue();
         var watcher = new ClaudeCodeSetupWatch();
         var firstWatch = watcher.StartAsync(
+            () => 1,
             () => PassiveReceiptStatus.Waiting,
             inspectSettings: null,
             first.Add,
@@ -286,6 +411,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         _ = await first.NextAsync();
 
         var secondWatch = watcher.StartAsync(
+            () => 1,
             () => PassiveReceiptStatus.Conflict,
             inspectSettings: null,
             second.Add,
@@ -294,7 +420,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         await firstWatch.WaitAsync(Timeout);
         Assert.Equal(
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Conflict, SettingsState: null),
-            await second.NextAsync());
+            (await second.NextAsync()).Sample);
         Assert.False(secondWatch.IsCompleted);
         watcher.Stop();
         await secondWatch.WaitAsync(Timeout);
@@ -329,16 +455,19 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         new ClaudeCodeSetupReceiptReader(new ManualTimeProvider(Start), Root)
             .Read(generation.ToString("D"), context.ToString("D"));
 
+    private sealed record WatchReport(long Start, ClaudeCodeSetupSample Sample);
+
     private sealed class ReportQueue
     {
-        private readonly System.Threading.Channels.Channel<ClaudeCodeSetupSample> _reports =
-            System.Threading.Channels.Channel.CreateUnbounded<ClaudeCodeSetupSample>();
+        private readonly System.Threading.Channels.Channel<WatchReport> _reports =
+            System.Threading.Channels.Channel.CreateUnbounded<WatchReport>();
 
         internal bool HasPending => _reports.Reader.TryPeek(out _);
 
-        internal void Add(ClaudeCodeSetupSample value) => _ = _reports.Writer.TryWrite(value);
+        internal void Add(long start, ClaudeCodeSetupSample value) =>
+            _ = _reports.Writer.TryWrite(new WatchReport(start, value));
 
-        internal async Task<ClaudeCodeSetupSample> NextAsync() =>
+        internal async Task<WatchReport> NextAsync() =>
             await _reports.Reader.ReadAsync().AsTask().WaitAsync(Timeout).ConfigureAwait(false);
     }
 }

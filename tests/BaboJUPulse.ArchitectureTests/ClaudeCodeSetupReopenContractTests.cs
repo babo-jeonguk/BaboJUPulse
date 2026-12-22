@@ -38,10 +38,11 @@ public sealed class ClaudeCodeSetupReopenContractTests
         }
 
         Assert.Contains("popup.FinishSetupRequested += OnFinishSetupRequested;", controller, StringComparison.Ordinal);
-        Assert.Contains(
-            "_actions.FinishSetupAsync(account.AccountId, _lifetime.Token)",
+        AssertInOrder(
             MethodBody(controller, "void OnFinishSetupRequested("),
-            StringComparison.Ordinal);
+            "try",
+            "_actions.FinishSetupAsync(account.AccountId, _lifetime.Token)",
+            "catch (OperationCanceledException)");
     }
 
     [Fact]
@@ -106,7 +107,7 @@ public sealed class ClaudeCodeSetupReopenContractTests
             "\"Finish Claude Code setup\",",
             "\"Close setup\",",
             "Icon.Settings",
-            "_setupView.Render(setup);",
+            "_setupView.Render(setup, watchNow: false);",
             "setup.ResolveReopenStatusText(reopen.Alias)",
             "EnrollmentStatusTone.Ready",
             "EnrollmentStatusTone.Pending",
@@ -122,6 +123,12 @@ public sealed class ClaudeCodeSetupReopenContractTests
             "_setupOnly || _coordinator.State.Phase == AddAccountFlowPhase.ClaudeSetup",
             MethodBody(view, "FrameworkElement ResolveInitialFocus("),
             StringComparison.Ordinal);
+        AssertInOrder(
+            MethodBody(view, "void ApplyInitialFocusIfNeeded("),
+            "if (!_window.IsVisible)",
+            "return;",
+            "if (_setupOnly)",
+            "_setupView.StartWatch();");
 
         var reopen = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ClaudeCodeSetupReopen.cs");
         Assert.Contains("internal sealed record ClaudeCodeSetupReopen(", reopen, StringComparison.Ordinal);

@@ -138,6 +138,26 @@ public sealed class ClaudeCodeSetupPresentationTests
     }
 
     [Fact]
+    public void ValidGenerationAndContextDoNotRequireConfigDirectoryMetadata()
+    {
+        var accountId = QuotaAccountId.New();
+        var configuration = CreateConfiguration(
+            accountId,
+            new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["captureGeneration"] = "generation-1",
+                ["captureContext"] = "context-1",
+            });
+
+        var setup = ClaudeCodeSetupPresentation.Create(configuration, accountId);
+
+        Assert.True(setup.IsAvailable);
+        Assert.Equal(
+            "\"<forwarder-path>\" --capture generation-1 --context context-1",
+            setup.CommandTemplate);
+    }
+
+    [Fact]
     public void MissingIdConfigurationGenerationOrContextIsTypedUnavailable()
     {
         var accountId = QuotaAccountId.New();

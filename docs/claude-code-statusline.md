@@ -55,7 +55,7 @@ Use forward slashes in the command string and keep the quotes around the helper 
 
 ### No existing status line
 
-Add one `statusLine` command in the user settings for the configuration directory you selected for this Account. Replace the example path and values with the ones shown after enrollment. Keep your other settings. Do not install this command in another context's settings.
+Add one `statusLine` command in the user settings for the configuration directory you selected for this Account. Replace `<forwarder-path>` in the example with the full path where you placed the helper, and replace `<generation>` and `<context>` with the two values from this Account's displayed command. Keep your other settings. Do not install this command in another context's settings.
 
 ```json
 {

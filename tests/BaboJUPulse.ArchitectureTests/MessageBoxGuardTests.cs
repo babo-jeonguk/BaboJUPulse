@@ -105,6 +105,185 @@ public sealed class MessageBoxGuardTests
     }
 
     [Fact]
+    public void ScannerResolvesSiblingNamespaceAliasesByDeclarationOrder()
+    {
+        var unrelatedAndTrue = new[]
+        {
+            """
+            namespace Unrelated
+            {
+                using Box = MyApp.Dialog;
+                class UnrelatedCaller { void Call() => Box.Show("unrelated"); }
+            }
+            namespace Windows
+            {
+                using Box = System.Windows.MessageBox;
+                class WindowsCaller { void Call() => Box.Show("real"); }
+            }
+            """,
+            """
+            namespace Windows
+            {
+                using Box = System.Windows.MessageBox;
+                class WindowsCaller { void Call() => Box.Show("real"); }
+            }
+            namespace Unrelated
+            {
+                using Box = MyApp.Dialog;
+                class UnrelatedCaller { void Call() => Box.Show("unrelated"); }
+            }
+            """,
+        };
+        foreach (var source in unrelatedAndTrue)
+        {
+            var call = Assert.Single(MessageBoxCallScanner.FindCalls("synthetic.cs", source));
+            Assert.Equal("WindowsCaller", call.ContainingType);
+        }
+
+        var wpfAndWinForms = new[]
+        {
+            """
+            namespace First
+            {
+                using Box = System.Windows.MessageBox;
+                class FirstCaller { void Call() => Box.Show("wpf"); }
+            }
+            namespace Second
+            {
+                using Box = System.Windows.Forms.MessageBox;
+                class SecondCaller { void Call() => Box.Show("forms"); }
+            }
+            """,
+            """
+            namespace Second
+            {
+                using Box = System.Windows.Forms.MessageBox;
+                class SecondCaller { void Call() => Box.Show("forms"); }
+            }
+            namespace First
+            {
+                using Box = System.Windows.MessageBox;
+                class FirstCaller { void Call() => Box.Show("wpf"); }
+            }
+            """,
+        };
+        foreach (var source in wpfAndWinForms)
+        {
+            var calls = MessageBoxCallScanner.FindCalls("synthetic.cs", source);
+            Assert.Equal(2, calls.Count);
+            Assert.Contains(calls, call => call.ContainingType == "FirstCaller");
+            Assert.Contains(calls, call => call.ContainingType == "SecondCaller");
+        }
+    }
+
+    [Fact]
+    public void ScannerResolvesNestedNamespaceAliasesWithInnermostShadowing()
+    {
+        const string outerWindows = """
+            namespace Outer
+            {
+                using Box = System.Windows.MessageBox;
+                class OuterCaller { void Call() => Box.Show("outer"); }
+                namespace Inner
+                {
+                    using Box = MyApp.Dialog;
+                    class InnerCaller { void Call() => Box.Show("inner"); }
+                }
+            }
+            """;
+        var outerCall = Assert.Single(MessageBoxCallScanner.FindCalls("synthetic.cs", outerWindows));
+        Assert.Equal("OuterCaller", outerCall.ContainingType);
+
+        const string innerWindows = """
+            namespace Outer
+            {
+                using Box = MyApp.Dialog;
+                class OuterCaller { void Call() => Box.Show("outer"); }
+                namespace Inner
+                {
+                    using Box = System.Windows.MessageBox;
+                    class InnerCaller { void Call() => Box.Show("inner"); }
+                }
+            }
+            """;
+        var innerCall = Assert.Single(MessageBoxCallScanner.FindCalls("synthetic.cs", innerWindows));
+        Assert.Equal("InnerCaller", innerCall.ContainingType);
+    }
+
+    [Fact]
+    public void ScannerResolvesCompilationUnitAndFileScopedImports()
+    {
+        const string compilationUnit = """
+            using Box = System.Windows.MessageBox;
+            namespace N
+            {
+                class Caller { void Call() => Box.Show("x"); }
+            }
+            """;
+        Assert.Single(MessageBoxCallScanner.FindCalls("synthetic.cs", compilationUnit));
+
+        const string fileScoped = """
+            namespace N;
+            using Box = System.Windows.MessageBox;
+            class Caller { void Call() => Box.Show("x"); }
+            """;
+        Assert.Single(MessageBoxCallScanner.FindCalls("synthetic.cs", fileScoped));
+    }
+
+    [Fact]
+    public void ScannerIsolatesStaticImportsByLexicalScope()
+    {
+        var unrelatedAndTrue = new[]
+        {
+            """
+            namespace Unrelated
+            {
+                using static MyApp.Dialog;
+                class UnrelatedCaller { void Call() => Show("unrelated"); }
+            }
+            namespace Windows
+            {
+                using static System.Windows.MessageBox;
+                class WindowsCaller { void Call() => Show("real"); }
+            }
+            """,
+            """
+            namespace Windows
+            {
+                using static System.Windows.MessageBox;
+                class WindowsCaller { void Call() => Show("real"); }
+            }
+            namespace Unrelated
+            {
+                using static MyApp.Dialog;
+                class UnrelatedCaller { void Call() => Show("unrelated"); }
+            }
+            """,
+        };
+        foreach (var source in unrelatedAndTrue)
+        {
+            var call = Assert.Single(MessageBoxCallScanner.FindCalls("synthetic.cs", source));
+            Assert.Equal("WindowsCaller", call.ContainingType);
+        }
+
+        const string compilationUnit = """
+            using static System.Windows.MessageBox;
+            namespace N
+            {
+                class Caller { void Call() => Show("x"); }
+            }
+            """;
+        Assert.Single(MessageBoxCallScanner.FindCalls("synthetic.cs", compilationUnit));
+
+        const string fileScoped = """
+            namespace N;
+            using static System.Windows.MessageBox;
+            class Caller { void Call() => Show("x"); }
+            """;
+        Assert.Single(MessageBoxCallScanner.FindCalls("synthetic.cs", fileScoped));
+    }
+
+    [Fact]
     public void ScannerAllowsOnlyExactEmergencyMethodNotFileOrSiblingMethods()
     {
         const string allowed = """

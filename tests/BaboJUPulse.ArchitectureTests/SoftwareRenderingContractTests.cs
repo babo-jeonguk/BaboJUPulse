@@ -36,6 +36,19 @@ public sealed class SoftwareRenderingContractTests
         AssertRequestSoftwareRenderingIsSoleAssignment();
     }
 
+    [Fact]
+    public void StartupPolicyFilesContainNoConditionalCompilation()
+    {
+        foreach (var path in new[] { AppCodePath, AppStartupPath })
+        {
+            var lines = SoftwareRenderingSyntax.FindIfDirectiveLines(TrackedFiles.ReadText(path));
+            Assert.True(
+                lines.Count == 0,
+                $"{path} contains conditional compilation at line(s) {string.Join(", ", lines)}; "
+                    + "a conditional branch could drop the software-rendering request from the Windows build.");
+        }
+    }
+
     private static void AssertRequestSoftwareRenderingIsSoleAssignment()
     {
         var root = CSharpSyntaxTree.ParseText(TrackedFiles.ReadText(AppStartupPath)).GetRoot();
@@ -58,7 +71,7 @@ public sealed class SoftwareRenderingContractTests
                      path.StartsWith(HostSourceRoot, StringComparison.Ordinal)
                      && path.EndsWith(".cs", StringComparison.Ordinal)))
         {
-            var writes = FindRenderModeAssignments(path, TrackedFiles.ReadText(path));
+            var writes = SoftwareRenderingSyntax.FindRenderModeAssignments(path, TrackedFiles.ReadText(path));
             processRenderModeWrites.AddRange(
                 writes.Where(write => write.Member == "ProcessRenderMode")
                     .Select(write => (write.Path, write.Line)));
@@ -95,7 +108,7 @@ public sealed class SoftwareRenderingContractTests
             }
             """;
 
-        var writes = FindRenderModeAssignments("sample.cs", source);
+        var writes = SoftwareRenderingSyntax.FindRenderModeAssignments("sample.cs", source);
 
         Assert.Equal(2, writes.Count(write => write.Member == "ProcessRenderMode"));
         Assert.Equal(3, writes.Count(write => write.Member == "RenderMode"));
@@ -126,7 +139,7 @@ public sealed class SoftwareRenderingContractTests
             }
             """;
 
-        var writes = FindRenderModeAssignments("sample.cs", source);
+        var writes = SoftwareRenderingSyntax.FindRenderModeAssignments("sample.cs", source);
 
         Assert.Equal(4, writes.Count);
         Assert.Equal(2, writes.Count(write => write.Member == "ProcessRenderMode"));
@@ -135,7 +148,47 @@ public sealed class SoftwareRenderingContractTests
         Assert.Contains(writes, write => write.Member == "ProcessRenderMode" && write.Line == 12);
     }
 
-    private static List<(string Member, string Path, int Line)> FindRenderModeAssignments(
+    [Fact]
+    public void ConditionalCompilationDetectionReportsDirectivesOnly()
+    {
+        const string source = """
+            namespace Sample;
+
+            internal sealed class Example
+            {
+                private void OnStartup()
+                {
+            #if !WINDOWS
+                    AppStartup.RequestSoftwareRendering();
+            #endif
+                    // #if COMMENTED_OUT
+                    var text = "#if NOT_A_DIRECTIVE";
+                }
+            }
+            """;
+
+        var lines = SoftwareRenderingSyntax.FindIfDirectiveLines(source);
+
+        Assert.Equal(7, Assert.Single(lines));
+    }
+}
+
+/// <summary>
+/// Syntax helpers for the software-rendering source contracts. They inspect parsed
+/// syntax so comments, strings, and disabled preprocessor branches are handled safely.
+/// </summary>
+internal static class SoftwareRenderingSyntax
+{
+    internal static List<int> FindIfDirectiveLines(string source)
+    {
+        var root = CSharpSyntaxTree.ParseText(source).GetCompilationUnitRoot();
+        return root.DescendantNodes(descendIntoTrivia: true)
+            .OfType<IfDirectiveTriviaSyntax>()
+            .Select(directive => directive.GetLocation().GetLineSpan().StartLinePosition.Line + 1)
+            .ToList();
+    }
+
+    internal static List<(string Member, string Path, int Line)> FindRenderModeAssignments(
         string relativePath,
         string source)
     {

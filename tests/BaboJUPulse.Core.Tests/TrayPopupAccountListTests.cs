@@ -140,6 +140,40 @@ public sealed class TrayPopupAccountListTests
     }
 
     [Fact]
+    public void RefreshingAndRemovingAnOpenCodeGoAccountKeepsItsSiblingsMonthlyQuotaAndSelection()
+    {
+        var viewModel = CreateViewModel();
+        var firstId = new QuotaAccountId(Guid.Parse("11111111-1111-1111-1111-111111111111"));
+        var secondId = new QuotaAccountId(Guid.Parse("22222222-2222-2222-2222-222222222222"));
+        viewModel.UpdateQuota(firstId, OpenCodeGoState(firstId, 95m), isEnabled: true);
+        viewModel.UpdateQuota(secondId, OpenCodeGoState(secondId, 25m), isEnabled: true);
+        var first = viewModel.AccountList.Items[0];
+        var second = viewModel.AccountList.Items[1];
+        var secondAlias = second.DisplayAlias;
+        viewModel.AccountList.SelectedAccount = second;
+
+        Assert.Equal(5d, first.MonthlyQuota?.RemainingPercent);
+        Assert.Equal(75d, second.MonthlyQuota?.RemainingPercent);
+        Assert.NotEqual(first.DisplayAlias, secondAlias);
+
+        viewModel.UpdateQuota(firstId, OpenCodeGoState(firstId, monthlyUsed: null), isEnabled: true);
+        viewModel.RefreshFreshness();
+
+        Assert.False(Assert.IsType<MonthlyQuotaMeter>(first.MonthlyQuota).HasMeter);
+        Assert.Equal(75d, second.MonthlyQuota?.RemainingPercent);
+        Assert.Equal(secondAlias, second.DisplayAlias);
+        Assert.Same(second, viewModel.AccountList.SelectedAccount);
+
+        viewModel.UpdateQuota(firstId, state: null, isEnabled: false);
+
+        Assert.Same(second, Assert.Single(viewModel.AccountList.Items));
+        Assert.Equal("same-alias", second.DisplayAlias);
+        Assert.Equal(75d, second.MonthlyQuota?.RemainingPercent);
+        Assert.Contains("75% left", second.AccessibleHelpText, StringComparison.Ordinal);
+        Assert.Same(second, viewModel.AccountList.SelectedAccount);
+    }
+
+    [Fact]
     public void CollectionRecoveryNoticeSurvivesUnavailableRenderingAndFreshness()
     {
         var viewModel = CreateViewModel();
@@ -212,6 +246,23 @@ public sealed class TrayPopupAccountListTests
 
     private static TrayPopupViewModel CreateViewModel() =>
         new(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
+
+    private static QuotaAccountState OpenCodeGoState(QuotaAccountId id, decimal? monthlyUsed)
+    {
+        var account = new QuotaAccount(
+            id, new ProviderId("opencode-go"), "same-alias", QuotaAuthorizationKind.UserSuppliedKey);
+        QuotaWindow[] windows = monthlyUsed is decimal percent
+            ? [new QuotaWindow("monthly", "Monthly", QuotaWindowDirection.Consumed, QuotaWindowValueKind.Percent,
+                percent, null, Start.AddDays(1), null)]
+            : [];
+        return new QuotaAccountState
+        {
+            Account = account,
+            Status = QuotaRefreshStatus.Ready,
+            Observation = QuotaObservation.WithAcquisitionFallback(
+                account, new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand), Start, windows, null, null),
+        };
+    }
 
     private static QuotaAccountState State(
         QuotaAccountId accountId,

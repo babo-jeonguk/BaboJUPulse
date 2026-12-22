@@ -70,7 +70,7 @@
                   Click="OnBrowseHomeClick"
                   AutomationProperties.Name="Browse for Codex home" />
         </Grid>
-        <TextBlock Text="Blank only for the first default account; additional accounts need a distinct existing home."
+        <TextBlock Text="Each additional account needs its own."
                    Style="{StaticResource EnrollmentFieldHint}" />
 
         <TextBlock Text="Account alias (required)"
@@ -88,10 +88,10 @@
     <Border Style="{StaticResource SettingsAlertCard}" Margin="0,10,0,0">
       <CheckBox x:Name="ConsentCheckBox"
                 Style="{StaticResource PulseCheckBox}"
-                AutomationProperties.Name="{Binding ShortConsent}"
-                AutomationProperties.HelpText="{Binding FullConsent}">
+                AutomationProperties.Name="{Binding Consent}"
+                AutomationProperties.HelpText="Required to continue.">
         <TextBlock x:Name="ConsentText"
-                   Text="{Binding ShortConsent}"
+                   Text="{Binding Consent}"
                    TextWrapping="Wrap"
                    FontSize="13" />
       </CheckBox>

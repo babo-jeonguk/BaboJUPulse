@@ -56,6 +56,7 @@ public partial class PulsePromptDialog : Window
         AutomationProperties.SetName(this, message.Heading);
         HeadingText.Text = message.Heading;
         BodyText.Text = message.Body;
+        PulsePromptVisuals.ApplyEffects(this, message, BodyText, CaptionText, EffectsList);
         PulsePromptVisuals.ApplyTone(this, ToneText, ToneIcon, message.Tone);
 
         if (affirmativeText is not null && negativeText is not null)

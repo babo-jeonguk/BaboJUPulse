@@ -533,7 +533,7 @@ public sealed class AddAccountFlowCoordinatorTests
         Assert.Equal(scenario.ExpectedAccountId, scenario.CommittedAccountId);
         Assert.True(scenario.ClaudeSetupAvailable);
         Assert.True(scenario.LastCommitCarriesExpectedClaudeSetup);
-        Assert.Contains("--capture", scenario.ClaudeSetupTemplate, StringComparison.Ordinal);
+        Assert.Contains("--capture", scenario.ClaudeSetupCommand, StringComparison.Ordinal);
         Assert.Null(scenario.SelectedProvider);
         Assert.Equal(3, scenario.Epoch);
         Assert.True(scenario.Dismiss());
@@ -556,9 +556,9 @@ public sealed class AddAccountFlowCoordinatorTests
         Assert.Equal(AddAccountFlowPhase.ClaudeSetup, scenario.Phase);
         Assert.False(scenario.ClaudeSetupAvailable);
         Assert.Equal(
-            ClaudeCodeSetupPresentation.UnavailableTemplateMessage,
+            ClaudeCodeSetupPresentation.UnavailableCommandMessage,
             scenario.ClaudeSetupUnavailableMessage);
-        Assert.Equal(string.Empty, scenario.ClaudeSetupTemplate);
+        Assert.Equal(string.Empty, scenario.ClaudeSetupCommand);
     }
 
     [Theory]
@@ -637,7 +637,7 @@ public sealed class AddAccountFlowCoordinatorTests
     public void ClaudeSetupUnavailableFactoryProducesNoTemplate()
     {
         Assert.False(ClaudeCodeSetupPresentation.Unavailable.IsAvailable);
-        Assert.Equal(string.Empty, ClaudeCodeSetupPresentation.Unavailable.CommandTemplate);
+        Assert.Equal(string.Empty, ClaudeCodeSetupPresentation.Unavailable.Command);
         Assert.Equal(
             "Account added; setup command unavailable.",
             ClaudeCodeSetupPresentation.Unavailable.UnavailableMessage);

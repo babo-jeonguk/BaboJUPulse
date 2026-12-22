@@ -38,7 +38,16 @@ internal sealed record PulsePromptMessage
     internal string Body { get; }
 
     internal PulsePromptTone Tone { get; }
+
+    /// <summary>Optional secondary line under the body, such as a provider name.</summary>
+    internal string Caption { get; init; } = string.Empty;
+
+    /// <summary>Optional consequence rows; when present the body names their subject.</summary>
+    internal IReadOnlyList<PulsePromptEffect> Effects { get; init; } = [];
 }
+
+/// <summary>One consequence row in a prompt, colored by whether it destroys something.</summary>
+internal sealed record PulsePromptEffect(string Label, string Text, bool IsDestructive);
 
 /// <summary>
 /// Small UI-thread presentation boundary for owned confirmations and notices. Each

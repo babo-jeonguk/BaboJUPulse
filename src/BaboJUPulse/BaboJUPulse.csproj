@@ -21,4 +21,6 @@
     <Resource Include="Assets\BaboJUPulse.ico" />
   </ItemGroup>
 
+  <Import Project="ClaudeHelperBundle.targets" />
+
 </Project>

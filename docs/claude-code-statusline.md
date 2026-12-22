@@ -1,6 +1,6 @@
 # Claude Code status line forwarding
 
-BaboJUPulse can show the two subscription quota windows that Claude Code reports through its documented status line. The source is passive: BaboJUPulse reads a bounded local snapshot produced by a helper that the user installs manually. It does not start Claude Code, make a model request, read credentials or transcripts, or edit Claude settings.
+BaboJUPulse can show the two subscription quota windows that Claude Code reports through its documented status line. The source is passive: BaboJUPulse reads a bounded local snapshot produced by a helper that ships with the app and that Claude Code runs. It does not start Claude Code, make a model request, read credentials or transcripts, or edit Claude settings.
 
 This is an **unverified local capture context**, not a verified subscription identity. The status-line payload has no stable account identifier and no backend source timestamp. A value received again is not necessarily a new backend sample.
 
@@ -11,15 +11,17 @@ Each BaboJUPulse Claude Code Account declares one existing configuration directo
 - Use a Windows-native Claude Code installation.
 - For each Account, create or choose a separate existing configuration directory and launch Claude Code with `CLAUDE_CONFIG_DIR` set to that directory. Sign in to the intended local context there. Do not create, copy, or edit credentials automatically.
 - Enroll the Claude Code account in the BaboJUPulse **Tray Popup**, select that existing configuration directory, and consent to the local capture setup. Additional Accounts must select a different existing directory. Reusing the same effective directory is rejected even through case, trailing separators, junctions, symbolic links, drive substitution, or supported short-name aliases.
-- After enrollment succeeds, the same Add account window shows `Finish Claude Code setup` with that Account's exact forwarding command template. Use Copy or select the read-only text manually; Copy stores only that template. The forwarding command must name that Account's generation and context. Missing setup metadata leaves Copy disabled with manual guidance; Done closes the setup without changing the enrolled Account.
+- After enrollment succeeds, the same Add account window shows `Finish Claude Code setup` with that Account's exact forwarding command. Copy writes exactly the text shown. The forwarding command must name that Account's generation and context. Missing setup metadata shows that no command is available instead of the steps; Done closes the setup without changing the enrolled Account.
 - Keep one active forwarding producer per local context. The first Claude Code session observed after enrollment is selected for local ordering. A new session, a second concurrent session, or `/clear` is a different producer. If it reports different values, BaboJUPulse shows the account as conflicted instead of choosing one session's cached value. Use one ordinary session at a time, or remove and re-enroll before switching sessions.
 - Stop old Claude Code sessions, remove and re-enroll the account, and install the new forwarding command before switching accounts, organizations, or configuration directories. A same-directory change is not detectable.
 - Only forward from the context you intend to monitor. Never forward a colleague's or another account's session into this enrollment.
 - An older Claude Code Account enrolled before configuration directories were supported has no declared context. It remains usable alone. Remove and re-enroll it before adding a second Claude Code Account; BaboJUPulse does not infer a default directory.
 
-## Get the helper
+## The helper
 
-Build or obtain `BaboJUPulse.ClaudeCode.StatusLine.exe` from the repository's self-contained Windows publish. Place it in a directory you control. The helper:
+`BaboJUPulse.ClaudeCode.StatusLine.exe` ships in `helpers/claude-code/` beside the app. You do not start it: Claude Code runs it each time it updates the status line. Put the app in its final folder before setup, because the command contains the helper's full path. After moving the app, change that path in `settings.json`. Stop Claude Code sessions before replacing the app folder, because the helper file is in use while they run. A command that names a helper you placed yourself keeps working.
+
+The helper:
 
 - reads at most 64 KiB of status-line JSON from stdin;
 - stores only `rate_limits.five_hour` and `rate_limits.seven_day` `used_percentage`, optional `resets_at`, a sanitized Claude Code version, the capture generation/context marker, an opaque local producer marker derived from the documented session ID, and local timing metadata;
@@ -30,14 +32,21 @@ Build or obtain `BaboJUPulse.ClaudeCode.StatusLine.exe` from the repository's se
 
 Open the Claude Code user settings for the configuration folder you selected for this Account (`CLAUDE_CONFIG_DIR`). Change only the user `statusLine` setting for that folder, not project or managed settings.
 
-The setup screen gives you a raw command string. Claude Code's user settings are JSON, so you add that command as a JSON string value. The raw command contains quotes around the helper path, and those quotes must be escaped as `\"` inside JSON. Copy gives you the command, not a JSON entry.
+The setup screen builds the text for you:
+
+1. **Copy** the text shown. The app checks only whether `settings.json` exists and how long it is, never what it says. If the file has settings, the text is one `statusLine` entry to paste directly after the first `{`. If the file is missing or too short to hold any setting, such as `{}`, the text is the complete file. A link counts as a file with settings. The app checks again when you copy and when you first open the file, and asks you to copy again if the answer changed. Before pasting over a file, make sure that it is still empty. If a longer file turns out to have no settings inside its braces, delete the comma at the end of the pasted entry; if it has no braces at all, put the entry between `{` and `}` without that comma.
+   - Tick **Already have a statusLine** if your settings contain one. The text becomes only the command, to run from your own wrapper as described below. A second `statusLine` entry would not work.
+2. **Open file** opens that `settings.json` in Notepad. If the file does not exist, let Notepad create it. Paste and save.
+3. Use Claude Code with that configuration folder. The screen changes from **Waiting** to **Connected** when the first status line data arrives. It does not verify the subscription.
+
+If the app folder is on a network path without a drive letter, or its path contains `$`, a backtick, or curly double quotes, the screen asks you to move the app, because the status line shell interprets those characters. If the helper is missing, restore the complete app folder.
 
 Example only. Use the path and the two values from your own command. If you already have other settings, add the entry rather than replacing the file.
 
 Raw command:
 
 ```text
-"C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe" --capture generation-1 --context context-1
+C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1
 ```
 
 The same value as a user `statusLine` setting:
@@ -46,22 +55,28 @@ The same value as a user `statusLine` setting:
 {
   "statusLine": {
     "type": "command",
-    "command": "\"C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture generation-1 --context context-1"
+    "command": "C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1"
   }
 }
 ```
 
-Use forward slashes in the command string and keep the quotes around the helper path. Replace only the helper path with the full path to your `.exe`; leave the `--capture` and `--context` values from your Account unchanged.
+Claude Code runs the command in Git Bash or PowerShell. PowerShell treats a quoted path as text rather than a program, so leave a plain path unquoted. If the path contains a space or any character other than ASCII letters, digits, `/`, `:`, `.`, `_`, and `-`, the setup screen wraps the command instead, doubling any apostrophe in the path:
+
+```text
+powershell -NoProfile -Command "& 'C:/My Tools/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1"
+```
+
+Use forward slashes in the command string. Replace only the helper path with the full path to your `.exe`; leave the `--capture` and `--context` values from your Account unchanged.
 
 ### No existing status line
 
-Add one `statusLine` command in the user settings for the configuration directory you selected for this Account. Replace `<forwarder-path>` in the example with the full path where you placed the helper, and replace `<generation>` and `<context>` with the two values from this Account's displayed command. Keep your other settings. Do not install this command in another context's settings.
+Add one `statusLine` command in the user settings for the configuration directory you selected for this Account. Replace `<forwarder-path>` in the example with the full path of the helper, and replace `<generation>` and `<context>` with the two values from this Account's displayed command. Keep your other settings. Do not install this command in another context's settings.
 
 ```json
 {
   "statusLine": {
     "type": "command",
-    "command": "\"<forwarder-path>\" --capture <generation> --context <context>"
+    "command": "<forwarder-path> --capture <generation> --context <context>"
   }
 }
 ```
@@ -113,7 +128,7 @@ A command that names generation A cannot write generation B's state; the marker 
 - Removing the account stops refresh, invalidates the named capture generation, deletes the owned marker and snapshot, and then removes the local account. A running old helper cannot recreate a removed snapshot because its marker is gone. Another Account's generation and snapshot are not scanned or changed.
 - If enrollment or removal reports incomplete cleanup, retry removal before enrolling again. The configuration keeps the capture reference until owned cleanup succeeds, and a later enrollment cannot overwrite that reference. If the saved generation or marker is unreadable or does not match the named Account, removal reports incomplete cleanup instead of scanning the capture root or deleting unrelated state.
 - A configuration-save failure during enrollment does not create a capture marker, so it cannot leave an unreferenced capture directory behind.
-- Removing the account does **not** edit Claude settings. Remove the forwarding command from that context's own `statusLine` configuration and delete the helper file if you no longer need them.
+- Removing the account does **not** edit Claude settings. Remove the forwarding command from that context's own `statusLine` configuration. Keep the helper that ships with the app, because other Accounts use the same file. Delete only a helper you placed yourself, once no other command names it.
 - To switch accounts or contexts, stop old sessions, remove the BaboJUPulse account, remove its command from the old user settings, configure the new context, enroll again, and install the new forwarding command. Never reuse an old generation. A login change in the same folder can go undetected.
 
 ## Limits

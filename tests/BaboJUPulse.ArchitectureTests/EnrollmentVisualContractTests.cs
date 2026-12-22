@@ -22,45 +22,11 @@ public sealed class EnrollmentVisualContractTests
         "src/BaboJUPulse/Tray/AntigravityAccountDialog.xaml.cs",
     ];
 
-    private static readonly string[] ClaudeSetupPanelChildOrder =
+    private static readonly string[] ClaudeSetupStepOrder =
     [
-        "SetupHeadingText",
-        "SetupIntroText",
-        "SetupContextNoticeText",
-        "SetupUnavailableText",
-        "SetupAvailableBeforeCopy",
-        "SetupCopyRow",
-        "SetupAvailableAfterCopy",
-    ];
-
-    private static readonly string[] ClaudeSetupBeforeCopyTextOrder =
-    [
-        "1. Get the Windows helper",
-        "{Binding HelperInstruction}",
-        "2. Copy this Account's command",
-        "{Binding CommandTemplate, Mode=OneWay}",
-    ];
-
-    private static readonly string[] ClaudeSetupAfterCopyTextOrder =
-    [
-        "{Binding PlaceholderExplanation}",
-        "3. Set up the status line",
-        "{Binding DestinationInstruction}",
-        "No status line yet",
-        "{Binding NewStatusLineInstruction}",
-        "{Binding JsonHint}",
-        "Already have a status line?",
-        "{Binding ExistingStatusLineInstruction}",
-        "{Binding GuidePointer}",
-        "How to tell it's working",
-        "{Binding ResultInstruction}",
-        "{Binding WaitingHelp}",
-        "{Binding ReceivedHelp}",
-        "Use one command per Account",
-        "{Binding Limitations}",
-        "{Binding Ownership}",
-        "Before switching",
-        "{Binding SwitchGuidance}",
+        "SetupCopyStep",
+        "SetupPasteStep",
+        "SetupUseStep",
     ];
 
     [Fact]
@@ -133,7 +99,6 @@ public sealed class EnrollmentVisualContractTests
                      "DetailsExpander",
                      "DetailsScrollViewer",
                      "DetailsOverflowHint",
-                     "DetailsConsentText",
                      "EnrollmentStatusText",
                      "EnrollmentStatusDot",
                      "CancelButton",
@@ -165,9 +130,6 @@ public sealed class EnrollmentVisualContractTests
         Assert.Equal(
             "False",
             NamedElement(elements, "DetailsExpander").Attribute("IsExpanded")?.Value);
-        Assert.Equal(
-            "{Binding FullConsent}",
-            NamedElement(elements, "DetailsConsentText").Attribute("Text")?.Value);
         Assert.Contains(
             "{Binding Facts}",
             ReadTrayXaml("EnrollmentShell.xaml"),
@@ -237,7 +199,9 @@ public sealed class EnrollmentVisualContractTests
                      "EnrollmentDetailsHeaderToggle",
                      "EnrollmentStatusText",
                      "EnrollmentDetailBody",
-                     "EnrollmentDetailBlockTemplate",
+                     "EnrollmentFactTemplate",
+                     "EnrollmentStepBadge",
+                     "EnrollmentReceiptPill",
                  })
         {
             Assert.Contains(
@@ -420,32 +384,6 @@ public sealed class EnrollmentVisualContractTests
                 Assert.Contains(fact.IconKey, geometryKeys);
             }
         }
-
-        var claude = EnrollmentPresentation.Describe(ids[1], "Claude Code", "detail");
-        Assert.Contains("project-local", DetailsText(claude), StringComparison.Ordinal);
-        Assert.Contains("managed statusLine", DetailsText(claude), StringComparison.Ordinal);
-        Assert.Contains("Shared credentials", DetailsText(claude), StringComparison.Ordinal);
-        Assert.Contains("stop old sessions, remove this account, and enroll again", DetailsText(claude), StringComparison.Ordinal);
-        Assert.Contains("never reuse the old capture generation", DetailsText(claude), StringComparison.Ordinal);
-
-        var openCode = EnrollmentPresentation.Describe(ids[2], "OpenCode Go", "detail");
-        Assert.Contains("Windows Credential Manager", DetailsText(openCode), StringComparison.Ordinal);
-        Assert.Contains("https://opencode.ai/inference/go/v1/usage", DetailsText(openCode), StringComparison.Ordinal);
-        Assert.Contains("Usage: Read", DetailsText(openCode), StringComparison.Ordinal);
-        Assert.Contains("current Windows user and machine", openCode.FullConsent, StringComparison.Ordinal);
-
-        var antigravity = EnrollmentPresentation.Describe(ids[3], "Antigravity", "detail");
-        Assert.Contains("Manual Refresh only", DetailsText(antigravity), StringComparison.Ordinal);
-        Assert.Contains("No background quota or recovery alerts", DetailsText(antigravity), StringComparison.Ordinal);
-        Assert.Contains("Close all Antigravity sessions before each Refresh", DetailsText(antigravity), StringComparison.Ordinal);
-        Assert.Contains("current CLI sign-in is not verified", DetailsText(antigravity), StringComparison.Ordinal);
-        Assert.Contains("remove and re-enroll", antigravity.FullConsent, StringComparison.Ordinal);
-        Assert.DoesNotContain("1.5.27", DetailsText(antigravity), StringComparison.Ordinal);
-
-        var codex = EnrollmentPresentation.Describe(ids[0], "Codex", "detail");
-        Assert.Contains("Windows-native", DetailsText(codex), StringComparison.Ordinal);
-        Assert.Contains("Leave blank only for the first Codex account", DetailsText(codex), StringComparison.Ordinal);
-        Assert.Contains("app-server", DetailsText(codex), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -498,7 +436,7 @@ public sealed class EnrollmentVisualContractTests
 
             Assert.Contains(spec.RequiredField, xaml, StringComparison.Ordinal);
             var consent = NamedElement(document.Descendants(), spec.ConsentBound);
-            Assert.Equal("{Binding ShortConsent}", consent.Attribute("AutomationProperties.Name")?.Value);
+            Assert.Equal("{Binding Consent}", consent.Attribute("AutomationProperties.Name")?.Value);
             foreach (var control in document.Descendants().Where(element =>
                          element.Name.LocalName is "TextBox" or "PasswordBox" or "CheckBox"))
             {
@@ -521,25 +459,21 @@ public sealed class EnrollmentVisualContractTests
 
         var codexXaml = ReadTrayXaml("CodexEnrollmentEditor.xaml");
         Assert.Contains(
-            "Blank only for the first default account; additional accounts need a distinct existing home.",
+            "Each additional account needs its own.",
             codexXaml,
             StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.Name=\"Codex home (optional)\"", codexXaml, StringComparison.Ordinal);
 
         var claudeXaml = ReadTrayXaml("ClaudeCodeEnrollmentEditor.xaml");
-        Assert.Contains("Subscription not verified.", claudeXaml, StringComparison.Ordinal);
-        Assert.Contains("does not launch Claude Code", claudeXaml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"Subscription not verified\"", claudeXaml, StringComparison.Ordinal);
 
         var openCodeXaml = ReadTrayXaml("OpenCodeGoEnrollmentEditor.xaml");
-        Assert.Contains("Workspace not verified.", openCodeXaml, StringComparison.Ordinal);
-        Assert.Contains("Windows Credential Manager", openCodeXaml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"Workspace not verified\"", openCodeXaml, StringComparison.Ordinal);
         Assert.Contains("Usage: Read", openCodeXaml, StringComparison.Ordinal);
 
         var antigravityXaml = ReadTrayXaml("AntigravityEnrollmentEditor.xaml");
-        Assert.Contains("Manual Refresh only. No background quota or recovery alerts.", antigravityXaml, StringComparison.Ordinal);
-        Assert.Contains("Close all Antigravity sessions before each Refresh.", antigravityXaml, StringComparison.Ordinal);
-        Assert.Contains("The current CLI sign-in is not verified.", antigravityXaml, StringComparison.Ordinal);
-        Assert.Contains("remove and re-enroll", antigravityXaml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"Manual Refresh only, no alerts\"", antigravityXaml, StringComparison.Ordinal);
+        Assert.Contains("Text=\"Current CLI sign-in not verified\"", antigravityXaml, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -673,7 +607,7 @@ public sealed class EnrollmentVisualContractTests
 
         var claudeRequests = TrackedFiles.ReadText("src/BaboJUPulse/Accounts/ClaudeCodeAccountEnrollmentRequests.cs");
         Assert.Contains("CreateSetupPresentation(", claudeRequests, StringComparison.Ordinal);
-        Assert.Contains("ClaudeCodeSetupPresentation.Create(configuration, committedAccountId)", claudeRequests, StringComparison.Ordinal);
+        AssertInOrder(claudeRequests, "ClaudeCodeSetupPresentation.Create(", "configuration,", "committedAccountId,", "BundledClaudeHelper.FindPath()");
         Assert.DoesNotContain("CreateInstallationMessage", claudeRequests, StringComparison.Ordinal);
         Assert.DoesNotContain("Environment.NewLine", claudeRequests, StringComparison.Ordinal);
 
@@ -760,7 +694,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("if (!isRebind)", codex, StringComparison.Ordinal);
         Assert.Contains("ExecutablePathTextBox.IsReadOnly = true;", codex, StringComparison.Ordinal);
         Assert.Contains("BrowseExecutableButton.IsEnabled = false;", codex, StringComparison.Ordinal);
-        Assert.Contains("I consent to start the selected Codex app server again and re-read quota for this account.", codex, StringComparison.Ordinal);
+        Assert.Contains("I consent to start this Codex app-server again and re-read this account's quota.", codex, StringComparison.Ordinal);
 
         var claude = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ClaudeCodeEnrollmentEditor.xaml.cs");
         Assert.Contains("EnrollmentDiscoveryView.ForClaudeCode(", claude, StringComparison.Ordinal);
@@ -1032,82 +966,99 @@ public sealed class EnrollmentVisualContractTests
 
     private static void AssertClaudeSetupViewSourceContract(string setupView)
     {
-        var constructor = MethodBody(setupView, "AddAccountClaudeSetupView(");
-        Assert.Contains("_copyButton.Click += OnCopyClick;", constructor, StringComparison.Ordinal);
-        Assert.DoesNotContain("OnCopyClick(", constructor, StringComparison.Ordinal);
         var render = MethodBody(setupView, "void Render");
-        var availableIf = render.IndexOf("if (_current.IsAvailable)", StringComparison.Ordinal);
-        Assert.True(availableIf >= 0);
-        var availableOpen = render.IndexOf('{', availableIf);
-        var availableBranch = BracedBlock(render, availableOpen);
-        var availableEnd = availableOpen + availableBranch.Length + 2;
-        var renderPrefix = render[..availableIf];
-        var unavailableBranch = render[availableEnd..];
-        Assert.EndsWith("return;", availableBranch.TrimEnd(), StringComparison.Ordinal);
-        Assert.Equal(1, CountOccurrences(availableBranch, "return;"));
-        var availableEnable = availableBranch.IndexOf("_copyButton.IsEnabled = true;", StringComparison.Ordinal);
-        var availableReturn = availableBranch.LastIndexOf("return;", StringComparison.Ordinal);
-        Assert.True(availableEnable >= 0 && availableEnable < availableReturn);
-        Assert.Contains("_current = setup ?? ClaudeCodeSetupPresentation.Unavailable;", renderPrefix, StringComparison.Ordinal);
-        Assert.Contains("_panel.DataContext = _current;", renderPrefix, StringComparison.Ordinal);
-        Assert.Contains("_panel.Visibility = Visibility.Visible;", renderPrefix, StringComparison.Ordinal);
-        Assert.Contains("_copyFeedback.Text = string.Empty;", renderPrefix, StringComparison.Ordinal);
-        Assert.Contains("_copyFeedback.Visibility = Visibility.Collapsed;", renderPrefix, StringComparison.Ordinal);
-        Assert.Contains("_unavailableText.Visibility = Visibility.Collapsed;", availableBranch, StringComparison.Ordinal);
-        Assert.Contains("_availableBeforeCopy.Visibility = Visibility.Visible;", availableBranch, StringComparison.Ordinal);
-        Assert.Contains("_availableAfterCopy.Visibility = Visibility.Visible;", availableBranch, StringComparison.Ordinal);
-        Assert.Contains("_copyButton.IsEnabled = true;", availableBranch, StringComparison.Ordinal);
-        Assert.DoesNotContain("_copyButton.IsEnabled = false;", availableBranch, StringComparison.Ordinal);
-        Assert.DoesNotContain("_copyButton.Visibility", availableBranch, StringComparison.Ordinal);
-        Assert.Contains("_unavailableText.Visibility = Visibility.Visible;", unavailableBranch, StringComparison.Ordinal);
-        Assert.Contains("_availableBeforeCopy.Visibility = Visibility.Collapsed;", unavailableBranch, StringComparison.Ordinal);
-        Assert.Contains("_availableAfterCopy.Visibility = Visibility.Collapsed;", unavailableBranch, StringComparison.Ordinal);
-        Assert.Contains("_copyButton.IsEnabled = false;", unavailableBranch, StringComparison.Ordinal);
-        Assert.DoesNotContain("_copyButton.IsEnabled = true;", unavailableBranch, StringComparison.Ordinal);
-        Assert.DoesNotContain("_copyButton.Visibility", unavailableBranch, StringComparison.Ordinal);
-        Assert.DoesNotContain("Clipboard", render, StringComparison.Ordinal);
+        AssertInOrder(
+            render,
+            "setup ?? ClaudeCodeSetupPresentation.Unavailable;",
+            "if (_guide?.Setup == next)",
+            "return;",
+            "_watch.Stop();",
+            "Show(new ClaudeCodeSetupGuide(next, HasNothingToKeep(next)));",
+            "if (next.IsAvailable)",
+            "Watch(next);");
+        Assert.Contains("_body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;", render, StringComparison.Ordinal);
+        Assert.Contains("_body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;", render, StringComparison.Ordinal);
 
-        var clear = MethodBody(setupView, "void Clear");
-        Assert.Contains("_current = null;", clear, StringComparison.Ordinal);
-        Assert.Contains("_panel.DataContext = null;", clear, StringComparison.Ordinal);
-        Assert.Contains("_panel.Visibility = Visibility.Collapsed;", clear, StringComparison.Ordinal);
-        Assert.Contains("_unavailableText.Visibility = Visibility.Collapsed;", clear, StringComparison.Ordinal);
-        Assert.Contains("_availableBeforeCopy.Visibility = Visibility.Visible;", clear, StringComparison.Ordinal);
-        Assert.Contains("_availableAfterCopy.Visibility = Visibility.Visible;", clear, StringComparison.Ordinal);
-        Assert.Contains("_copyButton.IsEnabled = false;", clear, StringComparison.Ordinal);
-        Assert.Contains("_copyFeedback.Text = string.Empty;", clear, StringComparison.Ordinal);
-        Assert.Contains("_copyFeedback.Visibility = Visibility.Collapsed;", clear, StringComparison.Ordinal);
-        Assert.DoesNotContain("Clipboard", clear, StringComparison.Ordinal);
+        var clear = MethodBody(setupView, "void Clear()");
+        AssertInOrder(
+            clear,
+            "_watch.Stop();",
+            "_guide = null;",
+            "_body.ClaudeSetupPanel.DataContext = null;",
+            "_body.ClaudeSetupPanel.Visibility = Visibility.Collapsed;",
+            "_body.CopySetupCommandButton.IsEnabled = false;",
+            "_body.OpenSettingsButton.IsEnabled = false;",
+            "ClearFeedback();");
 
-        Assert.Equal(2, CountOccurrences(setupView, "OnCopyClick"));
-        Assert.Equal(1, CountOccurrences(setupView, "OnCopyClick("));
-        Assert.DoesNotContain("OnCopyClick", render, StringComparison.Ordinal);
-        Assert.DoesNotContain("OnCopyClick", clear, StringComparison.Ordinal);
-        Assert.DoesNotContain("RaiseEvent", setupView, StringComparison.Ordinal);
-        var copyClick = MethodBody(setupView, "void OnCopyClick");
-        var guardIndex = copyClick.IndexOf(
-            "if (_current is not { IsAvailable: true, CommandTemplate.Length: > 0 } setup)",
+        // A report that was queued before the setup closed must not repaint it.
+        Assert.Contains(
+            "_body.Dispatcher.InvokeAsync(() => ShowReceipt(setup, receipt))",
+            setupView,
             StringComparison.Ordinal);
-        var guardReturn = copyClick.IndexOf("return;", guardIndex, StringComparison.Ordinal);
-        var clipboardWrite = copyClick.IndexOf("Clipboard.SetText(setup.CommandTemplate);", StringComparison.Ordinal);
-        Assert.True(guardIndex >= 0 && guardReturn > guardIndex && clipboardWrite > guardReturn);
+        AssertInOrder(
+            MethodBody(setupView, "void ShowReceipt("),
+            "ReferenceEquals(guide.Setup, setup)",
+            "Show(guide.WithReceipt(receipt));");
+
+        // Clipboard and editor access each stay behind one explicit click.
+        Assert.Equal(2, CountOccurrences(setupView, "OnCopyClick"));
         Assert.Equal(1, CountOccurrences(setupView, "Clipboard."));
-        Assert.Equal(1, CountOccurrences(setupView, "Clipboard.SetText"));
-        Assert.Contains("Copied this Account's command template.", copyClick, StringComparison.Ordinal);
-        Assert.Contains("exception is ExternalException or InvalidOperationException", copyClick, StringComparison.Ordinal);
-        Assert.Contains("Couldn't copy. Select and copy the command manually.", copyClick, StringComparison.Ordinal);
-        Assert.Contains("_copyFeedback.Visibility = Visibility.Visible;", copyClick, StringComparison.Ordinal);
-        Assert.Contains("SettingsDialogAnnouncer.Announce(_copyFeedback, _copyFeedback.Text);", copyClick, StringComparison.Ordinal);
-        Assert.DoesNotContain("Clipboard.Clear", setupView, StringComparison.Ordinal);
-        Assert.DoesNotContain("Clipboard.Get", setupView, StringComparison.Ordinal);
-        Assert.DoesNotContain("Clipboard.Contains", setupView, StringComparison.Ordinal);
-        Assert.DoesNotContain("File.", setupView, StringComparison.Ordinal);
-        Assert.DoesNotContain("Process.", setupView, StringComparison.Ordinal);
-        Assert.DoesNotContain("MessageBox", setupView, StringComparison.Ordinal);
-        Assert.DoesNotContain("Trace.", setupView, StringComparison.Ordinal);
-        Assert.DoesNotContain("HttpClient", setupView, StringComparison.Ordinal);
-        Assert.DoesNotContain("Credential", setupView, StringComparison.Ordinal);
-        Assert.DoesNotContain("_templateLabel", setupView, StringComparison.Ordinal);
+        AssertInOrder(
+            MethodBody(setupView, "void OnCopyClick"),
+            "if (_guide is not { Setup.IsAvailable: true } guide)",
+            "return;",
+            "guide = guide.WithSettingsFile(HasNothingToKeep(guide.Setup));",
+            "Show(guide);",
+            "Clipboard.SetText(guide.CopyText);",
+            "exception is ExternalException or InvalidOperationException",
+            "Couldn't copy. Select the text and copy it.",
+            "return;",
+            "Show(guide.MarkCopied());");
+        Assert.Equal(2, CountOccurrences(setupView, "OnOpenSettingsClick"));
+        Assert.Equal(1, CountOccurrences(setupView, "ClaudeSettingsEditor.TryOpen("));
+        AssertInOrder(
+            MethodBody(setupView, "void OnOpenSettingsClick"),
+            "guide.WithSettingsFile(HasNothingToKeep(guide.Setup));",
+            "if (current.CopyText != guide.CopyText)",
+            "The file changed. Copy the new text.",
+            "return;",
+            "if (!ClaudeSettingsEditor.TryOpen(guide.Setup.SettingsPath))",
+            "Couldn't open it. Open this path in your editor.",
+            "return;",
+            "Show(current.MarkOpened());");
+        foreach (var forbidden in new[] { "RaiseEvent", "File.", "Process.", "MessageBox", "Trace.", "HttpClient", "Credential" })
+        {
+            Assert.DoesNotContain(forbidden, setupView, StringComparison.Ordinal);
+        }
+
+        AssertClaudeSettingsEditorContract(TrackedFiles.ReadText("src/BaboJUPulse/Tray/ClaudeSettingsEditor.cs"));
+    }
+
+    private static void AssertClaudeSettingsEditorContract(string editor)
+    {
+        AssertInOrder(
+            MethodBody(editor, "bool TryOpen("),
+            "!Path.IsPathFullyQualified(settingsPath)",
+            "return false;",
+            "Path.Combine(Environment.SystemDirectory, \"notepad.exe\")",
+            "UseShellExecute = false",
+            "start.ArgumentList.Add(settingsPath);",
+            "Process.Start(start);");
+        foreach (var forbidden in new[] { "File.", "Directory.Create", "Stream", ".Open(", "Write", "ReadAll", "Kill" })
+        {
+            Assert.DoesNotContain(forbidden, editor, StringComparison.Ordinal);
+        }
+    }
+
+    private static void AssertInOrder(string source, params string[] fragments)
+    {
+        var position = 0;
+        foreach (var fragment in fragments)
+        {
+            var index = source.IndexOf(fragment, position, StringComparison.Ordinal);
+            Assert.True(index >= 0, $"Missing or out of order: {fragment}");
+            position = index + fragment.Length;
+        }
     }
 
     private static void AssertClaudeSetupWindowViewContract(string view)
@@ -1127,146 +1078,61 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("doneVisible: true", renderClaudeSetup, StringComparison.Ordinal);
         Assert.Contains("EnrollmentShellPresenter.SetDoneEnabled(_shell, true);", renderClaudeSetup, StringComparison.Ordinal);
         Assert.Contains("_editorHost.Unmount();", renderClaudeSetup, StringComparison.Ordinal);
-        Assert.Contains("_body.SetupAvailableBeforeCopy", view, StringComparison.Ordinal);
-        Assert.Contains("_body.SetupAvailableAfterCopy", view, StringComparison.Ordinal);
-        Assert.DoesNotContain("_body.SetupTemplateLabel", view, StringComparison.Ordinal);
-        Assert.DoesNotContain("_body.SetupCommandTextBox", view, StringComparison.Ordinal);
+        Assert.Contains("new AddAccountClaudeSetupView(_body)", view, StringComparison.Ordinal);
     }
 
     private static void AssertClaudeSetupBodyContract(string bodyText)
     {
-        var setup = XDocument.Parse(bodyText);
-        var setupPanel = NamedElement(setup.Descendants(), "ClaudeSetupPanel");
-        var commandTextBox = AssertClaudeSetupCommandContract(setup, bodyText);
-        AssertClaudeSetupFlowOrder(setup, setupPanel, commandTextBox);
-        AssertClaudeSetupGuidanceOrder(setupPanel);
-        AssertClaudeSetupGuidanceBindings(setupPanel);
-    }
+        var panel = NamedElement(XDocument.Parse(bodyText).Descendants(), "ClaudeSetupPanel");
+        var elements = panel.Descendants().ToList();
+        Assert.Equal("{Binding Setup.Heading}", NamedElement(elements, "SetupHeadingText").Attribute("Text")?.Value);
+        Assert.Equal("{Binding Setup.ContextNotice}", NamedElement(elements, "SetupContextNoticeText").Attribute("Text")?.Value);
+        var unavailable = NamedElement(elements, "SetupUnavailableText");
+        Assert.Equal("{Binding Setup.UnavailableExplanation}", unavailable.Attribute("Text")?.Value);
+        Assert.Equal("Collapsed", unavailable.Attribute("Visibility")?.Value);
 
-    private static XElement AssertClaudeSetupCommandContract(XDocument setup, string bodyText)
-    {
-        var heading = NamedElement(setup.Descendants(), "SetupHeadingText");
-        Assert.Equal("{Binding Heading}", heading.Attribute("Text")?.Value);
-        Assert.Equal("Wrap", heading.Attribute("TextWrapping")?.Value);
-        var commandTextBox = NamedElement(setup.Descendants(), "SetupCommandTextBox");
-        Assert.Equal("True", commandTextBox.Attribute("IsReadOnly")?.Value);
-        Assert.Equal("Claude Code forwarding command template", commandTextBox.Attribute("AutomationProperties.Name")?.Value);
-        Assert.Equal("{Binding CommandTemplate, Mode=OneWay}", commandTextBox.Attribute("Text")?.Value);
-        Assert.Equal("Wrap", commandTextBox.Attribute("TextWrapping")?.Value);
-        Assert.Equal("Auto", commandTextBox.Attribute("ScrollViewer.VerticalScrollBarVisibility")?.Value);
-        Assert.Equal("Disabled", commandTextBox.Attribute("ScrollViewer.HorizontalScrollBarVisibility")?.Value);
-        var copyButton = NamedElement(setup.Descendants(), "CopySetupCommandButton");
-        Assert.Equal("Copy forwarding command", copyButton.Attribute("AutomationProperties.Name")?.Value);
+        var steps = NamedElement(elements, "SetupStepsPanel").Elements().ToList();
+        Assert.Equal(ClaudeSetupStepOrder, steps.Select(element => Named(element) ?? string.Empty).ToArray());
         Assert.Equal(
-            "Copy only this Account's command template.",
-            copyButton.Attribute("AutomationProperties.HelpText")?.Value);
-        Assert.DoesNotContain("Forwarding command template", bodyText, StringComparison.Ordinal);
-        return commandTextBox;
-    }
+            ["{Binding CopyStep}", "{Binding PasteStep}", "{Binding UseStep}"],
+            steps.Select(step => step.Elements()
+                .Single(element => element.Attribute("Style")?.Value == "{StaticResource EnrollmentStepBadge}")
+                .Attribute("Tag")?.Value ?? string.Empty).ToArray());
 
-    private static void AssertClaudeSetupFlowOrder(
-        XDocument setup,
-        XElement setupPanel,
-        XElement commandTextBox)
-    {
-        var panelChildren = setupPanel.Elements().ToList();
         Assert.Equal(
-            ClaudeSetupPanelChildOrder,
-            panelChildren.Select(element => Named(element) ?? string.Empty).ToArray());
-        var intro = NamedElement(setup.Descendants(), "SetupIntroText");
-        var contextNotice = NamedElement(setup.Descendants(), "SetupContextNoticeText");
-        var unavailableText = NamedElement(setup.Descendants(), "SetupUnavailableText");
+            ["{Binding CopyStep}", "{Binding PasteStep}", "{Binding UseStep}"],
+            steps.Select(step => step.Descendants()
+                .Single(element => element.Attribute("Style")?.Value == "{StaticResource EnrollmentStepTitle}")
+                .Attribute("AutomationProperties.ItemStatus")?.Value ?? string.Empty).ToArray());
+
+        var copyStep = steps[0].Descendants().ToList();
+        var command = NamedElement(copyStep, "SetupCommandTextBox");
+        Assert.Equal("{Binding CopyText, Mode=OneWay}", command.Attribute("Text")?.Value);
+        Assert.Equal("{StaticResource EnrollmentCodeTextBox}", command.Attribute("Style")?.Value);
+        Assert.Equal("Wrap", command.Attribute("TextWrapping")?.Value);
+        Assert.Equal("Auto", command.Attribute("ScrollViewer.VerticalScrollBarVisibility")?.Value);
+        var copy = NamedElement(copyStep, "CopySetupCommandButton");
+        Assert.Equal("Copy exactly the text shown.", copy.Attribute("AutomationProperties.HelpText")?.Value);
+        Assert.True(copyStep.IndexOf(command) < copyStep.IndexOf(copy));
+        Assert.Equal("{StaticResource PulseCheckBox}", NamedElement(copyStep, "HasStatusLineCheckBox").Attribute("Style")?.Value);
+        Assert.DoesNotContain(copyStep, element => element.Name.LocalName == "RadioButton");
+
+        var pasteStep = steps[1].Descendants().ToList();
+        Assert.Equal("{Binding PasteTitle}", NamedElement(pasteStep, "SetupPasteTitle").Attribute("Text")?.Value);
         Assert.Equal(
-            "{Binding IsAvailable, Converter={StaticResource BooleanToVisibilityConverter}}",
-            intro.Attribute("Visibility")?.Value);
-        Assert.Equal("{Binding UnavailableExplanation}", unavailableText.Attribute("Text")?.Value);
-        Assert.Equal("Wrap", unavailableText.Attribute("TextWrapping")?.Value);
-        Assert.True(
-            unavailableText.Attribute("TextTrimming") is null ||
-            unavailableText.Attribute("TextTrimming")?.Value == "None");
-        Assert.Null(unavailableText.Attribute("Height"));
-        Assert.Equal("Collapsed", unavailableText.Attribute("Visibility")?.Value);
-        var setupElements = setupPanel.Descendants().ToList();
-        var introIndex = setupElements.IndexOf(intro);
-        var contextNoticeIndex = setupElements.IndexOf(contextNotice);
-        var unavailableTextIndex = setupElements.IndexOf(unavailableText);
-        Assert.True(introIndex >= 0 && introIndex < contextNoticeIndex);
-        Assert.True(contextNoticeIndex < unavailableTextIndex);
+            "{Binding Setup.SettingsPath, Mode=OneWay}",
+            NamedElement(pasteStep, "SetupSettingsPathTextBox").Attribute("Text")?.Value);
+        Assert.Equal(
+            "Open settings.json in Notepad",
+            NamedElement(pasteStep, "OpenSettingsButton").Attribute("AutomationProperties.Name")?.Value);
+        Assert.Contains(
+            "docs/claude-code-statusline.md",
+            NamedElement(pasteStep, "SetupPasteIntoScript").ToString(),
+            StringComparison.Ordinal);
 
-        var beforeCopy = NamedElement(setup.Descendants(), "SetupAvailableBeforeCopy");
-        var afterCopy = NamedElement(setup.Descendants(), "SetupAvailableAfterCopy");
-        var copyRow = NamedElement(setup.Descendants(), "SetupCopyRow");
-        var copyButton = NamedElement(setup.Descendants(), "CopySetupCommandButton");
-        var copyFeedback = NamedElement(setup.Descendants(), "CopyFeedbackText");
-        Assert.Contains(copyButton, copyRow.Descendants());
-        Assert.Contains(copyFeedback, copyRow.Descendants());
-        Assert.Null(copyRow.Attribute("Visibility"));
-        Assert.Null(copyButton.Attribute("Visibility"));
-        var beforeCopyText = beforeCopy.Elements()
-            .Select(element => element.Attribute("Text")?.Value ?? string.Empty)
-            .ToArray();
-        Assert.Equal(ClaudeSetupBeforeCopyTextOrder, beforeCopyText);
-        Assert.Equal(commandTextBox, beforeCopy.Elements().Last());
-        var commandLabelIndex = setupElements.FindIndex(element =>
-            element.Attribute("Text")?.Value == "2. Copy this Account's command");
-        var commandTextBoxIndex = setupElements.IndexOf(commandTextBox);
-        var copyRowIndex = setupElements.IndexOf(copyRow);
-        Assert.True(commandLabelIndex >= 0);
-        Assert.Equal(commandLabelIndex + 1, commandTextBoxIndex);
-        Assert.Equal(commandTextBoxIndex + 1, copyRowIndex);
-        Assert.True(setupElements.IndexOf(beforeCopy) < copyRowIndex);
-        Assert.True(copyRowIndex < setupElements.IndexOf(afterCopy));
+        var receipt = NamedElement(steps[2].Descendants(), "SetupReceiptText");
+        Assert.Equal("Polite", receipt.Attribute("AutomationProperties.LiveSetting")?.Value);
     }
-
-    private static void AssertClaudeSetupGuidanceOrder(XElement setupPanel)
-    {
-        var afterCopy = NamedElement(setupPanel.Descendants(), "SetupAvailableAfterCopy");
-        var afterCopyText = afterCopy.Elements()
-            .Select(element => element.Attribute("Text")?.Value ?? string.Empty)
-            .ToArray();
-        Assert.Equal(ClaudeSetupAfterCopyTextOrder, afterCopyText);
-    }
-
-    private static void AssertClaudeSetupGuidanceBindings(XElement setupPanel)
-    {
-        var requiredSetupBindings = new[]
-        {
-            "{Binding UnavailableExplanation}",
-            "{Binding ContextNotice}",
-            "{Binding Intro}",
-            "{Binding HelperInstruction}",
-            "{Binding PlaceholderExplanation}",
-            "{Binding DestinationInstruction}",
-            "{Binding NewStatusLineInstruction}",
-            "{Binding JsonHint}",
-            "{Binding ExistingStatusLineInstruction}",
-            "{Binding GuidePointer}",
-            "{Binding ResultInstruction}",
-            "{Binding WaitingHelp}",
-            "{Binding ReceivedHelp}",
-            "{Binding Limitations}",
-            "{Binding Ownership}",
-            "{Binding SwitchGuidance}",
-        };
-        foreach (var binding in requiredSetupBindings)
-        {
-            var element = setupPanel.Descendants().Single(candidate =>
-                candidate.Attribute("Text")?.Value == binding);
-            Assert.Equal("Wrap", element.Attribute("TextWrapping")?.Value);
-            Assert.True(
-                element.Attribute("TextTrimming") is null ||
-                element.Attribute("TextTrimming")?.Value == "None");
-            Assert.Null(element.Attribute("Height"));
-        }
-    }
-
-    private static string DetailsText(ProviderEnrollmentPresentation presentation) =>
-        string.Join(
-            "\n",
-            presentation.DetailsBlocks.Select(block =>
-                string.IsNullOrEmpty(block.Heading)
-                    ? block.Body
-                    : $"{block.Heading}\n{block.Body}"));
 
     private static string ReadTrayXaml(string fileName) =>
         TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{fileName}");

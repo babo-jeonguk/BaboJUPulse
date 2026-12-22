@@ -47,7 +47,7 @@
               VerticalAlignment="Top"
               Margin="0,2,8,0" />
         <TextBlock Grid.Column="1"
-                   Text="Workspace not verified. The key is stored in Windows Credential Manager for this user and sent only to the documented OpenCode Go usage endpoint. Prefer a restricted key with Usage: Read."
+                   Text="Workspace not verified"
                    Style="{StaticResource EnrollmentDetailBody}"
                    FontSize="12.5"
                    TextWrapping="Wrap" />
@@ -57,10 +57,10 @@
     <Border Style="{StaticResource SettingsAlertCard}" Margin="0,10,0,0">
       <CheckBox x:Name="ConsentCheckBox"
                 Style="{StaticResource PulseCheckBox}"
-                AutomationProperties.Name="{Binding ShortConsent}"
-                AutomationProperties.HelpText="{Binding FullConsent}">
+                AutomationProperties.Name="{Binding Consent}"
+                AutomationProperties.HelpText="Required to continue.">
         <TextBlock x:Name="ConsentText"
-                   Text="{Binding ShortConsent}"
+                   Text="{Binding Consent}"
                    TextWrapping="Wrap"
                    FontSize="13" />
       </CheckBox>

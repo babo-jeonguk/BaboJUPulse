@@ -289,9 +289,15 @@ public sealed class PromptVisualContractTests
 
         var body = elements.Single(element => Named(element) == "BodyText");
         Assert.Equal("TextBlock", body.Name.LocalName);
-        Assert.Contains("PulseBodyText", Attr(body, "Style") ?? string.Empty, StringComparison.Ordinal);
+        Assert.Contains(
+            body.Descendants(),
+            element => element.Name.LocalName == "Style" &&
+                Attr(element, "BasedOn") == "{StaticResource PulseBodyText}");
         Assert.Equal("Wrap", Attr(body, "TextWrapping"));
-        Assert.Same(scroll, body.Ancestors().OfType<XElement>().FirstOrDefault());
+        Assert.Contains(body, scroll.Descendants());
+        var effects = elements.Single(element => Named(element) == "EffectsList");
+        Assert.Contains(effects, scroll.Descendants());
+        Assert.Equal("{StaticResource PromptEffectTemplate}", Attr(effects, "ItemTemplate"));
     }
 
     private static void AssertPromptFooter(List<XElement> elements)
@@ -390,18 +396,9 @@ public sealed class PromptVisualContractTests
         Assert.Contains("owner,", removal, StringComparison.Ordinal);
         Assert.Contains("PulsePromptTone.Caution", removal, StringComparison.Ordinal);
         Assert.Contains("\"Remove account\"", removal, StringComparison.Ordinal);
-        foreach (var expected in new[]
-                 {
-                     "Remove this account from BaboJUPulse?",
-                     "The local configuration, protected credentials, and any owned local capture files are deleted.",
-                     "Provider-side access is unchanged;",
-                     "revoke a user-supplied key in the provider Console when you no longer need it.",
-                     "If you installed a Claude Code or Antigravity forwarding command, remove it from your own statusLine settings;",
-                     "BaboJUPulse never edits or restores provider settings.",
-                 })
-        {
-            Assert.Contains(expected, removal, StringComparison.Ordinal);
-        }
+        Assert.Contains("AccountRemovalPresentation.Describe(configuration)", removal, StringComparison.Ordinal);
+        Assert.Contains("new PulsePromptEffect(\"Deleted\", removal.DeletedText, IsDestructive: true)", removal, StringComparison.Ordinal);
+        Assert.Contains("new PulsePromptEffect(\"Kept\", removal.KeptText, IsDestructive: false)", removal, StringComparison.Ordinal);
     }
 
     private static void AssertReplacementPrompt()
@@ -439,9 +436,22 @@ public sealed class PromptVisualContractTests
         var dispose = SettingsContractSyntax.MethodText(accountUi, "Dispose");
         AssertOrdered(dispose, "_promptHost.Stop();", "lock (_lifetimeGate)");
         var remove = SettingsContractSyntax.MethodText(accountUi, "RemoveAsync");
+        // An account that no longer resolves is explained, never confirmed or removed.
         AssertOrdered(
             remove,
-            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup))",
+            "if (_accountManager.GetConfiguration(accountId) is not { } configuration)",
+            "_showMessage(\"This account is no longer available.\");");
+        AssertOrdered(
+            remove,
+            "_showMessage(\"This account is no longer available.\");",
+            "return;");
+        AssertOrdered(
+            remove,
+            "return;",
+            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration))");
+        AssertOrdered(
+            remove,
+            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration))",
             "if (cancellationToken.IsCancellationRequested)");
         AssertOrdered(
             remove,

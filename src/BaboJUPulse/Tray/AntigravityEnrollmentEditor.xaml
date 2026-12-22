@@ -74,12 +74,12 @@
               VerticalAlignment="Top"
               Margin="0,2,8,0" />
         <StackPanel Grid.Column="1">
-          <TextBlock Text="Manual Refresh only. No background quota or recovery alerts."
+          <TextBlock Text="Manual Refresh only, no alerts"
                      Style="{StaticResource PulseBodyText}"
                      FontSize="13"
                      FontWeight="SemiBold"
                      Foreground="{DynamicResource Brush.Text.Secondary}" />
-          <TextBlock Text="Close all Antigravity sessions before each Refresh. The current CLI sign-in is not verified. If the executable or CLI login changes, remove and re-enroll."
+          <TextBlock Text="Current CLI sign-in not verified"
                      Style="{StaticResource EnrollmentRowSubline}"
                      TextWrapping="Wrap"
                      Margin="0,2,0,0" />
@@ -90,10 +90,10 @@
     <Border Style="{StaticResource SettingsAlertCard}" Margin="0,10,0,0">
       <CheckBox x:Name="ConsentCheckBox"
                 Style="{StaticResource PulseCheckBox}"
-                AutomationProperties.Name="{Binding ShortConsent}"
-                AutomationProperties.HelpText="{Binding FullConsent}">
+                AutomationProperties.Name="{Binding Consent}"
+                AutomationProperties.HelpText="Required to continue.">
         <TextBlock x:Name="ConsentText"
-                   Text="{Binding ShortConsent}"
+                   Text="{Binding Consent}"
                    TextWrapping="Wrap"
                    FontSize="13" />
       </CheckBox>

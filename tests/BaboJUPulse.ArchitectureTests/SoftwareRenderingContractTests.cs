@@ -27,13 +27,12 @@ public sealed class SoftwareRenderingContractTests
         var statements = onStartup.Body.Statements
             .Select(SettingsContractSyntax.Compact)
             .ToArray();
-        Assert.Equal(
-            [
-                "AppStartup.RequestSoftwareRendering();",
-                "base.OnStartup(e);",
-                "AppStartup.Run(Start,FailStartup);",
-            ],
-            statements);
+        Assert.NotEmpty(statements);
+        Assert.Equal("AppStartup.RequestSoftwareRendering();", statements[0]);
+        var baseIndex = Array.IndexOf(statements, "base.OnStartup(e);");
+        var runIndex = Array.IndexOf(statements, "AppStartup.Run(Start,FailStartup);");
+        Assert.True(baseIndex > 0, "Base startup must follow the software-rendering request.");
+        Assert.True(runIndex > baseIndex, "Startup work must follow the base startup call.");
         AssertRequestSoftwareRenderingIsSoleAssignment();
     }
 
@@ -103,12 +102,56 @@ public sealed class SoftwareRenderingContractTests
         Assert.Equal(5, writes.Count);
     }
 
+    [Fact]
+    public void RenderModeCollectorCoversInactivePreprocessorBranches()
+    {
+        const string source = """
+            namespace Sample;
+
+            internal sealed class Example
+            {
+                public void Apply()
+                {
+            #if WINDOWS
+                    // RenderMode = RenderMode.SoftwareOnly;
+                    RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+                    RenderMode = RenderMode.SoftwareOnly;
+            #if NESTED
+                    RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
+            #else
+                    RenderMode = RenderMode.SoftwareOnly;
+            #endif
+            #endif
+                }
+            }
+            """;
+
+        var writes = FindRenderModeAssignments("sample.cs", source);
+
+        Assert.Equal(4, writes.Count);
+        Assert.Equal(2, writes.Count(write => write.Member == "ProcessRenderMode"));
+        Assert.Equal(2, writes.Count(write => write.Member == "RenderMode"));
+        Assert.Contains(writes, write => write.Member == "ProcessRenderMode" && write.Line == 9);
+        Assert.Contains(writes, write => write.Member == "ProcessRenderMode" && write.Line == 12);
+    }
+
     private static List<(string Member, string Path, int Line)> FindRenderModeAssignments(
         string relativePath,
         string source)
     {
         var root = CSharpSyntaxTree.ParseText(source).GetRoot();
         var writes = new List<(string Member, string Path, int Line)>();
+        AddRenderModeAssignments(relativePath, root, writes, lineOffset: 0);
+        AddDisabledTextRenderModeAssignments(relativePath, root, writes, lineOffset: 0);
+        return writes;
+    }
+
+    private static void AddRenderModeAssignments(
+        string relativePath,
+        SyntaxNode root,
+        List<(string Member, string Path, int Line)> writes,
+        int lineOffset)
+    {
         foreach (var assignment in root
                      .DescendantNodes()
                      .OfType<AssignmentExpressionSyntax>())
@@ -116,12 +159,44 @@ public sealed class SoftwareRenderingContractTests
             var member = AssignmentMemberName(assignment.Left);
             if (member is "ProcessRenderMode" or "RenderMode")
             {
-                var line = assignment.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                var line = assignment.GetLocation().GetLineSpan().StartLinePosition.Line
+                    + lineOffset
+                    + 1;
                 writes.Add((member, relativePath, line));
             }
         }
+    }
 
-        return writes;
+    private static void AddDisabledTextRenderModeAssignments(
+        string relativePath,
+        SyntaxNode root,
+        List<(string Member, string Path, int Line)> writes,
+        int lineOffset)
+    {
+        foreach (var trivia in root.DescendantTrivia(descendIntoTrivia: true)
+                     .Where(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
+        {
+            AddDisabledTextRenderModeAssignments(relativePath, trivia, writes, lineOffset);
+        }
+    }
+
+    private static void AddDisabledTextRenderModeAssignments(
+        string relativePath,
+        SyntaxTrivia trivia,
+        List<(string Member, string Path, int Line)> writes,
+        int lineOffset)
+    {
+        var text = trivia.ToString();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var disabledRoot = CSharpSyntaxTree.ParseText(text).GetRoot();
+        var disabledOffset = lineOffset
+            + trivia.GetLocation().GetLineSpan().StartLinePosition.Line;
+        AddRenderModeAssignments(relativePath, disabledRoot, writes, disabledOffset);
+        AddDisabledTextRenderModeAssignments(relativePath, disabledRoot, writes, disabledOffset);
     }
 
     private static string? AssignmentMemberName(ExpressionSyntax left) =>

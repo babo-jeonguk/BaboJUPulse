@@ -22,6 +22,7 @@ public sealed class ClaudeCodeSetupSession
     private ClaudeCodeSetupGuide _guide;
     private long _nextInspection;
     private long _lastAppliedInspection;
+    private long _lastAppliedReceipt;
     private bool _closed;
 
     public ClaudeCodeSetupSession(ClaudeCodeSetupPresentation setup)
@@ -67,7 +68,7 @@ public sealed class ClaudeCodeSetupSession
         ArgumentNullException.ThrowIfNull(sample);
         lock (_gate)
         {
-            if (_closed || inspection <= _lastAppliedInspection)
+            if (_closed)
             {
                 return new ClaudeCodeSetupApplication(
                     Accepted: false,
@@ -77,9 +78,35 @@ public sealed class ClaudeCodeSetupSession
             }
 
             var before = _guide;
-            var updated = before.WithSample(sample);
+            var settingsFresh = inspection > _lastAppliedInspection;
+            var receiptFresh = sample.Receipt == PassiveReceiptStatus.Received ||
+                inspection > _lastAppliedReceipt;
+            if (!settingsFresh && !receiptFresh)
+            {
+                return new ClaudeCodeSetupApplication(
+                    Accepted: false,
+                    Changed: false,
+                    _guide,
+                    ClaudeCodeSetupReinspectionOutcome.Proceed);
+            }
+
+            var updated = before;
+            if (settingsFresh)
+            {
+                updated = updated.WithSettingsState(sample.SettingsState ?? before.SettingsState);
+                _lastAppliedInspection = inspection;
+            }
+
+            if (receiptFresh)
+            {
+                updated = updated.WithReceipt(sample.Receipt);
+                if (inspection > _lastAppliedReceipt)
+                {
+                    _lastAppliedReceipt = inspection;
+                }
+            }
+
             _guide = updated;
-            _lastAppliedInspection = inspection;
             return new ClaudeCodeSetupApplication(
                 Accepted: true,
                 Changed: !Equals(before, updated),
@@ -96,7 +123,7 @@ public sealed class ClaudeCodeSetupSession
         ArgumentNullException.ThrowIfNull(atClick);
         lock (_gate)
         {
-            if (_closed || inspection <= _lastAppliedInspection)
+            if (_closed)
             {
                 return new ClaudeCodeSetupApplication(
                     Accepted: false,
@@ -106,14 +133,20 @@ public sealed class ClaudeCodeSetupSession
             }
 
             var before = _guide;
-            var updated = before.WithSettingsState(settingsState);
-            var outcome = ClaudeCodeSetupGuide.ClassifyReinspection(atClick, updated);
-            _guide = updated;
-            _lastAppliedInspection = inspection;
+            var changed = false;
+            if (inspection > _lastAppliedInspection)
+            {
+                var updated = before.WithSettingsState(settingsState);
+                changed = !Equals(before, updated);
+                _guide = updated;
+                _lastAppliedInspection = inspection;
+            }
+
+            var outcome = ClaudeCodeSetupGuide.ClassifyReinspection(atClick, _guide);
             return new ClaudeCodeSetupApplication(
                 Accepted: true,
-                Changed: !Equals(before, updated),
-                updated,
+                Changed: changed,
+                _guide,
                 outcome);
         }
     }

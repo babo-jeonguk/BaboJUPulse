@@ -164,14 +164,10 @@ public sealed class ClaudeCodeSetupWatch
             throw;
         }
         catch (Exception exception) when (
-            exception is not OperationCanceledException &&
+            exception is not OperationCanceledException ||
             !cancellationToken.IsCancellationRequested)
         {
             // A receipt failure keeps the last shown state and retries next tick.
-            return null;
-        }
-        catch (OperationCanceledException)
-        {
             return null;
         }
 
@@ -190,14 +186,10 @@ public sealed class ClaudeCodeSetupWatch
             throw;
         }
         catch (Exception exception) when (
-            exception is not OperationCanceledException &&
+            exception is not OperationCanceledException ||
             !cancellationToken.IsCancellationRequested)
         {
             // A settings read failure is reported as the unreadable file state.
-            return new ClaudeCodeSetupSample(receipt, ClaudeCodeSettingsState.Unreadable);
-        }
-        catch (OperationCanceledException)
-        {
             return new ClaudeCodeSetupSample(receipt, ClaudeCodeSettingsState.Unreadable);
         }
     }

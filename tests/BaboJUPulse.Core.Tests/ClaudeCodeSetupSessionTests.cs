@@ -11,7 +11,7 @@ public sealed class ClaudeCodeSetupSessionTests
         "--context 22222222-2222-4222-8222-222222222222";
 
     [Fact]
-    public void WatchSampleArrivingDuringAPendingClickWinsAndClickDoesNothing()
+    public void WatchSampleArrivingDuringAPendingClickStopsUseOfStaleText()
     {
         var session = CreateSession();
         var clickGuide = session.Guide;
@@ -24,12 +24,38 @@ public sealed class ClaudeCodeSetupSessionTests
         var click = session.ApplyInspection(clickStart, clickGuide, ClaudeCodeSettingsState.NoStatusLine);
 
         Assert.True(watch.Accepted);
-        Assert.False(click.Accepted);
+        Assert.True(click.Accepted);
+        Assert.False(click.Changed);
+        Assert.Equal(ClaudeCodeSetupReinspectionOutcome.TextChanged, click.Outcome);
         Assert.Equal(ClaudeCodeSettingsState.OldCommand, session.Guide.SettingsState);
     }
 
     [Fact]
-    public void OlderClickResultAfterANewerSampleIsDropped()
+    public void OlderClickAfterNewerSampleContinuesWithProceedOutcome()
+    {
+        var session = CreateSession();
+        _ = session.ApplyInspection(
+            session.BeginInspection(),
+            session.Guide,
+            ClaudeCodeSettingsState.NoStatusLine);
+        var clickGuide = session.Guide;
+        var clickStart = session.BeginInspection();
+        var watchStart = session.BeginInspection();
+        _ = session.ApplySample(
+            watchStart,
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, SettingsState: null));
+
+        var result = session.ApplyInspection(clickStart, clickGuide, ClaudeCodeSettingsState.NoStatusLine);
+
+        Assert.True(result.Accepted);
+        Assert.False(result.Changed);
+        Assert.Equal(ClaudeCodeSetupReinspectionOutcome.Proceed, result.Outcome);
+        Assert.True(result.Guide.IsConnected);
+        Assert.Equal(clickGuide.CopyText, result.Guide.CopyText);
+    }
+
+    [Fact]
+    public void OlderClickAfterNewerSampleContinuesWithShowUpdatedStateOutcome()
     {
         var session = CreateSession();
         var clickGuide = session.Guide;
@@ -39,32 +65,84 @@ public sealed class ClaudeCodeSetupSessionTests
             sampleStart,
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.Invalid));
 
-        var click = session.ApplyInspection(clickStart, clickGuide, ClaudeCodeSettingsState.Unreadable);
+        var result = session.ApplyInspection(clickStart, clickGuide, ClaudeCodeSettingsState.Unreadable);
 
-        Assert.False(click.Accepted);
+        Assert.True(result.Accepted);
+        Assert.False(result.Changed);
+        Assert.Equal(ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState, result.Outcome);
         Assert.Equal(ClaudeCodeSettingsState.Invalid, session.Guide.SettingsState);
     }
 
     [Fact]
-    public void ConnectedQueuedDuringAClickWinsAndClickDoesNotAct()
+    public void ReceivedSampleAfterAnOlderAppliedClickStillShowsConnected()
     {
         var session = CreateSession();
         var clickGuide = session.Guide;
+        var watchStart = session.BeginInspection();
         var clickStart = session.BeginInspection();
-        var connectedStart = session.BeginInspection();
-        _ = session.ApplySample(
-            connectedStart,
+        var click = session.ApplyInspection(
+            clickStart,
+            clickGuide,
+            ClaudeCodeSettingsState.NoStatusLine);
+
+        var sample = session.ApplySample(
+            watchStart,
             new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, SettingsState: null));
 
-        var click = session.ApplyInspection(clickStart, clickGuide, ClaudeCodeSettingsState.OldCommand);
-
-        Assert.False(click.Accepted);
+        Assert.True(click.Accepted);
+        Assert.True(sample.Accepted);
+        Assert.True(sample.Changed);
         Assert.True(session.Guide.IsConnected);
         Assert.Equal("Connected", session.Guide.ReceiptText);
+        Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
     }
 
     [Fact]
-    public void DoubleClickKeepsOnlyTheNewerClickResult()
+    public void ConflictSampleAfterAnOlderAppliedClickStillShowsConflict()
+    {
+        var session = CreateSession();
+        var clickGuide = session.Guide;
+        var watchStart = session.BeginInspection();
+        var clickStart = session.BeginInspection();
+        _ = session.ApplyInspection(
+            clickStart,
+            clickGuide,
+            ClaudeCodeSettingsState.NoStatusLine);
+
+        var sample = session.ApplySample(
+            watchStart,
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Conflict, ClaudeCodeSettingsState.OldCommand));
+
+        Assert.True(sample.Accepted);
+        Assert.True(sample.Changed);
+        Assert.Equal(PassiveReceiptStatus.Conflict, session.Guide.Receipt);
+        Assert.Equal("Two sessions disagree. Use one at a time.", session.Guide.ReceiptText);
+        Assert.Equal(ClaudeCodeSetupPillTone.Critical, session.Guide.PillTone);
+        Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
+    }
+
+    [Fact]
+    public void OlderWatchReceiptDoesNotReplaceANewerWatchReceipt()
+    {
+        var session = CreateSession();
+        var olderStart = session.BeginInspection();
+        var newerStart = session.BeginInspection();
+        _ = session.ApplySample(
+            newerStart,
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Conflict, ClaudeCodeSettingsState.NoStatusLine));
+
+        var older = session.ApplySample(
+            olderStart,
+            new ClaudeCodeSetupSample(PassiveReceiptStatus.Unavailable, ClaudeCodeSettingsState.OldCommand));
+
+        Assert.False(older.Accepted);
+        Assert.False(older.Changed);
+        Assert.Equal(PassiveReceiptStatus.Conflict, session.Guide.Receipt);
+        Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
+    }
+
+    [Fact]
+    public void DoubleClickKeepsTheNewerStateAndClassifiesAgainstTheNewerState()
     {
         var session = CreateSession();
         var clickGuide = session.Guide;
@@ -75,7 +153,9 @@ public sealed class ClaudeCodeSetupSessionTests
         var first = session.ApplyInspection(firstStart, clickGuide, ClaudeCodeSettingsState.Unreadable);
 
         Assert.True(second.Accepted);
-        Assert.False(first.Accepted);
+        Assert.True(first.Accepted);
+        Assert.False(first.Changed);
+        Assert.Equal(ClaudeCodeSetupReinspectionOutcome.TextChanged, first.Outcome);
         Assert.Equal(ClaudeCodeSettingsState.OldCommand, session.Guide.SettingsState);
     }
 

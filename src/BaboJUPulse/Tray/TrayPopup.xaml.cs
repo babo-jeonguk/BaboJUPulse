@@ -40,6 +40,8 @@ public partial class TrayPopup : Window
 
     public event EventHandler<AccountActionEventArgs>? RefreshQuotaRequested;
 
+    public event EventHandler<AccountActionEventArgs>? FinishSetupRequested;
+
     public event EventHandler<AccountActionEventArgs>? DisableAccountRequested;
 
     public event EventHandler<AccountActionEventArgs>? EnableAccountRequested;
@@ -165,6 +167,9 @@ public partial class TrayPopup : Window
 
     private void OnRefreshQuotaClick(object sender, RoutedEventArgs e) =>
         RaiseAccountAction(sender, RefreshQuotaRequested);
+
+    private void OnFinishSetupClick(object sender, RoutedEventArgs e) =>
+        RaiseAccountAction(sender, FinishSetupRequested);
 
     private void OnDisableAccountClick(object sender, RoutedEventArgs e) =>
         RaiseAccountAction(sender, DisableAccountRequested);

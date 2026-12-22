@@ -46,7 +46,9 @@ An explicit Copy or Open file inspects the file again off the UI thread first. I
 
 ### Reopening setup
 
-An enabled Claude Code **Account** that has never received data shows `Not connected` in the **Tray Popup** and offers `Finish setup`. It opens the same setup screen for that **Account** with the same command. It does not enroll the account again, refresh quota, change configuration, or change settings.
+An enabled Claude Code **Account** whose completed read returned `NotAvailable` with no retained observation shows `Not connected` in the **Tray Popup** and offers `Finish setup`. Before the first read, and for disabled, stale, conflict, context, binding, and other failure states, the existing row status and actions stay. A receipt without quota windows counts as received.
+
+`Finish setup` shares the Add account gate and opens the same window shell in a setup-only mode for the clicked **Account**, with the same command and GUIDs from its committed record. It skips provider selection, availability, and submission. It does not enroll again, generate an identifier, roll back, activate, refresh quota, change configuration, or change settings. If the record is gone or is no longer a Claude Code account, it opens nothing. On reopen, the shell heading names the task and shows the account alias instead of `Account added`. Done, Escape, the close button, and shutdown close it as in the Add flow and stop the watcher.
 
 ## Privacy contract
 

@@ -55,6 +55,7 @@ internal sealed class AccountUiController : IDisposable
 
         popup.AddAccountRequested += OnAddAccountRequested;
         popup.RefreshQuotaRequested += OnRefreshQuotaRequested;
+        popup.FinishSetupRequested += OnFinishSetupRequested;
         popup.DisableAccountRequested += OnDisableAccountRequested;
         popup.EnableAccountRequested += OnEnableAccountRequested;
         popup.RebindAccountRequested += OnRebindAccountRequested;
@@ -222,6 +223,14 @@ internal sealed class AccountUiController : IDisposable
         }
     }
 
+    private async void OnFinishSetupRequested(object? sender, AccountActionEventArgs e)
+    {
+        if (AccountFor(e) is { } account)
+        {
+            await _actions.FinishSetupAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+        }
+    }
+
     private AccountListItemViewModel? AccountFor(AccountActionEventArgs e) =>
         _viewModel.AccountList.Items.FirstOrDefault(item => item.AccountId == e.AccountId);
 }
@@ -282,6 +291,41 @@ internal sealed class AccountActionHost
                 _showAccountCollectionNotice,
                 _enrollmentFlow,
                 _attachDialogTheme,
+                cancellationToken).ConfigureAwait(true);
+        }
+        finally
+        {
+            _addAccountGate.Exit();
+        }
+    }
+
+    internal async Task FinishSetupAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
+    {
+        if (!_addAccountGate.TryEnter())
+        {
+            return;
+        }
+
+        try
+        {
+            if (_accountManager.GetConfiguration(accountId) is not { } configuration ||
+                !string.Equals(configuration.ProviderId, "claude-code", StringComparison.Ordinal))
+            {
+                _showMessage("This account is no longer available.");
+                return;
+            }
+
+            var setup = ClaudeCodeAccountEnrollmentRequests.CreateSetupPresentation(
+                accountId,
+                configuration);
+            var reopen = new ClaudeCodeSetupReopen(configuration.Alias, setup);
+            await AccountAddFlow.FinishClaudeCodeSetupAsync(
+                _accountManager,
+                _popup,
+                _showAccountCollectionNotice,
+                _enrollmentFlow,
+                _attachDialogTheme,
+                reopen,
                 cancellationToken).ConfigureAwait(true);
         }
         finally

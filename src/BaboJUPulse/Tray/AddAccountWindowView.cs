@@ -21,6 +21,7 @@ internal sealed class AddAccountWindowView
     private readonly AddAccountEditorHost _editorHost;
     private readonly AddAccountClaudeSetupView _setupView;
     private bool _initialFocusApplied;
+    private bool _setupOnly;
 
     internal AddAccountWindowView(
         AddAccountWindow window,
@@ -116,6 +117,40 @@ internal sealed class AddAccountWindowView
                 RenderClaudeSetup(state);
                 break;
         }
+    }
+
+    internal void RenderSetupOnly(ClaudeCodeSetupReopen reopen)
+    {
+        ArgumentNullException.ThrowIfNull(reopen);
+        _setupOnly = true;
+        EnrollmentShellPresenter.SetHeader(
+            _shell,
+            "Finish setup",
+            "Finish Claude Code setup",
+            "Close setup",
+            "Icon.Settings");
+        _shell.ClearError();
+        _body.LoadingTextBlock.Visibility = Visibility.Collapsed;
+        _selection.SetVisible(false);
+        _selection.SetEnabled(false);
+        _editorHost.SetVisible(false);
+        _editorHost.SetEnabled(false);
+        _editorHost.Unmount();
+        _editorHost.UpdateClaudeDetails();
+        var setup = reopen.Setup;
+        _setupView.Render(setup);
+        EnrollmentShellPresenter.SetStatus(
+            _shell,
+            setup.IsAvailable
+                ? string.IsNullOrWhiteSpace(reopen.Alias) ? "Finish setup" : reopen.Alias
+                : setup.UnavailableMessage,
+            setup.IsAvailable ? EnrollmentStatusTone.Ready : EnrollmentStatusTone.Pending);
+        EnrollmentShellPresenter.SetActions(
+            _shell,
+            cancelVisible: false,
+            confirmVisible: false,
+            doneVisible: true);
+        EnrollmentShellPresenter.SetDoneEnabled(_shell, true);
     }
 
     internal void ApplyInitialFocusIfNeeded()
@@ -314,7 +349,7 @@ internal sealed class AddAccountWindowView
 
     private FrameworkElement ResolveInitialFocus()
     {
-        if (_coordinator.State.Phase == AddAccountFlowPhase.ClaudeSetup)
+        if (_setupOnly || _coordinator.State.Phase == AddAccountFlowPhase.ClaudeSetup)
         {
             return _shell.DoneButton;
         }

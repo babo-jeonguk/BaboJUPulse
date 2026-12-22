@@ -8,6 +8,8 @@ namespace BaboJUPulse.Core.Presentation;
 /// </summary>
 internal static class QuotaPresentationPolicy
 {
+    private const string ClaudeCodeProviderId = "claude-code";
+
     internal static bool CanShowCurrentMeters(QuotaAccountState state, bool isEnabled)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -68,7 +70,7 @@ internal static class QuotaPresentationPolicy
         ArgumentNullException.ThrowIfNull(state);
 
         if (!isEnabled &&
-            state.Failure is null &&
+            (state.Failure is null || HasNeverConnectedClaudeCodeCapture(state)) &&
             state.Status is not (
                 QuotaRefreshStatus.BindingUnavailable or
                 QuotaRefreshStatus.ActivationDeferred or
@@ -90,6 +92,11 @@ internal static class QuotaPresentationPolicy
         if (state.IsStale)
         {
             return "Stale";
+        }
+
+        if (CanFinishSetup(state, isEnabled))
+        {
+            return "Not connected";
         }
 
         return state.Status switch
@@ -123,5 +130,23 @@ internal static class QuotaPresentationPolicy
         ArgumentNullException.ThrowIfNull(state);
         return state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture ||
             state.RequiresManualRefreshConfirmation;
+    }
+
+    internal static bool HasNeverConnectedClaudeCodeCapture(QuotaAccountState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return string.Equals(state.Account.ProviderId.Value, ClaudeCodeProviderId, StringComparison.Ordinal) &&
+            state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture &&
+            state.Observation is null &&
+            state.Failure is { Kind: QuotaFailureKind.NotAvailable } &&
+            !state.IsStale &&
+            !state.IsSuspended &&
+            state.Status is QuotaRefreshStatus.WaitingForData or QuotaRefreshStatus.Refreshing;
+    }
+
+    internal static bool CanFinishSetup(QuotaAccountState state, bool isEnabled)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        return isEnabled && HasNeverConnectedClaudeCodeCapture(state);
     }
 }

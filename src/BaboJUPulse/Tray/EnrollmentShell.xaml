@@ -253,7 +253,8 @@
                     Content="Done"
                     Visibility="Collapsed"
                     Click="OnDoneClick"
-                    AutomationProperties.Name="Done" />
+                    AutomationProperties.Name="Done"
+                    AutomationProperties.HelpText="Close setup. The Account stays added." />
           </StackPanel>
         </Grid>
       </Border>

@@ -11,14 +11,13 @@ Each BaboJUPulse Claude Code Account declares one existing configuration directo
 - Use a Windows-native Claude Code installation.
 - For each Account, create or choose a separate existing configuration directory and launch Claude Code with `CLAUDE_CONFIG_DIR` set to that directory. Sign in to the intended local context there. Do not create, copy, or edit credentials automatically.
 - Enroll the Claude Code account in the BaboJUPulse **Tray Popup**, select that existing configuration directory, and consent to the local capture setup. Additional Accounts must select a different existing directory. Reusing the same effective directory is rejected even through case, trailing separators, junctions, symbolic links, drive substitution, or supported short-name aliases.
-- After enrollment succeeds, the same Add account window shows `Finish Claude Code setup` with that Account's exact forwarding command template. Use Copy or select the read-only text manually; Copy stores only that template. The forwarding command must name that Account's generation and context.
-- Install only that Account's command in its own configuration directory's user `statusLine` settings, and keep your existing stdout if wrapping an existing status line. Do not place it in a project or managed status line that overrides another context. Missing setup metadata leaves Copy disabled with manual guidance; Done closes the setup without changing the enrolled Account.
+- After enrollment succeeds, the same Add account window shows `Finish Claude Code setup` with that Account's exact forwarding command template. Use Copy or select the read-only text manually; Copy stores only that template. The forwarding command must name that Account's generation and context. Missing setup metadata leaves Copy disabled with manual guidance; Done closes the setup without changing the enrolled Account.
 - Keep one active forwarding producer per local context. The first Claude Code session observed after enrollment is selected for local ordering. A new session, a second concurrent session, or `/clear` is a different producer. If it reports different values, BaboJUPulse shows the account as conflicted instead of choosing one session's cached value. Use one ordinary session at a time, or remove and re-enroll before switching sessions.
 - Stop old Claude Code sessions, remove and re-enroll the account, and install the new forwarding command before switching accounts, organizations, or configuration directories. A same-directory change is not detectable.
 - Only forward from the context you intend to monitor. Never forward a colleague's or another account's session into this enrollment.
 - An older Claude Code Account enrolled before configuration directories were supported has no declared context. It remains usable alone. Remove and re-enroll it before adding a second Claude Code Account; BaboJUPulse does not infer a default directory.
 
-## Install the helper
+## Get the helper
 
 Build or obtain `BaboJUPulse.ClaudeCode.StatusLine.exe` from the repository's self-contained Windows publish. Place it in a directory you control. The helper:
 
@@ -27,9 +26,36 @@ Build or obtain `BaboJUPulse.ClaudeCode.StatusLine.exe` from the repository's se
 - never stores the raw session ID, payload, path, prompt, transcript, or other private field;
 - writes no stdout and performs no network, credential, authentication, or inference operation.
 
+## Install it in your Claude Code user settings
+
+Open the Claude Code user settings for the configuration folder you selected for this Account (`CLAUDE_CONFIG_DIR`). Change only the user `statusLine` setting for that folder, not project or managed settings.
+
+The setup screen gives you a raw command string. Claude Code's user settings are JSON, so you add that command as a JSON string value. The raw command contains quotes around the helper path, and those quotes must be escaped as `\"` inside JSON. Copy gives you the command, not a JSON entry.
+
+Example only. Use the path and the two values from your own command. If you already have other settings, add the entry rather than replacing the file.
+
+Raw command:
+
+```text
+"C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe" --capture generation-1 --context context-1
+```
+
+The same value as a user `statusLine` setting:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "\"C:/Example/BaboJUPulse.ClaudeCode.StatusLine.exe\" --capture generation-1 --context context-1"
+  }
+}
+```
+
+Use forward slashes in the command string and keep the quotes around the helper path. Replace only the helper path with the full path to your `.exe`; leave the `--capture` and `--context` values from your Account unchanged.
+
 ### No existing status line
 
-Add one `statusLine` command in the user settings for the configuration directory you selected for this Account. Replace the placeholders with the helper path and the values shown after enrollment. Use forward slashes in the command string. Do not install this command in another context's settings.
+Add one `statusLine` command in the user settings for the configuration directory you selected for this Account. Replace `<forwarder-path>` in the example with the full path where you placed the helper, and replace `<generation>` and `<context>` with the two values from this Account's displayed command. Keep your other settings. Do not install this command in another context's settings.
 
 ```json
 {
@@ -40,9 +66,13 @@ Add one `statusLine` command in the user settings for the configuration director
 }
 ```
 
-### Existing status line: user-authored wrapper
+### Already have a status line: user-authored wrapper
 
-Claude Code has one effective `statusLine` object. BaboJUPulse does not compose, replace, or restore it. If you already use a status line, write your own wrapper that forwards the same stdin to both commands and preserves your existing stdout and options. This PowerShell-shaped example is illustrative, not a claim that every existing command can be wrapped unchanged:
+Claude Code has one effective `statusLine` object. BaboJUPulse does not compose, replace, or restore it. If you already use a status line, do not replace it with the helper alone.
+
+The status-line JSON arrives on stdin, and the command's stdout is what Claude Code renders as your status line. Write your own wrapper that reads that same status-line JSON input once, passes the same input to both the helper and your existing command, and keeps the existing command's stdout and options. Set `statusLine` to run the wrapper. The helper is silent and writes no stdout.
+
+This PowerShell-shaped example is illustrative, not a claim that every existing command can be wrapped unchanged or that one wrapper works for every shell:
 
 ```powershell
 $payload = [Console]::In.ReadToEnd()
@@ -52,28 +82,30 @@ $payload | & '<existing-status-line-script>'
 
 Point the Claude `statusLine` command at your wrapper. Verify that your existing status line still renders as before and that BaboJUPulse moves from waiting to a received state. Do not replace a project, user, or managed status line automatically.
 
-### PowerShell and Git Bash routing
+## Check that it is working and what the display means
 
-Claude Code documents that status-line commands run through Git Bash when it is installed, otherwise through PowerShell. The documentation states that `powershell -NoProfile -File <forward-slash-path>` works under either router, so a PowerShell wrapper is the conservative choice. Direct executable paths need forward slashes and careful quoting.
-
-Git Bash routing and backslash quoting were not verified on the maintainer host used for the passive-source research. Treat the direct-command form as untested until you confirm it in your own installation. A project or managed status line can override or suppress the command; BaboJUPulse then shows waiting or stale data rather than claiming a capture.
-
-### Multiple contexts
-
-Use one BaboJUPulse Account per configuration directory and one forwarding command per directory. Each command names a different capture generation. The app rejects a second enrollment that resolves to the same physical directory, including a junction, symbolic link, drive substitution, or supported short-name alias.
-
-A command that names generation A cannot write generation B's state; the marker mismatch is a silent no-op for the helper. Removing Account A deletes only A's named generation state and does not block on or modify B. A copied command placed in two directories, or a wrapper that sends the same stdin to several helpers, is not independent routing and can be mistaken for separate subscriptions. BaboJUPulse cannot detect that placement.
-
-## What the display means
+Use Claude Code normally with `CLAUDE_CONFIG_DIR` set to the same folder. In the BaboJUPulse **Tray Popup**, look at this Account.
 
 - **Waiting for status line data** means the account is enrolled but no valid snapshot has arrived. Run Claude Code normally with the forwarding command.
-- **Status line data received; backend source time is unknown** means values were accepted. The shown value time is the local receipt of that value content, not a provider sample time.
+- **Status line data received; backend source time is unknown** means values were accepted. The shown value time is the local receipt of that value content, not a provider sample time. It does not tell you when the provider measured the value.
 - **Stale** means the value-content age exceeded the starting 30-minute bound. The original value time is retained.
 - **Expired** on a window means its reported reset time has passed. The old percentage is not shown as current and is never replaced by zero.
 - **No subscription quota windows were reported** is a valid receipt, not an authentication failure and not zero.
 - **Conflicting passive values** means a different Claude Code session reported a different cached value than the selected session. BaboJUPulse keeps the selected value unavailable and does not advance its value-content time. It recovers only when the retained value is reported again, or after you remove and re-enroll. A quiet period does not clear the conflict, and a delayed writer cannot overwrite a later receipt.
 - **Does not match this unverified capture context** means the snapshot or marker is not from the enrolled generation. Remove and re-enroll; do not copy snapshots between accounts.
 - **Context unavailable** means the declared configuration directory is missing, cannot be resolved, or conflicts with another Account. The record and its capture generation are retained. Restore the directory, or remove the Account and enroll again with an existing context. This is Account-local and does not pause the rest of the collection.
+
+## PowerShell and Git Bash routing
+
+Claude Code documents that status-line commands run through Git Bash when it is installed, otherwise through PowerShell. The documentation states that `powershell -NoProfile -File <forward-slash-path>` works under either router, so a PowerShell wrapper is the conservative choice. Direct executable paths need forward slashes and careful quoting.
+
+Git Bash routing and backslash quoting were not verified on the maintainer host used for the passive-source research. Treat the direct-command form as untested until you confirm it in your own installation. A project or managed status line can override or suppress the command; BaboJUPulse then shows waiting or stale data rather than claiming a capture.
+
+## Multiple contexts
+
+Use one BaboJUPulse Account per configuration directory and one forwarding command per directory. Each command names a different capture generation. The app rejects a second enrollment that resolves to the same physical directory, including a junction, symbolic link, drive substitution, or supported short-name alias.
+
+A command that names generation A cannot write generation B's state; the marker mismatch is a silent no-op for the helper. Removing Account A deletes only A's named generation state and does not block on or modify B. A copied command placed in two directories, or a wrapper that sends the same stdin to several helpers, is not independent routing and can be mistaken for separate subscriptions. BaboJUPulse cannot detect that placement.
 
 ## Disable, remove, and switch
 
@@ -82,7 +114,7 @@ A command that names generation A cannot write generation B's state; the marker 
 - If enrollment or removal reports incomplete cleanup, retry removal before enrolling again. The configuration keeps the capture reference until owned cleanup succeeds, and a later enrollment cannot overwrite that reference. If the saved generation or marker is unreadable or does not match the named Account, removal reports incomplete cleanup instead of scanning the capture root or deleting unrelated state.
 - A configuration-save failure during enrollment does not create a capture marker, so it cannot leave an unreferenced capture directory behind.
 - Removing the account does **not** edit Claude settings. Remove the forwarding command from that context's own `statusLine` configuration and delete the helper file if you no longer need them.
-- To switch accounts or contexts, stop old sessions, remove the BaboJUPulse account, configure the new context, enroll again, and install the new forwarding command. Never reuse an old generation.
+- To switch accounts or contexts, stop old sessions, remove the BaboJUPulse account, remove its command from the old user settings, configure the new context, enroll again, and install the new forwarding command. Never reuse an old generation. A login change in the same folder can go undetected.
 
 ## Limits
 

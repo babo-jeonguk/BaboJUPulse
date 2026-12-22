@@ -1,6 +1,7 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.ClaudeCode;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -63,8 +64,8 @@ public sealed class ClaudeCodeSetupPresentationTests
             accountId,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["captureGeneration"] = "generation-1",
-                ["captureContext"] = "context-1",
+                [ClaudeCodeProviderComposition.CaptureGenerationKey] = "generation-1",
+                [ClaudeCodeProviderComposition.CaptureContextKey] = "context-1",
             });
 
         var setup = ClaudeCodeSetupPresentation.Create(configuration, accountId);
@@ -96,7 +97,7 @@ public sealed class ClaudeCodeSetupPresentationTests
                     accountId,
                     new Dictionary<string, string>(StringComparer.Ordinal)
                     {
-                        ["captureGeneration"] = "generation-1",
+                        [ClaudeCodeProviderComposition.CaptureGenerationKey] = "generation-1",
                     }),
                 accountId),
             ClaudeCodeSetupPresentation.Create(
@@ -104,7 +105,7 @@ public sealed class ClaudeCodeSetupPresentationTests
                     accountId,
                     new Dictionary<string, string>(StringComparer.Ordinal)
                     {
-                        ["captureContext"] = "context-1",
+                        [ClaudeCodeProviderComposition.CaptureContextKey] = "context-1",
                     }),
                 accountId),
             ClaudeCodeSetupPresentation.Create(CreateConfiguration(accountId, string.Empty, "context-1"), accountId),
@@ -145,9 +146,9 @@ public sealed class ClaudeCodeSetupPresentationTests
             accountId,
             new Dictionary<string, string>(StringComparer.Ordinal)
             {
-                ["captureGeneration"] = generation,
-                ["captureContext"] = context,
-                ["configDirectory"] = @"C:\Synthetic\ClaudeConfig",
+                [ClaudeCodeProviderComposition.CaptureGenerationKey] = generation,
+                [ClaudeCodeProviderComposition.CaptureContextKey] = context,
+                [ClaudeCodeProviderComposition.ConfigDirectoryKey] = @"C:\Synthetic\ClaudeConfig",
             });
 
     private static AccountConfiguration CreateConfiguration(

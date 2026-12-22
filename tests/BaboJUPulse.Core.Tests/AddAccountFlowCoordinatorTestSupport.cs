@@ -1,6 +1,7 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.ClaudeCode;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -455,9 +456,9 @@ internal sealed class InvocationScenario : IDisposable
                 AuthorizationKind = QuotaAuthorizationKind.LocalCapture,
                 ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal)
                 {
-                    ["captureGeneration"] = "generation-1",
-                    ["captureContext"] = "context-1",
-                    ["configDirectory"] = @"C:\Synthetic\ClaudeConfig",
+                    [ClaudeCodeProviderComposition.CaptureGenerationKey] = "generation-1",
+                    [ClaudeCodeProviderComposition.CaptureContextKey] = "context-1",
+                    [ClaudeCodeProviderComposition.ConfigDirectoryKey] = @"C:\Synthetic\ClaudeConfig",
                 },
             };
             var setup = ClaudeCodeSetupPresentation.Create(configuration, accountId);

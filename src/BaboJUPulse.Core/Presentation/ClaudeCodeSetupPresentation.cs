@@ -65,7 +65,7 @@ public sealed record ClaudeCodeSetupPresentation(
             Heading: SetupHeading,
             ContextNotice: UnverifiedNotice,
             CommandTemplate: $"{HelperPlaceholder} --capture {generation} --context {context}",
-            SettingsPath: TryReadSetting(configuration, "configDirectory", out var directory)
+            SettingsPath: TryReadSetting(configuration, "claudeConfigDir", out var directory)
                 ? $"{directory.TrimEnd('\\', '/')}\\{SettingsFileName}"
                 : SettingsFileName,
             UnavailableMessage: string.Empty,

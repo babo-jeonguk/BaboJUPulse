@@ -64,12 +64,18 @@
                  FontSize="16"
                  TextWrapping="Wrap"
                  Margin="0,0,0,6" />
+      <TextBlock x:Name="SetupIntroText"
+                 Text="{Binding Intro}"
+                 Style="{StaticResource EnrollmentDetailBody}"
+                 Foreground="{DynamicResource Brush.Text.Primary}"
+                 TextWrapping="Wrap"
+                 Visibility="{Binding IsAvailable, Converter={StaticResource BooleanToVisibilityConverter}}" />
       <TextBlock x:Name="SetupContextNoticeText"
                  Text="{Binding ContextNotice}"
                  Style="{StaticResource EnrollmentFieldHint}"
                  TextWrapping="Wrap"
                  Foreground="{DynamicResource Brush.Text.Secondary}"
-                 Margin="0,0,0,0" />
+                 Margin="0,6,0,0" />
       <TextBlock x:Name="SetupUnavailableText"
                  Text="{Binding UnavailableExplanation}"
                  Style="{StaticResource EnrollmentDetailBody}"
@@ -78,11 +84,6 @@
                  Margin="0,8,0,0" />
 
       <StackPanel x:Name="SetupAvailableBeforeCopy">
-        <TextBlock x:Name="SetupIntroText"
-                   Text="{Binding Intro}"
-                   Style="{StaticResource EnrollmentDetailBody}"
-                   Foreground="{DynamicResource Brush.Text.Primary}"
-                   TextWrapping="Wrap" />
         <TextBlock Text="1. Get the Windows helper"
                    Style="{StaticResource EnrollmentFieldLabel}"
                    TextWrapping="Wrap"

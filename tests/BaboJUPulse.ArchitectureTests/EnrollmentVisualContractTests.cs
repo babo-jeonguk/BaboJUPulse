@@ -1062,7 +1062,18 @@ public sealed class EnrollmentVisualContractTests
         XElement setupPanel,
         XElement commandTextBox)
     {
+        var intro = NamedElement(setup.Descendants(), "SetupIntroText");
+        var contextNotice = NamedElement(setup.Descendants(), "SetupContextNoticeText");
+        var unavailableText = NamedElement(setup.Descendants(), "SetupUnavailableText");
+        Assert.Equal(
+            "{Binding IsAvailable, Converter={StaticResource BooleanToVisibilityConverter}}",
+            intro.Attribute("Visibility")?.Value);
         var setupElements = setupPanel.Descendants().ToList();
+        var introIndex = setupElements.IndexOf(intro);
+        var contextNoticeIndex = setupElements.IndexOf(contextNotice);
+        var unavailableTextIndex = setupElements.IndexOf(unavailableText);
+        Assert.True(introIndex >= 0 && introIndex < contextNoticeIndex);
+        Assert.True(contextNoticeIndex < unavailableTextIndex);
         var commandLabelIndex = setupElements.FindIndex(element =>
             element.Attribute("Text")?.Value == "2. Copy this Account's command");
         var commandTextBoxIndex = setupElements.IndexOf(commandTextBox);

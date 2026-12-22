@@ -82,18 +82,6 @@ $payload | & '<existing-status-line-script>'
 
 Point the Claude `statusLine` command at your wrapper. Verify that your existing status line still renders as before and that BaboJUPulse moves from waiting to a received state. Do not replace a project, user, or managed status line automatically.
 
-### PowerShell and Git Bash routing
-
-Claude Code documents that status-line commands run through Git Bash when it is installed, otherwise through PowerShell. The documentation states that `powershell -NoProfile -File <forward-slash-path>` works under either router, so a PowerShell wrapper is the conservative choice. Direct executable paths need forward slashes and careful quoting.
-
-Git Bash routing and backslash quoting were not verified on the maintainer host used for the passive-source research. Treat the direct-command form as untested until you confirm it in your own installation. A project or managed status line can override or suppress the command; BaboJUPulse then shows waiting or stale data rather than claiming a capture.
-
-### Multiple contexts
-
-Use one BaboJUPulse Account per configuration directory and one forwarding command per directory. Each command names a different capture generation. The app rejects a second enrollment that resolves to the same physical directory, including a junction, symbolic link, drive substitution, or supported short-name alias.
-
-A command that names generation A cannot write generation B's state; the marker mismatch is a silent no-op for the helper. Removing Account A deletes only A's named generation state and does not block on or modify B. A copied command placed in two directories, or a wrapper that sends the same stdin to several helpers, is not independent routing and can be mistaken for separate subscriptions. BaboJUPulse cannot detect that placement.
-
 ## Check that it is working and what the display means
 
 Use Claude Code normally with `CLAUDE_CONFIG_DIR` set to the same folder. In the BaboJUPulse **Tray Popup**, look at this Account.
@@ -106,6 +94,18 @@ Use Claude Code normally with `CLAUDE_CONFIG_DIR` set to the same folder. In the
 - **Conflicting passive values** means a different Claude Code session reported a different cached value than the selected session. BaboJUPulse keeps the selected value unavailable and does not advance its value-content time. It recovers only when the retained value is reported again, or after you remove and re-enroll. A quiet period does not clear the conflict, and a delayed writer cannot overwrite a later receipt.
 - **Does not match this unverified capture context** means the snapshot or marker is not from the enrolled generation. Remove and re-enroll; do not copy snapshots between accounts.
 - **Context unavailable** means the declared configuration directory is missing, cannot be resolved, or conflicts with another Account. The record and its capture generation are retained. Restore the directory, or remove the Account and enroll again with an existing context. This is Account-local and does not pause the rest of the collection.
+
+## PowerShell and Git Bash routing
+
+Claude Code documents that status-line commands run through Git Bash when it is installed, otherwise through PowerShell. The documentation states that `powershell -NoProfile -File <forward-slash-path>` works under either router, so a PowerShell wrapper is the conservative choice. Direct executable paths need forward slashes and careful quoting.
+
+Git Bash routing and backslash quoting were not verified on the maintainer host used for the passive-source research. Treat the direct-command form as untested until you confirm it in your own installation. A project or managed status line can override or suppress the command; BaboJUPulse then shows waiting or stale data rather than claiming a capture.
+
+## Multiple contexts
+
+Use one BaboJUPulse Account per configuration directory and one forwarding command per directory. Each command names a different capture generation. The app rejects a second enrollment that resolves to the same physical directory, including a junction, symbolic link, drive substitution, or supported short-name alias.
+
+A command that names generation A cannot write generation B's state; the marker mismatch is a silent no-op for the helper. Removing Account A deletes only A's named generation state and does not block on or modify B. A copied command placed in two directories, or a wrapper that sends the same stdin to several helpers, is not independent routing and can be mistaken for separate subscriptions. BaboJUPulse cannot detect that placement.
 
 ## Disable, remove, and switch
 

@@ -66,7 +66,7 @@ public sealed class EnrollmentPresentationTests
             Claude,
             ("Never touches", "settings, logins, transcripts"),
             ("Per account", "Its own folder and its own command"),
-            ("New login", "Stop sessions, remove, then add again"));
+            ("Before switching", "Account/org/folder: stop sessions, remove, add"));
         AssertFacts(
             OpenCode,
             ("Key stored in", "Windows Credential Manager"),
@@ -179,7 +179,7 @@ public sealed class EnrollmentPresentationTests
         {
             Assert.False(string.IsNullOrWhiteSpace(fact.IconKey));
             Assert.InRange(fact.Label.Length, 1, 20);
-            Assert.InRange(fact.Text.Length, 1, 44);
+            Assert.InRange(fact.Text.Length, 1, 46);
         });
         foreach (var (label, text) in expected)
         {

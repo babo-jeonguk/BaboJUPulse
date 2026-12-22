@@ -89,7 +89,7 @@ public static class EnrollmentPresentation
                 new EnrollmentFact("EnrollmentIcon.CredentialManager", "Stores", "Alias, folder path, and a capture marker"),
                 new EnrollmentFact("EnrollmentIcon.NoLaunch", "Never touches", "Claude Code settings, logins, transcripts"),
                 new EnrollmentFact("EnrollmentIcon.Home", "Per account", "Its own folder and its own command"),
-                new EnrollmentFact("EnrollmentIcon.CloseSessions", "New login", "Stop sessions, remove, then add again"),
+                new EnrollmentFact("EnrollmentIcon.CloseSessions", "Before switching", "Account/org/folder: stop sessions, remove, add"),
             ],
             consent: "I consent to create a local capture marker and read quota from the helper I install.");
 

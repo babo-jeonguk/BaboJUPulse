@@ -35,7 +35,7 @@ The setup screen builds the text for you. Choose the helper executable, say whet
 - **None yet** copies a `statusLine` entry with the helper path and JSON escaping filled in. Paste it inside the outer braces of the `settings.json` shown on the screen, and add a comma if other settings follow it.
 - **Already have one** copies only the command, to run from your own wrapper as described below.
 
-Copy stays disabled until you choose the helper. The helper path must be on a local drive and must not contain `$`, a backtick, or curly double quotes, because the status line shell interprets them.
+Copy stays disabled until you choose the helper. The helper path must start with a drive letter, not `\\server\share`; a mapped network drive is accepted. It must not contain `$`, a backtick, or curly double quotes, because the status line shell interprets them.
 
 Example only. Use the path and the two values from your own command. If you already have other settings, add the entry rather than replacing the file.
 

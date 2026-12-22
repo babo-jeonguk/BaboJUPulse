@@ -93,17 +93,17 @@ public sealed record ClaudeCodeSetupGuide
 
     /// <summary>
     /// Returns the guide with the helper chosen, or null when the path is not the helper on
-    /// a local drive or cannot be quoted safely in the status line shell.
+    /// a drive-letter path or cannot be quoted safely in the status line shell.
     /// </summary>
     public ClaudeCodeSetupGuide? SelectHelper(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
         var normalized = path.Replace('\\', '/');
-        var isLocalDrivePath = normalized.Length > 3 &&
+        var isDriveLetterPath = normalized.Length > 3 &&
             char.IsAsciiLetter(normalized[0]) &&
             normalized[1] == ':' &&
             normalized[2] == '/';
-        if (!isLocalDrivePath ||
+        if (!isDriveLetterPath ||
             normalized.AsSpan().ContainsAny(UnsafePathCharacters) ||
             !normalized.EndsWith($"/{HelperFileName}", StringComparison.OrdinalIgnoreCase))
         {

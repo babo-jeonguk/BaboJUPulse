@@ -14,7 +14,7 @@ namespace BaboJUPulse.Tray;
 internal sealed class AddAccountClaudeSetupView
 {
     private const string HelperRejectedMessage =
-        "Choose " + ClaudeCodeSetupGuide.HelperFileName + " in a local folder without $, `, or curly double quotes in its path.";
+        "Choose " + ClaudeCodeSetupGuide.HelperFileName + " from a drive-letter path without $, `, or curly double quotes.";
 
     private readonly AddAccountBody _body;
     private ClaudeCodeSetupGuide? _guide;

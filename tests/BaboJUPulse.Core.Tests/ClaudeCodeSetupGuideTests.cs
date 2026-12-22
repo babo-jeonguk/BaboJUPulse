@@ -40,6 +40,7 @@ public sealed class ClaudeCodeSetupGuideTests
     [InlineData(@"D:\도구\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'D:/도구/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
     [InlineData(@"c:\It's\babojupulse.claudecode.statusline.EXE", "powershell -NoProfile -Command \"& 'c:/It''s/babojupulse.claudecode.statusline.EXE' --capture generation-1 --context context-1\"")]
     [InlineData("C:\\It\u2019s\\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'C:/It\u2019\u2019s/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
+    [InlineData(@"Z:\Mapped\BaboJUPulse.ClaudeCode.StatusLine.exe", "Z:/Mapped/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1")]
     public void CommandInvokesTheChosenHelperInEitherShell(string path, string expectedCommand)
     {
         var guide = SelectHelper(CreateGuide(), path);

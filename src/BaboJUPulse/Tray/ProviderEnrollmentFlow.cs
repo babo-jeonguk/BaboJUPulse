@@ -18,6 +18,7 @@ internal sealed class ProviderEnrollmentFlow
 {
     private readonly AccountManager _accountManager;
     private readonly Window _owner;
+    private readonly PulsePromptHost _promptHost;
     private readonly Func<Func<Task<AccountOperationResult>>, Task> _runOperation;
     private readonly Action<string> _showMessage;
     private readonly Action<Window> _attachDialogTheme;
@@ -26,18 +27,21 @@ internal sealed class ProviderEnrollmentFlow
     internal ProviderEnrollmentFlow(
         AccountManager accountManager,
         Window owner,
+        PulsePromptHost promptHost,
         Func<Func<Task<AccountOperationResult>>, Task> runOperation,
         Action<string> showMessage,
         Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(promptHost);
         ArgumentNullException.ThrowIfNull(runOperation);
         ArgumentNullException.ThrowIfNull(showMessage);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _accountManager = accountManager;
         _owner = owner;
+        _promptHost = promptHost;
         _runOperation = runOperation;
         _showMessage = showMessage;
         _attachDialogTheme = attachDialogTheme;
@@ -89,7 +93,12 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        if (!EnrollmentDialogMessages.ConfirmReplaceKey(_owner))
+        if (!EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner))
+        {
+            return;
+        }
+
+        if (cancellationToken.IsCancellationRequested)
         {
             return;
         }

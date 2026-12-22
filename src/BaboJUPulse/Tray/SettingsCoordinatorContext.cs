@@ -16,4 +16,16 @@ internal sealed record SettingsCoordinatorContext(
     string? CurrentExecutableFailureMessage,
     Action<NotificationPreferences> NotificationPreferencesApplied,
     Action<string> ShowMessage,
-    Action<Window> AttachDialogTheme);
+    Action<Window> AttachDialogTheme,
+    PulsePromptHost PromptHost)
+{
+    internal bool ConfirmStartupChange(
+        SettingsDialog? dialog,
+        TrayPopup popup,
+        StartupConfirmationRequest request) =>
+        StartupConfirmationPrompt.Confirm(
+            PromptHost,
+            dialog,
+            popup,
+            request);
+}

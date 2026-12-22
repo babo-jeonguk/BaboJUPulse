@@ -30,6 +30,48 @@ internal static class AccountUiControllerFactory
         out bool alreadyRunning)
     {
         alreadyRunning = false;
+        try
+        {
+            var controller = CreateController(
+                timeProvider,
+                publish,
+                notificationPreferencesApplied,
+                attachDialogTheme,
+                popup,
+                viewModel,
+                dispatcher,
+                out var creationFailure);
+            failureMessage = creationFailure;
+            return controller;
+        }
+        catch (AccountCollectionContentionException exception)
+        {
+            alreadyRunning = true;
+            failureMessage = exception.Message;
+            return null;
+        }
+        catch (AccountCollectionAccessException exception)
+        {
+            failureMessage = exception.Message;
+            return null;
+        }
+        catch (Exception exception) when (IsExpectedStartupFailure(exception))
+        {
+            failureMessage = "Quota monitoring is unavailable on this system.";
+            return null;
+        }
+    }
+
+    private static AccountUiController CreateController(
+        TimeProvider timeProvider,
+        Action<QuotaAccountId, QuotaAccountState?, bool> publish,
+        Action<NotificationPreferences> notificationPreferencesApplied,
+        Action<Window> attachDialogTheme,
+        TrayPopup popup,
+        TrayPopupViewModel viewModel,
+        Dispatcher dispatcher,
+        out string failureMessage)
+    {
         AccountCollectionOwner? ownership = null;
         AccountManager? accountManager = null;
         TraySecondarySettingsHost? secondarySettings = null;
@@ -63,22 +105,6 @@ internal static class AccountUiControllerFactory
             secondarySettings = null;
             failureMessage = string.Empty;
             return controller;
-        }
-        catch (AccountCollectionContentionException exception)
-        {
-            alreadyRunning = true;
-            failureMessage = exception.Message;
-            return null;
-        }
-        catch (AccountCollectionAccessException exception)
-        {
-            failureMessage = exception.Message;
-            return null;
-        }
-        catch (Exception exception) when (IsExpectedStartupFailure(exception))
-        {
-            failureMessage = "Quota monitoring is unavailable on this system.";
-            return null;
         }
         finally
         {

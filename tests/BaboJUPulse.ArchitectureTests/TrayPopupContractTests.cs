@@ -201,10 +201,16 @@ public sealed class TrayPopupContractTests
             .Single(element => element.Attribute("Text")?.Value == "{Binding AccountCollectionNoticeText}");
         var actionNotice = document.Descendants()
             .Single(element => element.Attribute("Text")?.Value == "{Binding Quota.NoticeText}");
+        var feedbackNotices = document.Descendants()
+            .Single(element => element.Attribute("ItemsSource")?.Value == "{Binding FeedbackNotices}");
 
         Assert.DoesNotContain(preferencesNotice, accountList.Descendants());
         Assert.DoesNotContain(collectionNotice, accountList.Descendants());
         Assert.DoesNotContain(actionNotice, accountList.Descendants());
+        Assert.DoesNotContain(feedbackNotices, accountList.Descendants());
+        Assert.Contains(
+            feedbackNotices.Ancestors(),
+            ancestor => ancestor.Name.LocalName == "ScrollViewer");
 
         var collectionNoticeContainer = collectionNotice.Ancestors()
             .First(ancestor => ancestor.Name.LocalName == "Border");
@@ -218,12 +224,74 @@ public sealed class TrayPopupContractTests
             "Quota.HasNotice",
             actionNoticeContainer.Attribute("Visibility")?.Value,
             StringComparison.Ordinal);
+        Assert.Contains(
+            "HasFeedbackNotices",
+            feedbackNotices.Attribute("Visibility")?.Value,
+            StringComparison.Ordinal);
 
         var accountTemplate = accountList.Descendants()
             .First(element => element.Name.LocalName == "DataTemplate");
         Assert.DoesNotContain(
-            new[] { preferencesNotice, collectionNotice, actionNotice },
+            new[] { preferencesNotice, collectionNotice, actionNotice, feedbackNotices },
             notice => accountTemplate.Descendants().Contains(notice));
+    }
+
+    [Fact]
+    public void FeedbackNoticesExposeSeverityIconsAccessibleLabelsDismissAndWrapping()
+    {
+        var document = LoadXaml();
+        var list = document.Descendants()
+            .Single(element => element.Attribute("ItemsSource")?.Value == "{Binding FeedbackNotices}");
+        Assert.Equal("ItemsControl", list.Name.LocalName);
+        Assert.Equal("Account operation notices", list.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal("Stretch", list.Attribute("HorizontalContentAlignment")?.Value);
+        Assert.Contains(
+            list.Ancestors(),
+            ancestor => ancestor.Name.LocalName == "ScrollViewer");
+        Assert.Single(
+            document.Descendants(),
+            element => element.Name.LocalName == "ScrollViewer");
+
+        var template = list.Descendants().Single(element => element.Name.LocalName == "DataTemplate");
+        var root = template.Elements().Single();
+        Assert.Equal("Border", root.Name.LocalName);
+        Assert.Equal("{Binding AccessibleName}", root.Attribute("AutomationProperties.Name")?.Value);
+        var templateText = template.ToString();
+        foreach (var expected in new[]
+                 {
+                     "{Binding Severity}",
+                     "Value=\"Warning\"",
+                     "{StaticResource Icon.Info}",
+                     "{StaticResource Icon.Warning}",
+                     "{DynamicResource Brush.Text.Accent}",
+                     "{DynamicResource Brush.Status.Caution.Foreground}",
+                     "{DynamicResource Brush.Status.Caution.Background}",
+                     "{DynamicResource Brush.Status.Caution.Fill}",
+                     "{Binding SeverityLabel}",
+                     "{Binding Message}",
+                     "TextWrapping=\"Wrap\"",
+                 })
+        {
+            Assert.Contains(expected, templateText, StringComparison.Ordinal);
+        }
+
+        var dismiss = template.Descendants()
+            .Single(element =>
+                element.Name.LocalName == "Button"
+                && element.Attribute("Click")?.Value == "OnDismissFeedbackNoticeClick");
+        Assert.Equal("{Binding DismissAccessibleName}", dismiss.Attribute("AutomationProperties.Name")?.Value);
+        Assert.Equal("{Binding Message}", dismiss.Attribute("Tag")?.Value);
+        Assert.Equal("Dismiss notice", dismiss.Attribute("ToolTip")?.Value);
+        Assert.Equal("Dismiss this notice.", dismiss.Attribute("AutomationProperties.HelpText")?.Value);
+        Assert.Contains(
+            dismiss.Descendants(),
+            element => element.Name.LocalName == "Path"
+                && element.Attribute("Data")?.Value == "{StaticResource Icon.Close}");
+
+        var code = TrackedFiles.ReadText(CodePath);
+        var handler = MethodBody(Compact(code), "OnDismissFeedbackNoticeClick");
+        Assert.Contains("if(senderisFrameworkElement{Tag:stringmessage})", handler, StringComparison.Ordinal);
+        Assert.Contains("_viewModel?.DismissFeedbackNotice(message);", handler, StringComparison.Ordinal);
     }
 
     [Fact]

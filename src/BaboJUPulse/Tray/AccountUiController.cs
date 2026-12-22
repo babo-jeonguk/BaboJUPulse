@@ -18,6 +18,7 @@ internal sealed class AccountUiController : IDisposable
     private readonly TraySecondarySettingsHost _secondarySettings;
     private readonly TrayPopupViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
+    private readonly PulsePromptHost _promptHost;
     private readonly AccountActionHost _actions;
     private readonly CancellationTokenSource _lifetime = new();
     private readonly object _lifetimeGate = new();
@@ -43,9 +44,11 @@ internal sealed class AccountUiController : IDisposable
         _secondarySettings = secondarySettings;
         _viewModel = viewModel;
         _dispatcher = dispatcher;
+        _promptHost = secondarySettings.PromptHost;
         _actions = new AccountActionHost(
             accountManager,
             popup,
+            _promptHost,
             attachDialogTheme,
             ShowMessage,
             ShowAccountCollectionNotice);
@@ -81,6 +84,7 @@ internal sealed class AccountUiController : IDisposable
 
     internal async Task<bool> StopAsync()
     {
+        _promptHost.Stop();
         var secondarySettings = _secondarySettings.StopAsync();
         var accounts = _accountManager.StopAsync();
         var secondarySettingsTimedOut = await secondarySettings.ConfigureAwait(false);
@@ -113,6 +117,7 @@ internal sealed class AccountUiController : IDisposable
 
     public void Dispose()
     {
+        _promptHost.Stop();
         lock (_lifetimeGate)
         {
             if (!_lifetimeDisposed)
@@ -231,6 +236,7 @@ internal sealed class AccountActionHost
     private readonly ProviderEnrollmentFlow _enrollmentFlow;
     private readonly AccountOperationFeedback _feedback;
     private readonly TrayPopup _popup;
+    private readonly PulsePromptHost _promptHost;
     private readonly Action<string> _showMessage;
     private readonly Action<string> _showAccountCollectionNotice;
     private readonly Action<Window> _attachDialogTheme;
@@ -239,19 +245,23 @@ internal sealed class AccountActionHost
     internal AccountActionHost(
         AccountManager accountManager,
         TrayPopup popup,
+        PulsePromptHost promptHost,
         Action<Window> attachDialogTheme,
         Action<string> showMessage,
         Action<string> showAccountCollectionNotice)
     {
+        ArgumentNullException.ThrowIfNull(promptHost);
         _accountManager = accountManager;
         _popup = popup;
+        _promptHost = promptHost;
         _attachDialogTheme = attachDialogTheme;
         _showMessage = showMessage;
         _showAccountCollectionNotice = showAccountCollectionNotice;
-        _feedback = new AccountOperationFeedback(popup);
+        _feedback = new AccountOperationFeedback(popup, promptHost);
         _enrollmentFlow = new ProviderEnrollmentFlow(
             accountManager,
             popup,
+            promptHost,
             _feedback.RunAsync,
             showMessage,
             attachDialogTheme);
@@ -326,7 +336,12 @@ internal sealed class AccountActionHost
 
     internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
     {
-        if (!AccountRemovalPrompt.Confirm(_popup))
+        if (!AccountRemovalPrompt.Confirm(_promptHost, _popup))
+        {
+            return;
+        }
+
+        if (cancellationToken.IsCancellationRequested)
         {
             return;
         }

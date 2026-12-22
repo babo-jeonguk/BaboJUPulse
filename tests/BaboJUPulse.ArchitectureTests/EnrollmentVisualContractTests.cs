@@ -622,7 +622,8 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("_addSubmission.SubmitAsync(providerId, editor, cancellationToken)", flow, StringComparison.Ordinal);
         Assert.Contains("new CodexAccountDialog", flow, StringComparison.Ordinal);
         Assert.Contains("CodexAccountEnrollmentRequests.FromConfiguration(configuration)", flow, StringComparison.Ordinal);
-        Assert.Contains("EnrollmentDialogMessages.ConfirmReplaceKey(_owner)", flow, StringComparison.Ordinal);
+        Assert.Contains("EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner)", flow, StringComparison.Ordinal);
+        Assert.Contains("_promptHost = promptHost;", flow, StringComparison.Ordinal);
         Assert.Contains("_accountManager.RemoveAsync(accountId, cancellationToken)", flow, StringComparison.Ordinal);
         Assert.Contains("if (!removed.IsSuccess)", flow, StringComparison.Ordinal);
         Assert.Contains("new OpenCodeGoAccountDialog", flow, StringComparison.Ordinal);
@@ -638,6 +639,7 @@ public sealed class EnrollmentVisualContractTests
         var messages = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDialogMessages.cs");
         Assert.Contains("Replace this key? BaboJUPulse removes the current account", messages, StringComparison.Ordinal);
         Assert.Contains("BaboJUPulse never performs that action.", messages, StringComparison.Ordinal);
+        Assert.DoesNotContain("MessageBox", messages, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowAntigravityEnrollment", messages, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowClaudeCodeInstallation", messages, StringComparison.Ordinal);
 

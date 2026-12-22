@@ -185,6 +185,14 @@ public partial class TrayPopup : Window
     private void OnRemoveAccountClick(object sender, RoutedEventArgs e) =>
         RaiseAccountAction(sender, RemoveAccountRequested);
 
+    private void OnDismissFeedbackNoticeClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string message })
+        {
+            _viewModel?.DismissFeedbackNotice(message);
+        }
+    }
+
     private void RaiseAccountAction(object sender, EventHandler<AccountActionEventArgs>? handler)
     {
         if (sender is FrameworkElement { Tag: AccountListItemViewModel row })

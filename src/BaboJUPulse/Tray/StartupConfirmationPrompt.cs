@@ -6,10 +6,12 @@ namespace BaboJUPulse.Tray;
 internal static class StartupConfirmationPrompt
 {
     internal static bool Confirm(
+        PulsePromptHost promptHost,
         SettingsDialog? dialog,
         TrayPopup popup,
         StartupConfirmationRequest request)
     {
+        ArgumentNullException.ThrowIfNull(promptHost);
         ArgumentNullException.ThrowIfNull(popup);
         Window owner = popup;
         if (dialog is not null)
@@ -17,12 +19,13 @@ internal static class StartupConfirmationPrompt
             owner = dialog;
         }
 
-        return MessageBox.Show(
+        return promptHost.Confirm(
             owner,
-            StartupConfirmationMessages.For(request),
-            "BaboJUPulse",
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Question,
-            MessageBoxResult.No) == MessageBoxResult.Yes;
+            new PulsePromptMessage(
+                "Startup registration",
+                StartupConfirmationMessages.For(request),
+                PulsePromptTone.Caution),
+            "Yes",
+            "No");
     }
 }

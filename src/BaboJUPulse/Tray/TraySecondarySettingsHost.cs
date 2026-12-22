@@ -17,8 +17,10 @@ internal sealed class TraySecondarySettingsHost : IDisposable
     private readonly TrayPopup _popup;
     private readonly SettingsSessionOwnership _sessions;
     private readonly SettingsCoordinator _coordinator;
+    private readonly PulsePromptHost _promptHost;
     private readonly object _stopGate = new();
     private Task<bool>? _stopTask;
+    private volatile bool _stopping;
     private bool _disposed;
 
     internal TraySecondarySettingsHost(
@@ -38,6 +40,7 @@ internal sealed class TraySecondarySettingsHost : IDisposable
 
         _popup = popup;
         _sessions = new SettingsSessionOwnership();
+        _promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);
         var context = new SettingsCoordinatorContext(
             popup,
             viewModel,
@@ -48,7 +51,8 @@ internal sealed class TraySecondarySettingsHost : IDisposable
             _sessions.CurrentExecutableFailureMessage,
             notificationPreferencesApplied,
             showMessage,
-            attachDialogTheme);
+            attachDialogTheme,
+            _promptHost);
         try
         {
             _coordinator = new SettingsCoordinator(context);
@@ -62,17 +66,32 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         popup.SettingsRequested += OnSettingsRequested;
     }
 
+    private PulsePromptHost CreatePromptHost(
+        TrayPopup popup,
+        TrayPopupViewModel viewModel,
+        Action<Window> attachDialogTheme) =>
+        new(
+            popup.Dispatcher,
+            attachDialogTheme,
+            () => _stopping,
+            (message, severity) => _ = popup.Dispatcher.InvokeAsync(
+                () => viewModel.ShowFeedbackNotice(message, severity)));
+
     internal Task LoadAsync(CancellationToken cancellationToken) =>
         _coordinator.LoadAsync(cancellationToken);
 
     internal Task<bool> StopAsync()
     {
+        _stopping = true;
+        _promptHost.Stop();
         lock (_stopGate)
         {
             _stopTask ??= StopCoreAsync();
             return _stopTask;
         }
     }
+
+    internal PulsePromptHost PromptHost => _promptHost;
 
     internal Task Completion => Task.WhenAll(
         _sessions.Completion,
@@ -86,6 +105,8 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         }
 
         _disposed = true;
+        _stopping = true;
+        _promptHost.Stop();
         Unsubscribe();
         _sessions.StopAdmission();
         _coordinator.Dispose();

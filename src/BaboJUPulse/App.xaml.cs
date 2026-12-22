@@ -27,6 +27,7 @@ public partial class App : System.Windows.Application, IDisposable
     private AccountUiController? _accountUiController;
     private Task<bool>? _shutdownTask;
     private volatile bool _isShuttingDown;
+    private bool _themeInitialized;
     private bool _disposed;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -96,6 +97,7 @@ public partial class App : System.Windows.Application, IDisposable
     private void Start()
     {
         _themeRuntime.Initialize();
+        _themeInitialized = true;
 
         var viewModel = new TrayPopupViewModel(_timeProvider, FreshnessExpiry, GpuFreshnessExpiry);
         _viewModel = viewModel;
@@ -258,10 +260,16 @@ public partial class App : System.Windows.Application, IDisposable
         return quotaTimedOut || metricsTimedOut;
     }
 
-    private void FailStartup()
+    internal bool ThemeInitialized => _themeInitialized;
+
+    internal bool IsShuttingDown => _isShuttingDown;
+
+    internal void ShutdownAfterStartupFailure()
     {
-        DisposeTheme();
-        AppStartup.ShowStartupFailure();
+        _isShuttingDown = true;
         Shutdown(1);
     }
+
+    private void FailStartup() =>
+        AppStartup.HandleStartupFailure(this, _themeRuntime);
 }

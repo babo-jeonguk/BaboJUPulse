@@ -171,49 +171,116 @@ internal static class SettingsContractSyntax
 
 internal static class PromptContractSyntax
 {
-    internal static void AssertPromptDecisionMatchesMessageBoxCall(string promptSource)
+    internal static void AssertStartupConfirmationUsesSharedPrompt(
+        string promptSource,
+        string contextSource,
+        string runCoordinatorSource,
+        string startupApplySource)
     {
-        AssertPromptButtonAndDefault(promptSource);
-        AssertPromptReturnComparesToYes(promptSource);
+        AssertStartupPromptSource(promptSource);
+        AssertStartupPromptContext(contextSource);
+        AssertStartupPromptRunCoordinator(runCoordinatorSource);
+        AssertStartupPromptApplyGate(startupApplySource);
     }
 
-    private static void AssertPromptButtonAndDefault(string promptSource)
+    private static void AssertStartupPromptSource(string promptSource)
     {
-        var showInvocation = FindShowInvocation(promptSource);
-        var arguments = showInvocation.ArgumentList.Arguments;
-        Assert.Equal(6, arguments.Count);
-        Assert.Equal("MessageBoxButton.YesNo", SettingsContractSyntax.Compact(arguments[3].Expression));
-        Assert.Equal("MessageBoxResult.No", SettingsContractSyntax.Compact(arguments[5].Expression));
-    }
-
-    private static void AssertPromptReturnComparesToYes(string promptSource)
-    {
-        var showInvocation = FindShowInvocation(promptSource);
+        AssertNoRawMessageBox(promptSource);
         var confirm = SettingsContractSyntax.FindMethod(
             CSharpSyntaxTree.ParseText(promptSource).GetRoot(),
             "Confirm");
-        var returnStatement = Assert.Single(
-            confirm.DescendantNodes().OfType<ReturnStatementSyntax>());
-        var comparison = Assert.IsType<BinaryExpressionSyntax>(returnStatement.Expression);
-        Assert.True(comparison.IsKind(SyntaxKind.EqualsExpression));
-        var matchesShow = comparison.Left.Span == showInvocation.Span ||
-            comparison.Right.Span == showInvocation.Span;
-        var yesOperand = comparison.Left.Span == showInvocation.Span
-            ? comparison.Right
-            : comparison.Left;
-        Assert.True(matchesShow);
-        Assert.Equal("MessageBoxResult.Yes", SettingsContractSyntax.Compact(yesOperand));
+        AssertStartupPromptSignature(confirm);
+        AssertStartupPromptCall(confirm);
     }
 
-    private static InvocationExpressionSyntax FindShowInvocation(string promptSource)
+    private static void AssertStartupPromptSignature(MethodDeclarationSyntax confirm)
     {
-        var confirm = SettingsContractSyntax.FindMethod(
-            CSharpSyntaxTree.ParseText(promptSource).GetRoot(),
-            "Confirm");
-        return confirm.DescendantNodes()
+        var parameters = confirm.ParameterList.Parameters;
+        Assert.Equal(4, parameters.Count);
+        Assert.Equal("PulsePromptHost", SettingsContractSyntax.Compact(parameters[0].Type));
+        Assert.Equal("SettingsDialog?", SettingsContractSyntax.Compact(parameters[1].Type));
+        Assert.Equal("TrayPopup", SettingsContractSyntax.Compact(parameters[2].Type));
+        Assert.Equal("StartupConfirmationRequest", SettingsContractSyntax.Compact(parameters[3].Type));
+    }
+
+    private static void AssertStartupPromptCall(MethodDeclarationSyntax confirm)
+    {
+        var confirmBody = confirm.Body?.ToString() ?? string.Empty;
+        AssertOrdered(confirmBody, "Window owner = popup;", "if (dialog is not null)");
+        AssertOrdered(confirmBody, "if (dialog is not null)", "owner = dialog;");
+        Assert.Contains(
+            "StartupConfirmationMessages.For(request)",
+            confirmBody,
+            StringComparison.Ordinal);
+        Assert.Contains("PulsePromptTone.Caution", confirmBody, StringComparison.Ordinal);
+        var hostConfirm = confirm.DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
             .Single(invocation =>
-                SettingsContractSyntax.Compact(invocation.Expression) == "MessageBox.Show");
+                SettingsContractSyntax.Compact(invocation.Expression) == "promptHost.Confirm");
+        var arguments = hostConfirm.ArgumentList.Arguments;
+        Assert.Equal(4, arguments.Count);
+        Assert.Equal("owner", SettingsContractSyntax.Compact(arguments[0].Expression));
+        Assert.Contains(
+            "StartupConfirmationMessages.For(request)",
+            SettingsContractSyntax.Compact(arguments[1].Expression),
+            StringComparison.Ordinal);
+        Assert.Equal("\"Yes\"", SettingsContractSyntax.Compact(arguments[2].Expression));
+        Assert.Equal("\"No\"", SettingsContractSyntax.Compact(arguments[3].Expression));
+    }
+
+    private static void AssertStartupPromptContext(string contextSource)
+    {
+        AssertNoRawMessageBox(contextSource);
+        var contextRoot = CSharpSyntaxTree.ParseText(contextSource).GetRoot();
+        var contextConfirm = SettingsContractSyntax.FindMethod(
+            contextRoot,
+            "ConfirmStartupChange");
+        var contextInvocation = contextConfirm.DescendantNodes()
+            .OfType<InvocationExpressionSyntax>()
+            .Single(invocation =>
+                SettingsContractSyntax.Compact(invocation.Expression) == "StartupConfirmationPrompt.Confirm");
+        var contextArguments = contextInvocation.ArgumentList.Arguments;
+        Assert.Equal(4, contextArguments.Count);
+        Assert.Equal("PromptHost", SettingsContractSyntax.Compact(contextArguments[0].Expression));
+        Assert.Equal("dialog", SettingsContractSyntax.Compact(contextArguments[1].Expression));
+        Assert.Equal("popup", SettingsContractSyntax.Compact(contextArguments[2].Expression));
+        Assert.Equal("request", SettingsContractSyntax.Compact(contextArguments[3].Expression));
+    }
+
+    private static void AssertStartupPromptRunCoordinator(string runCoordinatorSource)
+    {
+        AssertNoRawMessageBox(runCoordinatorSource);
+        var runConfirm = SettingsContractSyntax.FindMethod(
+            CSharpSyntaxTree.ParseText(runCoordinatorSource).GetRoot(),
+            "ConfirmStartupChange");
+        var runBody = runConfirm.Body?.ToString() ?? string.Empty;
+        AssertOrdered(
+            runBody,
+            "var confirmed = _context.ConfirmStartupChange(dialog, _popup, request);",
+            "return confirmed && !_workGate.IsStopping;");
+    }
+
+    private static void AssertStartupPromptApplyGate(string startupApplySource)
+    {
+        var applyConfirm = SettingsContractSyntax.FindMethod(
+            CSharpSyntaxTree.ParseText(startupApplySource).GetRoot(),
+            "Confirm");
+        var applyBody = applyConfirm.Body?.ToString() ?? string.Empty;
+        AssertOrdered(
+            applyBody,
+            "if (plan?.ConfirmationRequest is not { } confirmationRequest)",
+            "return _confirm(confirmationRequest);");
+    }
+
+    private static void AssertNoRawMessageBox(string source) =>
+        Assert.DoesNotContain("MessageBox", source, StringComparison.Ordinal);
+
+    private static void AssertOrdered(string scope, string first, string second)
+    {
+        var firstIndex = scope.IndexOf(first, StringComparison.Ordinal);
+        var secondIndex = scope.IndexOf(second, StringComparison.Ordinal);
+        Assert.True(firstIndex >= 0, $"Expected source to contain '{first}'.");
+        Assert.True(secondIndex > firstIndex, $"Expected '{second}' to follow '{first}'.");
     }
 }
 

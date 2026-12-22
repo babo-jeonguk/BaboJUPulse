@@ -10,11 +10,14 @@ namespace BaboJUPulse.Tray;
 internal sealed class AccountOperationFeedback
 {
     private readonly TrayPopup _popup;
+    private readonly PulsePromptHost _promptHost;
 
-    internal AccountOperationFeedback(TrayPopup popup)
+    internal AccountOperationFeedback(TrayPopup popup, PulsePromptHost promptHost)
     {
         ArgumentNullException.ThrowIfNull(popup);
+        ArgumentNullException.ThrowIfNull(promptHost);
         _popup = popup;
+        _promptHost = promptHost;
     }
 
     internal async Task RunAsync(Func<Task<AccountOperationResult>> operation)
@@ -45,14 +48,14 @@ internal sealed class AccountOperationFeedback
             return;
         }
 
-        System.Windows.MessageBox.Show(
+        _promptHost.ShowNotice(
             _popup,
-            Describe(result),
-            "BaboJUPulse",
-            System.Windows.MessageBoxButton.OK,
-            result.IsDeferredActivation
-                ? System.Windows.MessageBoxImage.Information
-                : System.Windows.MessageBoxImage.Warning);
+            new PulsePromptMessage(
+                "Account operation",
+                Describe(result),
+                result.IsDeferredActivation
+                    ? PulsePromptTone.Information
+                    : PulsePromptTone.Caution));
     }
 
     internal static string Describe(AccountOperationResult result)

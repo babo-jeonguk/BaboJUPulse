@@ -30,7 +30,12 @@ Build or obtain `BaboJUPulse.ClaudeCode.StatusLine.exe` from the repository's se
 
 Open the Claude Code user settings for the configuration folder you selected for this Account (`CLAUDE_CONFIG_DIR`). Change only the user `statusLine` setting for that folder, not project or managed settings.
 
-The setup screen gives you a raw command string. Claude Code's user settings are JSON, so you add that command as a JSON string value. The raw command contains quotes around the helper path, and those quotes must be escaped as `\"` inside JSON. Copy gives you the command, not a JSON entry.
+The setup screen builds the text for you. Choose the helper executable, say whether you already have a status line, and copy:
+
+- **None yet** copies a `statusLine` entry with the helper path and JSON escaping filled in. Paste it inside the outer braces of the `settings.json` shown on the screen, and add a comma if other settings follow it.
+- **Already have one** copies only the command, to run from your own wrapper as described below.
+
+If you copy before choosing the helper, the text contains `<forwarder-path>`, which you replace yourself. The helper path must be on a local drive and must not contain `$` or a backtick, because the status line shell expands them.
 
 Example only. Use the path and the two values from your own command. If you already have other settings, add the entry rather than replacing the file.
 

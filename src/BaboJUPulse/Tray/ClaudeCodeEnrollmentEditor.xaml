@@ -74,7 +74,7 @@
               VerticalAlignment="Top"
               Margin="0,2,8,0" />
         <TextBlock Grid.Column="1"
-                   Text="Subscription not verified. Values come only from the local helper you install and run in this context; BaboJUPulse does not launch Claude Code or verify the subscription."
+                   Text="Subscription not verified"
                    Style="{StaticResource EnrollmentDetailBody}"
                    FontSize="12.5"
                    TextWrapping="Wrap" />
@@ -84,10 +84,10 @@
     <Border Style="{StaticResource SettingsAlertCard}" Margin="0,10,0,0">
       <CheckBox x:Name="ConsentCheckBox"
                 Style="{StaticResource PulseCheckBox}"
-                AutomationProperties.Name="{Binding ShortConsent}"
-                AutomationProperties.HelpText="{Binding FullConsent}">
+                AutomationProperties.Name="{Binding Consent}"
+                AutomationProperties.HelpText="Required to continue.">
         <TextBlock x:Name="ConsentText"
-                   Text="{Binding ShortConsent}"
+                   Text="{Binding Consent}"
                    TextWrapping="Wrap"
                    FontSize="13" />
       </CheckBox>

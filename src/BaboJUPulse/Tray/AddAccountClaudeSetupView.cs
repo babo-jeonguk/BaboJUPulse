@@ -2,101 +2,141 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using BaboJUPulse.Core.Presentation;
+using Microsoft.Win32;
 
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// In-window Claude Code setup presentation. Copy copies only this account's exact
-/// forwarding command template on explicit action; clipboard denial leaves the
-/// selectable text in place and reports manual-copy guidance without rolling back.
+/// In-window Claude Code setup steps. Choosing the helper only names its path. Copy writes
+/// exactly the text on screen, only on an explicit click; clipboard denial leaves that text
+/// selectable without rolling back the enrollment.
 /// </summary>
 internal sealed class AddAccountClaudeSetupView
 {
-    private readonly StackPanel _panel;
-    private readonly StackPanel _availableBeforeCopy;
-    private readonly StackPanel _availableAfterCopy;
-    private readonly TextBlock _unavailableText;
-    private readonly Button _copyButton;
-    private readonly TextBlock _copyFeedback;
-    private ClaudeCodeSetupPresentation? _current;
+    private const string HelperRejectedMessage =
+        "Choose " + ClaudeCodeSetupGuide.HelperFileName + " in a local folder without $ or ` in its path.";
 
-    internal AddAccountClaudeSetupView(
-        StackPanel panel,
-        StackPanel availableBeforeCopy,
-        StackPanel availableAfterCopy,
-        TextBlock unavailableText,
-        Button copyButton,
-        TextBlock copyFeedback)
+    private readonly AddAccountBody _body;
+    private ClaudeCodeSetupGuide? _guide;
+
+    internal AddAccountClaudeSetupView(AddAccountBody body)
     {
-        ArgumentNullException.ThrowIfNull(panel);
-        ArgumentNullException.ThrowIfNull(availableBeforeCopy);
-        ArgumentNullException.ThrowIfNull(availableAfterCopy);
-        ArgumentNullException.ThrowIfNull(unavailableText);
-        ArgumentNullException.ThrowIfNull(copyButton);
-        ArgumentNullException.ThrowIfNull(copyFeedback);
-        _panel = panel;
-        _availableBeforeCopy = availableBeforeCopy;
-        _availableAfterCopy = availableAfterCopy;
-        _unavailableText = unavailableText;
-        _copyButton = copyButton;
-        _copyFeedback = copyFeedback;
-        _copyButton.Click += OnCopyClick;
+        ArgumentNullException.ThrowIfNull(body);
+        _body = body;
+        _body.BrowseSetupHelperButton.Click += OnBrowseHelperClick;
+        _body.CopySetupCommandButton.Click += OnCopyClick;
+        _body.NewStatusLineOption.Checked += OnStatusLineOptionChecked;
+        _body.ExistingStatusLineOption.Checked += OnStatusLineOptionChecked;
     }
 
     internal void Render(ClaudeCodeSetupPresentation? setup)
     {
-        _current = setup ?? ClaudeCodeSetupPresentation.Unavailable;
-        _panel.DataContext = _current;
-        _panel.Visibility = Visibility.Visible;
-        _copyFeedback.Text = string.Empty;
-        _copyFeedback.Visibility = Visibility.Collapsed;
-        if (_current.IsAvailable)
+        var next = setup ?? ClaudeCodeSetupPresentation.Unavailable;
+        if (_guide?.Setup == next)
         {
-            _unavailableText.Visibility = Visibility.Collapsed;
-            _availableBeforeCopy.Visibility = Visibility.Visible;
-            _availableAfterCopy.Visibility = Visibility.Visible;
-            _copyButton.IsEnabled = true;
+            // An availability refresh re-renders the same account; keep the user's progress.
             return;
         }
 
-        _unavailableText.Visibility = Visibility.Visible;
-        _availableBeforeCopy.Visibility = Visibility.Collapsed;
-        _availableAfterCopy.Visibility = Visibility.Collapsed;
-        _copyButton.IsEnabled = false;
+        Show(new ClaudeCodeSetupGuide(next));
+        _body.NewStatusLineOption.IsChecked = true;
+        _body.ClaudeSetupPanel.Visibility = Visibility.Visible;
+        _body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
+        _body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
+        _body.CopySetupCommandButton.IsEnabled = next.IsAvailable;
     }
 
     internal void Clear()
     {
-        _current = null;
-        _panel.DataContext = null;
-        _panel.Visibility = Visibility.Collapsed;
-        _unavailableText.Visibility = Visibility.Collapsed;
-        _availableBeforeCopy.Visibility = Visibility.Visible;
-        _availableAfterCopy.Visibility = Visibility.Visible;
-        _copyButton.IsEnabled = false;
-        _copyFeedback.Text = string.Empty;
-        _copyFeedback.Visibility = Visibility.Collapsed;
+        _guide = null;
+        _body.ClaudeSetupPanel.DataContext = null;
+        _body.ClaudeSetupPanel.Visibility = Visibility.Collapsed;
+        _body.CopySetupCommandButton.IsEnabled = false;
+        ClearFeedback();
     }
 
-    private void OnCopyClick(object? sender, RoutedEventArgs e)
+    private void Show(ClaudeCodeSetupGuide guide)
     {
-        if (_current is not { IsAvailable: true, CommandTemplate.Length: > 0 } setup)
+        _guide = guide;
+        _body.ClaudeSetupPanel.DataContext = guide;
+        Emphasize(_body.BrowseSetupHelperButton, guide.HelperStep);
+        Emphasize(_body.CopySetupCommandButton, guide.CopyStep);
+        ClearFeedback();
+    }
+
+    // Only the current step's button is primary, so color alone shows what to do next.
+    private static void Emphasize(Button button, ClaudeCodeSetupStepState step) =>
+        button.SetResourceReference(
+            FrameworkElement.StyleProperty,
+            step == ClaudeCodeSetupStepState.Current ? "SettingsPrimaryButton" : "SettingsStandardButton");
+
+    private void ClearFeedback()
+    {
+        SetFeedback(_body.SetupHelperFeedbackText, null);
+        SetFeedback(_body.CopyFeedbackText, null);
+    }
+
+    private static void SetFeedback(TextBlock target, string? message)
+    {
+        target.Text = message ?? string.Empty;
+        target.Visibility = message is null ? Visibility.Collapsed : Visibility.Visible;
+        SettingsDialogAnnouncer.Announce(target, message);
+    }
+
+    private void OnStatusLineOptionChecked(object sender, RoutedEventArgs e)
+    {
+        if (_guide is { } guide)
+        {
+            Show(guide.SelectExistingStatusLine(_body.ExistingStatusLineOption.IsChecked == true));
+        }
+    }
+
+    private void OnBrowseHelperClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Choose the status line helper",
+            CheckFileExists = true,
+            CheckPathExists = true,
+            Filter = $"{ClaudeCodeSetupGuide.HelperFileName}|{ClaudeCodeSetupGuide.HelperFileName}",
+            Multiselect = false,
+        };
+
+        // The setup can close while the picker is open, so read the guide afterwards.
+        if (dialog.ShowDialog(Window.GetWindow(_body)) != true || _guide is not { } guide)
+        {
+            return;
+        }
+
+        if (guide.SelectHelper(dialog.FileName) is { } selected)
+        {
+            Show(selected);
+            _ = _body.CopySetupCommandButton.Focus();
+            return;
+        }
+
+        SetFeedback(_body.SetupHelperFeedbackText, HelperRejectedMessage);
+    }
+
+    private void OnCopyClick(object sender, RoutedEventArgs e)
+    {
+        if (_guide is not { CopyText.Length: > 0 } guide)
         {
             return;
         }
 
         try
         {
-            Clipboard.SetText(setup.CommandTemplate);
-            _copyFeedback.Text = "Copied this Account's command template.";
+            Clipboard.SetText(guide.CopyText);
         }
         catch (Exception exception) when (
             exception is ExternalException or InvalidOperationException)
         {
-            _copyFeedback.Text = "Couldn't copy. Select and copy the command manually.";
+            SetFeedback(_body.CopyFeedbackText, "Couldn't copy. Select the text and copy it.");
+            return;
         }
 
-        _copyFeedback.Visibility = Visibility.Visible;
-        SettingsDialogAnnouncer.Announce(_copyFeedback, _copyFeedback.Text);
+        Show(guide.MarkCopied());
+        SetFeedback(_body.CopyFeedbackText, "Copied");
     }
 }

@@ -127,29 +127,13 @@
                               MaxHeight="160"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled">
-                  <StackPanel>
-                    <TextBlock Text="{Binding DetailsIntro}"
-                               Style="{StaticResource EnrollmentDetailBody}"
-                               TextWrapping="Wrap"
-                               TextTrimming="None"
-                               Margin="0,0,0,8"
-                               Visibility="{Binding DetailsIntro, Converter={StaticResource NonEmptyStringToVisibilityConverter}}" />
-                    <ItemsControl ItemsSource="{Binding DetailsBlocks}"
-                                  ItemTemplate="{StaticResource EnrollmentDetailBlockTemplate}" />
-                    <ItemsControl ItemsSource="{Binding Facts}"
-                                  ItemTemplate="{StaticResource EnrollmentFactTemplate}"
-                                  Margin="0,4,0,0" />
-                    <TextBlock Text="Consent"
-                               Style="{StaticResource EnrollmentDetailHeading}"
-                               Margin="0,6,0,0" />
-                    <TextBlock x:Name="DetailsConsentText"
-                               Text="{Binding FullConsent}"
-                               Style="{StaticResource EnrollmentDetailBody}" />
-                  </StackPanel>
+                  <ItemsControl ItemsSource="{Binding Facts}"
+                                Focusable="False"
+                                ItemTemplate="{StaticResource EnrollmentFactTemplate}" />
                 </ScrollViewer>
                 <TextBlock x:Name="DetailsOverflowHint"
                            Grid.Row="1"
-                           Text="Scroll for full text"
+                           Text="Scroll for more"
                            Style="{StaticResource PulseCaptionText}"
                            FontSize="11"
                            Foreground="{DynamicResource Brush.Text.Tertiary}"
@@ -249,7 +233,7 @@
               </Button.ToolTip>
             </Button>
             <Button x:Name="DoneButton"
-                    Style="{StaticResource SettingsPrimaryButton}"
+                    Style="{StaticResource SettingsStandardButton}"
                     Content="Done"
                     Visibility="Collapsed"
                     Click="OnDoneClick"

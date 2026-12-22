@@ -34,6 +34,28 @@ internal static class PulsePromptVisuals
         toneText.SetResourceReference(TextBlock.ForegroundProperty, labelBrush);
     }
 
+    internal static void ApplyEffects(
+        FrameworkElement resourceOwner,
+        PulsePromptMessage message,
+        TextBlock bodyText,
+        TextBlock captionText,
+        ItemsControl effectsList)
+    {
+        ArgumentNullException.ThrowIfNull(resourceOwner);
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(bodyText);
+        ArgumentNullException.ThrowIfNull(captionText);
+        ArgumentNullException.ThrowIfNull(effectsList);
+
+        captionText.Text = message.Caption;
+        captionText.Visibility = message.Caption.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        effectsList.ItemsSource = message.Effects;
+        if (message.Effects.Count > 0)
+        {
+            bodyText.Style = (Style)resourceOwner.FindResource("PromptSubjectText");
+        }
+    }
+
     internal static void ConfigureCloseButton(
         FrameworkElement resourceOwner,
         Button closeButton,

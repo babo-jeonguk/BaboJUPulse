@@ -21,16 +21,6 @@ public sealed class EnrollmentPresentationTests
         Assert.Equal(string.Empty, codex.NoticeTitle);
         Assert.Equal(string.Empty, codex.NoticeSupport);
         Assert.Equal("Multiple accounts", codex.CardinalityPill);
-        Assert.Equal(4, codex.Facts.Count);
-        Assert.Equal(
-            [
-                "Windows-native Codex executable",
-                "Short-lived local app-server",
-                "Signed-in account and rate limits",
-                "Distinct homes for additional accounts",
-            ],
-            codex.Facts.Select(fact => fact.Text).ToArray());
-
         AssertNotice(
             EnrollmentPresentation.Describe(Claude, "verbose", "verbose"),
             "Claude Code",
@@ -65,49 +55,39 @@ public sealed class EnrollmentPresentationTests
     }
 
     [Fact]
-    public void DetailsPreserveOriginalGuidanceAndConsentWording()
+    public void DetailsKeepEveryDisclosureAsShortLabeledFacts()
     {
-        var codex = EnrollmentPresentation.Describe(Codex, "Codex", "detail");
-        Assert.Equal(string.Empty, codex.DetailsIntro);
-        Assert.Contains("Protection is at the Windows user boundary", DetailsText(codex), StringComparison.Ordinal);
-        Assert.Contains("Leave blank only for the first Codex account", DetailsText(codex), StringComparison.Ordinal);
-        Assert.Contains("Codex home is independent of executable discovery", DetailsText(codex), StringComparison.Ordinal);
-        Assert.Contains("local PATH candidate named codex.exe", DetailsText(codex), StringComparison.Ordinal);
-        Assert.Equal(
-            "I consent to start the selected Codex app server and read quota for this account.",
-            codex.FullConsent);
+        AssertFacts(
+            Codex,
+            ("Contacts", "OpenAI"),
+            ("Stores", "keyed fingerprint"),
+            ("Never stores", "Tokens, email"));
+        AssertFacts(
+            Claude,
+            ("Never touches", "settings, logins, transcripts"),
+            ("Per account", "Its own folder and its own command"),
+            ("New login", "Stop sessions, remove, then add again"));
+        AssertFacts(
+            OpenCode,
+            ("Key stored in", "Windows Credential Manager"),
+            ("Key sent to", "https://opencode.ai/inference/go/v1/usage"),
+            ("Key scope", "Usage: Read"),
+            ("Revoke in", "OpenCode Console"));
+        AssertFacts(
+            Antigravity,
+            ("Runs", "Once per Refresh you confirm"),
+            ("Accepts", "Google-signed antigravity.exe or agy.exe"),
+            ("Each Refresh", "Close Antigravity sessions first"),
+            ("New login or file", "Remove, then add again"));
+    }
 
-        var claude = EnrollmentPresentation.Describe(Claude, "Claude Code", "detail");
-        Assert.Equal(
-            "BaboJUPulse cannot verify which subscription or account produced these values for this local context.",
-            claude.DetailsIntro);
-        Assert.Contains("Distinct directories are not proof of distinct subscriptions", DetailsText(claude), StringComparison.Ordinal);
-        Assert.Contains("An older Claude Code account enrolled before configuration directories were supported", DetailsText(claude), StringComparison.Ordinal);
-        Assert.Contains("must remove and re-enroll before switching accounts or contexts", claude.FullConsent, StringComparison.Ordinal);
-        Assert.Contains("explicit CLAUDE_CONFIG_DIR", DetailsText(claude), StringComparison.Ordinal);
-        Assert.Contains("without reading its contents", DetailsText(claude), StringComparison.Ordinal);
-
-        var openCode = EnrollmentPresentation.Describe(OpenCode, "OpenCode Go", "detail");
-        Assert.Equal(
-            "BaboJUPulse cannot verify which workspace or subscription this key belongs to.",
-            openCode.DetailsIntro);
-        Assert.Contains("https://opencode.ai/inference/go/v1/usage", DetailsText(openCode), StringComparison.Ordinal);
-        Assert.Contains("Usage: Read", DetailsText(openCode), StringComparison.Ordinal);
-        Assert.Contains("OpenCode Console", DetailsText(openCode), StringComparison.Ordinal);
-        Assert.Contains("current Windows user and machine", openCode.FullConsent, StringComparison.Ordinal);
-
-        var antigravity = EnrollmentPresentation.Describe(Antigravity, "Antigravity", "detail");
-        Assert.Equal(
-            "BaboJUPulse cannot verify which subscription or account produced these values for this CLI sign-in.",
-            antigravity.DetailsIntro);
-        Assert.Contains("antigravity.exe or agy.exe", DetailsText(antigravity), StringComparison.Ordinal);
-        Assert.Contains("trusted Google signature", DetailsText(antigravity), StringComparison.Ordinal);
-        Assert.Contains("remove and re-enroll to approve the replacement", DetailsText(antigravity), StringComparison.Ordinal);
-        Assert.Contains("multiple paths require an explicit choice", DetailsText(antigravity), StringComparison.Ordinal);
-        Assert.Contains("missing or failed discovery stays manual with Browse", DetailsText(antigravity), StringComparison.Ordinal);
-        Assert.Contains("close existing Antigravity sessions before each refresh", antigravity.FullConsent, StringComparison.Ordinal);
-        Assert.Contains("remove and re-enroll after changing the CLI login or replacing the executable", antigravity.FullConsent, StringComparison.Ordinal);
-        Assert.DoesNotContain("1.5.27", DetailsText(antigravity), StringComparison.Ordinal);
+    [Fact]
+    public void ConsentNamesTheActionAndItsPurposeInOneSentence()
+    {
+        AssertConsent(Codex, "start this Codex app-server", "read this account's quota");
+        AssertConsent(Claude, "create a local capture marker", "read quota from the helper I install");
+        AssertConsent(OpenCode, "store this key in Windows Credential Manager", "send it to the OpenCode Go usage endpoint to read quota");
+        AssertConsent(Antigravity, "inspect this executable now", "run it once after each Refresh I confirm");
     }
 
     [Fact]
@@ -189,15 +169,32 @@ public sealed class EnrollmentPresentationTests
         Assert.Equal(notice, presentation.NoticeTitle);
         Assert.Equal(support, presentation.NoticeSupport);
         Assert.Equal(pill, presentation.CardinalityPill);
-        Assert.Equal(4, presentation.Facts.Count);
-        Assert.All(presentation.Facts, fact => Assert.False(string.IsNullOrWhiteSpace(fact.IconKey)));
     }
 
-    private static string DetailsText(ProviderEnrollmentPresentation presentation) =>
-        string.Join(
-            "\n",
-            presentation.DetailsBlocks.Select(block =>
-                string.IsNullOrEmpty(block.Heading)
-                    ? block.Body
-                    : $"{block.Heading}\n{block.Body}"));
+    private static void AssertFacts(ProviderId providerId, params (string Label, string Text)[] expected)
+    {
+        var facts = EnrollmentPresentation.Describe(providerId, "verbose", "verbose").Facts;
+        Assert.InRange(facts.Count, 1, 5);
+        Assert.All(facts, fact =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(fact.IconKey));
+            Assert.InRange(fact.Label.Length, 1, 20);
+            Assert.InRange(fact.Text.Length, 1, 44);
+        });
+        foreach (var (label, text) in expected)
+        {
+            Assert.Contains(text, Assert.Single(facts, fact => fact.Label == label).Text, StringComparison.Ordinal);
+        }
+    }
+
+    private static void AssertConsent(ProviderId providerId, params string[] expected)
+    {
+        var consent = EnrollmentPresentation.Describe(providerId, "verbose", "verbose").Consent;
+        Assert.StartsWith("I consent to ", consent, StringComparison.Ordinal);
+        Assert.DoesNotContain(". ", consent, StringComparison.Ordinal);
+        foreach (var text in expected)
+        {
+            Assert.Contains(text, consent, StringComparison.Ordinal);
+        }
+    }
 }

@@ -34,13 +34,7 @@ internal sealed class AddAccountWindowView
         _coordinator = coordinator;
         _selection = new AddAccountSelectionView(_body.ProviderListBox, coordinator);
         _editorHost = new AddAccountEditorHost(_shell, _body.EditorHost);
-        _setupView = new AddAccountClaudeSetupView(
-            _body.ClaudeSetupPanel,
-            _body.SetupAvailableBeforeCopy,
-            _body.SetupAvailableAfterCopy,
-            _body.SetupUnavailableText,
-            _body.CopySetupCommandButton,
-            _body.CopyFeedbackText);
+        _setupView = new AddAccountClaudeSetupView(_body);
         EnrollmentShellPresenter.SetHeader(
             _shell,
             "Add account",

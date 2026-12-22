@@ -336,7 +336,7 @@ internal sealed class AccountActionHost
 
     internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
     {
-        if (!AccountRemovalPrompt.Confirm(_promptHost, _popup))
+        if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, _accountManager.GetConfiguration(accountId)))
         {
             return;
         }

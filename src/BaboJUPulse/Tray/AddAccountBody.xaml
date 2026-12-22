@@ -59,152 +59,172 @@
                 Visibility="Collapsed"
                 Margin="0,2,0,0">
       <TextBlock x:Name="SetupHeadingText"
-                 Text="{Binding Heading}"
+                 Text="{Binding Setup.Heading}"
                  Style="{StaticResource EnrollmentSectionTitle}"
                  FontSize="16"
                  TextWrapping="Wrap"
-                 Margin="0,0,0,6" />
-      <TextBlock x:Name="SetupIntroText"
-                 Text="{Binding Intro}"
-                 Style="{StaticResource EnrollmentDetailBody}"
-                 Foreground="{DynamicResource Brush.Text.Primary}"
-                 TextWrapping="Wrap"
-                 Visibility="{Binding IsAvailable, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                 Margin="0" />
       <TextBlock x:Name="SetupContextNoticeText"
-                 Text="{Binding ContextNotice}"
+                 Text="{Binding Setup.ContextNotice}"
                  Style="{StaticResource EnrollmentFieldHint}"
                  TextWrapping="Wrap"
-                 Foreground="{DynamicResource Brush.Text.Secondary}"
-                 Margin="0,6,0,0" />
+                 Margin="0,2,0,0" />
       <TextBlock x:Name="SetupUnavailableText"
-                 Text="{Binding UnavailableExplanation}"
+                 Text="{Binding Setup.UnavailableExplanation}"
                  Style="{StaticResource EnrollmentDetailBody}"
                  TextWrapping="Wrap"
                  Visibility="Collapsed"
-                 Margin="0,8,0,0" />
+                 Margin="0,10,0,0" />
 
-      <StackPanel x:Name="SetupAvailableBeforeCopy">
-        <TextBlock Text="1. Get the Windows helper"
-                   Style="{StaticResource EnrollmentFieldLabel}"
-                   TextWrapping="Wrap"
-                   Margin="0,14,0,0" />
-        <TextBlock Text="{Binding HelperInstruction}"
-                   Style="{StaticResource EnrollmentDetailBody}"
-                   TextWrapping="Wrap"
-                   Margin="0,4,0,0" />
-        <TextBlock x:Name="SetupCommandLabel"
-                   Text="2. Copy this Account's command"
-                   Style="{StaticResource EnrollmentFieldLabel}"
-                   TextWrapping="Wrap"
-                   Margin="0,14,0,0" />
-        <TextBox x:Name="SetupCommandTextBox"
-                 Style="{StaticResource PulseTextBox}"
-                 Text="{Binding CommandTemplate, Mode=OneWay}"
-                 IsReadOnly="True"
-                 IsReadOnlyCaretVisible="False"
-                 TextWrapping="Wrap"
-                 MinHeight="44"
-                 MaxHeight="120"
-                 ScrollViewer.VerticalScrollBarVisibility="Auto"
-                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                 Margin="0,4,0,0"
-                 AutomationProperties.Name="Claude Code forwarding command template" />
-      </StackPanel>
+      <StackPanel x:Name="SetupStepsPanel">
+        <Grid x:Name="SetupHelperStep" Margin="0,16,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <ContentControl Grid.Column="0"
+                          Style="{StaticResource EnrollmentStepBadge}"
+                          Content="1"
+                          Tag="{Binding HelperStep}" />
+          <StackPanel Grid.Column="1">
+            <TextBlock Text="Choose helper" Style="{StaticResource EnrollmentStepTitle}" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBox x:Name="SetupHelperPathTextBox"
+                       Grid.Column="0"
+                       Text="{Binding HelperText, Mode=OneWay}"
+                       ToolTipService.IsEnabled="{Binding HasHelper}"
+                       AutomationProperties.Name="Status line helper"
+                       AutomationProperties.HelpText="Browse to BaboJUPulse.ClaudeCode.StatusLine.exe.">
+                <TextBox.Style>
+                  <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource EnrollmentCodeTextBox}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding HasHelper}" Value="False">
+                        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </TextBox.Style>
+                <TextBox.ToolTip>
+                  <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding HelperText}" />
+                </TextBox.ToolTip>
+              </TextBox>
+              <Button x:Name="BrowseSetupHelperButton"
+                      Grid.Column="1"
+                      Style="{StaticResource SettingsStandardButton}"
+                      Content="Browse..."
+                      MinHeight="32"
+                      Height="32"
+                      Margin="8,0,0,0"
+                      AutomationProperties.Name="Browse for status line helper" />
+            </Grid>
+            <TextBlock x:Name="SetupHelperFeedbackText"
+                       Style="{StaticResource EnrollmentFieldHint}"
+                       Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
+                       TextWrapping="Wrap"
+                       Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+        </Grid>
 
-      <Grid x:Name="SetupCopyRow" Margin="0,8,0,0">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Button x:Name="CopySetupCommandButton"
-                Grid.Column="0"
-                Style="{StaticResource SettingsStandardButton}"
-                Content="Copy"
-                AutomationProperties.Name="Copy forwarding command"
-                AutomationProperties.HelpText="Copy only this Account's command template." />
-        <TextBlock x:Name="CopyFeedbackText"
-                   Grid.Column="1"
-                   Style="{StaticResource EnrollmentFieldHint}"
-                   Margin="8,0,0,0"
-                   VerticalAlignment="Center"
-                   TextWrapping="Wrap"
-                   AutomationProperties.LiveSetting="Polite" />
-      </Grid>
+        <Grid x:Name="SetupCopyStep" Margin="0,16,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <ContentControl Grid.Column="0"
+                          Style="{StaticResource EnrollmentStepBadge}"
+                          Content="2"
+                          Tag="{Binding CopyStep}" />
+          <StackPanel Grid.Column="1">
+            <TextBlock Text="Your status line" Style="{StaticResource EnrollmentStepTitle}" />
+            <UniformGrid Columns="2">
+              <RadioButton x:Name="NewStatusLineOption"
+                           Style="{StaticResource EnrollmentSegment}"
+                           GroupName="ClaudeStatusLine"
+                           Content="None yet"
+                           Margin="0,0,3,0"
+                           AutomationProperties.Name="No status line yet"
+                           AutomationProperties.HelpText="Copy a complete statusLine settings entry." />
+              <RadioButton x:Name="ExistingStatusLineOption"
+                           Style="{StaticResource EnrollmentSegment}"
+                           GroupName="ClaudeStatusLine"
+                           Content="Already have one"
+                           Margin="3,0,0,0"
+                           AutomationProperties.Name="Already have a status line"
+                           AutomationProperties.HelpText="Copy only the command, to run from your own status line script." />
+            </UniformGrid>
+            <TextBlock Text="{}{"
+                       Style="{StaticResource EnrollmentCodeBrace}"
+                       Margin="2,6,2,1"
+                       Visibility="{Binding HasExistingStatusLine, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+            <TextBox x:Name="SetupCommandTextBox"
+                     Style="{StaticResource EnrollmentCodeTextBox}"
+                     Text="{Binding CopyText, Mode=OneWay}"
+                     TextWrapping="Wrap"
+                     MinHeight="44"
+                     MaxHeight="150"
+                     Margin="0,4,0,0"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     AutomationProperties.Name="Text to copy" />
+            <TextBlock Text="  … }"
+                       Style="{StaticResource EnrollmentCodeBrace}"
+                       Visibility="{Binding HasExistingStatusLine, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+            <Grid x:Name="SetupCopyRow" Margin="0,6,0,0">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Button x:Name="CopySetupCommandButton"
+                      Grid.Column="0"
+                      Style="{StaticResource SettingsStandardButton}"
+                      Content="Copy"
+                      AutomationProperties.Name="Copy setup text"
+                      AutomationProperties.HelpText="Copy exactly the text shown." />
+              <TextBlock x:Name="CopyFeedbackText"
+                         Grid.Column="1"
+                         Style="{StaticResource EnrollmentFieldHint}"
+                         Margin="8,0,0,0"
+                         VerticalAlignment="Center"
+                         TextWrapping="Wrap"
+                         AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+          </StackPanel>
+        </Grid>
 
-      <StackPanel x:Name="SetupAvailableAfterCopy">
-        <TextBlock x:Name="SetupPlaceholderExplanationText"
-                   Text="{Binding PlaceholderExplanation}"
-                   Style="{StaticResource EnrollmentRowSubline}"
-                   TextWrapping="Wrap"
-                   Margin="0,8,0,0" />
-        <TextBlock Text="3. Set up the status line"
-                   Style="{StaticResource EnrollmentFieldLabel}"
-                   TextWrapping="Wrap"
-                   Margin="0,14,0,0" />
-        <TextBlock Text="{Binding DestinationInstruction}"
-                   Style="{StaticResource EnrollmentDetailBody}"
-                   TextWrapping="Wrap"
-                   Margin="0,4,0,0" />
-        <TextBlock Text="No status line yet"
-                   Style="{StaticResource EnrollmentDetailHeading}"
-                   TextWrapping="Wrap"
-                   Margin="0,10,0,0" />
-        <TextBlock Text="{Binding NewStatusLineInstruction}"
-                   Style="{StaticResource EnrollmentDetailBody}"
-                   TextWrapping="Wrap"
-                   Margin="0,2,0,0" />
-        <TextBlock Text="{Binding JsonHint}"
-                   Style="{StaticResource EnrollmentRowSubline}"
-                   TextWrapping="Wrap"
-                   Margin="0,6,0,0" />
-        <TextBlock Text="Already have a status line?"
-                   Style="{StaticResource EnrollmentDetailHeading}"
-                   TextWrapping="Wrap"
-                   Margin="0,10,0,0" />
-        <TextBlock Text="{Binding ExistingStatusLineInstruction}"
-                   Style="{StaticResource EnrollmentDetailBody}"
-                   TextWrapping="Wrap"
-                   Margin="0,2,0,0" />
-        <TextBlock Text="{Binding GuidePointer}"
-                   Style="{StaticResource EnrollmentFieldHint}"
-                   TextWrapping="Wrap"
-                   Margin="0,6,0,0" />
-        <TextBlock Text="How to tell it's working"
-                   Style="{StaticResource EnrollmentFieldLabel}"
-                   TextWrapping="Wrap"
-                   Margin="0,14,0,0" />
-        <TextBlock Text="{Binding ResultInstruction}"
-                   Style="{StaticResource EnrollmentDetailBody}"
-                   TextWrapping="Wrap"
-                   Margin="0,4,0,0" />
-        <TextBlock Text="{Binding WaitingHelp}"
-                   Style="{StaticResource EnrollmentRowSubline}"
-                   TextWrapping="Wrap"
-                   Margin="0,6,0,0" />
-        <TextBlock Text="{Binding ReceivedHelp}"
-                   Style="{StaticResource EnrollmentRowSubline}"
-                   TextWrapping="Wrap"
-                   Margin="0,4,0,0" />
-        <TextBlock Text="Use one command per Account"
-                   Style="{StaticResource EnrollmentFieldLabel}"
-                   TextWrapping="Wrap"
-                   Margin="0,14,0,0" />
-        <TextBlock Text="{Binding Limitations}"
-                   Style="{StaticResource EnrollmentDetailBody}"
-                   TextWrapping="Wrap"
-                   Margin="0,4,0,0" />
-        <TextBlock Text="{Binding Ownership}"
-                   Style="{StaticResource EnrollmentDetailBody}"
-                   TextWrapping="Wrap"
-                   Margin="0,6,0,0" />
-        <TextBlock Text="Before switching"
-                   Style="{StaticResource EnrollmentFieldLabel}"
-                   TextWrapping="Wrap"
-                   Margin="0,14,0,0" />
-        <TextBlock Text="{Binding SwitchGuidance}"
-                   Style="{StaticResource EnrollmentDetailBody}"
-                   TextWrapping="Wrap"
-                   Margin="0,4,0,0" />
+        <Grid x:Name="SetupPasteStep" Margin="0,16,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <ContentControl Grid.Column="0"
+                          Style="{StaticResource EnrollmentStepBadge}"
+                          Content="3"
+                          Tag="{Binding PasteStep}" />
+          <Grid Grid.Column="1">
+            <StackPanel x:Name="SetupPasteIntoSettings"
+                        Visibility="{Binding HasExistingStatusLine, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+              <TextBlock Text="Paste into" Style="{StaticResource EnrollmentStepTitle}" />
+              <TextBox x:Name="SetupSettingsPathTextBox"
+                       Style="{StaticResource EnrollmentCodeTextBox}"
+                       Text="{Binding Setup.SettingsPath, Mode=OneWay}"
+                       TextWrapping="Wrap"
+                       AutomationProperties.Name="Claude Code settings file" />
+            </StackPanel>
+            <StackPanel x:Name="SetupPasteIntoScript"
+                        Visibility="{Binding HasExistingStatusLine, Converter={StaticResource BooleanToVisibilityConverter}}">
+              <TextBlock Text="Add to your status line script" Style="{StaticResource EnrollmentStepTitle}" />
+              <TextBlock Text="Send the same input to both commands. Example: docs/claude-code-statusline.md"
+                         Style="{StaticResource EnrollmentFieldHint}"
+                         TextWrapping="Wrap"
+                         Margin="0" />
+            </StackPanel>
+          </Grid>
+        </Grid>
       </StackPanel>
     </StackPanel>
   </StackPanel>

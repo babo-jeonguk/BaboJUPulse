@@ -11,7 +11,7 @@ namespace BaboJUPulse.Tray;
 internal sealed partial class CodexEnrollmentEditor : UserControl, IEnrollmentEditor
 {
     private const string RebindConsent =
-        "I consent to start the selected Codex app server again and re-read quota for this account.";
+        "I consent to start this Codex app-server again and re-read this account's quota.";
 
     private readonly bool _isRebind;
     private readonly EnrollmentDiscoveryView _discovery;
@@ -26,7 +26,7 @@ internal sealed partial class CodexEnrollmentEditor : UserControl, IEnrollmentEd
             "Codex",
             "Local app-server");
         Presentation = isRebind
-            ? basePresentation with { ShortConsent = RebindConsent, FullConsent = RebindConsent }
+            ? basePresentation with { Consent = RebindConsent }
             : basePresentation;
         DataContext = Presentation;
         _support = new EnrollmentEditorSupport(OnEditorInputChanged, ConsentCheckBox);

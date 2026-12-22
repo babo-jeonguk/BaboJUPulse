@@ -220,11 +220,13 @@ public sealed class TrayPopupContractTests
         var refreshClick = MethodBody(code, "OnRefreshQuotaClick");
         Assert.Contains("RaiseAccountAction(sender,RefreshQuotaRequested,args);", refreshClick, StringComparison.Ordinal);
         Assert.Contains("if(args.Admitted)", refreshClick, StringComparison.Ordinal);
-        Assert.Contains("TrayPopupWindowStyle.PinRow(_viewModel,row,sender);", refreshClick, StringComparison.Ordinal);
+        Assert.Contains("_windowController.PinRow(row,sender);", refreshClick, StringComparison.Ordinal);
+        Assert.Contains("_viewModel?.MarkRefreshAdmitted(row.AccountId);", refreshClick, StringComparison.Ordinal);
         var keyDown = MethodBody(code, "OnPreviewKeyDown");
-        Assert.Contains("if(!e.IsRepeat){TrayPopupWindowStyle.ClearFocusedRowPin(_viewModel);}", keyDown, StringComparison.Ordinal);
-        Assert.Contains("TrayPopupWindowStyle.ClearRowPins(_viewModel);", MethodBody(code, "HidePopup"), StringComparison.Ordinal);
-        Assert.Contains("TrayPopupWindowStyle.ClearRowPins(_viewModel);", MethodBody(code, "OnClosed"), StringComparison.Ordinal);
+        Assert.Contains("if(!e.IsRepeat){_windowController.ClearFocusedRowPin();}", keyDown, StringComparison.Ordinal);
+        Assert.Contains("_windowController.PrepareHide();", MethodBody(code, "HidePopup"), StringComparison.Ordinal);
+        Assert.Contains("_windowController.ClearRowPins();", MethodBody(code, "OnClosed"), StringComparison.Ordinal);
+        Assert.Contains("ClearRowPins();", MethodBody(code, "PrepareHide"), StringComparison.Ordinal);
         Assert.Contains("PinOutcome(row.AccountId);", MethodBody(code, "PinRow"), StringComparison.Ordinal);
         Assert.Contains("owner?.Focus();", MethodBody(code, "PinRow"), StringComparison.Ordinal);
         Assert.Contains("ClearOutcomePin(row.AccountId);", MethodBody(code, "ClearFocusedRowPin"), StringComparison.Ordinal);
@@ -574,6 +576,40 @@ public sealed class TrayPopupContractTests
     }
 
     [Fact]
+    public void PopupDismissalWiringUsesPolicyAndDetachesModalHandlers()
+    {
+        var source = TrackedFiles.ReadText(CodePath);
+        var compact = Compact(source);
+
+        Assert.DoesNotContain("Topmost", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Topmost", TrackedFiles.ReadText(XamlPath), StringComparison.Ordinal);
+        foreach (var forbidden in new[]
+                 {
+                     "SetWindowsHookEx",
+                     "GetForegroundWindow",
+                     "WH_MOUSE_LL",
+                     "WH_KEYBOARD_LL",
+                     "LowLevelMouse",
+                     "LowLevelKeyboard",
+                 })
+        {
+            Assert.DoesNotContain(forbidden, compact, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("ComponentDispatcher.EnterThreadModal+=OnEnterThreadModal;", compact, StringComparison.Ordinal);
+        Assert.Contains("ComponentDispatcher.LeaveThreadModal+=OnLeaveThreadModal;", compact, StringComparison.Ordinal);
+        Assert.Contains("Closed-=OnClosed;ComponentDispatcher.EnterThreadModal-=OnEnterThreadModal;ComponentDispatcher.LeaveThreadModal-=OnLeaveThreadModal;", compact, StringComparison.Ordinal);
+        Assert.Contains("ComponentDispatcher.IsThreadModal", compact, StringComparison.Ordinal);
+        Assert.Contains("TrayPopupDismissalPolicy.DecideDeactivation(", compact, StringComparison.Ordinal);
+        Assert.Contains("privatevoidOnEnterThreadModal(object?sender,EventArgse)=>CancelPendingModalRestore();", compact, StringComparison.Ordinal);
+        Assert.Contains("CancelPendingModalRestore();_pendingModalRestore=_popup.Dispatcher.BeginInvoke(", compact, StringComparison.Ordinal);
+        Assert.Contains("TrayPopupDismissalPolicy.ShouldActivateOnGuardTick(", compact, StringComparison.Ordinal);
+        Assert.Contains("NativeMethods.GetAsyncKeyState(virtualKey)", compact, StringComparison.Ordinal);
+        Assert.Contains("(NativeMethods.GetAsyncKeyState(virtualKey)&0x8000)!=0", compact, StringComparison.Ordinal);
+        Assert.Contains("DispatcherPriority.Normal", compact, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void HeaderExposesOnlySettingsAndCloseCommands()
     {
         var document = LoadXaml();
@@ -781,7 +817,7 @@ public sealed class TrayPopupContractTests
 
         var baseIndex = initialization.IndexOf("base.OnSourceInitialized(e);", StringComparison.Ordinal);
         var styleIndex = initialization.IndexOf(
-            "TrayPopupWindowStyle.ApplyToolWindow(this);",
+            "TrayPopupWindowController.ApplyToolWindow(this);",
             StringComparison.Ordinal);
         var themeIndex = initialization.IndexOf(
             "ThemeHelper?.Attach(this,isFlyout:true);",

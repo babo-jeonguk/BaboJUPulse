@@ -12,6 +12,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 {
     private readonly Dictionary<Guid, QuotaAccountState> _states = [];
     private readonly Dictionary<Guid, bool> _enabled = [];
+    private readonly Dictionary<Guid, long?> _pendingExplicitManualAttempts = [];
     private readonly List<Guid> _accountOrder = [];
     private readonly TimeProvider _timeProvider;
     private List<Guid>? _previewOrder;
@@ -61,6 +62,30 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
     public IReadOnlyList<Guid> AccountOrder => _accountOrder;
 
     public bool HasAccountOrderPreview => _previewOrder is not null;
+
+    public bool IsExplicitManualReadRunning =>
+        _pendingExplicitManualAttempts.Count > 0 ||
+        Items.Any(item => item.IsExplicitManual && item.IsRefreshing);
+
+    public void MarkRefreshAdmitted(QuotaAccountId accountId)
+    {
+        var key = accountId.Value;
+        var item = Items.FirstOrDefault(candidate => candidate.AccountId == accountId);
+        if (item is not { IsExplicitManual: true } || item.IsRefreshing ||
+            _pendingExplicitManualAttempts.ContainsKey(key))
+        {
+            return;
+        }
+
+        var wasRunning = IsExplicitManualReadRunning;
+        _pendingExplicitManualAttempts[key] = item.LastAttemptAt?.UtcTicks;
+        if (!wasRunning)
+        {
+            PropertyChanged?.Invoke(
+                this,
+                new PropertyChangedEventArgs(nameof(IsExplicitManualReadRunning)));
+        }
+    }
 
     /// <summary>
     /// Applies a committed local-ID order. Existing item instances move without changing
@@ -130,6 +155,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 
     public void Update(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
+        var wasRunning = IsExplicitManualReadRunning;
         var key = accountId.Value;
         var item = Items.FirstOrDefault(candidate => candidate.AccountId.Value == key);
         if (state is null)
@@ -141,12 +167,14 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 
             _ = _states.Remove(key);
             _ = _enabled.Remove(key);
+            _ = _pendingExplicitManualAttempts.Remove(key);
             if (item is not null && ReferenceEquals(SelectedAccount, item))
             {
                 SelectedAccount = Items.FirstOrDefault();
             }
 
             RefreshDisambiguators();
+            RaiseExplicitManualRunningIfChanged(wasRunning);
             return;
         }
 
@@ -159,15 +187,26 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         }
 
         item.Update(state, isEnabled);
+        if (_pendingExplicitManualAttempts.TryGetValue(key, out var baselineAttempt) &&
+            (!state.IsExplicitManual ||
+             state.Status == QuotaRefreshStatus.Refreshing ||
+             state.LastAttemptAt?.UtcTicks != baselineAttempt))
+        {
+            _ = _pendingExplicitManualAttempts.Remove(key);
+        }
+
         RefreshDisambiguators();
         if (SelectedAccount is null)
         {
             SelectedAccount = item;
         }
+
+        RaiseExplicitManualRunningIfChanged(wasRunning);
     }
 
     public void Refresh()
     {
+        var wasRunning = IsExplicitManualReadRunning;
         foreach (var item in Items)
         {
             if (_states.TryGetValue(item.AccountId.Value, out var state))
@@ -177,6 +216,17 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         }
 
         RefreshDisambiguators();
+        RaiseExplicitManualRunningIfChanged(wasRunning);
+    }
+
+    private void RaiseExplicitManualRunningIfChanged(bool wasRunning)
+    {
+        if (wasRunning != IsExplicitManualReadRunning)
+        {
+            PropertyChanged?.Invoke(
+                this,
+                new PropertyChangedEventArgs(nameof(IsExplicitManualReadRunning)));
+        }
     }
 
     private int FindInsertIndex(Guid accountId)

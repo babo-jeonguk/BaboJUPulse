@@ -14,6 +14,9 @@ internal static partial class NativeMethods
     internal const long WindowStyleExtendedToolWindow = 0x00000080;
     internal const int WindowStylePopup = unchecked((int)0x80000000);
     internal const uint TrayCallbackMessage = 0x8001;
+    internal const int VirtualKeyLeftButton = 0x01;
+    internal const int VirtualKeyRightButton = 0x02;
+    internal const int VirtualKeyMiddleButton = 0x04;
 
     internal const uint NotifyIconAdd = 0;
     internal const uint NotifyIconModify = 1;
@@ -70,6 +73,9 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetCursorPos(out NativePoint point);
+
+    [LibraryImport("user32.dll")]
+    internal static partial short GetAsyncKeyState(int virtualKey);
 
     [LibraryImport("user32.dll", EntryPoint = "GetMonitorInfoW", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

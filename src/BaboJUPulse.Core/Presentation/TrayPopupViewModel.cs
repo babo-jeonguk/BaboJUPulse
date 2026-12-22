@@ -83,6 +83,8 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
     public bool HasFeedbackNotices => _feedbackNotices.Count > 0;
 
+    public bool IsExplicitManualReadRunning => AccountList.IsExplicitManualReadRunning;
+
     public MetricPresentationViewModel Metrics { get; } = new();
 
     public string CpuValue
@@ -242,6 +244,9 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         UpdateTrayText();
     }
 
+    public void MarkRefreshAdmitted(QuotaAccountId accountId) =>
+        AccountList.MarkRefreshAdmitted(accountId);
+
     public void UpdateQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
         var hadAccounts = AccountList.Items.Count > 0;
@@ -354,7 +359,17 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         {
             RenderSelectedQuota();
         }
+        else if (string.Equals(
+                     e.PropertyName,
+                     nameof(AccountListViewModel.IsExplicitManualReadRunning),
+                     StringComparison.Ordinal))
+        {
+            RaisePropertyChanged(nameof(IsExplicitManualReadRunning));
+        }
     }
+
+    private void RaisePropertyChanged(string? propertyName) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     private void RenderSelectedQuota()
     {

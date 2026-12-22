@@ -18,6 +18,9 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     private string _accessibleName = "Account";
     private PresentationTone _statusTone = PresentationTone.Normal;
     private bool _hasUnverifiedContext;
+    private bool _isExplicitManual;
+    private bool _isRefreshing;
+    private DateTimeOffset? _lastAttemptAt;
     private bool _showDisambiguator;
     private bool _isEnabled;
     private bool _isDisabled = true;
@@ -97,6 +100,24 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     {
         get => _hasUnverifiedContext;
         private set => SetField(ref _hasUnverifiedContext, value);
+    }
+
+    public bool IsExplicitManual
+    {
+        get => _isExplicitManual;
+        private set => SetField(ref _isExplicitManual, value);
+    }
+
+    public bool IsRefreshing
+    {
+        get => _isRefreshing;
+        private set => SetField(ref _isRefreshing, value);
+    }
+
+    public DateTimeOffset? LastAttemptAt
+    {
+        get => _lastAttemptAt;
+        private set => SetField(ref _lastAttemptAt, value);
     }
 
     public bool IsEnabled
@@ -261,6 +282,9 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         StatusText = projection.StatusText;
         StatusTone = projection.StatusTone;
         HasUnverifiedContext = projection.HasUnverifiedContext;
+        IsExplicitManual = projection.IsExplicitManual;
+        IsRefreshing = projection.IsRefreshing;
+        LastAttemptAt = projection.LastAttemptAt;
         IsEnabled = projection.IsEnabled;
         IsDisabled = projection.IsDisabled;
         CanRefresh = projection.CanRefresh;

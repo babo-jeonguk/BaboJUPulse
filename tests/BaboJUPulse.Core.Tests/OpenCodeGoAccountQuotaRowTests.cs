@@ -9,11 +9,11 @@ public sealed class OpenCodeGoAccountQuotaRowTests
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
     [Theory]
-    [InlineData(true, true, true, 40d, 60d, 5d)]
-    [InlineData(false, true, true, null, 60d, 5d)]
-    [InlineData(true, false, true, 40d, null, 5d)]
+    [InlineData(true, true, true, 40d, 60d, 95d)]
+    [InlineData(false, true, true, null, 60d, 95d)]
+    [InlineData(true, false, true, 40d, null, 95d)]
     [InlineData(true, true, false, 40d, 60d, null)]
-    [InlineData(false, false, true, null, null, 5d)]
+    [InlineData(false, false, true, null, null, 95d)]
     [InlineData(false, false, false, null, null, null)]
     public void OpenCodeGoUsesExactKeysForEachQuotaSlot(
         bool hasRolling,
@@ -56,18 +56,19 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         Assert.True(item.ShowMonthlyQuota);
         var monthly = Assert.IsType<MonthlyQuotaMeter>(item.MonthlyQuota);
         Assert.Equal("1mo", monthly.Label);
-        Assert.Equal(expectedMonthly, monthly.RemainingPercent);
-        Assert.Equal(hasMonthly ? "5% left" : "—", monthly.PercentText);
+        Assert.Equal(expectedMonthly, monthly.UsedPercent);
+        Assert.Equal(hasMonthly ? "95%" : "—", monthly.PercentText);
+        Assert.Contains(hasMonthly ? "5% left" : "Monthly quota unavailable", item.AccessibleHelpText, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(0, 100d, "100% left", PresentationTone.Normal)]
-    [InlineData(95, 5d, "5% left", PresentationTone.Critical)]
-    [InlineData(100, 0d, "0% left", PresentationTone.Critical)]
-    public void OpenCodeGoMonthlyShowsRemainingWithConsumedTone(
+    [InlineData(0, "0%", "Monthly quota: 100% left", PresentationTone.Normal)]
+    [InlineData(95, "95%", "Monthly quota: 5% left", PresentationTone.Critical)]
+    [InlineData(100, "100%", "Monthly quota: 0% left", PresentationTone.Critical)]
+    public void OpenCodeGoMonthlyShowsUsageAndKeepsRemainingInDetails(
         int used,
-        double expectedRemaining,
         string expectedText,
+        string expectedDetail,
         PresentationTone expectedTone)
     {
         var state = OpenCodeGoState(MonthlyWindow(used));
@@ -76,25 +77,30 @@ public sealed class OpenCodeGoAccountQuotaRowTests
 
         var monthly = Assert.IsType<MonthlyQuotaMeter>(item.MonthlyQuota);
         Assert.True(monthly.HasMeter);
-        Assert.Equal(expectedRemaining, monthly.RemainingPercent);
+        Assert.Equal((double)used, monthly.UsedPercent);
         Assert.Equal(expectedText, monthly.PercentText);
         Assert.Equal(expectedTone, monthly.Tone);
-        AssertMonthlyDetails(item, expectedText, "Reset time unavailable");
+        AssertMonthlyDetails(item, expectedDetail, "Reset time unavailable");
     }
 
-    [Fact]
-    public void OpenCodeGoMonthlyKeepsAReportedRemainingValueAndReset()
+    [Theory]
+    [InlineData(QuotaWindowDirection.Remaining, 12.5d)]
+    [InlineData(QuotaWindowDirection.Consumed, 87.5d)]
+    public void OpenCodeGoMonthlyShowsTheSameUsageForEitherReportedDirection(
+        QuotaWindowDirection direction,
+        double value)
     {
-        var window = MonthlyWindow(12.5m, Start.AddDays(2), QuotaWindowDirection.Remaining);
+        var window = MonthlyWindow((decimal)value, Start.AddDays(2), direction);
         var state = OpenCodeGoState(window);
         var item = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
         item.Update(state, isEnabled: true);
 
         var monthly = Assert.IsType<MonthlyQuotaMeter>(item.MonthlyQuota);
-        Assert.Equal(12.5d, monthly.RemainingPercent);
-        var expectedText = string.Create(CultureInfo.CurrentCulture, $"{12.5m:0.#}% left");
-        Assert.Equal(expectedText, monthly.PercentText);
-        AssertMonthlyDetails(item, expectedText, ResetDetail(window, Start));
+        Assert.Equal(87.5d, monthly.UsedPercent);
+        Assert.Equal("88%", monthly.PercentText);
+        Assert.Equal(PresentationTone.Critical, monthly.Tone);
+        var expectedDetail = string.Create(CultureInfo.CurrentCulture, $"Monthly quota: {12.5m:0.#}% left");
+        AssertMonthlyDetails(item, expectedDetail, ResetDetail(window, Start));
     }
 
     [Fact]
@@ -175,7 +181,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
 
         item.Update(state, isEnabled: true);
 
-        Assert.Equal(5d, item.MonthlyQuota?.RemainingPercent);
+        Assert.Equal(95d, item.MonthlyQuota?.UsedPercent);
         Assert.Contains(ResetDetail(window, Start), item.AccessibleHelpText, StringComparison.Ordinal);
     }
 
@@ -207,6 +213,24 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         Assert.Contains("Monthly quota unavailable", item.AccessibleHelpText, StringComparison.Ordinal);
         Assert.DoesNotContain("5% left", item.AccessibleHelpText, StringComparison.Ordinal);
         Assert.DoesNotContain("5% left", item.TooltipText, StringComparison.Ordinal);
+        AssertMonthlyResetIsHidden(item, window);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void DisabledOrSuspendedOpenCodeGoRowsReportAnExpiredMonthlyWindowAsUnavailable(bool isEnabled, bool isSuspended)
+    {
+        var window = MonthlyWindow(95m, Start);
+        var state = OpenCodeGoState(window) with { IsSuspended = isSuspended };
+        var item = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+
+        item.Update(state, isEnabled);
+
+        var monthly = Assert.IsType<MonthlyQuotaMeter>(item.MonthlyQuota);
+        Assert.False(monthly.HasMeter);
+        Assert.Equal("—", monthly.PercentText);
+        Assert.Contains("Monthly quota unavailable", item.AccessibleHelpText, StringComparison.Ordinal);
         AssertMonthlyResetIsHidden(item, window);
     }
 

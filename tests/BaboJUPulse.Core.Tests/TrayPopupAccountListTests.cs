@@ -152,15 +152,15 @@ public sealed class TrayPopupAccountListTests
         var secondAlias = second.DisplayAlias;
         viewModel.AccountList.SelectedAccount = second;
 
-        Assert.Equal(5d, first.MonthlyQuota?.RemainingPercent);
-        Assert.Equal(75d, second.MonthlyQuota?.RemainingPercent);
+        Assert.Equal(95d, first.MonthlyQuota?.UsedPercent);
+        Assert.Equal(25d, second.MonthlyQuota?.UsedPercent);
         Assert.NotEqual(first.DisplayAlias, secondAlias);
 
         viewModel.UpdateQuota(firstId, OpenCodeGoState(firstId, monthlyUsed: null), isEnabled: true);
         viewModel.RefreshFreshness();
 
         Assert.False(Assert.IsType<MonthlyQuotaMeter>(first.MonthlyQuota).HasMeter);
-        Assert.Equal(75d, second.MonthlyQuota?.RemainingPercent);
+        Assert.Equal(25d, second.MonthlyQuota?.UsedPercent);
         Assert.Equal(secondAlias, second.DisplayAlias);
         Assert.Same(second, viewModel.AccountList.SelectedAccount);
 
@@ -168,7 +168,7 @@ public sealed class TrayPopupAccountListTests
 
         Assert.Same(second, Assert.Single(viewModel.AccountList.Items));
         Assert.Equal("same-alias", second.DisplayAlias);
-        Assert.Equal(75d, second.MonthlyQuota?.RemainingPercent);
+        Assert.Equal(25d, second.MonthlyQuota?.UsedPercent);
         Assert.Contains("75% left", second.AccessibleHelpText, StringComparison.Ordinal);
         Assert.Same(second, viewModel.AccountList.SelectedAccount);
     }

@@ -122,9 +122,9 @@ internal static class AccountQuotaRowProjector
                 MonthlyLabel, null, "Expired", PresentationTone.Stale, $"Monthly quota expired. {view.ResetText}");
         }
 
-        var text = string.Create(CultureInfo.CurrentCulture, $"{remaining:0.#}% left");
-        return new MonthlyQuotaMeter(
-            MonthlyLabel, remaining, text, UsageColorScale.GetTone(100d - remaining), $"Monthly quota: {text} · {view.ResetText}");
+        var used = FormatSlot(window, MonthlyLabel, allowMeters: true, now);
+        var detail = string.Create(CultureInfo.CurrentCulture, $"Monthly quota: {remaining:0.#}% left · {view.ResetText}");
+        return new MonthlyQuotaMeter(used.Label, used.UsedPercent, used.PercentText, used.Tone, detail);
     }
 
     private static List<QuotaWindow> SelectPercentWindows(IReadOnlyList<QuotaWindow> windows)

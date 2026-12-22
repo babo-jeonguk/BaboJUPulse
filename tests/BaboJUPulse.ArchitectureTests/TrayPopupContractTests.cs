@@ -141,43 +141,104 @@ public sealed class TrayPopupContractTests
         Assert.Equal(3, progressBars.Count);
         AssertQuotaMeter(progressBars, "PrimaryUsedPercent", "HasPrimaryMeter", "PrimaryTone");
         AssertQuotaMeter(progressBars, "SecondaryUsedPercent", "HasSecondaryMeter", "SecondaryTone");
-        var monthly = AssertQuotaMeter(progressBars, "MonthlyQuota.RemainingPercent", "MonthlyQuota.HasMeter", "MonthlyQuota.Tone");
-        Assert.Equal("Monthly quota remaining", monthly.Attribute("AutomationProperties.Name")?.Value);
+        var monthly = AssertQuotaMeter(progressBars, "MonthlyQuota.UsedPercent", "MonthlyQuota.HasMeter", "MonthlyQuota.Tone");
+        Assert.Equal("Monthly quota used", monthly.Attribute("AutomationProperties.Name")?.Value);
     }
 
     [Fact]
-    public void MonthlyQuotaFollowsShorterWindowsOrStatusAndCollapsesForOtherProviders()
+    public void EachQuotaWindowOwnsOneLineWithSharedColumnsAndCenteredContent()
     {
-        var document = LoadXaml();
-        var monthlyLabel = Assert.Single(document.Descendants(), element =>
-            element.Name.LocalName == "TextBlock" && element.Attribute("Text")?.Value == "{Binding MonthlyQuota.Label}");
-        var monthlyLine = monthlyLabel.Parent;
-        Assert.NotNull(monthlyLine);
-        Assert.Equal(
-            "{Binding ShowMonthlyQuota, Converter={StaticResource BooleanToVisibilityConverter}}",
-            monthlyLine.Attribute("Visibility")?.Value);
-        Assert.Null(monthlyLine.Attribute("Height"));
-        Assert.Null(monthlyLine.Attribute("MinHeight"));
+        var readout = FindQuotaReadout(LoadXaml());
 
-        var row = monthlyLine.Parent;
-        Assert.NotNull(row);
-        Assert.Equal("1", monthlyLine.Attribute("Grid.Row")?.Value);
-        var rowDefinitions = Assert.Single(row.Elements(), element => element.Name.LocalName == "Grid.RowDefinitions");
-        Assert.Equal(["Auto", "Auto"], rowDefinitions.Elements().Select(element => element.Attribute("Height")?.Value));
-        var textBindings = row.Descendants()
-            .Where(element => element.Name.LocalName == "TextBlock")
-            .Select(element => element.Attribute("Text")?.Value);
+        Assert.Equal("True", readout.Attribute("Grid.IsSharedSizeScope")?.Value);
+        var rowDefinitions = Assert.Single(readout.Elements(), element => element.Name.LocalName == "Grid.RowDefinitions");
+        Assert.Equal(["Auto", "Auto", "Auto"], rowDefinitions.Elements().Select(element => element.Attribute("Height")?.Value));
+        AssertQuotaLine(readout, "0", "ShowTwinMeters", "PrimaryUsedPercent", "PrimaryWindowLabel", "PrimaryPercentText");
+        AssertQuotaLine(readout, "1", "ShowTwinMeters", "SecondaryUsedPercent", "SecondaryWindowLabel", "SecondaryPercentText");
+        AssertQuotaLine(readout, "2", "ShowMonthlyQuota", "MonthlyQuota.UsedPercent", "MonthlyQuota.Label", "MonthlyQuota.PercentText");
+    }
+
+    [Fact]
+    public void AccountStatusReplacesTheShorterWindowsAndActionsRetainTheMonthlyRowHeight()
+    {
+        var readout = FindQuotaReadout(LoadXaml());
+        var status = Assert.Single(readout.Elements(), element => element.Attribute("Text")?.Value == "{Binding StatusText}");
+
+        Assert.Equal("0", status.Attribute("Grid.Row")?.Value);
+        var trigger = Assert.Single(status.Descendants(), element =>
+            element.Name.LocalName == "DataTrigger"
+            && element.Attribute("Binding")?.Value == "{Binding ShowTwinMeters}");
+        Assert.Equal("True", trigger.Attribute("Value")?.Value);
+        var setter = Assert.Single(trigger.Elements());
+        Assert.Equal("Visibility", setter.Attribute("Property")?.Value);
+        Assert.Equal("Collapsed", setter.Attribute("Value")?.Value);
+        AssertMonthlyQuotaRetainsHeightForActions(readout, "IsMouseOver");
+        AssertMonthlyQuotaRetainsHeightForActions(readout, "IsKeyboardFocusWithin");
+    }
+
+    private static XElement FindQuotaReadout(XDocument document)
+    {
+        var status = Assert.Single(document.Descendants(), element =>
+            element.Name.LocalName == "TextBlock" && element.Attribute("Text")?.Value == "{Binding StatusText}");
+        return Assert.IsType<XElement>(status.Parent);
+    }
+
+    private static void AssertQuotaLine(
+        XElement readout,
+        string row,
+        string visibilityPath,
+        string valuePath,
+        string labelPath,
+        string textPath)
+    {
+        var line = Assert.Single(readout.Elements(), element =>
+            element.Name.LocalName == "Grid" && element.Attribute("Grid.Row")?.Value == row);
         Assert.Equal(
-            ["{Binding PrimaryWindowLabel}", "{Binding PrimaryPercentText}", "{Binding SecondaryWindowLabel}",
-                "{Binding SecondaryPercentText}", "{Binding StatusText}", "{Binding MonthlyQuota.Label}", "{Binding MonthlyQuota.PercentText}"],
-            textBindings);
-        Assert.Contains(
-            row.Descendants(),
-            element => element.Name.LocalName == "DataTrigger"
-                && element.Attribute("Binding")?.Value == "{Binding ShowTwinMeters}"
-                && element.Attribute("Value")?.Value == "True");
-        AssertMonthlyQuotaRetainsHeightForActions(row, "IsMouseOver");
-        AssertMonthlyQuotaRetainsHeightForActions(row, "IsKeyboardFocusWithin");
+            $"{{Binding {visibilityPath}, Converter={{StaticResource BooleanToVisibilityConverter}}}}",
+            line.Attribute("Visibility")?.Value);
+        Assert.Equal(row == "0" ? null : "0,3,0,0", line.Attribute("Margin")?.Value);
+        Assert.Null(line.Attribute("Height"));
+        Assert.Null(line.Attribute("MinHeight"));
+
+        var columns = Assert.Single(line.Elements(), element => element.Name.LocalName == "Grid.ColumnDefinitions");
+        Assert.Equal(["*", "Auto", "Auto"], columns.Elements().Select(element => element.Attribute("Width")?.Value));
+        Assert.Equal(
+            [null, "WindowLabel", "WindowValue"],
+            columns.Elements().Select(element => element.Attribute("SharedSizeGroup")?.Value));
+
+        var cells = line.Elements().Where(element => element.Attribute("Grid.Column") is not null).ToList();
+        Assert.Equal(["0", "1", "2"], cells.Select(element => element.Attribute("Grid.Column")?.Value));
+        Assert.All(cells, cell => Assert.Equal("Center", cell.Attribute("VerticalAlignment")?.Value));
+        AssertQuotaTrack(cells[0], valuePath);
+        AssertQuotaText(cells[1], labelPath, margin: null, fontSize: "10");
+        Assert.Equal("CharacterEllipsis", cells[1].Attribute("TextTrimming")?.Value);
+        Assert.Equal("48", cells[1].Attribute("MaxWidth")?.Value);
+        AssertQuotaText(cells[2], textPath, margin: "4,0,0,0", fontSize: "11");
+        Assert.Equal("SemiBold", cells[2].Attribute("FontWeight")?.Value);
+        Assert.Equal("Right", cells[2].Attribute("TextAlignment")?.Value);
+        Assert.Equal("Tabular", cells[2].Attribute("Typography.NumeralAlignment")?.Value);
+    }
+
+    private static void AssertQuotaTrack(XElement track, string valuePath)
+    {
+        Assert.Equal("0,0,8,0", track.Attribute("Margin")?.Value);
+        var content = Assert.Single(
+            track.DescendantsAndSelf(), element => element.Name.LocalName == "ContentControl");
+        Assert.Equal("Stretch", content.Attribute("HorizontalAlignment")?.Value);
+        Assert.Equal("Stretch", content.Attribute("HorizontalContentAlignment")?.Value);
+        Assert.Equal("Center", content.Attribute("VerticalAlignment")?.Value);
+        Assert.Single(track.Descendants(), element =>
+            element.Name.LocalName == "ProgressBar"
+            && element.Attribute("Value")?.Value == $"{{Binding {valuePath}, Mode=OneWay}}");
+    }
+
+    private static void AssertQuotaText(XElement text, string path, string? margin, string fontSize)
+    {
+        Assert.Equal("TextBlock", text.Name.LocalName);
+        Assert.Equal($"{{Binding {path}}}", text.Attribute("Text")?.Value);
+        Assert.Equal(margin, text.Attribute("Margin")?.Value);
+        Assert.Equal(fontSize, text.Attribute("FontSize")?.Value);
+        Assert.Equal("NoWrap", text.Attribute("TextWrapping")?.Value);
     }
 
     private static XElement AssertQuotaMeter(

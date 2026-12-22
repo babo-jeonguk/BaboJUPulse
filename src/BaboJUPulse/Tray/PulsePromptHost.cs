@@ -91,7 +91,8 @@ internal sealed class PulsePromptHost
         ArgumentNullException.ThrowIfNull(message);
         ArgumentException.ThrowIfNullOrWhiteSpace(affirmativeText);
         ArgumentException.ThrowIfNullOrWhiteSpace(negativeText);
-        return ShowPrompt(owner, message, affirmativeText, negativeText).DialogResult == true;
+        _ = ShowPrompt(owner, message, affirmativeText, negativeText, out var result);
+        return result == true;
     }
 
     internal void ShowNotice(Window owner, PulsePromptMessage message)
@@ -123,48 +124,50 @@ internal sealed class PulsePromptHost
             }
         }
 
-        var outcome = ShowPrompt(owner, message, affirmativeText: null, negativeText: null);
-        if (!outcome.Presented)
-        {
-            ReportUnpresentedNotice(message);
-        }
+        var presentation = ShowPrompt(
+            owner,
+            message,
+            affirmativeText: null,
+            negativeText: null,
+            out _);
+        _ = presentation.ReportFallbackOnce(() => ReportUnpresentedNotice(message));
     }
 
     /// <summary>
     /// The sole ownerless presentation path, reserved for startup failure before a valid
     /// visible tray owner exists. It never synthesizes or reopens a tray host.
     /// </summary>
-    internal bool TryShowOwnerlessNotice(PulsePromptMessage message)
+    internal PromptPresentationLatch ShowOwnerlessNotice(PulsePromptMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        var presentation = new PromptPresentationLatch();
         if (!_dispatcher.CheckAccess() || IsStopping())
         {
-            return false;
+            return presentation;
         }
 
         lock (_gate)
         {
             if (IsStoppingLocked() || _activePrompt is not null)
             {
-                return false;
+                return presentation;
             }
         }
 
         PulsePromptDialog? prompt = null;
         var leaseAcquired = false;
-        var presented = false;
-        void OnPresented(object? sender, RoutedEventArgs e) => presented = true;
+        void OnContentRendered(object? sender, EventArgs e) => presentation.MarkContentRendered();
         try
         {
             prompt = new PulsePromptDialog(message, affirmativeText: null, negativeText: null);
-            prompt.Loaded += OnPresented;
+            prompt.ContentRendered += OnContentRendered;
             _attachDialogTheme(prompt);
 
             lock (_gate)
             {
                 if (IsStoppingLocked() || _activePrompt is not null)
                 {
-                    return false;
+                    return presentation;
                 }
 
                 _activePrompt = prompt;
@@ -174,7 +177,8 @@ internal sealed class PulsePromptHost
             }
 
             _ = prompt.ShowDialog();
-            return presented;
+            presentation.MarkCompletedNormally();
+            return presentation;
         }
         catch (Exception exception) when (IsPresentationFailure(exception))
         {
@@ -182,13 +186,13 @@ internal sealed class PulsePromptHost
                 "BaboJUPulse could not display the startup failure prompt (" +
                 exception.GetType().Name +
                 ").");
-            return presented;
+            return presentation;
         }
         finally
         {
             if (prompt is not null)
             {
-                prompt.Loaded -= OnPresented;
+                prompt.ContentRendered -= OnContentRendered;
             }
 
             if (leaseAcquired && prompt is not null)
@@ -243,42 +247,44 @@ internal sealed class PulsePromptHost
         _attachDialogTheme(window);
     }
 
-    private PromptOutcome ShowPrompt(
+    private PromptPresentationLatch ShowPrompt(
         Window owner,
         PulsePromptMessage message,
         string? affirmativeText,
-        string? negativeText)
+        string? negativeText,
+        out bool? dialogResult)
     {
+        var presentation = new PromptPresentationLatch();
+        dialogResult = null;
         if (!CanUseOwner(owner) || IsStopping())
         {
-            return new PromptOutcome(null, false);
+            return presentation;
         }
 
         lock (_gate)
         {
             if (IsStoppingLocked() || _activePrompt is not null)
             {
-                return new PromptOutcome(null, false);
+                return presentation;
             }
         }
 
         PulsePromptDialog? prompt = null;
         var leaseAcquired = false;
         var subscribed = false;
-        var presented = false;
-        void OnPresented(object? sender, RoutedEventArgs e) => presented = true;
+        void OnContentRendered(object? sender, EventArgs e) => presentation.MarkContentRendered();
         try
         {
             prompt = new PulsePromptDialog(message, affirmativeText, negativeText);
             prompt.Owner = owner;
-            prompt.Loaded += OnPresented;
+            prompt.ContentRendered += OnContentRendered;
             _attachDialogTheme(prompt);
 
             lock (_gate)
             {
                 if (IsStoppingLocked() || _activePrompt is not null || !CanUseOwner(owner))
                 {
-                    return new PromptOutcome(null, false);
+                    return presentation;
                 }
 
                 _activePrompt = prompt;
@@ -291,12 +297,14 @@ internal sealed class PulsePromptHost
             owner.Closed += OnActiveOwnerClosed;
             subscribed = true;
             var result = prompt.ShowDialog();
+            presentation.MarkCompletedNormally();
             if (IsStopping() || OwnerWasLost(prompt) || !CanUseOwner(owner))
             {
-                return new PromptOutcome(null, presented);
+                return presentation;
             }
 
-            return new PromptOutcome(result, presented);
+            dialogResult = result;
+            return presentation;
         }
         catch (Exception exception) when (IsPresentationFailure(exception))
         {
@@ -306,13 +314,13 @@ internal sealed class PulsePromptHost
                 " (" +
                 exception.GetType().Name +
                 ").");
-            return new PromptOutcome(null, presented);
+            return presentation;
         }
         finally
         {
             if (prompt is not null)
             {
-                prompt.Loaded -= OnPresented;
+                prompt.ContentRendered -= OnContentRendered;
             }
 
             if (subscribed)
@@ -491,15 +499,14 @@ internal sealed class PulsePromptHost
                     continue;
                 }
 
-                var outcome = ShowPrompt(
+                var presentation = ShowPrompt(
                     pending.Owner,
                     pending.Message,
                     affirmativeText: null,
-                    negativeText: null);
-                if (!outcome.Presented)
-                {
-                    ReportUnpresentedNotice(pending.Message);
-                }
+                    negativeText: null,
+                    out _);
+                _ = presentation.ReportFallbackOnce(
+                    () => ReportUnpresentedNotice(pending.Message));
 
                 if (IsStopping())
                 {
@@ -678,6 +685,4 @@ internal sealed class PulsePromptHost
             ResourceReferenceKeyNotFoundException;
 
     private sealed record PendingNotice(Window Owner, PulsePromptMessage Message);
-
-    private readonly record struct PromptOutcome(bool? DialogResult, bool Presented);
 }

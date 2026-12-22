@@ -15,24 +15,32 @@ public sealed class PromptPresentationFailureContractTests
         var showNotice = SettingsContractSyntax.MethodText(source, "ShowNotice");
         AssertOrdered(showNotice, "if (IsStopping())", "if (!CanUseOwner(owner))");
         AssertOrdered(showNotice, "if (!CanUseOwner(owner))", "ReportUnpresentedNotice(message);");
-        AssertOrdered(
+        Assert.Contains("var presentation = ShowPrompt(", showNotice, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(showNotice, "presentation.ReportFallbackOnce("));
+        Assert.Contains(
+            "_ = presentation.ReportFallbackOnce(() => ReportUnpresentedNotice(message));",
             showNotice,
-            "var outcome = ShowPrompt(owner, message, affirmativeText: null, negativeText: null);",
-            "if (!outcome.Presented)");
-        var showNoticeOutcome = showNotice[showNotice.IndexOf("if (!outcome.Presented)", StringComparison.Ordinal)..];
-        AssertOrdered(showNoticeOutcome, "if (!outcome.Presented)", "ReportUnpresentedNotice(message);");
-        Assert.Equal(2, CountOccurrences(showNotice, "ReportUnpresentedNotice(message);"));
+            StringComparison.Ordinal);
+        Assert.Equal(2, CountOccurrences(showNotice, "ReportUnpresentedNotice(message)"));
+        Assert.DoesNotContain("prompt.Loaded", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnPresented", source, StringComparison.Ordinal);
 
         var showPrompt = SettingsContractSyntax.MethodText(source, "ShowPrompt");
-        Assert.Contains("var presented = false;", showPrompt, StringComparison.Ordinal);
+        Assert.Contains("var presentation = new PromptPresentationLatch();", showPrompt, StringComparison.Ordinal);
         Assert.Contains(
-            "void OnPresented(object? sender, RoutedEventArgs e) => presented = true;",
+            "void OnContentRendered(object? sender, EventArgs e) => presentation.MarkContentRendered();",
             showPrompt,
             StringComparison.Ordinal);
-        Assert.Contains("prompt.Loaded += OnPresented;", showPrompt, StringComparison.Ordinal);
-        Assert.Contains("prompt.Loaded -= OnPresented;", showPrompt, StringComparison.Ordinal);
-        Assert.Contains("return new PromptOutcome(result, presented);", showPrompt, StringComparison.Ordinal);
-        Assert.Contains("return new PromptOutcome(null, presented);", showPrompt, StringComparison.Ordinal);
+        Assert.Contains("prompt.ContentRendered += OnContentRendered;", showPrompt, StringComparison.Ordinal);
+        Assert.Contains("prompt.ContentRendered -= OnContentRendered;", showPrompt, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(showPrompt, "presentation.MarkCompletedNormally();"));
+        AssertOrdered(
+            showPrompt,
+            "var result = prompt.ShowDialog();",
+            "presentation.MarkCompletedNormally();");
+        Assert.DoesNotContain("prompt.Loaded", showPrompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("PromptOutcome", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("ResourceReferenceKeyNotFoundException", showPrompt, StringComparison.Ordinal);
         Assert.Contains("ResourceReferenceKeyNotFoundException", source, StringComparison.Ordinal);
 
         var report = SettingsContractSyntax.MethodText(source, "ReportUnpresentedNotice");
@@ -68,13 +76,15 @@ public sealed class PromptPresentationFailureContractTests
         var drain = SettingsContractSyntax.MethodText(source, "DrainPendingNotice");
         AssertOrdered(drain, "if (!CanUseOwner(pending.Owner))", "ReportUnpresentedNotice(pending.Message);");
         AssertOrdered(drain, "ReportUnpresentedNotice(pending.Message);", "continue;");
-        AssertOrdered(drain, "var outcome = ShowPrompt(", "if (!outcome.Presented)");
-        var afterOutcome = drain[drain.IndexOf("if (!outcome.Presented)", StringComparison.Ordinal)..];
-        AssertOrdered(
-            afterOutcome,
-            "ReportUnpresentedNotice(pending.Message);",
-            "if (IsStopping())");
-        Assert.Contains("_pendingNotices.Clear();", afterOutcome, StringComparison.Ordinal);
+        AssertOrdered(drain, "var presentation = ShowPrompt(", "_ = presentation.ReportFallbackOnce(");
+        Assert.Equal(1, CountOccurrences(drain, "presentation.ReportFallbackOnce("));
+        var afterFallback = drain[drain.IndexOf("_ = presentation.ReportFallbackOnce(", StringComparison.Ordinal)..];
+        AssertOrdered(afterFallback, "ReportFallbackOnce(", "if (IsStopping())");
+        Assert.Contains(
+            "() => ReportUnpresentedNotice(pending.Message));",
+            afterFallback,
+            StringComparison.Ordinal);
+        Assert.Contains("_pendingNotices.Clear();", afterFallback, StringComparison.Ordinal);
         Assert.DoesNotContain("_pendingNotices.Add", drain, StringComparison.Ordinal);
         Assert.DoesNotContain("EnqueuePendingNoticeLocked", drain, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", drain, StringComparison.Ordinal);

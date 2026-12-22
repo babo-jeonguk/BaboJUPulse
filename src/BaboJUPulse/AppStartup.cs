@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Markup;
+using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Tray;
 
 namespace BaboJUPulse;
@@ -38,7 +39,7 @@ internal static class AppStartup
         ArgumentNullException.ThrowIfNull(app);
         ArgumentNullException.ThrowIfNull(themeRuntime);
 
-        var styledPresented = false;
+        var presentation = new PromptPresentationLatch();
         try
         {
             if (app.ThemeInitialized &&
@@ -50,7 +51,7 @@ internal static class AppStartup
                     app.Dispatcher,
                     themeRuntime.AttachDialog,
                     () => app.IsShuttingDown);
-                styledPresented = promptHost.TryShowOwnerlessNotice(
+                presentation = promptHost.ShowOwnerlessNotice(
                     new PulsePromptMessage(
                         "BaboJUPulse could not start",
                         "BaboJUPulse could not start its tray icon. The application will close.",
@@ -67,10 +68,7 @@ internal static class AppStartup
             {
                 try
                 {
-                    if (!styledPresented)
-                    {
-                        _ = ShowStartupFailure();
-                    }
+                    _ = presentation.ReportFallbackOnce(() => _ = ShowStartupFailure());
                 }
                 finally
                 {

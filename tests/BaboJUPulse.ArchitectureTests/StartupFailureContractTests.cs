@@ -26,6 +26,7 @@ public sealed class StartupFailureContractTests
 
         var handle = SettingsContractSyntax.MethodText(source, "HandleStartupFailure");
         Assert.DoesNotContain("catch", handle, StringComparison.Ordinal);
+        Assert.Contains("var presentation = new PromptPresentationLatch();", handle, StringComparison.Ordinal);
         Assert.Contains("app.ThemeInitialized", handle, StringComparison.Ordinal);
         Assert.Contains("app.Dispatcher.CheckAccess()", handle, StringComparison.Ordinal);
         Assert.Contains("!app.Dispatcher.HasShutdownStarted", handle, StringComparison.Ordinal);
@@ -33,15 +34,18 @@ public sealed class StartupFailureContractTests
         Assert.Contains("\"BaboJUPulse could not start\"", handle, StringComparison.Ordinal);
         Assert.Contains("BaboJUPulse could not start its tray icon. The application will close.", handle, StringComparison.Ordinal);
         Assert.Contains("PulsePromptTone.Error", handle, StringComparison.Ordinal);
-        Assert.Equal(1, CountOccurrences(handle, "TryShowOwnerlessNotice("));
+        Assert.Equal(1, CountOccurrences(handle, "ShowOwnerlessNotice("));
+        Assert.Equal(1, CountOccurrences(handle, "presentation.ReportFallbackOnce("));
         Assert.Equal(1, CountOccurrences(handle, "ShowStartupFailure("));
         Assert.Equal(1, CountOccurrences(handle, "themeRuntime.Dispose();"));
         Assert.Equal(1, CountOccurrences(handle, "app.ShutdownAfterStartupFailure();"));
-        AssertOrdered(handle, "if (app.ThemeInitialized &&", "TryShowOwnerlessNotice(");
-        AssertOrdered(handle, "TryShowOwnerlessNotice(", "themeRuntime.Dispose();");
-        AssertOrdered(handle, "themeRuntime.Dispose();", "if (!styledPresented)");
-        AssertOrdered(handle, "if (!styledPresented)", "_ = ShowStartupFailure();");
-        AssertOrdered(handle, "_ = ShowStartupFailure();", "app.ShutdownAfterStartupFailure();");
+        AssertOrdered(handle, "if (app.ThemeInitialized &&", "ShowOwnerlessNotice(");
+        AssertOrdered(handle, "ShowOwnerlessNotice(", "themeRuntime.Dispose();");
+        AssertOrdered(handle, "themeRuntime.Dispose();", "presentation.ReportFallbackOnce(");
+        AssertOrdered(handle, "presentation.ReportFallbackOnce(", "ShowStartupFailure()");
+        AssertOrdered(handle, "ShowStartupFailure()", "app.ShutdownAfterStartupFailure();");
+        Assert.DoesNotContain("TryShowOwnerlessNotice", handle, StringComparison.Ordinal);
+        Assert.DoesNotContain("styledPresented", handle, StringComparison.Ordinal);
         Assert.True(
             handle.LastIndexOf("finally", StringComparison.Ordinal) >
                 handle.IndexOf("themeRuntime.Dispose();", StringComparison.Ordinal));

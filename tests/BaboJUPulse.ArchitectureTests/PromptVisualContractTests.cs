@@ -87,9 +87,10 @@ public sealed class PromptVisualContractTests
         var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/PulsePromptHost.cs");
         Assert.Contains("internal sealed class PulsePromptHost", source, StringComparison.Ordinal);
         Assert.Contains(
-            "return ShowPrompt(owner, message, affirmativeText, negativeText).DialogResult == true;",
+            "_ = ShowPrompt(owner, message, affirmativeText, negativeText, out var result);",
             source,
             StringComparison.Ordinal);
+        Assert.Contains("return result == true;", source, StringComparison.Ordinal);
         Assert.Contains(
             "Confirm(owner, message, affirmativeText, \"Cancel\");",
             source,
@@ -108,7 +109,7 @@ public sealed class PromptVisualContractTests
             StringComparison.Ordinal);
         Assert.Contains("MaximumPendingNotices = 32;", source, StringComparison.Ordinal);
         Assert.Contains(
-            "var outcome = ShowPrompt(owner, message, affirmativeText: null, negativeText: null);",
+            "_ = presentation.ReportFallbackOnce(() => ReportUnpresentedNotice(message));",
             source,
             StringComparison.Ordinal);
         Assert.Contains("_stopping = true;", source, StringComparison.Ordinal);
@@ -138,36 +139,61 @@ public sealed class PromptVisualContractTests
             showPrompt,
             "prompt = new PulsePromptDialog(message, affirmativeText, negativeText);",
             "prompt.Owner = owner;");
-        AssertOrdered(showPrompt, "prompt.Owner = owner;", "_attachDialogTheme(prompt);");
+        AssertOrdered(
+            showPrompt,
+            "prompt.Owner = owner;",
+            "prompt.ContentRendered += OnContentRendered;");
+        AssertOrdered(
+            showPrompt,
+            "prompt.ContentRendered += OnContentRendered;",
+            "_attachDialogTheme(prompt);");
         AssertOrdered(showPrompt, "_attachDialogTheme(prompt);", "var result = prompt.ShowDialog();");
         AssertOrdered(
             showPrompt,
             "var result = prompt.ShowDialog();",
+            "presentation.MarkCompletedNormally();");
+        AssertOrdered(
+            showPrompt,
+            "presentation.MarkCompletedNormally();",
             "if (IsStopping() || OwnerWasLost(prompt) || !CanUseOwner(owner))");
         AssertOrdered(
             showPrompt,
             "if (IsStopping() || OwnerWasLost(prompt) || !CanUseOwner(owner))",
-            "return new PromptOutcome(result, presented);");
-        Assert.Contains("new PromptOutcome(null, presented)", showPrompt, StringComparison.Ordinal);
-        Assert.Contains("prompt.Loaded += OnPresented;", showPrompt, StringComparison.Ordinal);
-        Assert.Contains("prompt.Loaded -= OnPresented;", showPrompt, StringComparison.Ordinal);
+            "dialogResult = result;");
+        Assert.Contains("return presentation;", showPrompt, StringComparison.Ordinal);
+        Assert.Contains("prompt.ContentRendered -= OnContentRendered;", showPrompt, StringComparison.Ordinal);
+        Assert.Contains(
+            "void OnContentRendered(object? sender, EventArgs e) => presentation.MarkContentRendered();",
+            showPrompt,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("prompt.Loaded", showPrompt, StringComparison.Ordinal);
         Assert.Contains("_activePrompt is not null", showPrompt, StringComparison.Ordinal);
 
         var finallyText = PulsePromptContractSyntax.GetShowPromptFinally(source);
+        Assert.Contains("prompt.ContentRendered -= OnContentRendered;", finallyText, StringComparison.Ordinal);
         Assert.Contains("_activePrompt = null;", finallyText, StringComparison.Ordinal);
         Assert.Contains("CloseWithoutConsent(prompt);", finallyText, StringComparison.Ordinal);
         Assert.Contains("SchedulePendingNoticeDrain();", finallyText, StringComparison.Ordinal);
         Assert.DoesNotContain("DrainPendingNotice();", finallyText, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(showPrompt, "presentation.MarkCompletedNormally();"));
 
-        var ownerless = SettingsContractSyntax.MethodText(source, "TryShowOwnerlessNotice");
+        var ownerless = SettingsContractSyntax.MethodText(source, "ShowOwnerlessNotice");
         AssertOrdered(
             ownerless,
-            "prompt.Loaded += OnPresented;",
+            "prompt.ContentRendered += OnContentRendered;",
             "_attachDialogTheme(prompt);");
         AssertOrdered(ownerless, "_attachDialogTheme(prompt);", "_ = prompt.ShowDialog();");
-        AssertOrdered(ownerless, "return presented;", "finally");
-        Assert.Contains("void OnPresented(object? sender, RoutedEventArgs e) => presented = true;", ownerless, StringComparison.Ordinal);
-        Assert.Contains("prompt.Loaded -= OnPresented;", ownerless, StringComparison.Ordinal);
+        AssertOrdered(ownerless, "_ = prompt.ShowDialog();", "presentation.MarkCompletedNormally();");
+        Assert.Equal(1, CountOccurrences(ownerless, "presentation.MarkCompletedNormally();"));
+        Assert.Contains("return presentation;", ownerless, StringComparison.Ordinal);
+        Assert.Contains(
+            "void OnContentRendered(object? sender, EventArgs e) => presentation.MarkContentRendered();",
+            ownerless,
+            StringComparison.Ordinal);
+        Assert.Contains("prompt.ContentRendered -= OnContentRendered;", ownerless, StringComparison.Ordinal);
+        AssertOrdered(ownerless, "prompt.ContentRendered -= OnContentRendered;", "CloseWithoutConsent(prompt);");
+        Assert.DoesNotContain("prompt.Loaded", ownerless, StringComparison.Ordinal);
+        Assert.DoesNotContain("OnPresented", source, StringComparison.Ordinal);
         Assert.DoesNotContain("prompt.IsVisible", ownerless, StringComparison.Ordinal);
         Assert.DoesNotContain("prompt.IsLoaded", ownerless, StringComparison.Ordinal);
         Assert.DoesNotContain("prompt.Owner", ownerless, StringComparison.Ordinal);
@@ -466,5 +492,18 @@ public sealed class PromptVisualContractTests
         var secondIndex = scope.IndexOf(second, StringComparison.Ordinal);
         Assert.True(firstIndex >= 0, $"Expected source to contain '{first}'.");
         Assert.True(secondIndex > firstIndex, $"Expected '{second}' to follow '{first}'.");
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = text.IndexOf(value, StringComparison.Ordinal);
+        while (index >= 0)
+        {
+            count++;
+            index = text.IndexOf(value, index + value.Length, StringComparison.Ordinal);
+        }
+
+        return count;
     }
 }

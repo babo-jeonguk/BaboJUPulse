@@ -15,17 +15,28 @@ internal static class MessageBoxCallScanner
     private const string WpfMessageBox = "System.Windows.MessageBox";
     private const string WinFormsMessageBox = "System.Windows.Forms.MessageBox";
 
-    internal static IReadOnlyList<MessageBoxCall> FindCalls(string file, string source)
+    internal static IReadOnlyList<MessageBoxCall> FindCalls(string file, string source) =>
+        FindCalls(new[] { (File: file, Source: source) });
+
+    internal static IReadOnlyList<MessageBoxCall> FindCalls(
+        IEnumerable<(string File, string Source)> files)
     {
-        var root = CSharpSyntaxTree.ParseText(source, path: file).GetRoot();
-        var (aliases, staticImports) = ReadImports(root);
-        var calls = new List<MessageBoxCall>();
-        foreach (var invocation in root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        ArgumentNullException.ThrowIfNull(files);
+        var parsed = files.Select(ParseFile).ToArray();
+        var globalAliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        var globalStaticImports = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in parsed)
         {
-            if (IsMessageBoxShow(invocation, aliases, staticImports))
-            {
-                calls.Add(CreateCall(file, invocation));
-            }
+            ReadImports(file.Root, globalOnly: true, globalAliases, globalStaticImports);
+        }
+
+        var calls = new List<MessageBoxCall>();
+        foreach (var file in parsed)
+        {
+            var aliases = new Dictionary<string, string>(globalAliases, StringComparer.Ordinal);
+            var staticImports = new HashSet<string>(globalStaticImports, StringComparer.Ordinal);
+            ReadImports(file.Root, globalOnly: false, aliases, staticImports);
+            AddFileCalls(file, aliases, staticImports, calls);
         }
 
         return calls;
@@ -35,14 +46,21 @@ internal static class MessageBoxCallScanner
         string.Equals(call.ContainingType, "AppStartup", StringComparison.Ordinal) &&
         string.Equals(call.Method, "ShowStartupFailure", StringComparison.Ordinal);
 
-    private static (Dictionary<string, string> Aliases, HashSet<string> StaticImports) ReadImports(
-        SyntaxNode root)
+    private static ParsedFile ParseFile((string File, string Source) file) =>
+        new(
+            file.File,
+            CSharpSyntaxTree.ParseText(file.Source, path: file.File).GetRoot());
+
+    private static void ReadImports(
+        SyntaxNode root,
+        bool globalOnly,
+        Dictionary<string, string> aliases,
+        HashSet<string> staticImports)
     {
-        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
-        var staticImports = new HashSet<string>(StringComparer.Ordinal);
         foreach (var directive in root.DescendantNodes().OfType<UsingDirectiveSyntax>())
         {
-            if (directive.Name is null)
+            if (directive.Name is null ||
+                directive.GlobalKeyword.IsKind(SyntaxKind.GlobalKeyword) != globalOnly)
             {
                 continue;
             }
@@ -58,8 +76,21 @@ internal static class MessageBoxCallScanner
                 _ = staticImports.Add(target);
             }
         }
+    }
 
-        return (aliases, staticImports);
+    private static void AddFileCalls(
+        ParsedFile file,
+        IReadOnlyDictionary<string, string> aliases,
+        HashSet<string> staticImports,
+        List<MessageBoxCall> calls)
+    {
+        foreach (var invocation in file.Root.DescendantNodes().OfType<InvocationExpressionSyntax>())
+        {
+            if (IsMessageBoxShow(invocation, aliases, staticImports))
+            {
+                calls.Add(CreateCall(file.File, invocation));
+            }
+        }
     }
 
     private static MessageBoxCall CreateCall(string file, InvocationExpressionSyntax invocation)
@@ -138,4 +169,6 @@ internal static class MessageBoxCallScanner
     private static string NormalizeName(string name) =>
         string.Concat(name.Where(character => !char.IsWhiteSpace(character)))
             .Replace("global::", string.Empty, StringComparison.Ordinal);
+
+    private sealed record ParsedFile(string File, SyntaxNode Root);
 }

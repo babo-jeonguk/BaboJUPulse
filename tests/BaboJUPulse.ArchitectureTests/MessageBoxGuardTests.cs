@@ -8,9 +8,17 @@ public sealed class MessageBoxGuardTests
     [Fact]
     public void TrackedSourceHasNoRawMessageBoxOutsideExactStartupFallback()
     {
-        var calls = TrackedFiles.All()
+        var tracked = TrackedFiles.All();
+        var projectDirectories = tracked
+            .Where(path => path.EndsWith(".csproj", StringComparison.Ordinal))
+            .Select(path => Path.GetDirectoryName(path) ?? string.Empty)
+            .OrderByDescending(directory => directory.Length)
+            .ToArray();
+        var calls = tracked
             .Where(path => path.EndsWith(".cs", StringComparison.Ordinal))
-            .SelectMany(path => MessageBoxCallScanner.FindCalls(path, TrackedFiles.ReadText(path)))
+            .GroupBy(path => FindProjectDirectory(path, projectDirectories), StringComparer.Ordinal)
+            .SelectMany(group => MessageBoxCallScanner.FindCalls(
+                group.Select(path => (path, TrackedFiles.ReadText(path)))))
             .ToArray();
 
         var call = Assert.Single(calls);
@@ -18,6 +26,57 @@ public sealed class MessageBoxGuardTests
         Assert.True(
             MessageBoxCallScanner.IsAllowedEmergencyCall(call),
             $"Unexpected raw MessageBox call in {call.ContainingType}.{call.Method}.");
+    }
+
+    [Fact]
+    public void ScannerResolvesGlobalAliasesAndStaticImportsAcrossProjectFiles()
+    {
+        var globalAlias = MessageBoxCallScanner.FindCalls(new[]
+        {
+            ("Aliases.cs", "global using MB = System.Windows.MessageBox;"),
+            ("Use.cs", "class C { void M() => MB.Show(\"x\"); }"),
+        });
+        var aliasCall = Assert.Single(globalAlias);
+        Assert.Equal("Use.cs", aliasCall.File);
+        Assert.Equal("C", aliasCall.ContainingType);
+        Assert.Equal("M", aliasCall.Method);
+
+        var globalNamespaceAlias = MessageBoxCallScanner.FindCalls(new[]
+        {
+            ("Aliases.cs", "global using Forms = System.Windows.Forms;"),
+            ("Use.cs", "class C { void M() => Forms.MessageBox.Show(\"x\"); }"),
+        });
+        Assert.Single(globalNamespaceAlias);
+
+        var globalStatic = MessageBoxCallScanner.FindCalls(new[]
+        {
+            ("Aliases.cs", "global using static System.Windows.MessageBox;"),
+            ("Use.cs", "class C { void M() => Show(\"x\"); }"),
+        });
+        var staticCall = Assert.Single(globalStatic);
+        Assert.Equal("Use.cs", staticCall.File);
+        Assert.Equal("M", staticCall.Method);
+
+        var globalWinFormsStatic = MessageBoxCallScanner.FindCalls(new[]
+        {
+            ("Aliases.cs", "global using static System.Windows.Forms.MessageBox;"),
+            ("Use.cs", "class C { void M() => Show(\"x\"); }"),
+        });
+        Assert.Single(globalWinFormsStatic);
+
+        var fileLocalAlias = MessageBoxCallScanner.FindCalls(new[]
+        {
+            ("Aliases.cs", "using MB = System.Windows.MessageBox;"),
+            ("Use.cs", "class C { void M() => MB.Show(\"x\"); }"),
+        });
+        Assert.Empty(fileLocalAlias);
+
+        var fileLocalStatic = MessageBoxCallScanner.FindCalls(new[]
+        {
+            ("Aliases.cs", "using static System.Windows.MessageBox;"),
+            ("Use.cs", "class C { void M() => Show(\"x\"); }"),
+        });
+        Assert.Empty(fileLocalStatic);
     }
 
     [Fact]
@@ -134,6 +193,11 @@ public sealed class MessageBoxGuardTests
             Assert.Equal(1, attach + centered);
         }
     }
+
+    private static string FindProjectDirectory(string file, string[] projectDirectories) =>
+        projectDirectories.FirstOrDefault(directory =>
+            directory.Length > 0 &&
+            file.StartsWith(directory + "/", StringComparison.Ordinal)) ?? string.Empty;
 
     private static int CountOccurrences(string text, string value)
     {

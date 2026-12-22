@@ -9,16 +9,9 @@ public sealed class MessageBoxGuardTests
     public void TrackedSourceHasNoRawMessageBoxOutsideExactStartupFallback()
     {
         var tracked = TrackedFiles.All();
-        var projectDirectories = tracked
-            .Where(path => path.EndsWith(".csproj", StringComparison.Ordinal))
-            .Select(path => Path.GetDirectoryName(path) ?? string.Empty)
-            .OrderByDescending(directory => directory.Length)
-            .ToArray();
-        var calls = tracked
-            .Where(path => path.EndsWith(".cs", StringComparison.Ordinal))
-            .GroupBy(path => FindProjectDirectory(path, projectDirectories), StringComparer.Ordinal)
+        var calls = GroupSourceFilesByProject(tracked)
             .SelectMany(group => MessageBoxCallScanner.FindCalls(
-                group.Select(path => (path, TrackedFiles.ReadText(path)))))
+                group.Files.Select(path => (path, TrackedFiles.ReadText(path)))))
             .ToArray();
 
         var call = Assert.Single(calls);
@@ -26,6 +19,47 @@ public sealed class MessageBoxGuardTests
         Assert.True(
             MessageBoxCallScanner.IsAllowedEmergencyCall(call),
             $"Unexpected raw MessageBox call in {call.ContainingType}.{call.Method}.");
+    }
+
+    [Fact]
+    public void ProjectSourceGroupsUseSlashPrefixesWithLongestNestedMatchAndIsolation()
+    {
+        var paths = new[]
+        {
+            "src/App/App.csproj",
+            "src/App/Global.cs",
+            "src/App/Use.cs",
+            "src/App/Feature/Feature.csproj",
+            "src/App/Feature/Global.cs",
+            "src/App/Feature/Use.cs",
+            "src/Other/Other.csproj",
+            "src/Other/Global.cs",
+            "src/Other/Use.cs",
+        };
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["src/App/Global.cs"] = "global using Box = MyApp.Dialog;",
+            ["src/App/Use.cs"] = "class AppCaller { void Call() => Box.Show(\"unrelated\"); }",
+            ["src/App/Feature/Global.cs"] = "global using Box = System.Windows.MessageBox;",
+            ["src/App/Feature/Use.cs"] = "class FeatureCaller { void Call() => Box.Show(\"wpf\"); }",
+            ["src/Other/Global.cs"] = "global using Box = System.Windows.Forms.MessageBox;",
+            ["src/Other/Use.cs"] = "class OtherCaller { void Call() => Box.Show(\"forms\"); }",
+        };
+
+        var groups = GroupSourceFilesByProject(paths);
+        Assert.Equal(3, groups.Length);
+        Assert.Equal(
+            ["src/App", "src/App/Feature", "src/Other"],
+            groups.Select(group => group.ProjectDirectory).OrderBy(value => value, StringComparer.Ordinal).ToArray());
+
+        var calls = groups
+            .SelectMany(group => MessageBoxCallScanner.FindCalls(
+                group.Files.Select(path => (path, sources[path]))))
+            .ToArray();
+        Assert.Equal(2, calls.Length);
+        Assert.Contains(calls, call => call.File == "src/App/Feature/Use.cs" && call.ContainingType == "FeatureCaller");
+        Assert.Contains(calls, call => call.File == "src/Other/Use.cs" && call.ContainingType == "OtherCaller");
+        Assert.DoesNotContain(calls, call => call.File == "src/App/Use.cs");
     }
 
     [Fact]
@@ -373,10 +407,35 @@ public sealed class MessageBoxGuardTests
         }
     }
 
+    private static (string ProjectDirectory, string[] Files)[] GroupSourceFilesByProject(
+        IEnumerable<string> trackedPaths)
+    {
+        var paths = trackedPaths.Select(SlashForm).ToArray();
+        var projectDirectories = paths
+            .Where(path => path.EndsWith(".csproj", StringComparison.Ordinal))
+            .Select(GetSlashDirectory)
+            .Where(directory => directory.Length > 0)
+            .OrderByDescending(directory => directory.Length)
+            .ToArray();
+        return paths
+            .Where(path => path.EndsWith(".cs", StringComparison.Ordinal))
+            .GroupBy(path => FindProjectDirectory(path, projectDirectories), StringComparer.Ordinal)
+            .Select(group => (ProjectDirectory: group.Key, Files: group.ToArray()))
+            .ToArray();
+    }
+
+    private static string GetSlashDirectory(string path)
+    {
+        var slash = path.LastIndexOf('/');
+        return slash <= 0 ? string.Empty : path[..slash];
+    }
+
     private static string FindProjectDirectory(string file, string[] projectDirectories) =>
         projectDirectories.FirstOrDefault(directory =>
             directory.Length > 0 &&
             file.StartsWith(directory + "/", StringComparison.Ordinal)) ?? string.Empty;
+
+    private static string SlashForm(string path) => path.Replace('\\', '/');
 
     private static int CountOccurrences(string text, string value)
     {

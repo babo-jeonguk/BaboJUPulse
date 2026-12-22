@@ -22,6 +22,8 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     private bool _isEnabled;
     private bool _isDisabled = true;
     private bool _canRefresh;
+    private string _refreshTooltip = "Refresh quota";
+    private bool _isOutcomePinned;
     private bool _canRebind;
     private bool _canReplaceKey;
     private bool _showTwinMeters;
@@ -113,6 +115,18 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     {
         get => _canRefresh;
         private set => SetField(ref _canRefresh, value);
+    }
+
+    public string RefreshTooltip
+    {
+        get => _refreshTooltip;
+        private set => SetField(ref _refreshTooltip, value);
+    }
+
+    public bool IsOutcomePinned
+    {
+        get => _isOutcomePinned;
+        internal set => SetField(ref _isOutcomePinned, value);
     }
 
     public bool CanRebind
@@ -250,6 +264,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         IsEnabled = projection.IsEnabled;
         IsDisabled = projection.IsDisabled;
         CanRefresh = projection.CanRefresh;
+        RefreshTooltip = projection.RefreshTooltip;
         CanRebind = projection.CanRebind;
         CanReplaceKey = projection.CanReplaceKey;
         ShowTwinMeters = projection.ShowTwinMeters;

@@ -187,6 +187,72 @@ public sealed class AccountQuotaRowTests
     }
 
     [Fact]
+    public void RefreshTooltipUsesTryAgainLaterOnlyWhenWaitingHelps()
+    {
+        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+
+        item.Update(CreateState(canRequestManualRefresh: true), isEnabled: true);
+        Assert.Equal("Refresh quota", item.RefreshTooltip);
+        Assert.True(item.CanRefresh);
+
+        item.Update(
+            CreateState(status: QuotaRefreshStatus.Refreshing, canRequestManualRefresh: false),
+            isEnabled: true);
+        Assert.Equal("Try again later", item.RefreshTooltip);
+        Assert.False(item.CanRefresh);
+
+        item.Update(CreateState(canRequestManualRefresh: false), isEnabled: true);
+        Assert.Equal("Try again later", item.RefreshTooltip);
+
+        item.Update(CreateState(canRequestManualRefresh: false), isEnabled: false);
+        Assert.Equal("Refresh quota", item.RefreshTooltip);
+
+        item.Update(
+            CreateState(
+                status: QuotaRefreshStatus.AuthRequired,
+                isExplicitManual: true,
+                canRequestManualRefresh: false,
+                suspended: true),
+            isEnabled: true);
+        Assert.Equal("Refresh quota", item.RefreshTooltip);
+    }
+
+    [Fact]
+    public void OutcomePinSurvivesReprojectionAndPinsOnlyTheChosenRow()
+    {
+        var list = new AccountListViewModel(new ManualTimeProvider(Start));
+        var firstId = QuotaAccountId.New();
+        var secondId = QuotaAccountId.New();
+        list.Update(firstId, CreateState(accountId: firstId, alias: "First"), isEnabled: true);
+        list.Update(secondId, CreateState(accountId: secondId, alias: "Second"), isEnabled: true);
+        var first = list.Items.Single(item => item.AccountId == firstId);
+        var second = list.Items.Single(item => item.AccountId == secondId);
+
+        list.PinOutcome(firstId);
+        Assert.True(first.IsOutcomePinned);
+        Assert.False(second.IsOutcomePinned);
+
+        list.Update(
+            firstId,
+            CreateState(
+                accountId: firstId,
+                alias: "First",
+                status: QuotaRefreshStatus.Refreshing,
+                canRequestManualRefresh: false),
+            isEnabled: true);
+        Assert.True(first.IsOutcomePinned);
+
+        list.ClearOutcomePin(firstId);
+        Assert.False(first.IsOutcomePinned);
+
+        list.PinOutcome(firstId);
+        list.PinOutcome(secondId);
+        list.ClearOutcomePins();
+        Assert.False(first.IsOutcomePinned);
+        Assert.False(second.IsOutcomePinned);
+    }
+
+    [Fact]
     public void AccountListRefreshUsesInjectedTimeForWindowExpiry()
     {
         var time = new ManualTimeProvider(Start);
@@ -228,13 +294,15 @@ public sealed class AccountQuotaRowTests
         bool isStale = false,
         bool isExplicitManual = false,
         bool canRequestManualRefresh = true,
+        bool suspended = false,
         string providerId = "codex",
         string alias = "Work account",
         string? plan = "Plus",
-        QuotaWindow[]? windows = null)
+        QuotaWindow[]? windows = null,
+        QuotaAccountId? accountId = null)
     {
         var account = new QuotaAccount(
-            QuotaAccountId.New(),
+            accountId ?? QuotaAccountId.New(),
             new ProviderId(providerId),
             alias,
             authorizationKind);
@@ -253,6 +321,7 @@ public sealed class AccountQuotaRowTests
             Observation = observation,
             Status = status,
             IsStale = isStale,
+            IsSuspended = suspended,
             IsExplicitManual = isExplicitManual,
             CanRequestManualRefresh = canRequestManualRefresh,
         };

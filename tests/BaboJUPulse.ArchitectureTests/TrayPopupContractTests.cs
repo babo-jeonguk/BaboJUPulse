@@ -13,6 +13,7 @@ public sealed class TrayPopupContractTests
 {
     private const string XamlPath = "src/BaboJUPulse/Tray/TrayPopup.xaml";
     private const string CodePath = "src/BaboJUPulse/Tray/TrayPopup.xaml.cs";
+    private const string PinBehaviorPath = "src/BaboJUPulse/Tray/TrayPopupRowPinBehavior.cs";
     private const string AppCodePath = "src/BaboJUPulse/App.xaml.cs";
     private const string ControllerPath = "src/BaboJUPulse/Tray/AccountUiController.cs";
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -174,6 +175,63 @@ public sealed class TrayPopupContractTests
         Assert.Equal("Collapsed", setter.Attribute("Value")?.Value);
         AssertMonthlyQuotaRetainsHeightForActions(readout, "IsMouseOver");
         AssertMonthlyQuotaRetainsHeightForActions(readout, "IsKeyboardFocusWithin");
+    }
+
+    [Fact]
+    public void PinnedOutcomeOverridesRowHoverFocusAndOnlyAdmittedRefreshPins()
+    {
+        var document = LoadXaml();
+        var accountList = Assert.Single(document.Descendants(), element => element.Name.LocalName == "ListBox");
+        var accountTemplate = accountList.Descendants().First(element => element.Name.LocalName == "DataTemplate");
+        var row = accountTemplate.Elements().First();
+        Assert.Equal("True", row.Attribute(XName.Get("TrayPopupRowPinBehavior.Enabled", "clr-namespace:BaboJUPulse.Tray"))?.Value);
+
+        var readout = FindQuotaReadout(document);
+        var readoutStyle = Assert.Single(
+            Assert.Single(readout.Elements(), element => element.Name.LocalName == "Grid.Style").Elements(),
+            element => element.Name.LocalName == "Style");
+        var readoutTriggers = Assert.Single(readoutStyle.Elements(), element => element.Name.LocalName == "Style.Triggers").Elements().ToList();
+        var readoutPin = readoutTriggers[^1];
+        Assert.Equal("DataTrigger", readoutPin.Name.LocalName);
+        Assert.Equal("{Binding IsOutcomePinned}", readoutPin.Attribute("Binding")?.Value);
+        Assert.Equal("True", readoutPin.Attribute("Value")?.Value);
+        var readoutSetter = Assert.Single(readoutPin.Elements());
+        Assert.Equal("Visibility", readoutSetter.Attribute("Property")?.Value);
+        Assert.Equal("Visible", readoutSetter.Attribute("Value")?.Value);
+
+        var refreshButton = document.Descendants().Single(element =>
+            element.Name.LocalName == "Button"
+            && element.Attribute("AutomationProperties.Name")?.Value == "Refresh quota");
+        var actionStrip = Assert.IsType<XElement>(refreshButton.Parent);
+        Assert.Equal("StackPanel", actionStrip.Name.LocalName);
+        var actionStyle = Assert.Single(
+            Assert.Single(actionStrip.Elements(), element => element.Name.LocalName == "StackPanel.Style").Elements(),
+            element => element.Name.LocalName == "Style");
+        var actionTriggers = Assert.Single(actionStyle.Elements(), element => element.Name.LocalName == "Style.Triggers").Elements().ToList();
+        var actionPin = actionTriggers[^1];
+        Assert.Equal("DataTrigger", actionPin.Name.LocalName);
+        Assert.Equal("{Binding IsOutcomePinned}", actionPin.Attribute("Binding")?.Value);
+        Assert.Equal("True", actionPin.Attribute("Value")?.Value);
+        var actionSetter = Assert.Single(actionPin.Elements());
+        Assert.Equal("Visibility", actionSetter.Attribute("Property")?.Value);
+        Assert.Equal("Collapsed", actionSetter.Attribute("Value")?.Value);
+
+        var code = Compact(TrackedFiles.ReadText(CodePath));
+        var refreshClick = MethodBody(code, "OnRefreshQuotaClick");
+        Assert.Contains("RaiseAccountAction(sender,RefreshQuotaRequested,args);", refreshClick, StringComparison.Ordinal);
+        Assert.Contains("if(args.Admitted)", refreshClick, StringComparison.Ordinal);
+        Assert.Contains("TrayPopupWindowStyle.PinRow(_viewModel,row,sender);", refreshClick, StringComparison.Ordinal);
+        var keyDown = MethodBody(code, "OnPreviewKeyDown");
+        Assert.Contains("if(!e.IsRepeat){TrayPopupWindowStyle.ClearFocusedRowPin(_viewModel);}", keyDown, StringComparison.Ordinal);
+        Assert.Contains("TrayPopupWindowStyle.ClearRowPins(_viewModel);", MethodBody(code, "HidePopup"), StringComparison.Ordinal);
+        Assert.Contains("TrayPopupWindowStyle.ClearRowPins(_viewModel);", MethodBody(code, "OnClosed"), StringComparison.Ordinal);
+        Assert.Contains("PinOutcome(row.AccountId);", MethodBody(code, "PinRow"), StringComparison.Ordinal);
+        Assert.Contains("owner?.Focus();", MethodBody(code, "PinRow"), StringComparison.Ordinal);
+        Assert.Contains("ClearOutcomePin(row.AccountId);", MethodBody(code, "ClearFocusedRowPin"), StringComparison.Ordinal);
+        Assert.Contains("ClearOutcomePins();", MethodBody(code, "ClearRowPins"), StringComparison.Ordinal);
+
+        var behavior = Compact(TrackedFiles.ReadText(PinBehaviorPath));
+        Assert.Contains("ClearOutcomePin(row.AccountId);", behavior, StringComparison.Ordinal);
     }
 
     private static XElement FindQuotaReadout(XDocument document)
@@ -469,7 +527,6 @@ public sealed class TrayPopupContractTests
                  {
                      "Settings",
                      "Close",
-                     "Refresh quota",
                      "Rename account",
                      "Disable monitoring",
                      "Enable monitoring",
@@ -480,6 +537,12 @@ public sealed class TrayPopupContractTests
         {
             Assert.Contains(expected, toolTips);
         }
+
+        var refreshButton = elements.Single(element =>
+            element.Name.LocalName == "Button"
+            && element.Attribute("AutomationProperties.Name")?.Value == "Refresh quota");
+        Assert.Equal("{Binding RefreshTooltip}", refreshButton.Attribute("ToolTip")?.Value);
+        Assert.Equal("True", refreshButton.Attribute("ToolTipService.ShowOnDisabled")?.Value);
 
         Assert.DoesNotContain("Display and account settings", toolTips);
         Assert.DoesNotContain("Notification settings", toolTips);
@@ -634,11 +697,11 @@ public sealed class TrayPopupContractTests
         Assert.Contains("ActualHeight>0", positionBody, StringComparison.Ordinal);
         Assert.Contains("Measure(newSize(maxBounds.Width,maxBounds.Height));", positionBody, StringComparison.Ordinal);
         Assert.Contains(
-            "Math.Min(maxBounds.Height,Math.Max(220,DesiredSize.Height))",
+            "TrayPopupPositioner.ClampPopupHeight(DesiredSize.Height,maxBounds.Height)",
             positionBody,
             StringComparison.Ordinal);
         Assert.Contains(
-            "Math.Min(maxBounds.Height,Math.Max(220,effectiveHeight))",
+            "TrayPopupPositioner.ClampPopupHeight(effectiveHeight,maxBounds.Height)",
             positionBody,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -792,7 +855,7 @@ public sealed class TrayPopupContractTests
         Assert.DoesNotContain("QuotaManualRefreshConfirmation", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("ManualRefreshAdmission", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("asyncvoidOnRefreshQuotaRequested", compact, StringComparison.Ordinal);
-        Assert.Contains("Refresh(account.AccountId)", compact, StringComparison.Ordinal);
+        Assert.Contains("e.Admitted=_actions.Refresh(account.AccountId);", compact, StringComparison.Ordinal);
         Assert.Contains("TryRequestRowRefresh(accountId)", compact, StringComparison.Ordinal);
 
         foreach (var handler in new[]

@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
@@ -107,13 +109,17 @@ public partial class TrayPopup : Window
 
     private void OnPreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key != Key.Escape)
+        if (e.Key == Key.Escape)
         {
+            HidePopup();
+            e.Handled = true;
             return;
         }
 
-        HidePopup();
-        e.Handled = true;
+        if (!e.IsRepeat)
+        {
+            TrayPopupWindowStyle.ClearFocusedRowPin(_viewModel);
+        }
     }
 
     private void OnClosing(object? sender, CancelEventArgs e)
@@ -130,6 +136,7 @@ public partial class TrayPopup : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        TrayPopupWindowStyle.ClearRowPins(_viewModel);
         DetachViewModel();
         DataContextChanged -= OnDataContextChanged;
         SizeChanged -= OnSizeChanged;
@@ -163,8 +170,20 @@ public partial class TrayPopup : Window
     private void OnSettingsClick(object sender, RoutedEventArgs e) =>
         SettingsRequested?.Invoke(this, EventArgs.Empty);
 
-    private void OnRefreshQuotaClick(object sender, RoutedEventArgs e) =>
-        RaiseAccountAction(sender, RefreshQuotaRequested);
+    private void OnRefreshQuotaClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: AccountListItemViewModel row })
+        {
+            return;
+        }
+
+        var args = new AccountActionEventArgs(row.AccountId);
+        RaiseAccountAction(sender, RefreshQuotaRequested, args);
+        if (args.Admitted)
+        {
+            TrayPopupWindowStyle.PinRow(_viewModel, row, sender);
+        }
+    }
 
     private void OnDisableAccountClick(object sender, RoutedEventArgs e) =>
         RaiseAccountAction(sender, DisableAccountRequested);
@@ -192,7 +211,10 @@ public partial class TrayPopup : Window
         }
     }
 
-    private void RaiseAccountAction(object sender, EventHandler<AccountActionEventArgs>? handler)
+    private void RaiseAccountAction(
+        object sender,
+        EventHandler<AccountActionEventArgs>? handler,
+        AccountActionEventArgs? args = null)
     {
         if (sender is FrameworkElement { Tag: AccountListItemViewModel row })
         {
@@ -201,12 +223,13 @@ public partial class TrayPopup : Window
                 _viewModel.AccountList.SelectedAccount = row;
             }
 
-            handler?.Invoke(this, new AccountActionEventArgs(row.AccountId));
+            handler?.Invoke(this, args ?? new AccountActionEventArgs(row.AccountId));
         }
     }
 
     private void HidePopup()
     {
+        TrayPopupWindowStyle.ClearRowPins(_viewModel);
         _wasActivated = false;
         _canDismissOnDeactivate = false;
         _activationTimer?.Stop();
@@ -261,10 +284,11 @@ public partial class TrayPopup : Window
         {
             UpdateLayout();
             Measure(new Size(maxBounds.Width, maxBounds.Height));
-            effectiveHeight = Math.Min(maxBounds.Height, Math.Max(220, DesiredSize.Height));
+            effectiveHeight =
+                TrayPopupPositioner.ClampPopupHeight(DesiredSize.Height, maxBounds.Height);
         }
 
-        effectiveHeight = Math.Min(maxBounds.Height, Math.Max(220, effectiveHeight));
+        effectiveHeight = TrayPopupPositioner.ClampPopupHeight(effectiveHeight, maxBounds.Height);
         var bounds = TrayPopupPositioner.Calculate(maxBounds.Width, effectiveHeight);
         Left = bounds.Left;
         Top = bounds.Top;
@@ -277,10 +301,62 @@ public partial class TrayPopup : Window
 public sealed class AccountActionEventArgs(QuotaAccountId accountId) : EventArgs
 {
     public QuotaAccountId AccountId { get; } = accountId;
+
+    public bool Admitted { get; internal set; }
 }
 
 internal static class TrayPopupWindowStyle
 {
+    internal static void PinRow(
+        TrayPopupViewModel? viewModel,
+        AccountListItemViewModel row,
+        object sender)
+    {
+        if (viewModel is null)
+        {
+            return;
+        }
+
+        var owner = sender is DependencyObject source ? FindAncestor<ListBoxItem>(source) : null;
+        viewModel.AccountList.PinOutcome(row.AccountId);
+        _ = owner?.Focus();
+    }
+
+    internal static void ClearRowPins(TrayPopupViewModel? viewModel)
+    {
+        viewModel?.AccountList.ClearOutcomePins();
+    }
+
+    internal static void ClearFocusedRowPin(TrayPopupViewModel? viewModel)
+    {
+        if (viewModel is null ||
+            Keyboard.FocusedElement is not DependencyObject focused ||
+            FindAncestor<ListBoxItem>(focused)?.DataContext is not AccountListItemViewModel row ||
+            !row.IsOutcomePinned)
+        {
+            return;
+        }
+
+        viewModel.AccountList.ClearOutcomePin(row.AccountId);
+    }
+
+    private static T? FindAncestor<T>(DependencyObject? source)
+        where T : DependencyObject
+    {
+        var current = source;
+        while (current is not null)
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+
     internal static void ApplyToolWindow(Window window)
     {
         var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;

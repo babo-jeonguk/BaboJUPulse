@@ -22,6 +22,9 @@ internal static class TrayPopupPositioner
             : CalculateForMonitor(monitor, desiredWidth, desiredHeight);
     }
 
+    internal static double ClampPopupHeight(double height, double maximumHeight) =>
+        Math.Min(maximumHeight, Math.Max(220, height));
+
     public static PopupBounds CalculateForWindow(nint windowHandle, double desiredWidth, double desiredHeight)
     {
         var monitor = windowHandle == 0

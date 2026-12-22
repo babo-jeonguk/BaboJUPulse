@@ -945,8 +945,8 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("CreateManualRefreshConfirmation", accountUi, StringComparison.Ordinal);
         Assert.DoesNotContain("TryRequestManualRefresh", accountUi, StringComparison.Ordinal);
         Assert.DoesNotContain("Refresh is not available yet.", accountUi, StringComparison.Ordinal);
-        Assert.Contains("TryRequestRowRefresh(accountId)", MethodBody(accountUi, "void Refresh"), StringComparison.Ordinal);
-        Assert.DoesNotContain("ShowDialog()", MethodBody(accountUi, "void Refresh"), StringComparison.Ordinal);
+        Assert.Contains("TryRequestRowRefresh(accountId)", MethodBody(accountUi, "bool Refresh"), StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowDialog()", MethodBody(accountUi, "bool Refresh"), StringComparison.Ordinal);
 
         var refreshControl = TrackedFiles.ReadText("src/BaboJUPulse/Accounts/AccountRefreshControl.cs");
         Assert.Equal(1, CountOccurrences(refreshControl, "TryRequestRowRefresh("));

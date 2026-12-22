@@ -115,6 +115,115 @@ public sealed class QuotaStatusPresentationTests
         Assert.Equal(PresentationTone.Caution, item.StatusTone);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RefreshingWinsOverStaleForBothSourceKinds(bool isExplicitManual)
+    {
+        var state = State(
+            QuotaRefreshStatus.Refreshing,
+            isStale: true,
+            isExplicitManual: isExplicitManual,
+            observation: StaleObservation());
+
+        AssertRowAndPopupState(state, "Refreshing", PresentationTone.Normal);
+    }
+
+    [Theory]
+    [InlineData(true, "Refresh failed")]
+    [InlineData(false, "Retrying")]
+    public void NewerFailureWinsOverStaleForBothSourceKinds(
+        bool isExplicitManual,
+        string expectedLabel)
+    {
+        var state = State(
+            QuotaRefreshStatus.TransientFailure,
+            isStale: true,
+            failure: new QuotaReadFailure(QuotaFailureKind.Transient),
+            isExplicitManual: isExplicitManual,
+            observation: StaleObservation(),
+            lastAttemptAt: Start.AddMinutes(5));
+
+        AssertRowAndPopupState(state, expectedLabel, PresentationTone.Caution);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StaleWithoutNewerFailureRemainsStaleForBothSourceKinds(bool isExplicitManual)
+    {
+        var state = State(
+            QuotaRefreshStatus.Ready,
+            isStale: true,
+            isExplicitManual: isExplicitManual,
+            observation: StaleObservation());
+
+        AssertRowAndPopupState(state, "Stale", PresentationTone.Stale);
+    }
+
+    [Fact]
+    public void OlderFailureDoesNotWinOverStaleData()
+    {
+        var state = State(
+            QuotaRefreshStatus.TransientFailure,
+            isStale: true,
+            failure: new QuotaReadFailure(QuotaFailureKind.Transient),
+            isExplicitManual: true,
+            observation: StaleObservation(),
+            lastAttemptAt: Start.AddMinutes(-1));
+        var item = new AccountListItemViewModel(state.Account.AccountId);
+
+        item.Update(state, isEnabled: true);
+
+        Assert.Equal("Stale", item.StatusText);
+        Assert.Equal(PresentationTone.Stale, item.StatusTone);
+    }
+
+    private static QuotaObservation StaleObservation() =>
+        Observation(
+            QuotaAuthorizationKind.DelegatedProviderLogin,
+            bankedResets: null);
+
+    private static void AssertRowAndPopupState(
+        QuotaAccountState state,
+        string expectedLabel,
+        PresentationTone expectedTone)
+    {
+        var item = new AccountListItemViewModel(state.Account.AccountId);
+        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
+        item.Update(state, isEnabled: true);
+        popup.Update(state, isEnabled: true);
+        Assert.Equal(expectedLabel, item.StatusText);
+        Assert.Equal(expectedTone, item.StatusTone);
+        Assert.Equal(expectedTone, popup.StatusTone);
+    }
+
+    [Fact]
+    public void ExecutableRejectionShowsReAddAccountOnlyForExplicitManual()
+    {
+        var failure = new QuotaReadFailure(QuotaFailureKind.ExecutableRejected);
+        var manual = State(
+            QuotaRefreshStatus.Unsupported,
+            failure: failure,
+            isExplicitManual: true);
+        var automatic = State(
+            QuotaRefreshStatus.Unsupported,
+            failure: failure);
+        var item = new AccountListItemViewModel(manual.Account.AccountId);
+        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
+
+        item.Update(manual, isEnabled: true);
+        popup.Update(manual, isEnabled: true);
+        Assert.Equal("Re-add account", item.StatusText);
+        Assert.Equal(PresentationTone.Caution, item.StatusTone);
+        Assert.Equal(PresentationTone.Caution, popup.StatusTone);
+        Assert.Contains("Remove and re-enroll", popup.StatusText, StringComparison.Ordinal);
+
+        item.Update(automatic, isEnabled: true);
+        Assert.Equal("Unsupported", item.StatusText);
+        Assert.Equal(PresentationTone.Caution, item.StatusTone);
+    }
+
     [Fact]
     public void UnverifiedContextFlagsDistinguishLocalCaptureAndManualAccounts()
     {
@@ -320,6 +429,7 @@ internal static class QuotaPresentationFixtures
         bool suspended = false,
         bool isExplicitManual = false,
         QuotaObservation? observation = null,
+        DateTimeOffset? lastAttemptAt = null,
         string alias = "Work account",
         QuotaAccountId? accountId = null) =>
         new()
@@ -336,6 +446,7 @@ internal static class QuotaPresentationFixtures
             IsSuspended = suspended,
             IsExplicitManual = isExplicitManual,
             CanRequestManualRefresh = !suspended,
+            LastAttemptAt = lastAttemptAt,
         };
 
     internal static QuotaObservation Observation(

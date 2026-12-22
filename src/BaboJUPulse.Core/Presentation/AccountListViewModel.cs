@@ -308,5 +308,29 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         }
     }
 
+    public void PinOutcome(QuotaAccountId accountId) => SetOutcomePinned(accountId, pinned: true);
+
+    public void ClearOutcomePin(QuotaAccountId accountId) => SetOutcomePinned(accountId, pinned: false);
+
+    public void ClearOutcomePins()
+    {
+        foreach (var item in Items)
+        {
+            item.IsOutcomePinned = false;
+        }
+    }
+
     public void ClearSelection() => SelectedAccount = null;
+
+    private void SetOutcomePinned(QuotaAccountId accountId, bool pinned)
+    {
+        foreach (var item in Items)
+        {
+            if (item.AccountId == accountId)
+            {
+                item.IsOutcomePinned = pinned;
+                return;
+            }
+        }
+    }
 }

@@ -132,60 +132,100 @@ public sealed class TrayPopupContractTests
     }
 
     [Fact]
-    public void ProgressBarsAreOnlyInstantiatedInsideHasPrimaryOrSecondaryMeterTemplates()
+    public void TheThreeQuotaMetersUseSeparateTemplatesGuardedByTheirOwnValues()
     {
-        var document = LoadXaml();
-        var progressBars = document.Descendants()
+        var progressBars = LoadXaml().Descendants()
             .Where(element => element.Name.LocalName == "ProgressBar")
             .ToList();
 
-        Assert.Equal(2, progressBars.Count);
-        foreach (var progressBar in progressBars)
-        {
-            var template = progressBar.Ancestors().FirstOrDefault(ancestor => ancestor.Name.LocalName == "DataTemplate");
-            Assert.NotNull(template);
+        Assert.Equal(3, progressBars.Count);
+        AssertQuotaMeter(progressBars, "PrimaryUsedPercent", "HasPrimaryMeter", "PrimaryTone");
+        AssertQuotaMeter(progressBars, "SecondaryUsedPercent", "HasSecondaryMeter", "SecondaryTone");
+        var monthly = AssertQuotaMeter(progressBars, "MonthlyQuota.RemainingPercent", "MonthlyQuota.HasMeter", "MonthlyQuota.Tone");
+        Assert.Equal("Monthly quota remaining", monthly.Attribute("AutomationProperties.Name")?.Value);
+    }
 
-            var trigger = progressBar.Ancestors()
-                .FirstOrDefault(ancestor => ancestor.Name.LocalName == "DataTrigger");
-            Assert.NotNull(trigger);
-            var binding = trigger.Attribute("Binding")?.Value;
-            Assert.True(
-                binding is "{Binding HasPrimaryMeter}" or "{Binding HasSecondaryMeter}",
-                $"ProgressBar trigger must guard a present meter, but was {binding}.");
-            Assert.Equal("True", trigger.Attribute("Value")?.Value);
+    [Fact]
+    public void MonthlyQuotaFollowsShorterWindowsOrStatusAndCollapsesForOtherProviders()
+    {
+        var document = LoadXaml();
+        var monthlyLabel = Assert.Single(document.Descendants(), element =>
+            element.Name.LocalName == "TextBlock" && element.Attribute("Text")?.Value == "{Binding MonthlyQuota.Label}");
+        var monthlyLine = monthlyLabel.Parent;
+        Assert.NotNull(monthlyLine);
+        Assert.Equal(
+            "{Binding ShowMonthlyQuota, Converter={StaticResource BooleanToVisibilityConverter}}",
+            monthlyLine.Attribute("Visibility")?.Value);
+        Assert.Null(monthlyLine.Attribute("Height"));
+        Assert.Null(monthlyLine.Attribute("MinHeight"));
 
-            var value = progressBar.Attribute("Value")?.Value;
-            Assert.NotNull(value);
-            Assert.True(
-                value.Contains("PrimaryUsedPercent", StringComparison.Ordinal)
-                || value.Contains("SecondaryUsedPercent", StringComparison.Ordinal));
-            Assert.Contains("Mode=OneWay", value, StringComparison.Ordinal);
-
-            var style = progressBar.Descendants()
-                .Single(element => element.Name.LocalName == "Style");
-            Assert.Contains(
-                "PulseTwinTrackMeter",
-                style.Attribute("BasedOn")?.Value ?? string.Empty,
-                StringComparison.Ordinal);
-        }
-
+        var row = monthlyLine.Parent;
+        Assert.NotNull(row);
+        Assert.Equal("1", monthlyLine.Attribute("Grid.Row")?.Value);
+        var rowDefinitions = Assert.Single(row.Elements(), element => element.Name.LocalName == "Grid.RowDefinitions");
+        Assert.Equal(["Auto", "Auto"], rowDefinitions.Elements().Select(element => element.Attribute("Height")?.Value));
+        var textBindings = row.Descendants()
+            .Where(element => element.Name.LocalName == "TextBlock")
+            .Select(element => element.Attribute("Text")?.Value);
+        Assert.Equal(
+            ["{Binding PrimaryWindowLabel}", "{Binding PrimaryPercentText}", "{Binding SecondaryWindowLabel}",
+                "{Binding SecondaryPercentText}", "{Binding StatusText}", "{Binding MonthlyQuota.Label}", "{Binding MonthlyQuota.PercentText}"],
+            textBindings);
         Assert.Contains(
-            document.Descendants(),
+            row.Descendants(),
             element => element.Name.LocalName == "DataTrigger"
                 && element.Attribute("Binding")?.Value == "{Binding ShowTwinMeters}"
                 && element.Attribute("Value")?.Value == "True");
+        AssertMonthlyQuotaRetainsHeightForActions(row, "IsMouseOver");
+        AssertMonthlyQuotaRetainsHeightForActions(row, "IsKeyboardFocusWithin");
+    }
+
+    private static XElement AssertQuotaMeter(
+        List<XElement> progressBars,
+        string valuePath,
+        string guardPath,
+        string tonePath)
+    {
+        var progressBar = Assert.Single(progressBars, element =>
+            element.Attribute("Value")?.Value == $"{{Binding {valuePath}, Mode=OneWay}}");
+        Assert.Equal("DataTemplate", progressBar.Parent?.Name.LocalName);
+        var templateSetter = progressBar.Ancestors().First(element => element.Name.LocalName == "Setter");
+        Assert.Equal("ContentTemplate", templateSetter.Attribute("Property")?.Value);
+        var trigger = templateSetter.Parent;
+        Assert.Equal("DataTrigger", trigger?.Name.LocalName);
+        Assert.Equal($"{{Binding {guardPath}}}", trigger?.Attribute("Binding")?.Value);
+        Assert.Equal("True", trigger?.Attribute("Value")?.Value);
+        var contentStyle = templateSetter.Ancestors().First(element => element.Name.LocalName == "Style");
+        Assert.Contains(contentStyle.Elements(), element =>
+            element.Attribute("Property")?.Value == "ContentTemplate"
+            && element.Attribute("Value")?.Value == "{x:Null}");
+
+        var style = Assert.Single(progressBar.Descendants(), element => element.Name.LocalName == "Style");
+        Assert.Equal("{StaticResource PulseTwinTrackMeter}", style.Attribute("BasedOn")?.Value);
         Assert.Contains(
-            document.Descendants(),
-            element => element.Name.LocalName == "TextBlock"
-                && element.Attribute("Text")?.Value == "{Binding StatusText}");
+            style.Descendants(),
+            element => element.Name.LocalName == "DataTrigger"
+                && element.Attribute("Binding")?.Value == $"{{Binding {tonePath}}}"
+                && element.Attribute("Value")?.Value == "Critical");
+        return progressBar;
+    }
+
+    private static void AssertMonthlyQuotaRetainsHeightForActions(XElement row, string activeState)
+    {
+        var trigger = Assert.Single(row.Descendants(), element =>
+            element.Name.LocalName == "MultiDataTrigger" && element.Descendants().Any(condition =>
+                condition.Attribute("Binding")?.Value ==
+                $"{{Binding {activeState}, RelativeSource={{RelativeSource AncestorType={{x:Type ListBoxItem}}}}}}"));
         Assert.Contains(
-            document.Descendants(),
-            element => element.Name.LocalName == "TextBlock"
-                && element.Attribute("Text")?.Value == "{Binding PrimaryPercentText}");
+            trigger.Descendants(),
+            element => element.Name.LocalName == "Condition"
+                && element.Attribute("Binding")?.Value == "{Binding ShowMonthlyQuota}"
+                && element.Attribute("Value")?.Value == "True");
         Assert.Contains(
-            document.Descendants(),
-            element => element.Name.LocalName == "TextBlock"
-                && element.Attribute("Text")?.Value == "{Binding SecondaryPercentText}");
+            trigger.Elements(),
+            element => element.Name.LocalName == "Setter"
+                && element.Attribute("Property")?.Value == "Visibility"
+                && element.Attribute("Value")?.Value == "Hidden");
     }
 
     [Fact]
@@ -463,9 +503,6 @@ public sealed class TrayPopupContractTests
         Assert.Equal(
             "{StaticResource PulseInlineListBox}",
             accountList.Attribute("Style")?.Value);
-        Assert.Equal(
-            "{StaticResource PulseListBoxItem}",
-            accountList.Attribute("ItemContainerStyle")?.Value);
         Assert.Equal("{Binding AccountList.Items}", accountList.Attribute("ItemsSource")?.Value);
         Assert.Equal(
             "{Binding AccountList.SelectedAccount, Mode=TwoWay}",
@@ -496,6 +533,23 @@ public sealed class TrayPopupContractTests
         Assert.Contains("IsMouseOver, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}", xaml, StringComparison.Ordinal);
         Assert.Contains("IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Opacity", xaml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheFocusedAccountContainerExposesTheMonthlyHelpAndAccountName()
+    {
+        var accountList = Assert.Single(LoadXaml().Descendants(), element => element.Name.LocalName == "ListBox");
+        var itemContainerStyle = Assert.Single(accountList.Elements(), element =>
+            element.Name.LocalName == "ListBox.ItemContainerStyle");
+        var style = Assert.Single(itemContainerStyle.Elements());
+        Assert.Equal("{x:Type ListBoxItem}", style.Attribute("TargetType")?.Value);
+        Assert.Equal("{StaticResource PulseListBoxItem}", style.Attribute("BasedOn")?.Value);
+        Assert.Contains(style.Elements(), element =>
+            element.Attribute("Property")?.Value == "AutomationProperties.Name"
+            && element.Attribute("Value")?.Value == "{Binding AccessibleName}");
+        Assert.Contains(style.Elements(), element =>
+            element.Attribute("Property")?.Value == "AutomationProperties.HelpText"
+            && element.Attribute("Value")?.Value == "{Binding AccessibleHelpText}");
     }
 
     [Fact]

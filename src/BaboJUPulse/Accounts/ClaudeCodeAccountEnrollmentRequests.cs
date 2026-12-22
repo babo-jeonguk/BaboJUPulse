@@ -28,5 +28,8 @@ internal static class ClaudeCodeAccountEnrollmentRequests
     internal static ClaudeCodeSetupPresentation CreateSetupPresentation(
         QuotaAccountId? committedAccountId,
         AccountConfiguration? configuration) =>
-        ClaudeCodeSetupPresentation.Create(configuration, committedAccountId);
+        ClaudeCodeSetupPresentation.Create(
+            configuration,
+            committedAccountId,
+            BundledClaudeHelper.FindPath());
 }

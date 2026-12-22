@@ -1,6 +1,6 @@
-using System.Buffers;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Presentation;
 
@@ -12,136 +12,102 @@ public enum ClaudeCodeSetupStepState
 }
 
 /// <summary>
-/// Immutable progress through the three Claude Code setup steps: choose the helper, copy,
-/// paste. The user's choices become ready-to-paste text, so the screen does not have to
-/// explain placeholder replacement or JSON escaping. The helper path is text only: it is
-/// never opened, executed, or stored.
+/// Immutable progress through the three Claude Code setup steps: copy, paste, use. The
+/// text is ready to paste, so the screen does not have to explain commas, braces, or JSON
+/// escaping. Copying and opening are only clicks; only a receipt completes setup.
 /// </summary>
 public sealed record ClaudeCodeSetupGuide
 {
-    public const string HelperFileName = "BaboJUPulse.ClaudeCode.StatusLine.exe";
-
-    // These end or expand inside a double-quoted argument in Git Bash or PowerShell, which
-    // also treats curly double quotes as quotes.
-    private static readonly SearchValues<char> UnsafePathCharacters =
-        SearchValues.Create("\"$`\u201C\u201D\u201E");
-
-    // A path of only these characters means the same thing unquoted in both shells.
-    private static readonly SearchValues<char> PlainPathCharacters = SearchValues.Create(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/:._-");
-
-    // PowerShell accepts each of these as a single quote, so each one must be doubled.
-    private static readonly char[] SingleQuotes = ['\'', '\u2018', '\u2019', '\u201A', '\u201B'];
-
-    public ClaudeCodeSetupGuide(ClaudeCodeSetupPresentation setup)
+    public ClaudeCodeSetupGuide(ClaudeCodeSetupPresentation setup, bool isSettingsFileEmpty)
     {
         ArgumentNullException.ThrowIfNull(setup);
         Setup = setup;
+        IsSettingsFileEmpty = isSettingsFileEmpty;
     }
 
     public ClaudeCodeSetupPresentation Setup { get; }
 
-    /// <summary>The chosen helper path with forward slashes, or null before a choice.</summary>
-    public string? HelperPath { get; private init; }
+    /// <summary>True when the settings file is missing or has no settings to keep.</summary>
+    public bool IsSettingsFileEmpty { get; }
 
-    public bool HasExistingStatusLine { get; private init; }
+    /// <summary>Only the user knows this, because the app never reads the file.</summary>
+    public bool HasStatusLine { get; private init; }
 
     public bool IsCopied { get; private init; }
 
-    public string HelperText => HelperPath ?? HelperFileName;
+    public bool IsOpened { get; private init; }
 
-    public bool HasHelper => HelperPath is not null;
+    public PassiveReceiptStatus Receipt { get; private init; }
 
-    /// <summary>False until the text names a real helper, so a placeholder is never copied.</summary>
-    public bool CanCopy => Setup.IsAvailable && HasHelper;
+    /// <summary>True when the copied text goes between the file's existing braces.</summary>
+    public bool PastesInsideBraces => !HasStatusLine && !IsSettingsFileEmpty;
 
-    /// <summary>
-    /// Exactly what the screen shows and Copy writes: a <c>statusLine</c> settings entry, or
-    /// the bare command when an existing status line script must run it.
-    /// </summary>
-    public string CopyText
+    /// <summary>Exactly what the screen shows and Copy writes.</summary>
+    public string CopyText =>
+        !Setup.IsAvailable
+            ? string.Empty
+            : HasStatusLine
+                ? Setup.Command
+                : IsSettingsFileEmpty
+                    ? $"{{\n{CreateSettingsEntry(Setup.Command)}\n}}"
+                    : $"{CreateSettingsEntry(Setup.Command)},";
+
+    public string PasteTitle =>
+        HasStatusLine
+            ? "Add to your status line script"
+            : IsSettingsFileEmpty
+                ? "Paste as the whole file and save"
+                : "Paste after the first { and save";
+
+    public bool IsConnected => Receipt == PassiveReceiptStatus.Received;
+
+    public bool HasReceiptProblem =>
+        Receipt is PassiveReceiptStatus.Conflict or PassiveReceiptStatus.Unavailable;
+
+    public string ReceiptText => Receipt switch
     {
-        get
-        {
-            if (!Setup.IsAvailable)
-            {
-                return string.Empty;
-            }
-
-            var command = HelperPath is { } helper
-                ? CreateCommand(Setup.CommandTemplate, helper)
-                : Setup.CommandTemplate;
-            return HasExistingStatusLine ? command : CreateSettingsEntry(command);
-        }
-    }
-
-    public ClaudeCodeSetupStepState HelperStep =>
-        HasHelper ? ClaudeCodeSetupStepState.Done : ClaudeCodeSetupStepState.Current;
+        PassiveReceiptStatus.Received => "Connected",
+        PassiveReceiptStatus.Conflict => "Two sessions disagree. Use one at a time.",
+        PassiveReceiptStatus.Unavailable => "Can't read this account's capture.",
+        _ => "Waiting",
+    };
 
     public ClaudeCodeSetupStepState CopyStep =>
-        (HasHelper, IsCopied) switch
-        {
-            (false, _) => ClaudeCodeSetupStepState.Pending,
-            (true, false) => ClaudeCodeSetupStepState.Current,
-            (true, true) => ClaudeCodeSetupStepState.Done,
-        };
+        IsCopied || IsConnected ? ClaudeCodeSetupStepState.Done : ClaudeCodeSetupStepState.Current;
 
+    /// <summary>Opening the file is not saving it, so only a receipt completes this step.</summary>
     public ClaudeCodeSetupStepState PasteStep =>
-        CopyStep == ClaudeCodeSetupStepState.Done
-            ? ClaudeCodeSetupStepState.Current
-            : ClaudeCodeSetupStepState.Pending;
+        IsConnected
+            ? ClaudeCodeSetupStepState.Done
+            : IsCopied ? ClaudeCodeSetupStepState.Current : ClaudeCodeSetupStepState.Pending;
 
     /// <summary>
-    /// Returns the guide with the helper chosen, or null when the path is not the helper on
-    /// a drive-letter path or cannot be quoted safely in the status line shell.
+    /// A paste the app cannot see, such as into a script, must not hold this step back, so
+    /// copying is enough to make it current when there is no file to open.
     /// </summary>
-    public ClaudeCodeSetupGuide? SelectHelper(string path)
-    {
-        ArgumentNullException.ThrowIfNull(path);
-        var normalized = path.Replace('\\', '/');
-        var isDriveLetterPath = normalized.Length > 3 &&
-            char.IsAsciiLetter(normalized[0]) &&
-            normalized[1] == ':' &&
-            normalized[2] == '/';
-        if (!isDriveLetterPath ||
-            normalized.AsSpan().ContainsAny(UnsafePathCharacters) ||
-            !normalized.EndsWith($"/{HelperFileName}", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
+    public ClaudeCodeSetupStepState UseStep =>
+        IsConnected
+            ? ClaudeCodeSetupStepState.Done
+            : IsCopied && (IsOpened || HasStatusLine || !Setup.HasSettingsFolder)
+                ? ClaudeCodeSetupStepState.Current
+                : ClaudeCodeSetupStepState.Pending;
 
-        return this with { HelperPath = normalized, IsCopied = false };
-    }
-
-    public ClaudeCodeSetupGuide SelectExistingStatusLine(bool hasExistingStatusLine) =>
-        hasExistingStatusLine == HasExistingStatusLine
+    public ClaudeCodeSetupGuide WithStatusLine(bool hasStatusLine) =>
+        hasStatusLine == HasStatusLine
             ? this
-            : this with { HasExistingStatusLine = hasExistingStatusLine, IsCopied = false };
+            : this with { HasStatusLine = hasStatusLine, IsCopied = false, IsOpened = false };
 
-    public ClaudeCodeSetupGuide MarkCopied() => CanCopy ? this with { IsCopied = true } : this;
+    public ClaudeCodeSetupGuide MarkCopied() => Setup.IsAvailable ? this with { IsCopied = true } : this;
 
-    // Claude Code runs the command in Git Bash or PowerShell. A quoted path is only a string
-    // in PowerShell, so a plain path stays unquoted and any other path is invoked with `&`.
-    private static string CreateCommand(string template, string helper)
-    {
-        if (!helper.AsSpan().ContainsAnyExcept(PlainPathCharacters))
-        {
-            return FillHelper(template, helper);
-        }
+    public ClaudeCodeSetupGuide MarkOpened() => Setup.HasSettingsFolder ? this with { IsOpened = true } : this;
 
-        var literal = string.Concat(helper.Select(static character =>
-            SingleQuotes.Contains(character) ? new string(character, 2) : character.ToString()));
-        return $"powershell -NoProfile -Command \"{FillHelper(template, $"& '{literal}'")}\"";
-    }
-
-    private static string FillHelper(string template, string helper) =>
-        template.Replace(ClaudeCodeSetupPresentation.HelperPlaceholder, helper, StringComparison.Ordinal);
+    public ClaudeCodeSetupGuide WithReceipt(PassiveReceiptStatus receipt) => this with { Receipt = receipt };
 
     private static string CreateSettingsEntry(string command)
     {
         // Relaxed escaping keeps non-ASCII folder names readable; the text is pasted into a
         // local JSON file and is never embedded in HTML.
         var value = JsonEncodedText.Encode(command, JavaScriptEncoder.UnsafeRelaxedJsonEscaping);
-        return $"\"statusLine\": {{\n  \"type\": \"command\",\n  \"command\": \"{value}\"\n}}";
+        return $"  \"statusLine\": {{\n    \"type\": \"command\",\n    \"command\": \"{value}\"\n  }}";
     }
 }

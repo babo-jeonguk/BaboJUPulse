@@ -5,37 +5,43 @@ namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
 /// Claude Code setup values derived only from the committed account record resolved by its
-/// local **QuotaAccountId**. It never edits settings, executes helpers, or reads a
-/// configuration directory; <see cref="SettingsPath"/> only names the file to paste into.
+/// local **QuotaAccountId** and the bundled helper's path. It never edits settings, executes
+/// helpers, or reads a configuration directory; <see cref="SettingsPath"/> only names the
+/// file to paste into.
 /// </summary>
 public sealed record ClaudeCodeSetupPresentation(
     bool IsAvailable,
     string Heading,
     string ContextNotice,
-    string CommandTemplate,
+    string Command,
+    string CaptureGeneration,
+    string CaptureContext,
     string SettingsPath,
     string UnavailableMessage,
     string UnavailableExplanation)
 {
-    public const string HelperPlaceholder = "<forwarder-path>";
-    public const string UnavailableTemplateMessage = "Account added; setup command unavailable.";
+    public const string UnavailableCommandMessage = "Account added; setup command unavailable.";
 
     private const string SettingsFileName = "settings.json";
     private const string SetupHeading = "Finish Claude Code setup";
     private const string UnverifiedNotice = "Subscription not verified";
 
-    public static ClaudeCodeSetupPresentation Unavailable { get; } = new(
-        IsAvailable: false,
-        Heading: SetupHeading,
-        ContextNotice: UnverifiedNotice,
-        CommandTemplate: string.Empty,
-        SettingsPath: string.Empty,
-        UnavailableMessage: UnavailableTemplateMessage,
-        UnavailableExplanation: "No command for this account. Don't reuse another account's.");
+    public static ClaudeCodeSetupPresentation Unavailable { get; } =
+        CreateUnavailable("No command for this account. Don't reuse another account's.");
+
+    public static ClaudeCodeSetupPresentation HelperMissing { get; } =
+        CreateUnavailable("Helper missing. Restore the complete app folder.");
+
+    public static ClaudeCodeSetupPresentation HelperPathUnsupported { get; } =
+        CreateUnavailable("Move the app to a drive-letter folder without $, `, or curly double quotes.");
+
+    /// <summary>False for an account without a declared folder: there is no file to name.</summary>
+    public bool HasSettingsFolder => SettingsPath.Length > SettingsFileName.Length;
 
     public static ClaudeCodeSetupPresentation Create(
         AccountConfiguration? configuration,
-        QuotaAccountId? committedAccountId)
+        QuotaAccountId? committedAccountId,
+        string? helperPath)
     {
         if (configuration is null ||
             committedAccountId is not { } accountId ||
@@ -60,17 +66,40 @@ public sealed record ClaudeCodeSetupPresentation(
             return Unavailable;
         }
 
+        if (helperPath is null)
+        {
+            return HelperMissing;
+        }
+
+        if (ClaudeCodeHelperCommand.TryCreate(helperPath, generation, context) is not { } command)
+        {
+            return HelperPathUnsupported;
+        }
+
         return new ClaudeCodeSetupPresentation(
             IsAvailable: true,
             Heading: SetupHeading,
             ContextNotice: UnverifiedNotice,
-            CommandTemplate: $"{HelperPlaceholder} --capture {generation} --context {context}",
+            Command: command,
+            CaptureGeneration: generation,
+            CaptureContext: context,
             SettingsPath: TryReadSetting(configuration, "claudeConfigDir", out var directory)
                 ? $"{directory.TrimEnd('\\', '/')}\\{SettingsFileName}"
                 : SettingsFileName,
             UnavailableMessage: string.Empty,
             UnavailableExplanation: string.Empty);
     }
+
+    private static ClaudeCodeSetupPresentation CreateUnavailable(string explanation) => new(
+        IsAvailable: false,
+        Heading: SetupHeading,
+        ContextNotice: UnverifiedNotice,
+        Command: string.Empty,
+        CaptureGeneration: string.Empty,
+        CaptureContext: string.Empty,
+        SettingsPath: string.Empty,
+        UnavailableMessage: UnavailableCommandMessage,
+        UnavailableExplanation: explanation);
 
     private static bool TryReadSetting(
         AccountConfiguration configuration,

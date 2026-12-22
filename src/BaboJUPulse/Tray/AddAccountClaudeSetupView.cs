@@ -2,31 +2,30 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using BaboJUPulse.Core.Presentation;
-using Microsoft.Win32;
+using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.ClaudeCode;
 
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// In-window Claude Code setup steps. Choosing the helper only names its path. Copy writes
-/// exactly the text on screen, only on an explicit click; clipboard denial leaves that text
-/// selectable without rolling back the enrollment.
+/// In-window Claude Code setup steps. Copy writes exactly the text on screen and Open file
+/// starts an editor, each only on an explicit click. While the steps are visible, a local
+/// read-only check shows when the first status line data arrives.
 /// </summary>
 internal sealed class AddAccountClaudeSetupView
 {
-    private const string HelperRejectedMessage =
-        "Choose " + ClaudeCodeSetupGuide.HelperFileName + " from a drive-letter path without $, `, or curly double quotes.";
-
     private readonly AddAccountBody _body;
+    private readonly ClaudeCodeSetupReceiptReader _receipts = new(TimeProvider.System);
     private ClaudeCodeSetupGuide? _guide;
+    private CancellationTokenSource? _watch;
 
     internal AddAccountClaudeSetupView(AddAccountBody body)
     {
         ArgumentNullException.ThrowIfNull(body);
         _body = body;
-        _body.BrowseSetupHelperButton.Click += OnBrowseHelperClick;
         _body.CopySetupCommandButton.Click += OnCopyClick;
-        _body.NewStatusLineOption.Checked += OnStatusLineOptionChecked;
-        _body.ExistingStatusLineOption.Checked += OnStatusLineOptionChecked;
+        _body.OpenSettingsButton.Click += OnOpenSettingsClick;
+        _body.HasStatusLineCheckBox.Click += OnHasStatusLineClick;
     }
 
     internal void Render(ClaudeCodeSetupPresentation? setup)
@@ -38,42 +37,85 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
-        Show(new ClaudeCodeSetupGuide(next));
-        _body.NewStatusLineOption.IsChecked = true;
+        StopWatch();
+        var isFileEmpty = next.HasSettingsFolder && ClaudeSettingsEditor.IsMissingOrEmpty(next.SettingsPath);
+        ClearFeedback();
+        _body.HasStatusLineCheckBox.IsChecked = false;
+        Show(new ClaudeCodeSetupGuide(next, isFileEmpty));
         _body.ClaudeSetupPanel.Visibility = Visibility.Visible;
         _body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;
         _body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;
+        if (next.IsAvailable)
+        {
+            _ = WatchAsync(next);
+        }
     }
 
     internal void Clear()
     {
+        StopWatch();
         _guide = null;
         _body.ClaudeSetupPanel.DataContext = null;
         _body.ClaudeSetupPanel.Visibility = Visibility.Collapsed;
         _body.CopySetupCommandButton.IsEnabled = false;
+        _body.OpenSettingsButton.IsEnabled = false;
         ClearFeedback();
     }
 
     private void Show(ClaudeCodeSetupGuide guide)
     {
+        var receiptChanged = _guide?.Receipt != guide.Receipt;
         _guide = guide;
         _body.ClaudeSetupPanel.DataContext = guide;
-        _body.CopySetupCommandButton.IsEnabled = guide.CanCopy;
-        Emphasize(_body.BrowseSetupHelperButton, guide.HelperStep);
-        Emphasize(_body.CopySetupCommandButton, guide.CopyStep);
-        ClearFeedback();
+        _body.CopySetupCommandButton.IsEnabled = guide.Setup.IsAvailable;
+        _body.OpenSettingsButton.IsEnabled = guide.Setup.HasSettingsFolder;
+        Emphasize(_body.CopySetupCommandButton, guide.CopyStep == ClaudeCodeSetupStepState.Current);
+        Emphasize(
+            _body.OpenSettingsButton,
+            guide.PasteStep == ClaudeCodeSetupStepState.Current && !guide.IsOpened);
+        if (receiptChanged)
+        {
+            SettingsDialogAnnouncer.Announce(_body.SetupReceiptText, guide.ReceiptText);
+        }
     }
 
-    // Only the current step's button is primary, so color alone shows what to do next.
-    private static void Emphasize(Button button, ClaudeCodeSetupStepState step) =>
+    // Only the next button is primary, so color alone shows what to do next.
+    private static void Emphasize(Button button, bool isNext) =>
         button.SetResourceReference(
             FrameworkElement.StyleProperty,
-            step == ClaudeCodeSetupStepState.Current ? "SettingsPrimaryButton" : "SettingsStandardButton");
+            isNext ? "SettingsPrimaryButton" : "SettingsStandardButton");
+
+    private async Task WatchAsync(ClaudeCodeSetupPresentation setup)
+    {
+        using var watch = new CancellationTokenSource();
+        _watch = watch;
+        await ClaudeCodeSetupWatch.RunAsync(
+            () => _receipts.Read(setup.CaptureGeneration, setup.CaptureContext),
+            receipt => _ = _body.Dispatcher.InvokeAsync(() => ShowReceipt(watch, receipt)),
+            TimeProvider.System,
+            watch.Token).ConfigureAwait(true);
+    }
+
+    private void ShowReceipt(CancellationTokenSource watch, PassiveReceiptStatus receipt)
+    {
+        // A queued report can arrive after the setup closed or moved to another account.
+        if (ReferenceEquals(_watch, watch) && _guide is { } guide && guide.Receipt != receipt)
+        {
+            Show(guide.WithReceipt(receipt));
+        }
+    }
+
+    private void StopWatch()
+    {
+        var watch = _watch;
+        _watch = null;
+        watch?.Cancel();
+    }
 
     private void ClearFeedback()
     {
-        SetFeedback(_body.SetupHelperFeedbackText, null);
         SetFeedback(_body.CopyFeedbackText, null);
+        SetFeedback(_body.OpenFeedbackText, null);
     }
 
     private static void SetFeedback(TextBlock target, string? message)
@@ -83,44 +125,18 @@ internal sealed class AddAccountClaudeSetupView
         SettingsDialogAnnouncer.Announce(target, message);
     }
 
-    private void OnStatusLineOptionChecked(object sender, RoutedEventArgs e)
+    private void OnHasStatusLineClick(object sender, RoutedEventArgs e)
     {
         if (_guide is { } guide)
         {
-            Show(guide.SelectExistingStatusLine(_body.ExistingStatusLineOption.IsChecked == true));
+            ClearFeedback();
+            Show(guide.WithStatusLine(_body.HasStatusLineCheckBox.IsChecked == true));
         }
-    }
-
-    private void OnBrowseHelperClick(object sender, RoutedEventArgs e)
-    {
-        var dialog = new OpenFileDialog
-        {
-            Title = "Choose the status line helper",
-            CheckFileExists = true,
-            CheckPathExists = true,
-            Filter = $"{ClaudeCodeSetupGuide.HelperFileName}|{ClaudeCodeSetupGuide.HelperFileName}",
-            Multiselect = false,
-        };
-
-        // The setup can close while the picker is open, so read the guide afterwards.
-        if (dialog.ShowDialog(Window.GetWindow(_body)) != true || _guide is not { } guide)
-        {
-            return;
-        }
-
-        if (guide.SelectHelper(dialog.FileName) is { } selected)
-        {
-            Show(selected);
-            _ = _body.CopySetupCommandButton.Focus();
-            return;
-        }
-
-        SetFeedback(_body.SetupHelperFeedbackText, HelperRejectedMessage);
     }
 
     private void OnCopyClick(object sender, RoutedEventArgs e)
     {
-        if (_guide is not { CanCopy: true } guide)
+        if (_guide is not { Setup.IsAvailable: true } guide)
         {
             return;
         }
@@ -138,5 +154,22 @@ internal sealed class AddAccountClaudeSetupView
 
         Show(guide.MarkCopied());
         SetFeedback(_body.CopyFeedbackText, "Copied");
+    }
+
+    private void OnOpenSettingsClick(object sender, RoutedEventArgs e)
+    {
+        if (_guide is not { Setup.HasSettingsFolder: true } guide)
+        {
+            return;
+        }
+
+        if (!ClaudeSettingsEditor.TryOpen(guide.Setup.SettingsPath))
+        {
+            SetFeedback(_body.OpenFeedbackText, "Couldn't open it. Open this path in your editor.");
+            return;
+        }
+
+        SetFeedback(_body.OpenFeedbackText, null);
+        Show(guide.MarkOpened());
     }
 }

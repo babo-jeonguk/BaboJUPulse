@@ -20,7 +20,7 @@ internal sealed class InvocationScenario : IDisposable
     private TaskCompletionSource<AddAccountSubmissionResult>? _lastHeldSubmission;
     private AddAccountSubmissionResult? _heldPrepared;
     private Task<AddAccountSubmissionOutcome?>? _pendingConfirm;
-    private string _expectedClaudeSetupTemplate = string.Empty;
+    private string _expectedClaudeSetupCommand = string.Empty;
 
     internal InvocationScenario()
     {
@@ -55,7 +55,7 @@ internal sealed class InvocationScenario : IDisposable
 
     internal bool ClaudeSetupAvailable => _invocation.State.ClaudeSetup?.IsAvailable == true;
 
-    internal string ClaudeSetupTemplate => _invocation.State.ClaudeSetup?.CommandTemplate ?? string.Empty;
+    internal string ClaudeSetupCommand => _invocation.State.ClaudeSetup?.Command ?? string.Empty;
 
     internal string ClaudeSetupUnavailableMessage =>
         _invocation.State.ClaudeSetup?.UnavailableMessage ?? string.Empty;
@@ -63,8 +63,8 @@ internal sealed class InvocationScenario : IDisposable
     internal bool LastCommitCarriesExpectedClaudeSetup =>
         _invocation.State.ClaudeSetup is { IsAvailable: true } setup &&
         string.Equals(
-            setup.CommandTemplate,
-            _expectedClaudeSetupTemplate,
+            setup.Command,
+            _expectedClaudeSetupCommand,
             StringComparison.Ordinal);
 
     internal string[] SelectedDisplayNames
@@ -203,7 +203,7 @@ internal sealed class InvocationScenario : IDisposable
     {
         ExpectedAccountId = QuotaAccountId.New();
         var result = InvocationFixtures.CreateClaudeCommitResult(ExpectedAccountId.Value);
-        _expectedClaudeSetupTemplate = result.ClaudeCodeSetup?.CommandTemplate ?? string.Empty;
+        _expectedClaudeSetupCommand = result.ClaudeCodeSetup?.Command ?? string.Empty;
         _host.EnqueueSubmission(result);
         return this;
     }
@@ -227,7 +227,7 @@ internal sealed class InvocationScenario : IDisposable
     {
         ExpectedAccountId = QuotaAccountId.New();
         var result = InvocationFixtures.CreateClaudeCommitResult(ExpectedAccountId.Value);
-        _expectedClaudeSetupTemplate = result.ClaudeCodeSetup?.CommandTemplate ?? string.Empty;
+        _expectedClaudeSetupCommand = result.ClaudeCodeSetup?.Command ?? string.Empty;
         _heldPrepared = result;
         HoldSubmission();
     }
@@ -461,7 +461,10 @@ internal sealed class InvocationScenario : IDisposable
                     [ClaudeCodeProviderComposition.ConfigDirectoryKey] = @"C:\Synthetic\ClaudeConfig",
                 },
             };
-            var setup = ClaudeCodeSetupPresentation.Create(configuration, accountId);
+            var setup = ClaudeCodeSetupPresentation.Create(
+                configuration,
+                accountId,
+                @"C:\App\BaboJUPulse.ClaudeCode.StatusLine.exe");
             return AddAccountSubmissionResult.Committed(accountId, setup);
         }
 

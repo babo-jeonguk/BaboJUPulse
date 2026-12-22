@@ -570,55 +570,48 @@
     <Setter Property="Margin" Value="2,1" />
   </Style>
 
-  <Style x:Key="EnrollmentSegment" TargetType="{x:Type RadioButton}">
-    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-    <Setter Property="MinHeight" Value="30" />
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="FontSize" Value="12" />
+  <Style x:Key="EnrollmentReceiptPill" TargetType="{x:Type Border}">
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding IsConnected}" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding HasReceiptProblem}" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="EnrollmentReceiptDot" TargetType="{x:Type Ellipse}">
+    <Setter Property="Width" Value="8" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="Margin" Value="0,0,8,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Fill" Value="{DynamicResource Brush.Text.Tertiary}" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding IsConnected}" Value="True">
+        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding HasReceiptProblem}" Value="True">
+        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="EnrollmentReceiptText" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseLabelText}">
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="{x:Type RadioButton}">
-          <Grid>
-            <Border x:Name="Chrome"
-                    Background="{DynamicResource Brush.Surface.Layer}"
-                    BorderBrush="{DynamicResource Brush.Border.Hairline}"
-                    BorderThickness="1"
-                    CornerRadius="{StaticResource Radius.Control}"
-                    Padding="8,4"
-                    SnapsToDevicePixels="True">
-              <ContentPresenter HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Focusable="False" />
-            </Border>
-            <Border x:Name="FocusRing"
-                    Margin="-2"
-                    BorderBrush="{DynamicResource Brush.Border.Focus}"
-                    BorderThickness="2"
-                    CornerRadius="{StaticResource Radius.Card}"
-                    IsHitTestVisible="False"
-                    Visibility="Collapsed" />
-          </Grid>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.CardHover}" />
-            </Trigger>
-            <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource Brush.Surface.CardSelected}" />
-              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Brush.Action.Primary}" />
-              <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Selected}" />
-              <Setter Property="FontWeight" Value="SemiBold" />
-            </Trigger>
-            <MultiDataTrigger>
-              <MultiDataTrigger.Conditions>
-                <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
-                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
-              </MultiDataTrigger.Conditions>
-              <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
-            </MultiDataTrigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding IsConnected}" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding HasReceiptProblem}" Value="True">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
+      </DataTrigger>
+    </Style.Triggers>
   </Style>
 </ResourceDictionary>

@@ -85,13 +85,13 @@ public static class EnrollmentPresentation
             noticeSupport: "Local context only",
             facts:
             [
-                new EnrollmentFact("EnrollmentIcon.Snapshot", "Reads", "Quota from the helper in your status line"),
+                new EnrollmentFact("EnrollmentIcon.Snapshot", "Reads", "Quota from your Claude Code status line"),
                 new EnrollmentFact("EnrollmentIcon.CredentialManager", "Stores", "Alias, folder path, and a capture marker"),
                 new EnrollmentFact("EnrollmentIcon.NoLaunch", "Never touches", "Claude Code settings, logins, transcripts"),
                 new EnrollmentFact("EnrollmentIcon.Home", "Per account", "Its own folder and its own command"),
                 new EnrollmentFact("EnrollmentIcon.CloseSessions", "Before switching", "Account/org/folder: stop sessions, remove, add"),
             ],
-            consent: "I consent to create a local capture marker and read quota from the helper I install.");
+            consent: "I consent to create a local capture marker and read quota from the status line command I add.");
 
     private static ProviderEnrollmentPresentation CreateOpenCodeGo(ProviderId providerId) =>
         Create(

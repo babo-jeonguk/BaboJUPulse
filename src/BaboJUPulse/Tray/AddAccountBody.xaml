@@ -77,71 +77,6 @@
                  Margin="0,10,0,0" />
 
       <StackPanel x:Name="SetupStepsPanel">
-        <Grid x:Name="SetupHelperStep" Margin="0,16,0,0">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-          </Grid.ColumnDefinitions>
-          <ContentControl Grid.Column="0"
-                          Style="{StaticResource EnrollmentStepBadge}"
-                          Content="1"
-                          Tag="{Binding HelperStep}" />
-          <StackPanel Grid.Column="1">
-            <TextBlock Text="Choose helper" Style="{StaticResource EnrollmentStepTitle}" />
-            <Grid>
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBox x:Name="SetupHelperPathTextBox"
-                       Grid.Column="0"
-                       Text="{Binding HelperText, Mode=OneWay}"
-                       ToolTipService.IsEnabled="{Binding HasHelper}"
-                       AutomationProperties.Name="Status line helper"
-                       AutomationProperties.HelpText="Browse to BaboJUPulse.ClaudeCode.StatusLine.exe from the BaboJUPulse Windows publish.">
-                <TextBox.Style>
-                  <Style TargetType="{x:Type TextBox}" BasedOn="{StaticResource EnrollmentCodeTextBox}">
-                    <Style.Triggers>
-                      <DataTrigger Binding="{Binding HasHelper}" Value="False">
-                        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
-                      </DataTrigger>
-                    </Style.Triggers>
-                  </Style>
-                </TextBox.Style>
-                <TextBox.ToolTip>
-                  <ToolTip Style="{StaticResource SettingsToolTip}" Content="{Binding HelperText}" />
-                </TextBox.ToolTip>
-              </TextBox>
-              <Button x:Name="BrowseSetupHelperButton"
-                      Grid.Column="1"
-                      Style="{StaticResource SettingsStandardButton}"
-                      Content="Browse..."
-                      MinHeight="32"
-                      Height="32"
-                      Margin="8,0,0,0"
-                      AutomationProperties.Name="Browse for status line helper" />
-            </Grid>
-            <TextBlock x:Name="SetupHelperSourceText"
-                       Text="From the BaboJUPulse Windows publish">
-              <TextBlock.Style>
-                <Style TargetType="{x:Type TextBlock}" BasedOn="{StaticResource EnrollmentFieldHint}">
-                  <Style.Triggers>
-                    <DataTrigger Binding="{Binding HasHelper}" Value="True">
-                      <Setter Property="Visibility" Value="Collapsed" />
-                    </DataTrigger>
-                  </Style.Triggers>
-                </Style>
-              </TextBlock.Style>
-            </TextBlock>
-            <TextBlock x:Name="SetupHelperFeedbackText"
-                       Style="{StaticResource EnrollmentFieldHint}"
-                       Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
-                       TextWrapping="Wrap"
-                       Visibility="Collapsed"
-                       AutomationProperties.LiveSetting="Polite" />
-          </StackPanel>
-        </Grid>
-
         <Grid x:Name="SetupCopyStep" Margin="0,16,0,0">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
@@ -149,47 +84,32 @@
           </Grid.ColumnDefinitions>
           <ContentControl Grid.Column="0"
                           Style="{StaticResource EnrollmentStepBadge}"
-                          Content="2"
+                          Content="1"
                           Tag="{Binding CopyStep}" />
           <StackPanel Grid.Column="1">
-            <TextBlock Text="Your status line" Style="{StaticResource EnrollmentStepTitle}" />
-            <UniformGrid Columns="2">
-              <RadioButton x:Name="NewStatusLineOption"
-                           Style="{StaticResource EnrollmentSegment}"
-                           GroupName="ClaudeStatusLine"
-                           Content="None yet"
-                           Margin="0,0,3,0"
-                           AutomationProperties.Name="No status line yet"
-                           AutomationProperties.HelpText="Copy a complete statusLine settings entry." />
-              <RadioButton x:Name="ExistingStatusLineOption"
-                           Style="{StaticResource EnrollmentSegment}"
-                           GroupName="ClaudeStatusLine"
-                           Content="Already have one"
-                           Margin="3,0,0,0"
-                           AutomationProperties.Name="Already have a status line"
-                           AutomationProperties.HelpText="Copy only the command, to run from your own status line script." />
-            </UniformGrid>
+            <TextBlock Text="Copy this" Style="{StaticResource EnrollmentStepTitle}" />
             <TextBlock Text="{}{"
                        Style="{StaticResource EnrollmentCodeBrace}"
                        Margin="2,6,2,1"
-                       Visibility="{Binding HasExistingStatusLine, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                       Visibility="{Binding PastesInsideBraces, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <TextBox x:Name="SetupCommandTextBox"
                      Style="{StaticResource EnrollmentCodeTextBox}"
                      Text="{Binding CopyText, Mode=OneWay}"
                      TextWrapping="Wrap"
                      MinHeight="44"
-                     MaxHeight="150"
+                     MaxHeight="170"
                      Margin="0,4,0,0"
                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                      AutomationProperties.Name="Text to copy" />
             <TextBlock Text="  … }"
                        Style="{StaticResource EnrollmentCodeBrace}"
-                       Visibility="{Binding HasExistingStatusLine, Converter={StaticResource InverseBooleanToVisibilityConverter}}" />
+                       Visibility="{Binding PastesInsideBraces, Converter={StaticResource BooleanToVisibilityConverter}}" />
             <Grid x:Name="SetupCopyRow" Margin="0,6,0,0">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
               <Button x:Name="CopySetupCommandButton"
                       Grid.Column="0"
@@ -204,6 +124,14 @@
                          VerticalAlignment="Center"
                          TextWrapping="Wrap"
                          AutomationProperties.LiveSetting="Polite" />
+              <CheckBox x:Name="HasStatusLineCheckBox"
+                        Grid.Column="2"
+                        Style="{StaticResource PulseCheckBox}"
+                        Content="Already have a statusLine"
+                        Margin="8,0,0,0"
+                        VerticalAlignment="Center"
+                        AutomationProperties.Name="settings.json already has a statusLine"
+                        AutomationProperties.HelpText="Copy only the command, to run from your own status line script." />
             </Grid>
           </StackPanel>
         </Grid>
@@ -215,27 +143,68 @@
           </Grid.ColumnDefinitions>
           <ContentControl Grid.Column="0"
                           Style="{StaticResource EnrollmentStepBadge}"
-                          Content="3"
+                          Content="2"
                           Tag="{Binding PasteStep}" />
-          <Grid Grid.Column="1">
-            <StackPanel x:Name="SetupPasteIntoSettings"
-                        Visibility="{Binding HasExistingStatusLine, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
-              <TextBlock Text="Paste into" Style="{StaticResource EnrollmentStepTitle}" />
+          <StackPanel Grid.Column="1">
+            <TextBlock x:Name="SetupPasteTitle"
+                       Text="{Binding PasteTitle}"
+                       Style="{StaticResource EnrollmentStepTitle}" />
+            <Grid x:Name="SetupPasteIntoSettings"
+                  Visibility="{Binding HasStatusLine, Converter={StaticResource InverseBooleanToVisibilityConverter}}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
               <TextBox x:Name="SetupSettingsPathTextBox"
+                       Grid.Column="0"
                        Style="{StaticResource EnrollmentCodeTextBox}"
                        Text="{Binding Setup.SettingsPath, Mode=OneWay}"
                        TextWrapping="Wrap"
                        AutomationProperties.Name="Claude Code settings file" />
-            </StackPanel>
-            <StackPanel x:Name="SetupPasteIntoScript"
-                        Visibility="{Binding HasExistingStatusLine, Converter={StaticResource BooleanToVisibilityConverter}}">
-              <TextBlock Text="Add to your status line script" Style="{StaticResource EnrollmentStepTitle}" />
-              <TextBlock Text="Send the same input to both commands. Example: docs/claude-code-statusline.md"
-                         Style="{StaticResource EnrollmentFieldHint}"
-                         TextWrapping="Wrap"
-                         Margin="0" />
-            </StackPanel>
-          </Grid>
+              <Button x:Name="OpenSettingsButton"
+                      Grid.Column="1"
+                      Style="{StaticResource SettingsStandardButton}"
+                      Content="Open file"
+                      MinHeight="32"
+                      Height="32"
+                      Margin="8,0,0,0"
+                      AutomationProperties.Name="Open settings.json in Notepad" />
+            </Grid>
+            <TextBlock x:Name="SetupPasteIntoScript"
+                       Text="Send the same input to both commands. Example: docs/claude-code-statusline.md"
+                       Style="{StaticResource EnrollmentFieldHint}"
+                       TextWrapping="Wrap"
+                       Margin="0"
+                       Visibility="{Binding HasStatusLine, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            <TextBlock x:Name="OpenFeedbackText"
+                       Style="{StaticResource EnrollmentFieldHint}"
+                       Foreground="{DynamicResource Brush.Status.Critical.Foreground}"
+                       TextWrapping="Wrap"
+                       Visibility="Collapsed"
+                       AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+        </Grid>
+
+        <Grid x:Name="SetupUseStep" Margin="0,16,0,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <ContentControl Grid.Column="0"
+                          Style="{StaticResource EnrollmentStepBadge}"
+                          Content="3"
+                          Tag="{Binding UseStep}" />
+          <StackPanel Grid.Column="1">
+            <TextBlock Text="Use Claude Code" Style="{StaticResource EnrollmentStepTitle}" />
+            <Border x:Name="SetupReceiptPill" Style="{StaticResource EnrollmentReceiptPill}">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse Style="{StaticResource EnrollmentReceiptDot}" />
+                <TextBlock x:Name="SetupReceiptText"
+                           Style="{StaticResource EnrollmentReceiptText}"
+                           AutomationProperties.LiveSetting="Polite" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
         </Grid>
       </StackPanel>
     </StackPanel>

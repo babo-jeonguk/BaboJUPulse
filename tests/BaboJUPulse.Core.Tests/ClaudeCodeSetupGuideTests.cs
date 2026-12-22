@@ -1,115 +1,137 @@
 using System.Text.Json;
 using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
 public sealed class ClaudeCodeSetupGuideTests
 {
-    private const string Template = "<forwarder-path> --capture generation-1 --context context-1";
+    private const string Command =
+        "powershell -NoProfile -Command \"& 'C:/My Tools/helper.exe' --capture generation-1 --context context-1\"";
 
     [Fact]
-    public void StepsAdvanceFromHelperToCopyToPaste()
+    public void OnlyAReceiptCompletesPastingAndUse()
     {
         var start = CreateGuide();
         AssertSteps(start, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
-        Assert.Equal("BaboJUPulse.ClaudeCode.StatusLine.exe", start.HelperText);
-
-        var chosen = SelectHelper(start, @"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe");
-        AssertSteps(chosen, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending);
-
-        AssertSteps(chosen.MarkCopied(), ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current);
-    }
-
-    [Fact]
-    public void CopyIsUnavailableUntilTheHelperIsChosen()
-    {
-        var start = CreateGuide();
-        Assert.False(start.CanCopy);
-        Assert.False(start.SelectExistingStatusLine(true).CanCopy);
-        Assert.True(SelectHelper(start, @"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe").CanCopy);
-        Assert.False(new ClaudeCodeSetupGuide(ClaudeCodeSetupPresentation.Unavailable).CanCopy);
+        Assert.Equal("Waiting", start.ReceiptText);
 
         var copied = start.MarkCopied();
-        Assert.Same(start, copied);
-        AssertSteps(copied, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
+        AssertSteps(copied, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending);
+
+        var opened = copied.MarkOpened();
+        AssertSteps(opened, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Current);
+        Assert.False(opened.IsConnected);
+
+        var received = opened.WithReceipt(PassiveReceiptStatus.Received);
+        AssertSteps(received, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done);
+        Assert.Equal("Connected", received.ReceiptText);
     }
 
     [Theory]
-    [InlineData(@"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "C:/Tools/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1")]
-    [InlineData(@"C:\My Tools\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'C:/My Tools/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
-    [InlineData(@"D:\도구\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'D:/도구/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
-    [InlineData(@"c:\It's\babojupulse.claudecode.statusline.EXE", "powershell -NoProfile -Command \"& 'c:/It''s/babojupulse.claudecode.statusline.EXE' --capture generation-1 --context context-1\"")]
-    [InlineData("C:\\It\u2019s\\BaboJUPulse.ClaudeCode.StatusLine.exe", "powershell -NoProfile -Command \"& 'C:/It\u2019\u2019s/BaboJUPulse.ClaudeCode.StatusLine.exe' --capture generation-1 --context context-1\"")]
-    [InlineData(@"Z:\Mapped\BaboJUPulse.ClaudeCode.StatusLine.exe", "Z:/Mapped/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1")]
-    public void CommandInvokesTheChosenHelperInEitherShell(string path, string expectedCommand)
+    [InlineData(PassiveReceiptStatus.Conflict, "Use one at a time")]
+    [InlineData(PassiveReceiptStatus.Unavailable, "Can't read")]
+    public void ProblemsAreNeverShownAsConnected(PassiveReceiptStatus receipt, string expected)
     {
-        var guide = SelectHelper(CreateGuide(), path);
+        var guide = CreateGuide().MarkCopied().MarkOpened().WithReceipt(receipt);
 
-        using var settings = JsonDocument.Parse($"{{{guide.CopyText}}}");
-        var statusLine = settings.RootElement.GetProperty("statusLine");
+        Assert.True(guide.HasReceiptProblem);
+        Assert.False(guide.IsConnected);
+        Assert.Contains(expected, guide.ReceiptText, StringComparison.Ordinal);
+        Assert.Equal(ClaudeCodeSetupStepState.Current, guide.UseStep);
+    }
+
+    [Theory]
+    [InlineData("\"theme\": \"dark\" }")]
+    [InlineData("\"hooks\": { \"a\": [] }, \"theme\": \"dark\" }")]
+    public void EntryPastedAfterTheFirstBraceKeepsTheOtherSettings(string existing)
+    {
+        var guide = CreateGuide();
+
+        using var settings = JsonDocument.Parse($"{{\n{guide.CopyText}\n{existing}");
+
+        AssertStatusLine(settings.RootElement);
+        Assert.Equal("dark", settings.RootElement.GetProperty("theme").GetString());
+        Assert.True(guide.PastesInsideBraces);
+        Assert.Equal("Paste after the first { and save", guide.PasteTitle);
+    }
+
+    [Fact]
+    public void EmptyFileGetsACompleteDocument()
+    {
+        var guide = CreateGuide(isSettingsFileEmpty: true);
+
+        using var settings = JsonDocument.Parse(guide.CopyText);
+
+        AssertStatusLine(settings.RootElement);
+        Assert.False(guide.PastesInsideBraces);
+        Assert.Equal("Paste as the whole file and save", guide.PasteTitle);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ExistingStatusLineGetsOnlyTheCommandAndNeedsNoFile(bool isSettingsFileEmpty)
+    {
+        var guide = CreateGuide(isSettingsFileEmpty).WithStatusLine(true);
+
+        Assert.Equal(Command, guide.CopyText);
+        Assert.False(guide.PastesInsideBraces);
+        Assert.Equal(ClaudeCodeSetupStepState.Current, guide.MarkCopied().UseStep);
+    }
+
+    [Fact]
+    public void ChangingTheTextRequiresCopyingAgainButKeepsTheReceipt()
+    {
+        var copied = CreateGuide()
+            .MarkCopied()
+            .MarkOpened()
+            .WithReceipt(PassiveReceiptStatus.Conflict);
+
+        Assert.Same(copied, copied.WithStatusLine(false));
+        var changed = copied.WithStatusLine(true);
+        Assert.Equal(ClaudeCodeSetupStepState.Current, changed.CopyStep);
+        Assert.False(changed.IsOpened);
+        Assert.Equal(PassiveReceiptStatus.Conflict, changed.Receipt);
+    }
+
+    [Fact]
+    public void UnavailableSetupOffersNothingToCopyOrOpen()
+    {
+        var guide = new ClaudeCodeSetupGuide(
+            ClaudeCodeSetupPresentation.HelperMissing,
+            isSettingsFileEmpty: true);
+
+        Assert.Equal(string.Empty, guide.CopyText);
+        Assert.Same(guide, guide.MarkCopied());
+        Assert.Same(guide, guide.MarkOpened());
+    }
+
+    private static void AssertStatusLine(JsonElement root)
+    {
+        var statusLine = root.GetProperty("statusLine");
         Assert.Equal("command", statusLine.GetProperty("type").GetString());
-        Assert.Equal(expectedCommand, statusLine.GetProperty("command").GetString());
-        Assert.Equal(expectedCommand, guide.SelectExistingStatusLine(true).CopyText);
-    }
-
-    [Fact]
-    public void ExistingStatusLineCopiesOnlyTheBareCommand()
-    {
-        var guide = SelectHelper(CreateGuide(), @"C:\Tools\BaboJUPulse.ClaudeCode.StatusLine.exe")
-            .SelectExistingStatusLine(true);
-
-        Assert.Equal(
-            "C:/Tools/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1",
-            guide.CopyText);
-    }
-
-    [Fact]
-    public void ChangingTheCopiedTextRequiresCopyingAgain()
-    {
-        var copied = SelectHelper(CreateGuide(), @"C:\A\BaboJUPulse.ClaudeCode.StatusLine.exe").MarkCopied();
-
-        Assert.Same(copied, copied.SelectExistingStatusLine(false));
-        Assert.Equal(ClaudeCodeSetupStepState.Current, copied.SelectExistingStatusLine(true).CopyStep);
-        Assert.Equal(
-            ClaudeCodeSetupStepState.Current,
-            SelectHelper(copied, @"C:\B\BaboJUPulse.ClaudeCode.StatusLine.exe").CopyStep);
-    }
-
-    [Theory]
-    [InlineData("")]
-    [InlineData("BaboJUPulse.ClaudeCode.StatusLine.exe")]
-    [InlineData(@"C:\Tools\Other.exe")]
-    [InlineData(@"C:\Tools\NotBaboJUPulse.ClaudeCode.StatusLine.exe")]
-    [InlineData(@"\\server\share\BaboJUPulse.ClaudeCode.StatusLine.exe")]
-    [InlineData(@"C:\$HOME\BaboJUPulse.ClaudeCode.StatusLine.exe")]
-    [InlineData(@"C:\a`b\BaboJUPulse.ClaudeCode.StatusLine.exe")]
-    [InlineData("C:\\a\"b\\BaboJUPulse.ClaudeCode.StatusLine.exe")]
-    [InlineData("C:\\a\u201Db\\BaboJUPulse.ClaudeCode.StatusLine.exe")]
-    public void RejectsPathsThatAreNotTheHelperOrCannotBeQuotedSafely(string path) =>
-        Assert.Null(CreateGuide().SelectHelper(path));
-
-    private static ClaudeCodeSetupGuide SelectHelper(ClaudeCodeSetupGuide guide, string path)
-    {
-        var selected = guide.SelectHelper(path);
-        Assert.NotNull(selected);
-        return selected;
+        Assert.Equal(Command, statusLine.GetProperty("command").GetString());
     }
 
     private static void AssertSteps(
         ClaudeCodeSetupGuide guide,
-        ClaudeCodeSetupStepState helper,
         ClaudeCodeSetupStepState copy,
-        ClaudeCodeSetupStepState paste)
+        ClaudeCodeSetupStepState paste,
+        ClaudeCodeSetupStepState use)
     {
-        Assert.Equal(helper, guide.HelperStep);
         Assert.Equal(copy, guide.CopyStep);
         Assert.Equal(paste, guide.PasteStep);
+        Assert.Equal(use, guide.UseStep);
     }
 
-    private static ClaudeCodeSetupGuide CreateGuide() =>
-        new(ClaudeCodeSetupPresentation.Unavailable with
-        {
-            IsAvailable = true,
-            CommandTemplate = Template,
-        });
+    private static ClaudeCodeSetupGuide CreateGuide(bool isSettingsFileEmpty = false) =>
+        new(
+            ClaudeCodeSetupPresentation.Unavailable with
+            {
+                IsAvailable = true,
+                Command = Command,
+                SettingsPath = @"C:\Synthetic\settings.json",
+            },
+            isSettingsFileEmpty);
 }

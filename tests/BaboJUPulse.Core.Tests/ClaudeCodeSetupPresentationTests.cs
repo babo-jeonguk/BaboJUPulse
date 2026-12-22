@@ -7,22 +7,26 @@ namespace BaboJUPulse.Core.Tests;
 
 public sealed class ClaudeCodeSetupPresentationTests
 {
+    private const string HelperPath = @"C:\App\helpers\claude-code\BaboJUPulse.ClaudeCode.StatusLine.exe";
+
     [Fact]
-    public void CreatesExactTemplateOnlyFromCommittedAccountIdAndMetadata()
+    public void CreatesExactCommandOnlyFromCommittedAccountIdAndMetadata()
     {
         var accountId = QuotaAccountId.New();
         var configuration = CreateConfiguration(accountId, "generation-1", "context-1");
 
-        var setup = ClaudeCodeSetupPresentation.Create(configuration, accountId);
+        var setup = Create(configuration, accountId);
 
         Assert.True(setup.IsAvailable);
         Assert.Equal("Finish Claude Code setup", setup.Heading);
         Assert.Equal(
-            "<forwarder-path> --capture generation-1 --context context-1",
-            setup.CommandTemplate);
-        Assert.DoesNotContain("\\\"", setup.CommandTemplate, StringComparison.Ordinal);
-        Assert.DoesNotContain("\n", setup.CommandTemplate, StringComparison.Ordinal);
-        Assert.DoesNotContain("<missing>", setup.CommandTemplate, StringComparison.Ordinal);
+            "C:/App/helpers/claude-code/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1",
+            setup.Command);
+        Assert.DoesNotContain("\\\"", setup.Command, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n", setup.Command, StringComparison.Ordinal);
+        Assert.Equal("generation-1", setup.CaptureGeneration);
+        Assert.Equal("context-1", setup.CaptureContext);
+        Assert.True(setup.HasSettingsFolder);
         Assert.Equal(string.Empty, setup.UnavailableMessage);
         Assert.Equal(string.Empty, setup.UnavailableExplanation);
     }
@@ -31,7 +35,7 @@ public sealed class ClaudeCodeSetupPresentationTests
     public void NamesTheSettingsFileInTheDeclaredDirectoryAndTheUnverifiedSubscription()
     {
         var accountId = QuotaAccountId.New();
-        var setup = ClaudeCodeSetupPresentation.Create(
+        var setup = Create(
             CreateConfiguration(accountId, "generation-1", "context-1"),
             accountId);
 
@@ -40,20 +44,20 @@ public sealed class ClaudeCodeSetupPresentationTests
     }
 
     [Fact]
-    public void DistinctAccountsKeepDistinctCommittedTemplates()
+    public void DistinctAccountsKeepDistinctCommittedCommands()
     {
         var firstId = QuotaAccountId.New();
         var secondId = QuotaAccountId.New();
-        var first = ClaudeCodeSetupPresentation.Create(
+        var first = Create(
             CreateConfiguration(firstId, "generation-a", "context-a"),
             firstId);
-        var second = ClaudeCodeSetupPresentation.Create(
+        var second = Create(
             CreateConfiguration(secondId, "generation-b", "context-b"),
             secondId);
 
-        Assert.NotEqual(first.CommandTemplate, second.CommandTemplate);
-        Assert.Contains("--capture generation-a --context context-a", first.CommandTemplate, StringComparison.Ordinal);
-        Assert.Contains("--capture generation-b --context context-b", second.CommandTemplate, StringComparison.Ordinal);
+        Assert.NotEqual(first.Command, second.Command);
+        Assert.Contains("--capture generation-a --context context-a", first.Command, StringComparison.Ordinal);
+        Assert.Contains("--capture generation-b --context context-b", second.Command, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -68,13 +72,14 @@ public sealed class ClaudeCodeSetupPresentationTests
                 [ClaudeCodeProviderComposition.CaptureContextKey] = "context-1",
             });
 
-        var setup = ClaudeCodeSetupPresentation.Create(configuration, accountId);
+        var setup = Create(configuration, accountId);
 
         Assert.True(setup.IsAvailable);
         Assert.Equal(
-            "<forwarder-path> --capture generation-1 --context context-1",
-            setup.CommandTemplate);
+            "C:/App/helpers/claude-code/BaboJUPulse.ClaudeCode.StatusLine.exe --capture generation-1 --context context-1",
+            setup.Command);
         Assert.Equal("settings.json", setup.SettingsPath);
+        Assert.False(setup.HasSettingsFolder);
     }
 
     [Fact]
@@ -86,13 +91,13 @@ public sealed class ClaudeCodeSetupPresentationTests
 
         var cases = new[]
         {
-            ClaudeCodeSetupPresentation.Create(null, accountId),
-            ClaudeCodeSetupPresentation.Create(valid, null),
-            ClaudeCodeSetupPresentation.Create(valid, otherId),
-            ClaudeCodeSetupPresentation.Create(
+            Create(null, accountId),
+            Create(valid, null),
+            Create(valid, otherId),
+            Create(
                 CreateConfiguration(accountId, new Dictionary<string, string>(StringComparer.Ordinal)),
                 accountId),
-            ClaudeCodeSetupPresentation.Create(
+            Create(
                 CreateConfiguration(
                     accountId,
                     new Dictionary<string, string>(StringComparer.Ordinal)
@@ -100,7 +105,7 @@ public sealed class ClaudeCodeSetupPresentationTests
                         [ClaudeCodeProviderComposition.CaptureGenerationKey] = "generation-1",
                     }),
                 accountId),
-            ClaudeCodeSetupPresentation.Create(
+            Create(
                 CreateConfiguration(
                     accountId,
                     new Dictionary<string, string>(StringComparer.Ordinal)
@@ -108,11 +113,11 @@ public sealed class ClaudeCodeSetupPresentationTests
                         [ClaudeCodeProviderComposition.CaptureContextKey] = "context-1",
                     }),
                 accountId),
-            ClaudeCodeSetupPresentation.Create(CreateConfiguration(accountId, string.Empty, "context-1"), accountId),
-            ClaudeCodeSetupPresentation.Create(CreateConfiguration(accountId, "generation-1", string.Empty), accountId),
-            ClaudeCodeSetupPresentation.Create(CreateConfiguration(accountId, "   ", "context-1"), accountId),
-            ClaudeCodeSetupPresentation.Create(CreateConfiguration(accountId, "generation-1", " \t "), accountId),
-            ClaudeCodeSetupPresentation.Create(
+            Create(CreateConfiguration(accountId, string.Empty, "context-1"), accountId),
+            Create(CreateConfiguration(accountId, "generation-1", string.Empty), accountId),
+            Create(CreateConfiguration(accountId, "   ", "context-1"), accountId),
+            Create(CreateConfiguration(accountId, "generation-1", " \t "), accountId),
+            Create(
                 valid with { ProviderId = "codex" },
                 accountId),
         };
@@ -130,13 +135,38 @@ public sealed class ClaudeCodeSetupPresentationTests
         Assert.False(setup.IsAvailable);
         Assert.Equal("Finish Claude Code setup", setup.Heading);
         Assert.Equal("Subscription not verified", setup.ContextNotice);
-        Assert.Equal(string.Empty, setup.CommandTemplate);
+        Assert.Equal(string.Empty, setup.Command);
         Assert.Equal(string.Empty, setup.SettingsPath);
         Assert.Equal("Account added; setup command unavailable.", setup.UnavailableMessage);
         Assert.Contains("No command for this account", setup.UnavailableExplanation, StringComparison.Ordinal);
         Assert.Contains("Don't reuse another account's", setup.UnavailableExplanation, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, new ClaudeCodeSetupGuide(setup).CopyText);
+        Assert.Equal(string.Empty, new ClaudeCodeSetupGuide(setup, isSettingsFileEmpty: false).CopyText);
     }
+
+    [Fact]
+    public void MissingOrUnsupportedHelperIsUnavailableWithItsOwnRecovery()
+    {
+        var accountId = QuotaAccountId.New();
+        var valid = CreateConfiguration(accountId, "generation-1", "context-1");
+
+        var missing = ClaudeCodeSetupPresentation.Create(valid, accountId, helperPath: null);
+        var unsupported = ClaudeCodeSetupPresentation.Create(
+            valid,
+            accountId,
+            @"\\server\share\BaboJUPulse.ClaudeCode.StatusLine.exe");
+
+        Assert.False(missing.IsAvailable);
+        Assert.Equal(string.Empty, missing.Command);
+        Assert.Contains("Restore the complete app folder", missing.UnavailableExplanation, StringComparison.Ordinal);
+        Assert.False(unsupported.IsAvailable);
+        Assert.Equal(string.Empty, unsupported.Command);
+        Assert.Contains("Move the app", unsupported.UnavailableExplanation, StringComparison.Ordinal);
+    }
+
+    private static ClaudeCodeSetupPresentation Create(
+        AccountConfiguration? configuration,
+        QuotaAccountId? accountId) =>
+        ClaudeCodeSetupPresentation.Create(configuration, accountId, HelperPath);
 
     private static AccountConfiguration CreateConfiguration(
         QuotaAccountId accountId,

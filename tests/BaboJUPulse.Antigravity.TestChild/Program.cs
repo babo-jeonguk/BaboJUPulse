@@ -42,6 +42,11 @@ switch (mode)
         }
 
         return 0;
+    case "environment":
+        return Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE") == "true" &&
+            Environment.GetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_SENTINEL_Ü") == "sentinel=값"
+            ? 0
+            : 6;
     case "nested":
         var processPath = Environment.ProcessPath;
         if (processPath is null)

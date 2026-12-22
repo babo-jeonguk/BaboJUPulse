@@ -128,7 +128,7 @@ internal static partial class AntigravityNativeMethods
         IntPtr threadAttributes,
         [MarshalAs(UnmanagedType.Bool)] bool inheritHandles,
         uint creationFlags,
-        IntPtr environment,
+        [MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.U2)] char[] environment,
         string? currentDirectory,
         ref StartupInfo startupInfo,
         out ProcessInformation processInformation);

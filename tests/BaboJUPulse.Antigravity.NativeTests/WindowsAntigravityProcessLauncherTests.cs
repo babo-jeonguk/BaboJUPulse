@@ -56,6 +56,47 @@ public sealed class WindowsAntigravityProcessLauncherTests
     }
 
     [Fact]
+    public async Task ChildReceivesDisabledAutoUpdateAndSentinelWithoutChangingParent()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        const string sentinelName = "BJU_ANTIGRAVITY_FAKE_SENTINEL_Ü";
+        const string sentinelValue = "sentinel=값";
+        var previousAutoUpdate = Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE");
+        var previousSentinel = Environment.GetEnvironmentVariable(sentinelName);
+        try
+        {
+            Environment.SetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE", "false");
+            Environment.SetEnvironmentVariable(sentinelName, sentinelValue);
+            var process = Start("environment");
+            Assert.NotNull(process);
+            try
+            {
+                Assert.Equal(
+                    AntigravityProcessWaitOutcome.Signaled,
+                    await process.WaitForExitAsync(TimeSpan.FromSeconds(5)));
+                Assert.True(process.TryGetExitCode(out var exitCode));
+                Assert.Equal(0u, exitCode);
+                Assert.Equal("false", Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE"));
+                Assert.Equal(sentinelValue, Environment.GetEnvironmentVariable(sentinelName));
+            }
+            finally
+            {
+                await process.DisposeAsync();
+                ResetMode();
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE", previousAutoUpdate);
+            Environment.SetEnvironmentVariable(sentinelName, previousSentinel);
+        }
+    }
+
+    [Fact]
     public async Task TimeoutIsReportedAndTerminationIsAwaited()
     {
         if (!OperatingSystem.IsWindows())

@@ -145,7 +145,7 @@ internal static class QuotaPresentationPolicy
 
     private static bool HasNewerFailure(QuotaAccountState state)
     {
-        if (state.Failure is null)
+        if (state.Failure is null || state.Failure.Kind == QuotaFailureKind.NotAvailable)
         {
             return false;
         }

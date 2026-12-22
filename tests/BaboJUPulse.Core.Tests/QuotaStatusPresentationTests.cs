@@ -199,6 +199,40 @@ public sealed class QuotaStatusPresentationTests
     }
 
     [Fact]
+    public void NotAvailableFailureDoesNotHideStaleData()
+    {
+        var state = State(
+            QuotaRefreshStatus.WaitingForData,
+            isStale: true,
+            failure: new QuotaReadFailure(QuotaFailureKind.NotAvailable),
+            observation: StaleObservation(),
+            lastAttemptAt: Start.AddMinutes(5));
+
+        AssertRowAndPopupState(state, "Stale", PresentationTone.Stale);
+    }
+
+    [Fact]
+    public void DeferredFailureWithStaleDataShowsPausedWithStaleTone()
+    {
+        var state = State(
+            QuotaRefreshStatus.Deferred,
+            isStale: true,
+            failure: new QuotaReadFailure(QuotaFailureKind.Deferred),
+            suspended: true,
+            observation: StaleObservation(),
+            lastAttemptAt: Start.AddMinutes(5));
+        var item = new AccountListItemViewModel(state.Account.AccountId);
+        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
+
+        item.Update(state, isEnabled: true);
+        popup.Update(state, isEnabled: true);
+
+        Assert.Equal("Paused", item.StatusText);
+        Assert.Equal(PresentationTone.Stale, item.StatusTone);
+        Assert.Equal(PresentationTone.Stale, popup.StatusTone);
+    }
+
+    [Fact]
     public void ExecutableRejectionShowsReAddAccountOnlyForExplicitManual()
     {
         var failure = new QuotaReadFailure(QuotaFailureKind.ExecutableRejected);

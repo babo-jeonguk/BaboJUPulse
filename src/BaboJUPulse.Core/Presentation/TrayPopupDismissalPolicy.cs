@@ -72,6 +72,28 @@ public static class TrayPopupDismissalPolicy
         !ownModalOpen &&
         !pendingModalRestore;
 
+    public static TrayPopupDeactivationAction DecideAfterGuardActivationAttempt(
+        bool popupVisible,
+        bool popupActive,
+        bool exitRequested,
+        bool ownModalOpen,
+        bool explicitManualReadRunning,
+        bool wasActivated)
+    {
+        if (!popupVisible ||
+            popupActive ||
+            exitRequested ||
+            ownModalOpen ||
+            !wasActivated)
+        {
+            return TrayPopupDeactivationAction.Ignore;
+        }
+
+        return explicitManualReadRunning
+            ? TrayPopupDeactivationAction.HoldForManualRead
+            : TrayPopupDeactivationAction.Hide;
+    }
+
     public static bool ShouldScheduleModalRestore(
         bool exitRequested,
         bool popupVisible) =>

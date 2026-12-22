@@ -34,7 +34,7 @@ The owned CLI child receives `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The app's own e
 
 The **Tray Popup** stays open while one of the app's own dialogs is open, and gets focus back when the dialog closes. While a manual read is running, losing focus without a pointer press does not close the popup. When the read ends, a popup that is still inactive closes.
 
-A click outside, Escape, and the close button still close the popup at once, also during a read. The popup is never topmost, never takes focus repeatedly, and is never stuck open. Exit while a dialog is open, a dialog that opens while the popup is hidden, and nested dialogs do not reopen or activate the popup. No global input hook, foreground-window polling, or new package is added.
+A pointer button down that deactivates the popup, Escape, and the close button still close the popup at once, also during a read. Once another window already has focus during a manual read, a later click elsewhere raises no deactivation event, so the popup closes when the read ends, not at that click. The popup is never topmost, never takes focus repeatedly, and is never stuck open. Exit while a dialog is open, a dialog that opens while the popup is hidden, and nested dialogs do not reopen or activate the popup. No global input hook, foreground-window polling, or new package is added.
 
 ## Alternatives considered
 
@@ -54,6 +54,7 @@ A click outside, Escape, and the close button still close the popup at once, als
 ### Negative and limits
 
 - That the flashing window belongs to the updater is an inference; it was not reproduced in isolation.
+- While a manual read holds an inactive popup, a later click on another window does not close it before the read ends. This is the accepted cost of having no global input hook or foreground-window polling.
 - The child setting relies on documented CLI behavior and may change in a future CLI release.
 - An executable updated outside the app still needs removal and re-adding the **Account** to approve the new digest.
 - Windows-native visual and update-suppression behavior remains runtime verification.

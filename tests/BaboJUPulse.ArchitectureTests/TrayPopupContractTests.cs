@@ -13,7 +13,6 @@ public sealed class TrayPopupContractTests
 {
     private const string XamlPath = "src/BaboJUPulse/Tray/TrayPopup.xaml";
     private const string CodePath = "src/BaboJUPulse/Tray/TrayPopup.xaml.cs";
-    private const string PinBehaviorPath = "src/BaboJUPulse/Tray/TrayPopupRowPinBehavior.cs";
     private const string AppCodePath = "src/BaboJUPulse/App.xaml.cs";
     private const string ControllerPath = "src/BaboJUPulse/Tray/AccountUiController.cs";
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
@@ -184,7 +183,7 @@ public sealed class TrayPopupContractTests
         var accountList = Assert.Single(document.Descendants(), element => element.Name.LocalName == "ListBox");
         var accountTemplate = accountList.Descendants().First(element => element.Name.LocalName == "DataTemplate");
         var row = accountTemplate.Elements().First();
-        Assert.Equal("True", row.Attribute(XName.Get("TrayPopupRowPinBehavior.Enabled", "clr-namespace:BaboJUPulse.Tray"))?.Value);
+        Assert.Equal("OnAccountRowMouseEnter", row.Attribute("MouseEnter")?.Value);
 
         var readout = FindQuotaReadout(document);
         var readoutStyle = Assert.Single(
@@ -222,6 +221,10 @@ public sealed class TrayPopupContractTests
         Assert.Contains("if(args.Admitted)", refreshClick, StringComparison.Ordinal);
         Assert.Contains("_windowController.PinRow(row,sender);", refreshClick, StringComparison.Ordinal);
         Assert.Contains("_viewModel?.MarkRefreshAdmitted(row.AccountId);", refreshClick, StringComparison.Ordinal);
+        Assert.Contains(
+            "_windowController.ClearEnteredRowPin(sender);",
+            MethodBody(code, "OnAccountRowMouseEnter"),
+            StringComparison.Ordinal);
         var keyDown = MethodBody(code, "OnPreviewKeyDown");
         Assert.Contains("if(!e.IsRepeat){_windowController.ClearFocusedRowPin();}", keyDown, StringComparison.Ordinal);
         Assert.Contains("_windowController.PrepareHide();", MethodBody(code, "HidePopup"), StringComparison.Ordinal);
@@ -230,10 +233,8 @@ public sealed class TrayPopupContractTests
         Assert.Contains("PinOutcome(row.AccountId);", MethodBody(code, "PinRow"), StringComparison.Ordinal);
         Assert.Contains("owner?.Focus();", MethodBody(code, "PinRow"), StringComparison.Ordinal);
         Assert.Contains("ClearOutcomePin(row.AccountId);", MethodBody(code, "ClearFocusedRowPin"), StringComparison.Ordinal);
+        Assert.Contains("ClearOutcomePin(row.AccountId);", MethodBody(code, "ClearEnteredRowPin"), StringComparison.Ordinal);
         Assert.Contains("ClearOutcomePins();", MethodBody(code, "ClearRowPins"), StringComparison.Ordinal);
-
-        var behavior = Compact(TrackedFiles.ReadText(PinBehaviorPath));
-        Assert.Contains("ClearOutcomePin(row.AccountId);", behavior, StringComparison.Ordinal);
     }
 
     private static XElement FindQuotaReadout(XDocument document)
@@ -604,6 +605,7 @@ public sealed class TrayPopupContractTests
         Assert.Contains("privatevoidOnEnterThreadModal(object?sender,EventArgse)=>CancelPendingModalRestore();", compact, StringComparison.Ordinal);
         Assert.Contains("CancelPendingModalRestore();_pendingModalRestore=_popup.Dispatcher.BeginInvoke(", compact, StringComparison.Ordinal);
         Assert.Contains("TrayPopupDismissalPolicy.ShouldActivateOnGuardTick(", compact, StringComparison.Ordinal);
+        Assert.Contains("TrayPopupDismissalPolicy.DecideAfterGuardActivationAttempt(", compact, StringComparison.Ordinal);
         Assert.Contains("NativeMethods.GetAsyncKeyState(virtualKey)", compact, StringComparison.Ordinal);
         Assert.Contains("(NativeMethods.GetAsyncKeyState(virtualKey)&0x8000)!=0", compact, StringComparison.Ordinal);
         Assert.Contains("DispatcherPriority.Normal", compact, StringComparison.Ordinal);

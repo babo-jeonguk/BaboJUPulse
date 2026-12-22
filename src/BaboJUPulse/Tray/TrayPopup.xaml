@@ -408,7 +408,7 @@
                         Background="Transparent"
                         ToolTip="{Binding TooltipText}"
                         AutomationProperties.Name="{Binding AccessibleName}"
-                        local:TrayPopupRowPinBehavior.Enabled="True">
+                        MouseEnter="OnAccountRowMouseEnter">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="102" />
                       <ColumnDefinition Width="*" />

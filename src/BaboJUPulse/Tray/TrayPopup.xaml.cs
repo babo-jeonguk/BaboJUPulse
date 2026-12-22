@@ -134,6 +134,11 @@ public partial class TrayPopup : Window
         _windowController.AttachViewModel(null);
     }
 
+    private void OnAccountRowMouseEnter(object sender, RoutedEventArgs e)
+    {
+        _windowController.ClearEnteredRowPin(sender);
+    }
+
     private void OnCloseClick(object sender, RoutedEventArgs e) => HidePopup();
 
     private void OnAddAccountClick(object sender, RoutedEventArgs e) =>
@@ -328,6 +333,18 @@ internal sealed class TrayPopupWindowController
         if (_viewModel is null ||
             Keyboard.FocusedElement is not DependencyObject focused ||
             FindAncestor<ListBoxItem>(focused)?.DataContext is not AccountListItemViewModel row ||
+            !row.IsOutcomePinned)
+        {
+            return;
+        }
+
+        _viewModel.AccountList.ClearOutcomePin(row.AccountId);
+    }
+
+    internal void ClearEnteredRowPin(object sender)
+    {
+        if (_viewModel is null ||
+            sender is not FrameworkElement { DataContext: AccountListItemViewModel row } ||
             !row.IsOutcomePinned)
         {
             return;
@@ -551,14 +568,31 @@ internal sealed class TrayPopupWindowController
     {
         _activationTimer?.Stop();
         _canDismissOnDeactivate = true;
-        if (TrayPopupDismissalPolicy.ShouldActivateOnGuardTick(
+        if (!TrayPopupDismissalPolicy.ShouldActivateOnGuardTick(
                 _popup.IsVisible,
                 _popup.IsActive,
                 _isExitRequested,
                 ComponentDispatcher.IsThreadModal,
                 _pendingModalRestore is not null))
         {
-            _popup.Activate();
+            return;
+        }
+
+        _popup.Activate();
+        var outcome = TrayPopupDismissalPolicy.DecideAfterGuardActivationAttempt(
+            _popup.IsVisible,
+            _popup.IsActive,
+            _isExitRequested,
+            ComponentDispatcher.IsThreadModal,
+            _viewModel?.IsExplicitManualReadRunning == true,
+            _wasActivated);
+        if (outcome == TrayPopupDeactivationAction.Hide)
+        {
+            _popup.HidePopup();
+        }
+        else if (outcome == TrayPopupDeactivationAction.HoldForManualRead)
+        {
+            _heldForManualRead = true;
         }
     }
 }

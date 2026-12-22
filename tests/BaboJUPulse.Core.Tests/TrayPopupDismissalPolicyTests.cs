@@ -85,6 +85,32 @@ public sealed class TrayPopupDismissalPolicyTests
                 pendingModalRestore));
 
     [Theory]
+    [InlineData(true, false, false, false, false, true, TrayPopupDeactivationAction.Hide)]
+    [InlineData(true, false, false, false, true, true, TrayPopupDeactivationAction.HoldForManualRead)]
+    [InlineData(true, false, false, false, false, false, TrayPopupDeactivationAction.Ignore)]
+    [InlineData(true, true, false, false, false, true, TrayPopupDeactivationAction.Ignore)]
+    [InlineData(true, false, false, true, false, true, TrayPopupDeactivationAction.Ignore)]
+    [InlineData(true, false, true, false, false, true, TrayPopupDeactivationAction.Ignore)]
+    [InlineData(false, false, false, false, false, true, TrayPopupDeactivationAction.Ignore)]
+    public void FailedGuardActivationHidesOnlyAnAlreadyActivatedUnheldPopup(
+        bool popupVisible,
+        bool popupActive,
+        bool exitRequested,
+        bool ownModalOpen,
+        bool explicitManualReadRunning,
+        bool wasActivated,
+        TrayPopupDeactivationAction expected) =>
+        Assert.Equal(
+            expected,
+            TrayPopupDismissalPolicy.DecideAfterGuardActivationAttempt(
+                popupVisible,
+                popupActive,
+                exitRequested,
+                ownModalOpen,
+                explicitManualReadRunning,
+                wasActivated));
+
+    [Theory]
     [InlineData(false, true, false, true)]
     [InlineData(true, true, false, false)]
     [InlineData(false, false, false, false)]
@@ -167,6 +193,56 @@ public sealed class TrayPopupDismissalPolicyTests
                 lastAttemptAt: Start.AddMinutes(1)),
             isEnabled: true);
         Assert.False(viewModel.IsExplicitManualReadRunning);
+    }
+
+    [Fact]
+    public void DisablingAnAccountClearsAnAdmittedManualRequest()
+    {
+        var viewModel = new TrayPopupViewModel(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
+        var accountId = QuotaAccountId.New();
+        viewModel.UpdateQuota(
+            accountId,
+            State(QuotaRefreshStatus.NotChecked, isExplicitManual: true, accountId: accountId),
+            isEnabled: true);
+        viewModel.MarkRefreshAdmitted(accountId);
+        Assert.True(viewModel.IsExplicitManualReadRunning);
+        var changes = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+
+        viewModel.UpdateQuota(
+            accountId,
+            State(QuotaRefreshStatus.NotChecked, isExplicitManual: true, accountId: accountId),
+            isEnabled: false);
+
+        Assert.False(viewModel.IsExplicitManualReadRunning);
+        Assert.Contains(nameof(TrayPopupViewModel.IsExplicitManualReadRunning), changes);
+    }
+
+    [Fact]
+    public void SuspendingAnAccountClearsAnAdmittedManualRequest()
+    {
+        var viewModel = new TrayPopupViewModel(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
+        var accountId = QuotaAccountId.New();
+        viewModel.UpdateQuota(
+            accountId,
+            State(QuotaRefreshStatus.NotChecked, isExplicitManual: true, accountId: accountId),
+            isEnabled: true);
+        viewModel.MarkRefreshAdmitted(accountId);
+        Assert.True(viewModel.IsExplicitManualReadRunning);
+        var changes = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+
+        viewModel.UpdateQuota(
+            accountId,
+            State(
+                QuotaRefreshStatus.NotChecked,
+                suspended: true,
+                isExplicitManual: true,
+                accountId: accountId),
+            isEnabled: true);
+
+        Assert.False(viewModel.IsExplicitManualReadRunning);
+        Assert.Contains(nameof(TrayPopupViewModel.IsExplicitManualReadRunning), changes);
     }
 
     [Fact]

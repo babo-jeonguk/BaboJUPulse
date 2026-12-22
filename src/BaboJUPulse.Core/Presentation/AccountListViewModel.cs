@@ -189,6 +189,8 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         item.Update(state, isEnabled);
         if (_pendingExplicitManualAttempts.TryGetValue(key, out var baselineAttempt) &&
             (!state.IsExplicitManual ||
+             !isEnabled ||
+             state.IsSuspended ||
              state.Status == QuotaRefreshStatus.Refreshing ||
              state.LastAttemptAt?.UtcTicks != baselineAttempt))
         {

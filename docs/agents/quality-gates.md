@@ -43,7 +43,7 @@ Local validation covers what a change touches. CI on the final head runs every g
 
 - **While working:** run the focused tests for the behavior being changed.
 - **Before every push:** commit, then pass `scripts/workflow/validate.sh changed` without options from the clean worktree.
-- **After the push:** CI and the independent review run at the same time. Merge only when both `build` and `documentation` pass on the exact final head and the review approves it.
+- **After the push:** CI and the independent review run at the same time. The conditions for the merge are in [PR merge](pr-merge.md#entry-criteria).
 
 `validate.sh changed` selects the gates from the changed paths. A mixed change runs the union, and each gate runs once.
 
@@ -230,8 +230,6 @@ A repository-controlled guard is **not tamper-proof**. An agent with permission 
 - The null-forgiving check rejects the operator; it does not prove that every other nullable annotation or nullability contract is honest.
 - An agent that can edit both code and validation can weaken a repository-controlled check. Maintainer review is required for any change to `.editorconfig`, `Directory.Build.props`, `BannedSymbols.txt`, `CodeMetricsConfig.txt`, the policy tests, `scripts/check-public-content.sh`, `scripts/check-documentation.sh`, or the workflows under `.github/workflows/`.
 - The workflow scripts are mechanical aids. They do not decide whether an architecture change is acceptable, whether a review finding is valid, or whether a documentation-only delta is substantive.
-- Slice profiles are coarse change-type selectors, not a complete change-impact analysis. The implementation agent must add an affected check when a profile does not cover the change.
-- Slice and full pre/post state checks detect concurrent edits, index changes, untracked files, and HEAD changes during validation. They cannot prove that content was not edited and reverted between the checks.
 - ShellCheck covers `scripts/workflow/*.sh` and `scripts/test-workflow.sh` only. It does not lint the documentation, public-content, setup, or other repository scripts.
 - Workflow Paseo parsing requires `jq`, and workflow linting requires ShellCheck. Missing dependencies fail explicitly; they are not silently skipped.
 - `merge.sh` reads the PR head and check results at the moment it runs. A head change after inspection blocks the merge, but the script cannot prevent a concurrent GitHub-side change after it passes the verified SHA.

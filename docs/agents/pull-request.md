@@ -31,7 +31,7 @@ To mark it ready:
 
 ### 1. Open the draft before the review
 
-Push the validated commit and open a draft, so that CI runs while the review is in progress. Fill in the template with what is known now. Write "Not yet reviewed" and "Pending" for the review and CI fields; do not predict a result. Check the exact title and body under [Check publication content](#8-check-publication-content) before posting.
+Push the validated commit and open a draft, so that CI runs while the review is in progress. Prepare the body from the template with what is known now, following steps 3 to 6. Write "Not yet reviewed" and "Pending" for the review and CI fields; do not predict a result. Check the exact title and body under [Check publication content](#8-check-publication-content) before posting.
 
 ```bash
 git push -u origin <branch>
@@ -165,7 +165,7 @@ The checker reports a rule, safe file label, and line number without printing th
 
 ### 9. Complete the body and mark the PR ready
 
-After the review approves the head, update the body once with the review outcome, the final head, and the remaining records. A title or body edit restarts `build` and cancels a `build` run in progress, so collect the changes into one edit and link the CI runs instead of editing again to announce their result.
+After the review approves the head, update the body once with the review outcome, the final head, and the remaining records. A title or body edit restarts `build` and cancels a `build` run in progress, so collect the changes into one edit. The body cannot show the result of the run that its own edit starts: point to the checks on the pull request, and do not edit again to announce the result. `merge.sh inspect` reads the actual result.
 
 ```bash
 gh pr edit <number> --body-file "<body-file>"
@@ -178,7 +178,7 @@ gh pr ready <number>
 
 The required check is `build` on `windows-latest`. It runs restore/audit, formatting, build, tests, repository-policy tests, and public-content checks. CodeQL and dependency review are advisory unless the maintainer says otherwise.
 
-The separate `documentation` workflow runs the documentation checker, its synthetic tests, the public-content tests, ShellCheck over the scoped workflow scripts, and the workflow-script tests. It installs the pinned ShellCheck release and requires `jq`. It is not a branch-protection required check, but the merge procedure requires it to pass on the final head and allows no waiver. Do not add path filters that could leave a required check pending.
+The separate `documentation` workflow runs the documentation checker, its synthetic tests, the public-content tests, ShellCheck over the scoped workflow scripts, and the workflow-script tests. It installs the pinned ShellCheck release and requires `jq`. It is not a branch-protection required check, but [PR merge](pr-merge.md#entry-criteria) requires it. Do not add path filters that could leave a required check pending.
 
 Use the read-only merge inspection to confirm the mechanical PR state before requesting merge:
 
@@ -213,7 +213,7 @@ Update the body when the head changes, a review finding is resolved, or the docu
 - Actual validation evidence and explicit unverified items.
 - A proportionate Merge Danger assessment.
 - A documentation freshness review record.
-- Current `build` and `documentation` results for the final head.
+- Current `build` and `documentation` results for the final head, on the pull request's checks rather than in its body.
 - No dependency on a local review report or other temporary artifact.
 
 ## Exit criteria

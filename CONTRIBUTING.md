@@ -93,7 +93,7 @@ cp .github/PULL_REQUEST_TEMPLATE.md "<body-file>"
 gh pr create --draft --title "<type>: <subject>" --body-file "<body-file>" --base main
 ```
 
-Open the pull request as a draft so that CI starts, and mark it ready when you have finished your changes. Review can start while CI is running.
+Open the pull request as a draft so that CI starts; the review can begin while CI is running. Mark it ready after the review approves it, as described in [Pull request](docs/agents/pull-request.md#9-complete-the-body-and-mark-the-pr-ready).
 
 Interactive `gh pr create --template .github/PULL_REQUEST_TEMPLATE.md` is acceptable only if you save the completed body and run the checker before submitting. `gh pr create --body` overrides `--template`, and API-based creation does not populate repository templates. Fill in the actual evidence; do not leave placeholder claims. Use "not applicable" or "unverified" when a check does not apply or did not run.
 

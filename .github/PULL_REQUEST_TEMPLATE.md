@@ -34,14 +34,13 @@ Closes #
 
 ## Validation
 
-<!-- Use actual commands or CI runs. In a draft, write "Pending" for CI that has not finished. State "not applicable" or "unverified" explicitly. -->
+<!-- Use actual commands or CI runs. CI results live in the checks on this pull request, because an edit to this text restarts `build`. State "not applicable" or "unverified" explicitly. -->
 
 | Check | Command or CI run | Result |
 | --- | --- | --- |
 | Local validation | `scripts/workflow/validate.sh changed` on `<SHA>` |  |
 | Gates left to CI | <the `deferred_to_ci` list> |  |
-| CI `build` on the final head | <run link> | Pending / Passed / Failed |
-| CI `documentation` on the final head | <run link> | Pending / Passed / Failed |
+| CI `build` and `documentation` | The checks on this pull request | See the checks |
 
 - **Not applicable:**
 - **Unverified:** Include Windows runtime behavior that was not exercised.
@@ -73,7 +72,6 @@ Closes #
 - [ ] The reviewed implementation commit and final PR head are recorded accurately.
 - [ ] Any documentation-only delta was verified from the complete approved-to-final diff and contains no production code, executable configuration, dependency, test, quality-gate, or substantive policy change.
 - [ ] Validation results above are actual results for the final head, and no gate left to CI is reported as passed locally.
-- [ ] `build` and `documentation` passed on the final head.
 - [ ] The documentation freshness review is recorded (inspected, updated, unchanged, remaining concerns).
 - [ ] The Merge Danger assessment is proportionate and records any required maintainer decision.
 - [ ] Behavior changes have tests; a bug fix has a regression test.

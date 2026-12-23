@@ -84,11 +84,14 @@ scan_file() {
     local line
 
     # Most files match nothing, and one search shows it. A match or a failed
-    # search goes through every rule.
-    code=0
-    grep -qE -- "$combined_pattern" "$file" 2>/dev/null || code=$?
-    if [ "$code" -eq 1 ]; then
-        return 0
+    # search goes through every rule. A pipe can be read only once, so it skips
+    # this search.
+    if [ -f "$file" ]; then
+        code=0
+        grep -qE -- "$combined_pattern" "$file" 2>/dev/null || code=$?
+        if [ "$code" -eq 1 ]; then
+            return 0
+        fi
     fi
 
     for index in "${!rule_ids[@]}"; do

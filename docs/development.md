@@ -5,6 +5,7 @@
 - Windows 10 version 2004 (build 19041) or later, or Windows 11.
 - [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). The repository pins `10.0.404` in `global.json`; newer patches in the same feature band are accepted.
 - Git for Windows, or Git in WSL.
+- Bash 4 or newer for the documentation checker. Git for Windows and WSL provide Bash 5.
 - [jq](https://jqlang.org/) 1.6 or newer for workflow-script Paseo parsing and the workflow tests.
 - [ShellCheck](https://github.com/koalaman/shellcheck) 0.11.0 for workflow-script validation; 0.9.0 or newer is accepted. The CI documentation job installs the pinned 0.11.0 release.
 - Optional: Visual Studio 2022 17.14+ with the **.NET desktop development** workload, or JetBrains Rider.

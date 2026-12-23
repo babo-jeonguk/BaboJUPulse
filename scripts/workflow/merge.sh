@@ -14,11 +14,6 @@
 #   --repository <owner/name>  Require this GitHub repository.
 #   --require-check <name>     Add a required check name (repeatable; the default
 #                              set is build and documentation).
-#   --allow-missing-check <name>
-#                              Explicitly allow a missing non-mandatory check.
-#                              Use only when its unavailability is recorded and a
-#                              local equivalent was verified; a failing check or
-#                              the mandatory build check is never allowed.
 #
 # Branch deletion is not part of this command; cleanup.sh verifies ancestry
 # before deleting anything.
@@ -32,7 +27,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 source "$script_dir/common.sh"
 
 usage() {
-    sed -n '2,26p' "${BASH_SOURCE[0]}"
+    sed -n '2,21p' "${BASH_SOURCE[0]}"
 }
 
 pr=""
@@ -40,8 +35,6 @@ verified_sha=""
 repository=""
 verified_repository=""
 require_checks=(build documentation)
-allow_missing_checks=()
-mandatory_checks=(build)
 
 parse_args() {
     while [ "$#" -gt 0 ]; do
@@ -50,7 +43,6 @@ parse_args() {
             --verified-sha) workflow_option_value "$@"; verified_sha=$2; shift 2 ;;
             --repository) workflow_option_value "$@"; repository=$2; shift 2 ;;
             --require-check) workflow_option_value "$@"; require_checks+=("$2"); shift 2 ;;
-            --allow-missing-check) workflow_option_value "$@"; allow_missing_checks+=("$2"); shift 2 ;;
             -h|--help) usage; exit 0 ;;
             *) workflow_usage_error "unknown argument: $1" ;;
         esac
@@ -60,14 +52,6 @@ parse_args() {
     local check
     for check in "${require_checks[@]}"; do
         [ -n "$check" ] || workflow_usage_error "--require-check needs a name"
-    done
-    for check in "${allow_missing_checks[@]}"; do
-        local mandatory
-        for mandatory in "${mandatory_checks[@]}"; do
-            if [ "$check" = "$mandatory" ]; then
-                workflow_usage_error "--allow-missing-check may not cover the mandatory $mandatory check"
-            fi
-        done
     done
 }
 
@@ -161,18 +145,9 @@ evaluate() {
             fi
         done <<< "$checks_output"
         if [ "$matched" -eq 0 ]; then
-            local allowed=0
-            local candidate
-            for candidate in "${allow_missing_checks[@]}"; do
-                if [ "$candidate" = "$check" ]; then
-                    allowed=1
-                fi
-            done
             if [ "$checks_readable" -ne 1 ]; then
                 printf 'merge: check=%s result=unverified\n' "$check" >&2
                 blocked=1
-            elif [ "$allowed" -eq 1 ]; then
-                printf 'merge: check=%s result=allowed-missing\n' "$check"
             else
                 printf 'merge: check=%s result=missing\n' "$check" >&2
                 blocked=1

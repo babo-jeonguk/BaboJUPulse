@@ -192,16 +192,14 @@ capture_state() {
     printf 'validate: mode=%s\n' "$MODE"
 }
 
-report_concurrent_change() {
-    printf 'validate: concurrent change detected; repeat validation on the current state\n' >&2
-    exit 3
-}
-
 require_unchanged_state() {
     local snapshot
     snapshot=$(snapshot_id 2>/dev/null) \
         || workflow_die "could not read the working tree content after the checks" 1
-    [ "$snapshot" = "$STATE_SNAPSHOT" ] || report_concurrent_change
+    if [ "$snapshot" != "$STATE_SNAPSHOT" ]; then
+        printf 'validate: concurrent change detected; repeat validation on the current state\n' >&2
+        exit 3
+    fi
 }
 
 list_contains() {
@@ -348,7 +346,6 @@ base_option=""
 dry_run=no
 base_sha=""
 base_source=""
-verified_sha=""
 deferred_checks=""
 
 parse_changed() {
@@ -416,29 +413,6 @@ merge_base_with_head() {
         || workflow_die "no merge base between HEAD and $2; fetch the missing history" 1
 }
 
-# Print the recorded commit, or nothing when there is no record. A symbolic record
-# could point at a shared branch, so it is refused, also when it is dangling. So is
-# a record of anything but a commit.
-read_verified_commit() {
-    local code=0
-    local listing
-    local record
-    local type
-    "$GIT_BIN" symbolic-ref --quiet "$VERIFIED_REF" >/dev/null 2>&1 || code=$?
-    # 1 means a direct or missing ref; 0 is symbolic, and the rest are unreadable.
-    [ "$code" -eq 1 ] || return 1
-    if record=$("$GIT_BIN" show-ref --verify --hash "$VERIFIED_REF" 2>/dev/null); then
-        type=$("$GIT_BIN" cat-file -t "$record" 2>/dev/null) || return 1
-        [ "$type" = commit ] || return 1
-        printf '%s' "$record"
-        return 0
-    fi
-    # A ref below this name is not the record, but it blocks writing one. Git does not
-    # list a dangling one: then the plan starts at the merge base, and the write fails.
-    listing=$("$GIT_BIN" for-each-ref "$VERIFIED_REF" 2>/dev/null) || return 1
-    [ -z "$listing" ]
-}
-
 choose_base() {
     local origin_main
     local code
@@ -454,27 +428,19 @@ choose_base() {
         return 0
     fi
 
-    verified_sha=$(read_verified_commit) || workflow_die "could not read the verified commit" 1
-    base_source=merge-base
-    if [ -n "$verified_sha" ]; then
+    local verified
+    verified=$("$GIT_BIN" for-each-ref --format='%(objectname)' "$VERIFIED_REF" 2>/dev/null) \
+        || workflow_die "could not read the verified commit" 1
+    if [ -n "$verified" ]; then
         code=0
-        "$GIT_BIN" merge-base --is-ancestor "$verified_sha" "$STATE_HEAD" 2>/dev/null || code=$?
+        "$GIT_BIN" merge-base --is-ancestor "$verified" "$STATE_HEAD" 2>/dev/null || code=$?
         case "$code" in
-            0) base_source=verified ;;
+            0) base_sha=$verified; base_source=verified; return 0 ;;
             1) ;;
             *) workflow_die "could not compare HEAD with the verified commit" 1 ;;
         esac
     fi
-    if [ "$base_source" = verified ]; then
-        # Other selection rules may have let an earlier change through.
-        code=0
-        "$GIT_BIN" diff --quiet "$verified_sha" -- scripts/workflow/validate.sh 2>/dev/null || code=$?
-        case "$code" in
-            0) base_sha=$verified_sha; return 0 ;;
-            1) base_source=merge-base ;;
-            *) workflow_die "could not compare the selection rules with the verified commit" 1 ;;
-        esac
-    fi
+    base_source=merge-base
     merge_base_with_head "$origin_main" "origin/main"
 }
 
@@ -532,22 +498,8 @@ record_verified() {
         printf 'validate: record=held reason=%s\n' "$reason"
         return 0
     fi
-    # One transaction: it fails when HEAD or the record moved since the plan.
-    local change="create $VERIFIED_REF $STATE_HEAD"
-    if [ -n "$verified_sha" ]; then
-        change="update $VERIFIED_REF $STATE_HEAD $verified_sha"
-    fi
-    if ! printf '%s\n' "verify HEAD $STATE_HEAD" "option no-deref" "$change" \
-        | "$GIT_BIN" update-ref --stdin 2>/dev/null; then
-        local head
-        local record
-        head=$("$GIT_BIN" rev-parse HEAD 2>/dev/null) || workflow_die "could not read HEAD" 1
-        record=$(read_verified_commit) || workflow_die "could not read the verified commit" 1
-        if [ "$head" != "$STATE_HEAD" ] || [ "$record" != "$verified_sha" ]; then
-            report_concurrent_change
-        fi
-        workflow_die "could not write the verified commit" 1
-    fi
+    "$GIT_BIN" update-ref "$VERIFIED_REF" "$STATE_HEAD" 2>/dev/null \
+        || workflow_die "could not write the verified commit" 1
     printf 'validate: record=advanced\n'
 }
 

@@ -306,10 +306,7 @@ if [ -n "${STUB_GIT_FAIL_STATUS:-}" ] && [[ " $* " == *" status "* ]]; then
         fi
     fi
 fi
-if [ "${STUB_GIT_COMMIT_ON_RECORD:-0}" = "1" ] && [[ " $* " == *" update-ref --stdin "* ]]; then
-    "$real_git" commit -q --allow-empty -m "chore: concurrent"
-fi
-if [ "${STUB_GIT_FAIL_RECORD:-0}" = "1" ] && [[ " $* " == *" update-ref --stdin "* ]]; then
+if [ "${STUB_GIT_FAIL_RECORD:-0}" = "1" ] && [[ " $* " == *" update-ref refs/worktree/"* ]]; then
     exit 128
 fi
 if [ -n "${STUB_RACE_ORIGIN:-}" ] && [[ " $* " == *"--force-with-lease"* && " $* " == *"--delete"* ]]; then
@@ -629,9 +626,6 @@ fi
 if [ -n "${STUB_DOTNET_CHMOD_ON:-}" ] && [ "$command" = "$STUB_DOTNET_CHMOD_ON" ]; then
     chmod +x "${STUB_DOTNET_CHMOD_PATH:?}"
 fi
-if [ -n "${STUB_DOTNET_REF_ON:-}" ] && [ "$command" = "$STUB_DOTNET_REF_ON" ]; then
-    "${REAL_GIT:?}" -C "${STUB_DOTNET_REPO:?}" update-ref "${STUB_DOTNET_REF:?}" "${STUB_DOTNET_REF_SHA:?}"
-fi
 exit 0
 STUB
 chmod +x "$dotnet_stub"
@@ -917,11 +911,6 @@ assert_verified "$linked_fixture" "$second_head" "validate changed linked record
 assert_verified "$changed_fixture" "$first_verified" \
     "validate changed other worktree record"
 
-commit_file scripts/workflow/validate.sh 'new rules'
-changed --dry-run
-assert_plan "validate changed new selection rules" "$everything" "$ci_only"
-assert_contains "validate: base_source=merge-base" "validate changed new selection rules"
-
 restore_fixture "$main_sha"
 commit_file docs/guide.md 'diverged'
 changed --dry-run
@@ -1027,22 +1016,7 @@ assert_verified "$changed_fixture" "$app_head" \
     "validate changed ignored output record"
 forget_verified_commit
 
-export STUB_DOTNET_REF_ON=build
-export STUB_DOTNET_REF="$verified_ref"
-export STUB_DOTNET_REF_SHA="$main_sha"
-changed
-unset STUB_DOTNET_REF_ON STUB_DOTNET_REF STUB_DOTNET_REF_SHA STUB_DOTNET_REPO
-assert_exit 3 "validate changed competing record"
-assert_not_contains "validate: result=pass" "validate changed competing record"
-assert_verified "$changed_fixture" "$main_sha" \
-    "validate changed keeps the competing record"
-forget_verified_commit
-
-export STUB_GIT_COMMIT_ON_RECORD=1
-changed
-unset STUB_GIT_COMMIT_ON_RECORD
-assert_concurrent_change "validate changed HEAD moved while recording"
-restore_fixture "$app_head"
+unset STUB_DOTNET_REPO
 
 export STUB_GIT_FAIL_RECORD=1
 changed
@@ -1050,48 +1024,6 @@ unset STUB_GIT_FAIL_RECORD
 assert_exit 1 "validate changed unwritable record"
 assert_contains "could not write the verified commit" "validate changed unwritable record"
 assert_not_contains "validate: result=pass" "validate changed unwritable record"
-
-git -C "$changed_fixture" update-ref refs/heads/shared "$main_sha"
-git -C "$changed_fixture" symbolic-ref "$verified_ref" refs/heads/shared
-changed
-assert_exit 1 "validate changed symbolic record"
-assert_contains "could not read the verified commit" "validate changed symbolic record"
-shared_sha=$(git -C "$changed_fixture" rev-parse refs/heads/shared)
-assert_equals "$main_sha" "$shared_sha" "validate changed symbolic record target"
-
-git -C "$changed_fixture" symbolic-ref "$verified_ref" refs/heads/missing
-printf 'dirty\n' >> "$changed_fixture/App.cs"
-changed
-assert_exit 1 "validate changed dangling record"
-assert_contains "could not read the verified commit" "validate changed dangling record"
-restore_fixture "$app_head"
-git -C "$changed_fixture" symbolic-ref --delete "$verified_ref"
-
-git -C "$changed_fixture" tag -a -m "record" record-tag HEAD
-tag_object=$(git -C "$changed_fixture" rev-parse record-tag)
-git -C "$changed_fixture" update-ref "$verified_ref" "$tag_object"
-changed --dry-run
-assert_exit 1 "validate changed tag record"
-assert_contains "could not read the verified commit" "validate changed tag record"
-forget_verified_commit
-
-git -C "$changed_fixture" symbolic-ref "$verified_ref/old" refs/heads/missing
-changed --dry-run
-assert_plan "validate changed dangling ref below the record" "$application" \
-    "$application_deferred"
-assert_contains "validate: base_source=merge-base" \
-    "validate changed dangling ref below the record"
-changed
-assert_exit 1 "validate changed blocked record"
-assert_contains "could not write the verified commit" "validate changed blocked record"
-assert_not_contains "validate: result=pass" "validate changed blocked record"
-git -C "$changed_fixture" symbolic-ref --delete "$verified_ref/old"
-
-git -C "$changed_fixture" update-ref "$verified_ref/old" HEAD
-changed --dry-run
-assert_exit 1 "validate changed ref below the record"
-assert_contains "could not read the verified commit" "validate changed ref below the record"
-git -C "$changed_fixture" update-ref -d "$verified_ref/old"
 
 DOTNET_BIN="$fixture/missing-dotnet"
 changed

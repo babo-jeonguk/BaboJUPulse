@@ -59,7 +59,7 @@ Public-content checks always run, because a push publishes the content. The exac
 
 The output names the comparison commit, the selected gates, and the gates left to CI as `deferred_to_ci`. A deferred gate has not run; do not report it as passed.
 
-A passing run on a clean worktree records HEAD as the verified commit of that worktree, in `refs/worktree/babojupulse/verified`. The next run compares with that commit when it is an ancestor of HEAD, and otherwise with the merge base of HEAD and `origin/main`. It also returns to the merge base when `validate.sh` changed since the record, because the earlier run used other selection rules. The record stays where it was after a failure, a concurrent change, a dirty run, `--dry-run`, or `--base`.
+A passing run on a clean worktree records HEAD as the verified commit of that worktree, in `refs/worktree/babojupulse/verified`. The next run compares with that commit when it is an ancestor of HEAD, and otherwise with the merge base of HEAD and `origin/main`. The record stays where it was after a failure, a concurrent change, a dirty run, `--dry-run`, or `--base`.
 
 - `--dry-run` prints the plan and starts no gate.
 - `--base <ref>` compares with the merge base of HEAD and that ref instead. Use it to look at a wider or narrower range; it is not evidence for a push.

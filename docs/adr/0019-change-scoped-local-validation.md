@@ -13,7 +13,7 @@ The local workflow required a validated snapshot for every slice and a full loca
 
 - Before a push, one command, `validate.sh changed`, selects the local gates from the changed paths. A path that no rule recognizes selects every local gate.
 - The command names the gates it leaves to CI and never reports them as passed.
-- Each worktree remembers the last commit that passed completely, and the next run covers only what changed since then. A change to the selection rules discards that shortcut.
+- Each worktree remembers the last commit that passed completely, and the next run covers only what changed since then.
 - The per-slice snapshot and checkpoint evidence is removed. Slices remain coherent commits with focused tests.
 - A full local run is optional.
 - A draft pull request starts CI before the review, and both run at the same time.

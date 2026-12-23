@@ -44,6 +44,7 @@ rule_patterns=(
     'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}'
     'BEGIN (RSA |OPENSSH |EC |DSA )?PRIVATE KEY'
 )
+combined_pattern="$(IFS='|'; echo "${rule_patterns[*]}")"
 
 report_match() {
     printf 'public-content: rule=%s file=%s line=%s\n' "$1" "$2" "$3" >&2
@@ -82,6 +83,14 @@ scan_file() {
     local lines
     local line
 
+    # Most files match nothing, and one search shows it. A match or a failed
+    # search goes through every rule.
+    code=0
+    grep -qE -- "$combined_pattern" "$file" 2>/dev/null || code=$?
+    if [ "$code" -eq 1 ]; then
+        return 0
+    fi
+
     for index in "${!rule_ids[@]}"; do
         set +e
         lines=$(grep -nE -- "${rule_patterns[index]}" "$file" 2>/dev/null \
@@ -115,16 +124,13 @@ scan_file() {
 }
 
 scan_tracked() {
-    local combined
     local paths
     local path
     local code
     local found=0
 
-    combined="$(IFS='|'; echo "${rule_patterns[*]}")"
-
     set +e
-    paths=$(git grep -I -l -E -- "$combined" -- . \
+    paths=$(git grep -I -l -E -- "$combined_pattern" -- . \
         ':(exclude)scripts/check-public-content.sh' \
         ':(exclude)scripts/test-public-content.sh' 2>/dev/null \
         | sort -u)

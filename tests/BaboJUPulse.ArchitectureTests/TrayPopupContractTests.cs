@@ -617,7 +617,7 @@ public sealed class TrayPopupContractTests
         // Every way an own dialog can end asks for a new decision, also when it closed before
         // its modal loop started.
         Assert.Contains(
-            "if(message==NativeMethods.WindowMessageEnable&&wParam!=IntPtr.Zero){_dismissal.RequestSettle();}",
+            "if(message==NativeMethods.WindowMessageEnable){_dismissal.RequestSettle();}",
             compact,
             StringComparison.Ordinal);
         Assert.Contains("_windowController.WatchOwnDialogs();", MethodBody(compact, "OnSourceInitialized"), StringComparison.Ordinal);

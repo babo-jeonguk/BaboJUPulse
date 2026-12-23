@@ -9,7 +9,7 @@ internal sealed class TrayPopupHistory
     private readonly (string Name, Action Run)[] _actions;
     private int _dialogs;
 
-    // Startup may take focus once more only until a dialog or a read has held the inactive popup.
+    // Startup may take focus once more only until a dialog opens or a read holds the inactive popup.
     private bool _mayRepairFocus;
 
     internal TrayPopupHistory(int seed)
@@ -71,6 +71,8 @@ internal sealed class TrayPopupHistory
         Assert.True(!_window.IsVisible || _window.IsActive, "The popup stayed open and inactive.");
 
         _window.ActivationSucceeds = () => true;
+        _window.BeforeVisible = null;
+        _window.DuringShow = null;
         _window.Dismissal.Open();
         Assert.Equal(!_window.Dismissal.IsExiting, _window.IsVisible && _window.IsActive);
     }
@@ -79,8 +81,16 @@ internal sealed class TrayPopupHistory
     {
         var before = _window.Activations;
         _mayRepairFocus |= !_window.IsVisible;
+        _window.BeforeVisible = Chance(40) == 0 ? _window.Dismissal.BeginExit : null;
+        _window.DuringShow = Chance(20) switch
+        {
+            0 => _window.Dismissal.BeginExit,
+            1 => _window.Dismissal.Dismiss,
+            _ => null,
+        };
         _window.Dismissal.Open();
         Assert.InRange(_window.Activations - before, 0, 1);
+        Assert.False(_window.Dismissal.IsExiting && (_window.IsVisible || _window.IsGuardRunning));
     }
 
     private void LoseFocus(bool pointerDown)
@@ -103,7 +113,7 @@ internal sealed class TrayPopupHistory
         }
 
         var visible = _window.IsVisible;
-        _mayRepairFocus &= !_window.IsActive;
+        _mayRepairFocus = false;
         _dialogs++;
         _window.OpenDialog(pointerDown: Chance(4) == 0);
         Assert.Equal(visible, _window.IsVisible);
@@ -125,7 +135,7 @@ internal sealed class TrayPopupHistory
         if (_dialogs == 0)
         {
             var visible = _window.IsVisible;
-            _mayRepairFocus &= !_window.IsActive;
+            _mayRepairFocus = false;
             _window.OpenDialogThatClosesAtOnce(ownerReactivated: Chance(2) == 0, pumpsWhileOpen: Chance(2) == 0);
             Assert.Equal(visible, _window.IsVisible);
         }

@@ -54,7 +54,12 @@ public sealed class TrayPopupDismissal
         }
         finally
         {
-            if (_opening)
+            if (IsExiting)
+            {
+                // Exit can start while the window is created and not visible yet.
+                Hide();
+            }
+            else if (_opening)
             {
                 _window.StartOpeningGuard();
             }

@@ -256,6 +256,36 @@ public sealed class TrayPopupDismissalTests
     /// Plays seeded random window histories. The rules are checked against the fake window, not
     /// against how the decision is made. A failure names the seed and the steps.
     /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADialogOnAnAlreadyInactivePopupEndsTheRightToTakeFocus(bool pumpsWhileOpen)
+    {
+        var window = FakeTrayPopupWindow.Opened();
+        window.LoseActivation(pointerDown: false);
+        window.OpenDialogThatClosesAtOnce(ownerReactivated: false, pumpsWhileOpen);
+        window.EndGuard();
+        window.Pump();
+        Assert.False(window.IsVisible);
+        Assert.Equal(0, window.Activations);
+    }
+
+    [Fact]
+    public void ExitBeforeTheOpeningPopupIsVisibleHidesItForGood()
+    {
+        var window = new FakeTrayPopupWindow();
+        window.BeforeVisible = window.Dismissal.BeginExit;
+        window.Dismissal.Open();
+        Assert.False(window.IsVisible);
+        Assert.False(window.IsGuardRunning);
+        Assert.False(window.FocusedCloseButton);
+        Assert.Equal(0, window.Activations);
+
+        window.Pump();
+        window.Dismissal.Open();
+        Assert.False(window.IsVisible);
+    }
+
     [Fact]
     public void NoWindowHistoryBreaksTheDismissalRules()
     {

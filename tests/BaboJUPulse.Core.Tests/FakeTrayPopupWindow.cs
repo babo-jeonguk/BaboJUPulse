@@ -31,6 +31,9 @@ internal sealed class FakeTrayPopupWindow : ITrayPopupWindow
 
     internal Func<bool> ActivationSucceeds { get; set; } = () => true;
 
+    /// <summary>Gets or sets a call that arrives while the window is created but not yet visible.</summary>
+    internal Action? BeforeVisible { get; set; }
+
     internal Action? DuringShow { get; set; }
 
     internal int Activations { get; private set; }
@@ -45,6 +48,8 @@ internal sealed class FakeTrayPopupWindow : ITrayPopupWindow
 
     public void Show()
     {
+        Assert.False(Dismissal.IsExiting, "The popup was shown during exit.");
+        BeforeVisible?.Invoke();
         IsVisible = true;
         FocusedCloseButton = false;
         IsActive = ActivationSucceeds();
@@ -144,7 +149,7 @@ internal sealed class FakeTrayPopupWindow : ITrayPopupWindow
         _dialogs++;
         if (_dialogs == 1)
         {
-            _disabled = true;
+            DisableForDialog();
             LoseActivation(pointerDown);
             _modalLoop = true;
         }
@@ -166,7 +171,7 @@ internal sealed class FakeTrayPopupWindow : ITrayPopupWindow
     /// <summary>A dialog that closes while it is still being shown never enters its modal loop.</summary>
     internal void OpenDialogThatClosesAtOnce(bool ownerReactivated, bool pumpsWhileOpen = false)
     {
-        _disabled = true;
+        DisableForDialog();
         LoseActivation(pointerDown: false);
         if (pumpsWhileOpen)
         {
@@ -174,6 +179,12 @@ internal sealed class FakeTrayPopupWindow : ITrayPopupWindow
         }
 
         EnableAfterDialog(ownerReactivated);
+    }
+
+    private void DisableForDialog()
+    {
+        _disabled = true;
+        Dismissal.RequestSettle();
     }
 
     private void EnableAfterDialog(bool ownerReactivated)

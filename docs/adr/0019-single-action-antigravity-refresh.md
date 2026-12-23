@@ -38,7 +38,7 @@ The **Tray Popup** stays open while one of the app's own dialogs is open, and ge
 
 The portable `TrayPopupDismissal` in Core decides from current facts. It remembers only two things: that the popup is opening, and that the app is exiting. Whether the popup is visible or active, whether an own dialog is open, and whether a manual read runs are read from the window at each decision. An event is only a reason to decide again. A late, repeated, reordered, or missing event can delay a decision, but it cannot leave a wrong state behind.
 
-WPF disables the popup, shows the dialog, and only then reports its modal loop. A disabled popup window therefore also counts as an open dialog. Windows tells the popup when it is enabled again, also when a dialog closes before its modal loop starts, and the popup then decides again.
+WPF disables the popup, shows the dialog, and only then reports its modal loop. A disabled popup window therefore also counts as an open dialog. Windows tells the popup when it is disabled or enabled again, also when it is already inactive or when a dialog closes before its modal loop starts, and the popup then decides again.
 
 Opening the popup always asks for the foreground, because WPF can report a window active while another program is in front. For 400 ms after that, a focus loss without a pointer press is startup noise. At the end of that time an inactive popup is activated once more, and it closes if that fails. A dialog or a manual read that holds the inactive popup ends the opening early, so the popup does not take the focus back later.
 

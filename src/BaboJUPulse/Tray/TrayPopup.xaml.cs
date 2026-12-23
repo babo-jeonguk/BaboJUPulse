@@ -330,9 +330,9 @@ internal sealed class TrayPopupWindowController : ITrayPopupWindow
         _pendingSettle ??= _popup.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RunSettle));
 
     /// <summary>
-    /// Windows tells the popup when the last dialog that disabled it is gone, also when that
-    /// dialog closed before its modal loop started and no <see cref="ComponentDispatcher"/>
-    /// event follows.
+    /// Windows tells the popup when a dialog disables it, also when the popup was already
+    /// inactive, and when the last dialog is gone, also when that dialog closed before its modal
+    /// loop started. No other event reports these two cases.
     /// </summary>
     internal void WatchOwnDialogs() =>
         HwndSource.FromHwnd(new WindowInteropHelper(_popup).Handle)?.AddHook(OnWindowMessage);
@@ -486,7 +486,7 @@ internal sealed class TrayPopupWindowController : ITrayPopupWindow
 
     private IntPtr OnWindowMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
-        if (message == NativeMethods.WindowMessageEnable && wParam != IntPtr.Zero)
+        if (message == NativeMethods.WindowMessageEnable)
         {
             _dismissal.RequestSettle();
         }

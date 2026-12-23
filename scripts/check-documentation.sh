@@ -15,6 +15,12 @@ cd "$root"
 
 rule_failed=0
 
+# Starting a process is slow on Windows, so results that repeat across links are
+# kept for the run.
+declare -A resolved_directories=()
+declare -A ignore_codes=()
+declare -A document_anchors=()
+
 report() {
     printf 'documentation: rule=%s file=%s line=%s\n' "$1" "$2" "$3" >&2
     rule_failed=1
@@ -206,12 +212,42 @@ fence_errors() {
     ' "$1"
 }
 
+# Set path_directory and path_name as dirname and basename would print them.
+split_path() {
+    local path=$1
+
+    while [ "${#path}" -gt 1 ] && [ "${path%/}" != "$path" ]; do
+        path=${path%/}
+    done
+    path_name=${path##*/}
+    case "$path" in
+        */*) path_directory=${path%/*} ;;
+        *) path_directory=. ;;
+    esac
+    while [ "${#path_directory}" -gt 1 ] && [ "${path_directory%/}" != "$path_directory" ]; do
+        path_directory=${path_directory%/}
+    done
+    path_directory=${path_directory:-/}
+}
+
+# Set resolved_directory to the physical path of a directory named relative to
+# another one, or to nothing when it cannot be entered.
+resolve_directory() {
+    local key=$1$'\n'$2
+
+    if [ -z "${resolved_directories[$key]+set}" ]; then
+        resolved_directories[$key]=$(
+            cd "$1" 2>/dev/null && cd "$2" 2>/dev/null && pwd -P
+        ) || resolved_directories[$key]=""
+    fi
+    resolved_directory=${resolved_directories[$key]}
+}
+
 check_fragment() {
     local document=$1
     local line=$2
     local target_file=$3
     local fragment=$4
-    local anchors
 
     [ -n "$fragment" ] || return 0
     case "$target_file" in
@@ -220,10 +256,13 @@ check_fragment() {
     esac
 
     fragment=${fragment//%20/-}
-    anchors="$(anchors_in_document "$target_file")"
-    if ! printf '%s\n' "$anchors" | grep -Fxq -- "$fragment"; then
-        report "fragment" "$(safe_label "$document")" "$line"
+    if [ -z "${document_anchors[$target_file]+set}" ]; then
+        document_anchors[$target_file]="$(anchors_in_document "$target_file")"
     fi
+    case $'\n'"${document_anchors[$target_file]}"$'\n' in
+        *$'\n'"$fragment"$'\n'*) ;;
+        *) report "fragment" "$(safe_label "$document")" "$line" ;;
+    esac
 }
 
 check_link() {
@@ -267,20 +306,20 @@ check_link() {
     path=${path%%\?*}
     [ -n "$path" ] || return 0
 
-    directory=$(dirname "$path")
-    name=$(basename "$path")
-    if [ "$name" = "." ] || [ "$name" = "/" ]; then
+    split_path "$path"
+    directory=$path_directory
+    name=$path_name
+    if [ "$name" = "." ]; then
         name=""
     fi
 
-    if ! resolved=$(
-        cd "$(dirname "$document")" 2>/dev/null \
-            && cd "$directory" 2>/dev/null \
-            && printf '%s/%s' "$(pwd -P)" "$name"
-    ); then
+    split_path "$document"
+    resolve_directory "$path_directory" "$directory"
+    if [ -z "$resolved_directory" ]; then
         report "relative-link" "$(safe_label "$document")" "$line"
         return 0
     fi
+    resolved=$resolved_directory/$name
     resolved=${resolved%/}
 
     if [ ! -e "$resolved" ]; then
@@ -294,8 +333,12 @@ check_link() {
         return 0
     fi
 
-    code=0
-    git check-ignore --quiet --no-index -- "$relative" 2>/dev/null || code=$?
+    if [ -z "${ignore_codes[$relative]+set}" ]; then
+        code=0
+        git check-ignore --quiet --no-index -- "$relative" 2>/dev/null || code=$?
+        ignore_codes[$relative]=$code
+    fi
+    code=${ignore_codes[$relative]}
     if [ "$code" -eq 0 ]; then
         report "ignored-target" "$(safe_label "$document")" "$line"
         return 0

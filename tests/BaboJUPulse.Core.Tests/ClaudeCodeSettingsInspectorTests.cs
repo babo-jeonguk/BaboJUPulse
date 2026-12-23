@@ -315,6 +315,33 @@ public sealed class ClaudeCodeSettingsInspectorTests : IDisposable
     }
 
     [Fact]
+    public void ALinkedParentFolderIsRead()
+    {
+        WriteText(CurrentDocument);
+        var link = $"{_directory.FullName}-link";
+        try
+        {
+            Directory.CreateSymbolicLink(link, _directory.FullName);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // Windows allows links only with Developer Mode or elevation.
+            return;
+        }
+
+        try
+        {
+            Assert.Equal(
+                ClaudeCodeSettingsState.CurrentCommand,
+                ClaudeCodeSettingsInspector.Inspect(Path.Combine(link, "settings.json"), ExpectedPlain));
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    [Fact]
     public void AWriterSharingTheFileDoesNotBlockReading()
     {
         using var writer = new FileStream(

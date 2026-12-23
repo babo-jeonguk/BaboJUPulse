@@ -5,7 +5,8 @@ namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
 /// <summary>
 /// Reads only the declared user settings file, strictly and boundedly, to classify its
-/// statusLine member. It never writes, executes, follows a link, or returns file content.
+/// statusLine member. It never writes, executes, or returns file content. A settings file
+/// that is itself a link is refused; a linked parent folder is allowed.
 /// </summary>
 public static class ClaudeCodeSettingsInspector
 {

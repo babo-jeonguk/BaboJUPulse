@@ -34,7 +34,7 @@ workflow_require_bin() {
     if [ -z "$value" ]; then
         workflow_die "required executable variable is empty: $variable" 2
     fi
-    if [ "${value#/}" = "$value" ] && ! command -v "$value" >/dev/null 2>&1; then
+    if ! command -v "$value" >/dev/null 2>&1; then
         workflow_die "required executable is unavailable: $value" 2
     fi
 }

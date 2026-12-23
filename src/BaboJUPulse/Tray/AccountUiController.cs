@@ -95,8 +95,8 @@ internal sealed class AccountUiController : IDisposable
         return secondarySettingsTimedOut || accountsTimedOut;
     }
 
-    internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
-        _accountManager.GetCurrentState(accountId);
+    internal bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state) =>
+        _accountManager.TryReadQuotaState(accountId, out state);
 
     internal AccountManager AccountManager => _accountManager;
 
@@ -215,11 +215,33 @@ internal sealed class AccountUiController : IDisposable
         }
     }
 
-    private async void OnRefreshQuotaRequested(object? sender, AccountActionEventArgs e)
+    private void OnRefreshQuotaRequested(object? sender, AccountActionEventArgs e)
     {
-        if (AccountFor(e) is { } account)
+        if (AccountFor(e) is not { } account)
         {
-            await _actions.RefreshAsync(account.AccountId, _lifetime.Token).ConfigureAwait(true);
+            return;
+        }
+
+        e.Admitted = _actions.Refresh(account.AccountId, out var explicitAdmission);
+        if (e.Admitted && account.IsExplicitManual)
+        {
+            ApplyAdmittedExplicitRefresh(account.AccountId, explicitAdmission);
+        }
+    }
+
+    private void ApplyAdmittedExplicitRefresh(
+        QuotaAccountId accountId,
+        QuotaAccountState? admission)
+    {
+        if (admission is not null)
+        {
+            _viewModel.UpdateQuota(accountId, admission, admission.IsEnabled);
+            return;
+        }
+
+        if (_accountManager.TryReadQuotaState(accountId, out var state))
+        {
+            _viewModel.UpdateQuota(accountId, state, state?.IsEnabled == true);
         }
     }
 
@@ -406,32 +428,8 @@ internal sealed class AccountActionHost
             () => _accountManager.RemoveAsync(accountId, cancellationToken)).ConfigureAwait(true);
     }
 
-    internal async Task RefreshAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
+    internal bool Refresh(QuotaAccountId accountId, out QuotaAccountState? explicitAdmission)
     {
-        var state = _accountManager.GetCurrentState(accountId);
-        if (state?.RequiresManualRefreshConfirmation == true)
-        {
-            var dialog = new AntigravityManualRefreshDialog
-            {
-                Owner = _popup,
-            };
-            _attachDialogTheme(dialog);
-            if (dialog.ShowDialog() != true)
-            {
-                return;
-            }
-
-            var confirmation = _accountManager.Refresh.CreateManualRefreshConfirmation(accountId);
-            if (confirmation is null ||
-                !_accountManager.Refresh.TryRequestManualRefresh(accountId, confirmation))
-            {
-                _showMessage(
-                    "Refresh is not available yet. Wait for the current read or the minimum refresh age, then try again.");
-            }
-
-            return;
-        }
-
-        _accountManager.Refresh.TryRequestRefresh(accountId, QuotaRefreshTrigger.Manual);
+        return _accountManager.Refresh.TryRequestRowRefresh(accountId, out explicitAdmission);
     }
 }

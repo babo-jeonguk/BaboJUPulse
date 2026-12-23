@@ -24,11 +24,28 @@ internal static class QuotaPresentationPolicy
     internal static PresentationTone GetAccountStatusTone(QuotaAccountState state, bool isEnabled)
     {
         ArgumentNullException.ThrowIfNull(state);
+        if (IsDisabledWithoutFailure(state, isEnabled))
+        {
+            return PresentationTone.Stale;
+        }
+
+        if (state.Status is QuotaRefreshStatus.AccountMismatch or QuotaRefreshStatus.Conflict)
+        {
+            return PresentationTone.Critical;
+        }
+
+        if (state.Status == QuotaRefreshStatus.Refreshing)
+        {
+            return PresentationTone.Normal;
+        }
+
+        if (state.IsStale && !HasNewerFailure(state))
+        {
+            return PresentationTone.Stale;
+        }
 
         switch (state.Status)
         {
-            case QuotaRefreshStatus.AccountMismatch:
-            case QuotaRefreshStatus.Conflict:
             case QuotaRefreshStatus.Malformed:
             case QuotaRefreshStatus.AuthRequired:
             case QuotaRefreshStatus.BindingUnavailable:
@@ -44,12 +61,10 @@ internal static class QuotaPresentationPolicy
                 return PresentationTone.Caution;
         }
 
-        if ((!isEnabled && state.Failure is null) ||
-            state.IsStale ||
-            state.Status is
-                QuotaRefreshStatus.Stale or
-                QuotaRefreshStatus.Deferred or
-                QuotaRefreshStatus.ActivationDeferred)
+        if (state.Status is
+            QuotaRefreshStatus.Stale or
+            QuotaRefreshStatus.Deferred or
+            QuotaRefreshStatus.ActivationDeferred)
         {
             return PresentationTone.Stale;
         }
@@ -59,8 +74,7 @@ internal static class QuotaPresentationPolicy
             QuotaRefreshStatus.Ready => PresentationTone.Healthy,
             QuotaRefreshStatus.NotChecked or
                 QuotaRefreshStatus.Waiting or
-                QuotaRefreshStatus.WaitingForData or
-                QuotaRefreshStatus.Refreshing => PresentationTone.Normal,
+                QuotaRefreshStatus.WaitingForData => PresentationTone.Normal,
             _ => PresentationTone.Stale,
         };
     }
@@ -68,13 +82,7 @@ internal static class QuotaPresentationPolicy
     internal static string FormatCompactAccountStatus(QuotaAccountState state, bool isEnabled)
     {
         ArgumentNullException.ThrowIfNull(state);
-
-        if (!isEnabled &&
-            (state.Failure is null || HasNeverConnectedClaudeCodeCapture(state)) &&
-            state.Status is not (
-                QuotaRefreshStatus.BindingUnavailable or
-                QuotaRefreshStatus.ActivationDeferred or
-                QuotaRefreshStatus.ContextUnavailable))
+        if (IsDisabledWithoutFailure(state, isEnabled))
         {
             return "Disabled";
         }
@@ -89,29 +97,38 @@ internal static class QuotaPresentationPolicy
             return "Conflict";
         }
 
-        if (state.IsStale)
-        {
-            return "Stale";
-        }
-
         if (CanFinishSetup(state, isEnabled))
         {
             return "Not connected";
+        }
+
+        if (state.Status == QuotaRefreshStatus.Refreshing)
+        {
+            return "Refreshing";
+        }
+
+        if (state.IsStale && !HasNewerFailure(state))
+        {
+            return "Stale";
         }
 
         return state.Status switch
         {
             QuotaRefreshStatus.NotChecked => "Not checked",
             QuotaRefreshStatus.Waiting or QuotaRefreshStatus.WaitingForData =>
-                state.RequiresManualRefreshConfirmation ? "Not checked" : "Waiting",
+                state.IsExplicitManual ? "Not checked" : "Waiting",
             QuotaRefreshStatus.Refreshing => "Refreshing",
-            QuotaRefreshStatus.Ready => state.RequiresManualRefreshConfirmation ? "Current (unverified)" : "Current",
+            QuotaRefreshStatus.Ready => state.IsExplicitManual ? "Current (unverified)" : "Current",
             QuotaRefreshStatus.Stale => "Stale",
             QuotaRefreshStatus.AuthRequired => "Sign-in required",
             QuotaRefreshStatus.PermissionDenied => "Permission denied",
-            QuotaRefreshStatus.Unsupported => "Unsupported",
+            QuotaRefreshStatus.Unsupported =>
+                state.IsExplicitManual &&
+                state.Failure?.Kind == QuotaFailureKind.ExecutableRejected
+                    ? "Re-add account"
+                    : "Unsupported",
             QuotaRefreshStatus.TransientFailure =>
-                state.RequiresManualRefreshConfirmation ? "Refresh failed" : "Retrying",
+                state.IsExplicitManual ? "Refresh failed" : "Retrying",
             QuotaRefreshStatus.Malformed => "Malformed",
             QuotaRefreshStatus.IdentityUnavailable => "Identity unavailable",
             QuotaRefreshStatus.BindingUnavailable => "Binding unavailable",
@@ -125,11 +142,34 @@ internal static class QuotaPresentationPolicy
         };
     }
 
+    private static bool IsDisabledWithoutFailure(QuotaAccountState state, bool isEnabled) =>
+        !isEnabled &&
+        (state.Failure is null || HasNeverConnectedClaudeCodeCapture(state)) &&
+        state.Status is not (
+            QuotaRefreshStatus.BindingUnavailable or
+            QuotaRefreshStatus.ActivationDeferred or
+            QuotaRefreshStatus.ContextUnavailable);
+
+    private static bool HasNewerFailure(QuotaAccountState state)
+    {
+        if (state.Failure is null || state.Failure.Kind == QuotaFailureKind.NotAvailable)
+        {
+            return false;
+        }
+
+        if (state.Observation is not { } observation)
+        {
+            return true;
+        }
+
+        return state.LastAttemptAt is { } attemptAt && attemptAt > observation.AcquiredAt;
+    }
+
     internal static bool HasUnverifiedContext(QuotaAccountState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         return state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture ||
-            state.RequiresManualRefreshConfirmation;
+            state.IsExplicitManual;
     }
 
     internal static bool HasNeverConnectedClaudeCodeCapture(QuotaAccountState state)

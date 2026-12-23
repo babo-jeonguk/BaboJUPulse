@@ -101,7 +101,7 @@ An explicitly enrolled local configuration context that supplies provider data w
 _Avoid_: verified account, session account, profile identity
 
 **Manual Quota Acquisition**:
-A quota read for an **Account** that proceeds only from an explicit user action on that **Account** and never from startup, enrollment, a schedule, a popup, a notification, freshness or reset expiry, backoff, or another provider's action. One action admits at most one attempt, with no retry, fallback, or queue. It is not an automatic polling policy.
+A quota read for an **Account** that proceeds only from an explicit user action on that **Account** and never from startup, enrollment, a schedule, a popup, a notification, freshness or reset expiry, backoff, or another provider's action. One action admits at most one attempt, with no confirmation dialog, stored or repeated consent, retry, fallback, or queue. It is not an automatic polling policy.
 _Avoid_: auto refresh, background refresh, live polling
 
 **Unverified Current CLI Sign-in Context**:
@@ -187,7 +187,7 @@ _Avoid_: tray window, flyout, dashboard
 - A Claude Code **Passive Capture Context** may also carry one **Declared Configuration Context**. Distinct directories are local routing declarations, not proof of distinct subscriptions; a copied command, broadcast wrapper, shared credential, project or managed status line, or same-directory login change can defeat the intended routing. A same-user process can replace or repoint the directory after the collision check.
 - A **Local Identity Comparison Marker** gates adoption of any value from its **Passive Capture Context**. A different marker is an account mismatch and never silently rebinds. A matching **Local Producer Marker** may hand off producer selection when it reports the retained value; a different value from a different producer is ambiguous rather than current.
 - A **Local Producer Marker** is conversation-scoped, not account-scoped. Ordinary conversation rollover is not an account change and does not require re-enrollment; a changed value that cannot be attributed to the selected producer stays ambiguous.
-- A **Manual Quota Acquisition** is admitted only by an explicit action on one **Account** and produces at most one observation. No startup, enrollment, schedule, popup, notification, expiry, backoff, or sibling-provider path may invoke it, and no attempt is retried or queued.
+- A **Manual Quota Acquisition** is admitted only by an explicit action on one **Account** and produces at most one observation. No startup, enrollment, schedule, popup, notification, expiry, backoff, or sibling-provider path may invoke it, and no attempt is retried or queued. Enrollment consent for the selected executable is not asked again.
 - An **Unverified Current CLI Sign-in Context** produces an in-memory observation only. It is not merged with a **Passive Capture Context**, is not treated as a verified **Account** identity, and does not remain current across restart, disable and enable, removal, re-enrollment, or context replacement.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.

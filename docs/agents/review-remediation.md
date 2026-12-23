@@ -40,7 +40,7 @@ Do not ignore a finding silently. Do not mark it resolved because a comment was 
 
 ### 3. Rerun affected verification
 
-Run the checks affected by the change, confirm any new slice checkpoint under the [quality-gate contract](quality-gates.md#slice-completion-validation), then run the full required suite on the final clean commit before sending the new head to review. Record the actual commands and results.
+Run the focused tests for each fix. After committing the round's fixes, pass `scripts/workflow/validate.sh changed` under [Quality gates](quality-gates.md#local-validation-before-a-push). If CI reported a product failure on the reviewed head, fix it in the same round. Record the actual commands and results.
 
 ### 4. Commit and report
 
@@ -51,11 +51,11 @@ Create a new commit or a coherent set of commits. Do not force-push over reviewe
 - The commit or file that addresses it.
 - The verification that proves the correction.
 
-Use `scripts/workflow/validate.sh` for the affected checks and the full required suite before the new head goes to review. Report the exact reviewed SHA that the evidence applies to.
+Push the new head to the same draft pull request so that CI runs on it. Report the exact SHA that the evidence applies to.
 
 ### 5. Request re-review
 
-Request review of the new head SHA. Refer to each prior finding by its identifier and state whether it is resolved, retained, or disputed. The reviewer must confirm whether the previous blocking findings are resolved and whether the changes introduced new issues. Approval of the previous commit does not carry forward, except for the documentation-only follow-up defined in [Code review](code-review.md#7-documentation-only-follow-up-after-approval).
+Request review of the new head SHA without waiting for CI. Refer to each prior finding by its identifier and state whether it is resolved, retained, or disputed. The reviewer must confirm whether the previous blocking findings are resolved and whether the changes introduced new issues. Approval of the previous commit does not carry forward, except for the documentation-only follow-up defined in [Code review](code-review.md#7-documentation-only-follow-up-after-approval).
 
 ## Escalation
 

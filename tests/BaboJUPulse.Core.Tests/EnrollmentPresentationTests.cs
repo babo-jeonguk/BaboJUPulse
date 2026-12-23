@@ -76,7 +76,7 @@ public sealed class EnrollmentPresentationTests
             ("Revoke in", "OpenCode Console"));
         AssertFacts(
             Antigravity,
-            ("Runs", "Once per Refresh you confirm"),
+            ("Runs", "Once per Refresh"),
             ("Accepts", "Google-signed antigravity.exe or agy.exe"),
             ("Each Refresh", "Close Antigravity sessions first"),
             ("New login or file", "Remove, then add again"));
@@ -92,7 +92,11 @@ public sealed class EnrollmentPresentationTests
             "check statusLine in settings.json while setup is open",
             "read quota from the status line command I add");
         AssertConsent(OpenCode, "store this key in Windows Credential Manager", "send it to the OpenCode Go usage endpoint to read quota");
-        AssertConsent(Antigravity, "inspect this executable now", "run its fixed quota command once after each Refresh I confirm");
+        AssertConsent(Antigravity, "inspect this executable now", "run its fixed quota command once each time I select Refresh");
+        Assert.DoesNotContain(
+            "I confirm",
+            EnrollmentPresentation.Describe(Antigravity, "verbose", "verbose").Consent,
+            StringComparison.Ordinal);
     }
 
     [Fact]

@@ -95,8 +95,8 @@ internal sealed class AccountManager : IDisposable
     internal AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>
         _runtimes.TryGet(accountId, out var runtime) ? runtime.Configuration : null;
 
-    internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
-        _runtimes.TryGet(accountId, out var runtime) ? runtime.GetCurrentState() : null;
+    internal bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state) =>
+        _runtimes.TryReadCurrentState(accountId, out state);
 
     internal Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken) =>
         _settings.LoadAsync(cancellationToken);

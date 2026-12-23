@@ -221,4 +221,29 @@ if [ -s "$output" ]; then
     fail "expected empty output for multiple accepted documents"
 fi
 
+# A failing Git command must not end in a pass. The listing fails after it printed
+# one valid document.
+real_git=$(command -v git)
+mkdir "$fixture/bin"
+cat > "$fixture/bin/git" <<'STUB'
+#!/usr/bin/env bash
+if [ "${1:-}" = "${STUB_GIT_FAIL:?}" ]; then
+    [ "$1" != "ls-files" ] || printf 'docs/valid.md\0'
+    exit 128
+fi
+exec "${REAL_GIT:?}" "$@"
+STUB
+chmod +x "$fixture/bin/git"
+assert_git_failure() {
+    if REAL_GIT="$real_git" STUB_GIT_FAIL="$1" PATH="$fixture/bin:$PATH" \
+        run_checker "${@:3}"; then
+        fail "expected rejection: failed git $1"
+    fi
+    if ! grep -Fq "$2" "$output"; then
+        fail "expected '$2': failed git $1"
+    fi
+}
+assert_git_failure ls-files "could not list the Markdown files"
+assert_git_failure check-ignore "could not read the ignore rules" --files docs/valid.md
+
 echo "documentation tests passed"

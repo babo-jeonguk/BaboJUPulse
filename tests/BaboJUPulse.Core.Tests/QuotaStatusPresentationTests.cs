@@ -94,7 +94,7 @@ public sealed class QuotaStatusPresentationTests
     {
         var manual = State(
             QuotaRefreshStatus.TransientFailure,
-            requiresManual: true,
+            isExplicitManual: true,
             failure: new QuotaReadFailure(QuotaFailureKind.Transient));
         var automatic = State(
             QuotaRefreshStatus.TransientFailure,
@@ -115,6 +115,165 @@ public sealed class QuotaStatusPresentationTests
         Assert.Equal(PresentationTone.Caution, item.StatusTone);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RefreshingWinsOverStaleForBothSourceKinds(bool isExplicitManual)
+    {
+        var state = State(
+            QuotaRefreshStatus.Refreshing,
+            isStale: true,
+            isExplicitManual: isExplicitManual,
+            observation: StaleObservation());
+
+        AssertRowAndPopupState(state, "Refreshing", PresentationTone.Normal);
+    }
+
+    [Theory]
+    [InlineData(true, "Refresh failed")]
+    [InlineData(false, "Retrying")]
+    public void NewerFailureWinsOverStaleForBothSourceKinds(
+        bool isExplicitManual,
+        string expectedLabel)
+    {
+        var state = State(
+            QuotaRefreshStatus.TransientFailure,
+            isStale: true,
+            failure: new QuotaReadFailure(QuotaFailureKind.Transient),
+            isExplicitManual: isExplicitManual,
+            observation: StaleObservation(),
+            lastAttemptAt: Start.AddMinutes(5));
+
+        AssertRowAndPopupState(state, expectedLabel, PresentationTone.Caution);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StaleWithoutNewerFailureRemainsStaleForBothSourceKinds(bool isExplicitManual)
+    {
+        var state = State(
+            QuotaRefreshStatus.Ready,
+            isStale: true,
+            isExplicitManual: isExplicitManual,
+            observation: StaleObservation());
+
+        AssertRowAndPopupState(state, "Stale", PresentationTone.Stale);
+    }
+
+    [Fact]
+    public void OlderFailureDoesNotWinOverStaleData()
+    {
+        var state = State(
+            QuotaRefreshStatus.TransientFailure,
+            isStale: true,
+            failure: new QuotaReadFailure(QuotaFailureKind.Transient),
+            isExplicitManual: true,
+            observation: StaleObservation(),
+            lastAttemptAt: Start.AddMinutes(-1));
+        var item = new AccountListItemViewModel(state.Account.AccountId);
+
+        item.Update(state, isEnabled: true);
+
+        Assert.Equal("Stale", item.StatusText);
+        Assert.Equal(PresentationTone.Stale, item.StatusTone);
+    }
+
+    private static QuotaObservation StaleObservation() =>
+        Observation(
+            QuotaAuthorizationKind.DelegatedProviderLogin,
+            bankedResets: null);
+
+    private static void AssertRowAndPopupState(
+        QuotaAccountState state,
+        string expectedLabel,
+        PresentationTone expectedTone)
+    {
+        var item = new AccountListItemViewModel(state.Account.AccountId);
+        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
+        item.Update(state, isEnabled: true);
+        popup.Update(state, isEnabled: true);
+        Assert.Equal(expectedLabel, item.StatusText);
+        Assert.Equal(expectedTone, item.StatusTone);
+        Assert.Equal(expectedTone, popup.StatusTone);
+    }
+
+    [Fact]
+    public void NotAvailableFailureDoesNotHideStaleData()
+    {
+        var state = State(
+            QuotaRefreshStatus.WaitingForData,
+            isStale: true,
+            failure: new QuotaReadFailure(QuotaFailureKind.NotAvailable),
+            observation: StaleObservation(),
+            lastAttemptAt: Start.AddMinutes(5));
+
+        AssertRowAndPopupState(state, "Stale", PresentationTone.Stale);
+    }
+
+    [Fact]
+    public void DeferredFailureWithStaleDataShowsPausedWithStaleTone()
+    {
+        var state = State(
+            QuotaRefreshStatus.Deferred,
+            isStale: true,
+            failure: new QuotaReadFailure(QuotaFailureKind.Deferred),
+            suspended: true,
+            observation: StaleObservation(),
+            lastAttemptAt: Start.AddMinutes(5));
+        var item = new AccountListItemViewModel(state.Account.AccountId);
+        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
+
+        item.Update(state, isEnabled: true);
+        popup.Update(state, isEnabled: true);
+
+        Assert.Equal("Paused", item.StatusText);
+        Assert.Equal(PresentationTone.Stale, item.StatusTone);
+        Assert.Equal(PresentationTone.Stale, popup.StatusTone);
+    }
+
+    [Theory]
+    [InlineData(QuotaRefreshStatus.NotChecked)]
+    [InlineData(QuotaRefreshStatus.Waiting)]
+    public void ManualPopupNotCheckedTextDescribesOneActionWithoutConfirmation(
+        QuotaRefreshStatus status)
+    {
+        var state = State(status, isExplicitManual: true);
+        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
+
+        popup.Update(state, isEnabled: true);
+
+        Assert.Equal(
+            "Not checked. Close existing Antigravity sessions, then Refresh to read the current unverified CLI sign-in once.",
+            popup.StatusText);
+    }
+
+    [Fact]
+    public void ExecutableRejectionShowsReAddAccountOnlyForExplicitManual()
+    {
+        var failure = new QuotaReadFailure(QuotaFailureKind.ExecutableRejected);
+        var manual = State(
+            QuotaRefreshStatus.Unsupported,
+            failure: failure,
+            isExplicitManual: true);
+        var automatic = State(
+            QuotaRefreshStatus.Unsupported,
+            failure: failure);
+        var item = new AccountListItemViewModel(manual.Account.AccountId);
+        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
+
+        item.Update(manual, isEnabled: true);
+        popup.Update(manual, isEnabled: true);
+        Assert.Equal("Re-add account", item.StatusText);
+        Assert.Equal(PresentationTone.Caution, item.StatusTone);
+        Assert.Equal(PresentationTone.Caution, popup.StatusTone);
+        Assert.Contains("Remove and re-enroll", popup.StatusText, StringComparison.Ordinal);
+
+        item.Update(automatic, isEnabled: true);
+        Assert.Equal("Unsupported", item.StatusText);
+        Assert.Equal(PresentationTone.Caution, item.StatusTone);
+    }
+
     [Fact]
     public void UnverifiedContextFlagsDistinguishLocalCaptureAndManualAccounts()
     {
@@ -124,7 +283,7 @@ public sealed class QuotaStatusPresentationTests
             observation: localObservation);
         var manualState = State(
             QuotaRefreshStatus.Ready,
-            requiresManual: true,
+            isExplicitManual: true,
             observation: Observation(
                 QuotaAuthorizationKind.DelegatedProviderLogin,
                 bankedResets: null));
@@ -139,7 +298,7 @@ public sealed class QuotaStatusPresentationTests
         popup.Update(localState, isEnabled: true);
         item.Update(localState, isEnabled: true);
         Assert.True(popup.IsLocalCapture);
-        Assert.False(popup.RequiresManualRefreshConfirmation);
+        Assert.False(popup.IsExplicitManual);
         Assert.True(popup.HasUnverifiedContext);
         Assert.True(popup.HasContext);
         Assert.True(item.HasUnverifiedContext);
@@ -147,7 +306,7 @@ public sealed class QuotaStatusPresentationTests
         popup.Update(manualState, isEnabled: true);
         item.Update(manualState, isEnabled: true);
         Assert.False(popup.IsLocalCapture);
-        Assert.True(popup.RequiresManualRefreshConfirmation);
+        Assert.True(popup.IsExplicitManual);
         Assert.True(popup.HasUnverifiedContext);
         Assert.True(popup.HasContext);
         Assert.True(item.HasUnverifiedContext);
@@ -155,7 +314,7 @@ public sealed class QuotaStatusPresentationTests
         popup.Update(verifiedState, isEnabled: true);
         item.Update(verifiedState, isEnabled: true);
         Assert.False(popup.IsLocalCapture);
-        Assert.False(popup.RequiresManualRefreshConfirmation);
+        Assert.False(popup.IsExplicitManual);
         Assert.False(popup.HasUnverifiedContext);
         Assert.False(popup.HasContext);
         Assert.False(item.HasUnverifiedContext);
@@ -190,14 +349,14 @@ public sealed class QuotaStatusPresentationTests
             new BankedResets(1, null));
         var state = State(
             QuotaRefreshStatus.Ready,
-            requiresManual: true,
+            isExplicitManual: true,
             observation: observation);
         popup.Update(state, isEnabled: true);
 
         Assert.Equal(PresentationTone.Healthy, popup.StatusTone);
         Assert.True(popup.HasBankedResets);
         Assert.True(popup.IsLocalCapture);
-        Assert.True(popup.RequiresManualRefreshConfirmation);
+        Assert.True(popup.IsExplicitManual);
         Assert.True(popup.HasUnverifiedContext);
         Assert.True(popup.HasContext);
         Assert.True(popup.HasSource);
@@ -209,7 +368,7 @@ public sealed class QuotaStatusPresentationTests
         Assert.False(popup.HasHistoricalWindows);
         Assert.False(popup.HasBankedResets);
         Assert.False(popup.IsLocalCapture);
-        Assert.False(popup.RequiresManualRefreshConfirmation);
+        Assert.False(popup.IsExplicitManual);
         Assert.False(popup.HasUnverifiedContext);
         Assert.False(popup.HasContext);
         Assert.False(popup.HasWindowsSummary);
@@ -268,7 +427,7 @@ public sealed class QuotaStatusPresentationTests
         var historicalState = State(
             QuotaRefreshStatus.Stale,
             isStale: true,
-            requiresManual: true,
+            isExplicitManual: true,
             observation: Observation(
                 QuotaAuthorizationKind.LocalCapture,
                 new BankedResets(0, null)));
@@ -276,7 +435,7 @@ public sealed class QuotaStatusPresentationTests
 
         Assert.Contains(nameof(QuotaPopupViewModel.StatusTone), changes);
         Assert.Contains(nameof(QuotaPopupViewModel.HasHistoricalWindows), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.RequiresManualRefreshConfirmation), changes);
+        Assert.Contains(nameof(QuotaPopupViewModel.IsExplicitManual), changes);
         Assert.Contains(nameof(QuotaPopupViewModel.HasUnverifiedContext), changes);
         Assert.Contains(nameof(QuotaPopupViewModel.HasWindowsSummary), changes);
     }
@@ -318,8 +477,9 @@ internal static class QuotaPresentationFixtures
         bool isStale = false,
         QuotaReadFailure? failure = null,
         bool suspended = false,
-        bool requiresManual = false,
+        bool isExplicitManual = false,
         QuotaObservation? observation = null,
+        DateTimeOffset? lastAttemptAt = null,
         string alias = "Work account",
         QuotaAccountId? accountId = null) =>
         new()
@@ -334,8 +494,9 @@ internal static class QuotaPresentationFixtures
             Status = status,
             IsStale = isStale,
             IsSuspended = suspended,
-            RequiresManualRefreshConfirmation = requiresManual,
+            IsExplicitManual = isExplicitManual,
             CanRequestManualRefresh = !suspended,
+            LastAttemptAt = lastAttemptAt,
         };
 
     internal static QuotaObservation Observation(

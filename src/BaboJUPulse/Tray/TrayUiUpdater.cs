@@ -9,17 +9,19 @@ namespace BaboJUPulse.Tray;
 /// Owns UI-thread delivery for the tray surface. Sampling publishes the latest result
 /// into a bounded buffer and asks for one drain; the drain and the freshness tick run
 /// on the dispatcher. Stopping the updater suppresses a queued drain and further
-/// publications before the tray resources are released. Notification evaluation is
-/// forwarded to an optional feed that keeps its own bounded latest-state view; this
-/// delivery path never starts a collector or provider request.
+/// publications before the tray resources are released. Quota display resolves the
+/// current authoritative state for each dirty id instead of replaying a payload;
+/// notifications keep receiving the full stamped publications through their own feed.
 /// </summary>
 internal sealed class TrayUiUpdater
 {
+    internal static TryReadQuotaState NotReadyQuotaSource => QuotaDisplayDelivery.NotReady;
+
     private readonly TrayPopupViewModel _viewModel;
     private readonly TrayIconHost _trayIcon;
     private readonly Dispatcher _dispatcher;
     private readonly LatestMetricPublicationBuffer _publications = new();
-    private readonly Func<QuotaAccountId, QuotaAccountState?>? _quotaStateProvider;
+    private readonly QuotaDisplayDelivery _quotaDelivery;
     private readonly TrayNotificationFeed? _notifications;
     private readonly DispatcherTimer _freshnessTimer;
     private volatile bool _stopped;
@@ -29,17 +31,20 @@ internal sealed class TrayUiUpdater
         TrayIconHost trayIcon,
         Dispatcher dispatcher,
         TimeSpan freshnessTickInterval,
-        Func<QuotaAccountId, QuotaAccountState?>? quotaStateProvider = null,
+        TryReadQuotaState quotaStateProvider,
         TrayNotificationFeed? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(trayIcon);
         ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(quotaStateProvider);
 
         _viewModel = viewModel;
         _trayIcon = trayIcon;
         _dispatcher = dispatcher;
-        _quotaStateProvider = quotaStateProvider;
+        _quotaDelivery = new QuotaDisplayDelivery(
+            quotaStateProvider,
+            (accountId, state, isEnabled) => _viewModel.UpdateQuota(accountId, state, isEnabled));
         _notifications = notifications;
         _freshnessTimer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher)
         {
@@ -105,7 +110,7 @@ internal sealed class TrayUiUpdater
         }
 
         _notifications?.PublishQuota(accountId, state, isEnabled);
-        if (_publications.PublishQuota(accountId, state, isEnabled))
+        if (_publications.InvalidateQuota(accountId))
         {
             ScheduleDrain();
         }
@@ -123,17 +128,25 @@ internal sealed class TrayUiUpdater
         }
 
         _viewModel.RefreshFreshness();
-        if (_quotaStateProvider is not null)
+        var visible = _viewModel.AccountList.Items.Select(item => item.AccountId).ToArray();
+        var visibleSet = visible.ToHashSet();
+        var seen = new HashSet<QuotaAccountId>(visible);
+        var ids = new List<QuotaAccountId>(visible);
+        foreach (var deferred in _quotaDelivery.DeferredAccountIds)
         {
-            foreach (var item in _viewModel.AccountList.Items.ToArray())
+            if (seen.Add(deferred))
             {
-                if (_quotaStateProvider(item.AccountId) is { } state)
-                {
-                    // The state carries the enablement and lifecycle version captured in
-                    // one coherent read, so provider publication cannot split the pair.
-                    _notifications?.PublishQuota(item.AccountId, state, state.IsEnabled);
-                    _viewModel.UpdateQuota(item.AccountId, state, state.IsEnabled);
-                }
+                ids.Add(deferred);
+            }
+        }
+
+        foreach (var accountId in ids)
+        {
+            var isVisible = visibleSet.Contains(accountId);
+            var resolved = _quotaDelivery.ApplyCurrent(accountId, out var state);
+            if (resolved && isVisible && state is not null)
+            {
+                _notifications?.PublishQuota(accountId, state, state.IsEnabled);
             }
         }
 
@@ -149,6 +162,7 @@ internal sealed class TrayUiUpdater
         }
 
         _stopped = true;
+        _quotaDelivery.Stop();
         _publications.Stop();
         _freshnessTimer.Stop();
         _freshnessTimer.Tick -= OnFreshnessTick;
@@ -194,12 +208,9 @@ internal sealed class TrayUiUpdater
             _viewModel.UpdateGpu(publications.Gpu);
         }
 
-        if (publications.HasQuotaUpdate)
+        foreach (var accountId in publications.DirtyQuotaAccounts)
         {
-            foreach (var publication in publications.QuotaPublications)
-            {
-                _viewModel.UpdateQuota(publication.AccountId, publication.State, publication.Enabled);
-            }
+            _ = _quotaDelivery.ApplyCurrent(accountId);
         }
 
         UpdateTooltip();

@@ -44,6 +44,12 @@ internal sealed class WindowsAntigravityProcessLauncher : IAntigravityCliProcess
         out bool containmentUnverified)
     {
         containmentUnverified = false;
+        if (!AntigravityChildEnvironment.TryBuildCurrentEnvironmentBlock(
+                out var environmentBlock))
+        {
+            return null;
+        }
+
         AnonymousPipeServerStream? input = null;
         AnonymousPipeServerStream? output = null;
         AnonymousPipeServerStream? error = null;
@@ -79,7 +85,7 @@ internal sealed class WindowsAntigravityProcessLauncher : IAntigravityCliProcess
                     AntigravityNativeMethods.CreateSuspended |
                         AntigravityNativeMethods.CreateNoWindow |
                         AntigravityNativeMethods.CreateUnicodeEnvironment,
-                    IntPtr.Zero,
+                    environmentBlock,
                     currentDirectory: null,
                     ref startup,
                     out var processInformation))

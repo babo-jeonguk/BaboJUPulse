@@ -41,8 +41,8 @@ internal sealed class AccountProviderFactory
     internal bool AllowsAutomaticRefresh(AccountConfiguration configuration) =>
         GetRefreshCapability(configuration).AllowsAutomaticRefresh;
 
-    internal bool RequiresManualRefreshConfirmation(AccountConfiguration configuration) =>
-        GetRefreshCapability(configuration).RequiresPerAcquisitionConfirmation;
+    internal bool IsExplicitManual(AccountConfiguration configuration) =>
+        GetRefreshCapability(configuration).IsExplicitManual;
 
     internal bool AllowsNotifications(AccountConfiguration configuration) =>
         GetRefreshCapability(configuration).AllowsNotifications;

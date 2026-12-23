@@ -16,8 +16,7 @@ public sealed class LatestMetricPublicationBuffer
     private CpuUtilizationReading? _cpu;
     private RamUsageReading? _ram;
     private GpuMetricsReading? _gpu;
-    private readonly Dictionary<Guid, QuotaAccountPublication> _quotaPublications = [];
-    private bool _quotaUpdated;
+    private readonly Dictionary<Guid, QuotaAccountId> _dirtyQuotaAccounts = [];
     private bool _drainPending;
     private bool _stopped;
 
@@ -83,10 +82,26 @@ public sealed class LatestMetricPublicationBuffer
     }
 
     /// <summary>
-    /// Stores the latest quota state. Returns <see langword="true"/> only when the
-    /// caller must schedule a drain.
+    /// The local Account ids waiting for a display reconciliation. The buffer caches no
+    /// quota state; the drain resolves each id from the current authority.
     /// </summary>
-    public bool PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
+    public IReadOnlyList<QuotaAccountId> DirtyQuotaAccounts
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _dirtyQuotaAccounts.Values];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Marks one Account's displayed quota as needing reconciliation. Returns
+    /// <see langword="true"/> only when the caller must schedule a drain; repeated
+    /// invalidations while a drain is pending coalesce into the same id.
+    /// </summary>
+    public bool InvalidateQuota(QuotaAccountId accountId)
     {
         lock (_gate)
         {
@@ -95,15 +110,14 @@ public sealed class LatestMetricPublicationBuffer
                 return false;
             }
 
-            _quotaPublications[accountId.Value] = new QuotaAccountPublication(accountId, state, isEnabled);
-            _quotaUpdated = true;
+            _dirtyQuotaAccounts[accountId.Value] = accountId;
             return TryArmDrain();
         }
     }
 
     /// <summary>
-    /// Takes the latest reading for each metric and quota state and re-arms the buffer
-    /// for a later publication. Once stopped, this returns an empty batch.
+    /// Takes the latest reading for each metric and the dirty quota ids and re-arms the
+    /// buffer for a later publication. Once stopped, this returns an empty batch.
     /// </summary>
     public LatestMetricPublications Drain()
     {
@@ -118,13 +132,11 @@ public sealed class LatestMetricPublicationBuffer
                 _cpu,
                 _ram,
                 _gpu,
-                [.. _quotaPublications.Values],
-                _quotaUpdated);
+                [.. _dirtyQuotaAccounts.Values]);
             _cpu = null;
             _ram = null;
             _gpu = null;
-            _quotaPublications.Clear();
-            _quotaUpdated = false;
+            _dirtyQuotaAccounts.Clear();
             _drainPending = false;
             return publications;
         }
@@ -142,8 +154,7 @@ public sealed class LatestMetricPublicationBuffer
             _cpu = null;
             _ram = null;
             _gpu = null;
-            _quotaPublications.Clear();
-            _quotaUpdated = false;
+            _dirtyQuotaAccounts.Clear();
             _drainPending = false;
         }
     }
@@ -160,19 +171,15 @@ public sealed class LatestMetricPublicationBuffer
     }
 }
 
-public readonly record struct QuotaAccountPublication(
-    QuotaAccountId AccountId,
-    QuotaAccountState? State,
-    bool Enabled);
-
 public readonly record struct LatestMetricPublications(
     CpuUtilizationReading? Cpu,
     RamUsageReading? Ram,
     GpuMetricsReading? Gpu,
-    IReadOnlyList<QuotaAccountPublication> QuotaPublications,
-    bool HasQuotaUpdate)
+    IReadOnlyList<QuotaAccountId> DirtyQuotaAccounts)
 {
-    public static LatestMetricPublications Empty => default;
+    public static LatestMetricPublications Empty => new(null, null, null, []);
+
+    public bool HasQuotaUpdate => DirtyQuotaAccounts is { Count: > 0 };
 
     public bool IsEmpty => Cpu is null && Ram is null && Gpu is null && !HasQuotaUpdate;
 }

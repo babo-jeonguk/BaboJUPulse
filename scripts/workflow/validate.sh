@@ -4,15 +4,15 @@
 #   validate.sh full
 #       Restore, format, build, test, repository-policy tests, documentation,
 #       public-content checks, workflow ShellCheck, and workflow-script tests.
-#       Requires a clean committed working tree.
+#       Requires a clean committed working tree. Optional: CI on the final head
+#       is the merge evidence.
 #
-#   validate.sh slice [--csharp] [--config] [--workflow] [--docs]
-#       Validate a completed slice using the selected change profiles. Each
-#       profile selects its required gates; public content is always included.
-#       C#: format, build, test. Configuration: restore, format, build, test,
-#       policy. Workflow shell: ShellCheck and workflow tests. Documentation:
-#       documentation checks. Repeat or combine profiles for a mixed change.
-#       An omitted profile for an obvious staged path type is rejected.
+#   validate.sh changed [--base <ref>] [--dry-run]
+#       Run the local gates that the changed paths need, and name the gates left
+#       to CI. Compares with the last commit this worktree fully verified, or
+#       with the merge base of HEAD and origin/main. A clean pass records HEAD
+#       as verified. --base compares with the merge base of HEAD and <ref>
+#       instead, and --dry-run prints the plan; neither moves the record.
 #
 #   validate.sh docs
 #       Documentation and public-content checks only.
@@ -20,11 +20,7 @@
 #   validate.sh targeted [--restore] [--format] [--build] [--test]
 #                        [--policy] [--docs] [--public-content] [--workflow]
 #       Run only the named checks for iteration. At least one check is
-#       required. This mode is not slice-completion evidence.
-#
-#   validate.sh checkpoint --head <sha> --tree <tree> [--commit <sha>]
-#       Verify that the committed checkpoint matches the validated snapshot,
-#       descends from the validated starting HEAD, and has a clean worktree.
+#       required. This mode never records a verified commit.
 #
 #   validate.sh range --base <sha> --head <sha>
 #       Refresh origin, verify both commits and their ancestry, and print the
@@ -34,11 +30,11 @@
 # require a successful fresh build in the same run; build requires restore.
 # A failed prerequisite skips its dependent checks instead of running stale
 # binaries. Every result names the repository, commit, and dirty state.
-# Validation fails with exit 3 if HEAD or the working tree changes while checks
-# run, because the result may no longer describe the inspected commit.
+# Validation fails with exit 3 if HEAD, the index, or the working tree changes
+# while checks run, because the result may no longer describe the inspected state.
 #
-# Exit codes: 0 passed, 1 failed or invalid state, 2 usage error, 3 concurrent
-# change.
+# Exit codes: 0 passed or planned, 1 failed check or unreadable state, 2 usage error
+# or missing dotnet, 3 concurrent change. A tool missing inside a check fails it.
 set -euo pipefail
 
 WORKFLOW_NAME=validate
@@ -48,7 +44,7 @@ source "$script_dir/common.sh"
 root="$(workflow_repo_root)"
 
 usage() {
-    sed -n '2,40p' "${BASH_SOURCE[0]}"
+    sed -n '2,37p' "${BASH_SOURCE[0]}"
 }
 
 failed=0
@@ -98,6 +94,32 @@ check_policy() {
         -- RunConfiguration.TreatNoTestsAsError=true
 }
 
+test_project() {
+    local project=$1
+    shift
+    "$DOTNET_BIN" test "tests/$project/$project.csproj" \
+        -c Release --no-build --no-restore "$@" \
+        -- RunConfiguration.TreatNoTestsAsError=true
+}
+
+check_core_tests() {
+    test_project BaboJUPulse.Core.Tests
+}
+
+# Two of the DocumentationValidationTests repeat the slow shell checks behind the
+# docs gate, and the third checks .gitignore. The local test gates leave all three
+# to CI.
+without_documentation_tests='FullyQualifiedName!~.DocumentationValidationTests.'
+
+check_architecture_tests() {
+    test_project BaboJUPulse.ArchitectureTests --filter "$without_documentation_tests"
+}
+
+check_repository_policy() {
+    test_project BaboJUPulse.ArchitectureTests \
+        --filter "Category=RepositoryPolicy&$without_documentation_tests"
+}
+
 check_docs() {
     bash scripts/test-check-documentation.sh \
         && bash scripts/check-documentation.sh
@@ -116,149 +138,68 @@ check_workflow() {
 
 STATE_HEAD=""
 STATE_DIRTY=""
-STATE_TREE=""
+STATE_SNAPSHOT=""
+
+temporary="$(mktemp -d)"
+trap 'rm -rf "$temporary"' EXIT
+
+# Print one identifier for HEAD, the branch, the index, and the content of every
+# changed or non-ignored untracked file. A dirty flag alone would miss an edit to
+# a file that was already dirty.
+snapshot_id() {
+    local records="$temporary/snapshot"
+    local untracked="$temporary/untracked"
+    local path
+    "$GIT_BIN" rev-parse HEAD > "$records" || return 1
+    "$GIT_BIN" rev-parse --symbolic-full-name HEAD >> "$records" || return 1
+    "$GIT_BIN" ls-files --stage -z >> "$records" || return 1
+    "$GIT_BIN" diff --no-ext-diff --no-textconv --binary >> "$records" || return 1
+    "$GIT_BIN" ls-files --others --exclude-standard -z > "$untracked" || return 1
+    while IFS= read -r -d '' path; do
+        printf '%s\0' "$path" >> "$records" || return 1
+        if [ -L "$path" ]; then
+            printf 'link ' >> "$records" || return 1
+            readlink -- "$path" >> "$records" || return 1
+        else
+            if [ -x "$path" ]; then
+                printf 'executable ' >> "$records" || return 1
+            fi
+            "$GIT_BIN" hash-object --no-filters -- "$path" >> "$records" || return 1
+        fi
+    done < "$untracked"
+    "$GIT_BIN" hash-object --no-filters -- "$records"
+}
 
 capture_state() {
     cd "$root"
-    local head
-    local dirty
     local status
-    local tree=""
-    local snapshot=""
-    local diff_status
-    local staged_status
-    local untracked
-    if ! head=$("$GIT_BIN" rev-parse HEAD 2>/dev/null); then
-        workflow_die "could not read HEAD" 1
-    fi
-    if ! status=$("$GIT_BIN" status --porcelain --untracked-files=all 2>/dev/null); then
-        workflow_die "could not read the working tree status" 1
-    fi
+    # Taken first, so that a change while the rest is read shows up at the end.
+    STATE_SNAPSHOT=$(snapshot_id 2>/dev/null) || workflow_die "could not read the working tree content" 1
+    STATE_HEAD=$("$GIT_BIN" rev-parse HEAD 2>/dev/null) || workflow_die "could not read HEAD" 1
+    status=$("$GIT_BIN" status --porcelain --untracked-files=all 2>/dev/null) \
+        || workflow_die "could not read the working tree status" 1
     if [ -n "$status" ]; then
-        dirty=yes
+        STATE_DIRTY=yes
     else
-        dirty=no
+        STATE_DIRTY=no
     fi
-
-    if [ "$MODE" = slice ]; then
-        if ! tree=$("$GIT_BIN" write-tree 2>/dev/null); then
-            workflow_die "could not read the staged snapshot" 1
-        fi
-        diff_status=0
-        "$GIT_BIN" diff --quiet -- 2>/dev/null || diff_status=$?
-        case "$diff_status" in
-            0) ;;
-            1)
-                workflow_die \
-                    "slice validation requires the worktree to match the index; stage the intended slice" 1
-                ;;
-            *)
-                workflow_die "could not compare the worktree with the index" 1
-                ;;
-        esac
-        if ! untracked=$("$GIT_BIN" ls-files --others --exclude-standard 2>/dev/null); then
-            workflow_die "could not list non-ignored untracked files" 1
-        fi
-        if [ -n "$untracked" ]; then
-            workflow_die \
-                "slice validation requires no non-ignored untracked files; stage or remove them" 1
-        fi
-        staged_status=0
-        "$GIT_BIN" diff --cached --quiet -- 2>/dev/null || staged_status=$?
-        case "$staged_status" in
-            0) snapshot=clean ;;
-            1) snapshot=staged ;;
-            *) workflow_die "could not read the staged snapshot" 1 ;;
-        esac
-    fi
-
-    if [ "$MODE" = full ] && [ "$dirty" = yes ]; then
+    if [ "$MODE" = full ] && [ "$STATE_DIRTY" = yes ]; then
         workflow_die "full validation requires a clean committed working tree" 1
     fi
-    STATE_HEAD=$head
-    STATE_DIRTY=$dirty
-    STATE_TREE=$tree
     printf 'validate: repository=%s\n' "$root"
-    printf 'validate: commit=%s\n' "$head"
-    printf 'validate: dirty=%s\n' "$dirty"
+    printf 'validate: commit=%s\n' "$STATE_HEAD"
+    printf 'validate: dirty=%s\n' "$STATE_DIRTY"
     printf 'validate: mode=%s\n' "$MODE"
-    if [ "$MODE" = slice ]; then
-        printf 'validate: index_tree=%s\n' "$tree"
-        printf 'validate: snapshot=%s\n' "$snapshot"
-    fi
 }
 
-state_unchanged() {
-    local expected_head=$1
-    local expected_dirty=$2
-    local head
-    local dirty
-    local status
-    if ! head=$("$GIT_BIN" rev-parse HEAD 2>/dev/null); then
-        printf 'validate: could not read HEAD after the checks\n' >&2
-        return 1
+require_unchanged_state() {
+    local snapshot
+    snapshot=$(snapshot_id 2>/dev/null) \
+        || workflow_die "could not read the working tree content after the checks" 1
+    if [ "$snapshot" != "$STATE_SNAPSHOT" ]; then
+        printf 'validate: concurrent change detected; repeat validation on the current state\n' >&2
+        exit 3
     fi
-    if ! status=$("$GIT_BIN" status --porcelain --untracked-files=all 2>/dev/null); then
-        printf 'validate: could not read the working tree status after the checks\n' >&2
-        return 1
-    fi
-    if [ -n "$status" ]; then
-        dirty=yes
-    else
-        dirty=no
-    fi
-    if [ "$head" != "$expected_head" ] || [ "$dirty" != "$expected_dirty" ]; then
-        printf 'validate: concurrent change detected; repeat validation on the current commit\n' >&2
-        printf 'validate: expected_commit=%s expected_dirty=%s actual_commit=%s actual_dirty=%s\n' \
-            "$expected_head" "$expected_dirty" "$head" "$dirty" >&2
-        return 1
-    fi
-    return 0
-}
-
-slice_state_unchanged() {
-    local expected_head=$1
-    local expected_tree=$2
-    local head
-    local tree
-    local diff_status
-    local untracked
-    if ! head=$("$GIT_BIN" rev-parse HEAD 2>/dev/null); then
-        printf 'validate: could not read HEAD after the checks\n' >&2
-        return 1
-    fi
-    if ! tree=$("$GIT_BIN" write-tree 2>/dev/null); then
-        printf 'validate: could not read the staged snapshot after the checks\n' >&2
-        return 1
-    fi
-    diff_status=0
-    "$GIT_BIN" diff --quiet -- 2>/dev/null || diff_status=$?
-    if [ "$diff_status" -gt 1 ]; then
-        printf 'validate: could not compare the worktree with the index after the checks\n' >&2
-        return 1
-    fi
-    if ! untracked=$("$GIT_BIN" ls-files --others --exclude-standard 2>/dev/null); then
-        printf 'validate: could not list untracked files after the checks\n' >&2
-        return 1
-    fi
-    if [ "$head" != "$expected_head" ] \
-        || [ "$tree" != "$expected_tree" ] \
-        || [ "$diff_status" -ne 0 ] \
-        || [ -n "$untracked" ]; then
-        local unstaged=no
-        local untracked_state=no
-        if [ "$diff_status" -ne 0 ]; then
-            unstaged=yes
-        fi
-        if [ -n "$untracked" ]; then
-            untracked_state=yes
-        fi
-        printf 'validate: concurrent change detected; repeat validation on the current snapshot\n' >&2
-        printf 'validate: expected_commit=%s expected_tree=%s actual_commit=%s actual_tree=%s unstaged=%s untracked=%s\n' \
-            "$expected_head" "$expected_tree" "$head" "$tree" "$unstaged" "$untracked_state" >&2
-        return 1
-    fi
-    return 0
 }
 
 list_contains() {
@@ -271,17 +212,12 @@ list_contains() {
 prerequisite_of() {
     case "$1" in
         format|build) printf 'restore' ;;
-        test|policy) printf 'build' ;;
+        test|policy|core-tests|architecture-tests|repository-policy) printf 'build' ;;
         *) printf '' ;;
     esac
 }
 
 run_checks() {
-    cd "$root"
-    capture_state
-    local head=$STATE_HEAD
-    local dirty=$STATE_DIRTY
-
     local check
     local prerequisite
     local reason
@@ -309,6 +245,9 @@ run_checks() {
             build) run_check build check_build ;;
             test) run_check test check_test ;;
             policy) run_check policy check_policy ;;
+            core-tests) run_check core-tests check_core_tests ;;
+            architecture-tests) run_check architecture-tests check_architecture_tests ;;
+            repository-policy) run_check repository-policy check_repository_policy ;;
             docs) run_check docs check_docs ;;
             public-content) run_check public-content check_public_content ;;
             workflow) run_check workflow check_workflow ;;
@@ -316,24 +255,15 @@ run_checks() {
         esac
     done
 
-    if [ "$MODE" = slice ]; then
-        if ! slice_state_unchanged "$head" "$STATE_TREE"; then
-            exit 3
-        fi
-    elif ! state_unchanged "$head" "$dirty"; then
-        exit 3
-    fi
-
+    require_unchanged_state
     if [ "$failed" -eq 1 ]; then
         printf 'validate: result=fail\n' >&2
         exit 1
     fi
-    printf 'validate: result=pass\n'
 }
 
 canonical_checks=(restore format build test policy docs public-content workflow)
 selected_checks=""
-required_profiles=""
 ordered_checks=()
 
 add_selected() {
@@ -357,7 +287,10 @@ expand_prerequisites() {
             fi
         fi
         if list_contains "$selected_checks" test \
-            || list_contains "$selected_checks" policy; then
+            || list_contains "$selected_checks" policy \
+            || list_contains "$selected_checks" core-tests \
+            || list_contains "$selected_checks" architecture-tests \
+            || list_contains "$selected_checks" repository-policy; then
             if ! list_contains "$selected_checks" build; then
                 add_selected build
                 changed=1
@@ -398,175 +331,188 @@ parse_targeted() {
     order_selected
 }
 
-add_required_profile() {
-    local profile=$1
-    if ! list_contains "$required_profiles" "$profile"; then
-        required_profiles="$required_profiles $profile"
-    fi
-}
+# --- Change-scoped validation -------------------------------------------------
 
-classify_staged_profiles() {
-    local paths
-    local path
-    required_profiles=""
-    if ! paths=$("$GIT_BIN" -C "$root" diff --cached --name-only -- 2>/dev/null); then
-        workflow_die "could not read the staged paths for slice profile validation" 1
-    fi
-    while IFS= read -r path; do
-        [ -n "$path" ] || continue
-        case "$path" in
-            *.cs) add_required_profile csharp ;;
-        esac
-        case "$path" in
-            scripts/workflow/*.sh|scripts/test-workflow.sh|scripts/check-workflow-shell.sh)
-                add_required_profile workflow
-                ;;
-        esac
-        case "$path" in
-            *.md) add_required_profile docs ;;
-        esac
-        case "$path" in
-            .github/workflows/*|*.props|*.targets|*.csproj|*.slnx|global.json|.editorconfig|\
-            .globalconfig|BannedSymbols.txt|CodeMetricsConfig.txt|NuGet.config|\
-            .config/dotnet-tools.json)
-                add_required_profile config
-                ;;
-        esac
-    done <<< "$paths"
-}
+VERIFIED_REF=refs/worktree/babojupulse/verified
 
-parse_slice() {
-    local profiles=""
+# Every gate CI runs, in run order. The last three have no local counterpart. A
+# gate that a run does not select is reported as left to CI, so a new CI gate or
+# test project belongs in this list.
+changed_gates=(restore format build core-tests architecture-tests repository-policy
+    docs public-content workflow
+    documentation-tests native-tests helper-publish)
+
+base_option=""
+dry_run=no
+base_sha=""
+base_source=""
+deferred_checks=""
+
+parse_changed() {
     while [ "$#" -gt 0 ]; do
         case "$1" in
-            --csharp|--config|--workflow|--docs)
-                if ! list_contains "$profiles" "${1#--}"; then
-                    profiles="$profiles ${1#--}"
-                fi
-                shift
-                ;;
+            --base) workflow_option_value "$@"; base_option=$2; shift 2 ;;
+            --dry-run) dry_run=yes; shift ;;
             -h|--help) usage; exit 0 ;;
             *) workflow_usage_error "unknown argument: $1" ;;
         esac
     done
-    if [ -z "$profiles" ]; then
-        workflow_usage_error \
-            "slice requires at least one profile: --csharp, --config, --workflow, or --docs"
+}
+
+select_application() {
+    add_selected format
+    add_selected build
+    add_selected core-tests
+    add_selected architecture-tests
+}
+
+select_configuration() {
+    add_selected format
+    add_selected build
+    add_selected repository-policy
+}
+
+# The first matching pattern wins. A path that no pattern recognizes selects
+# every local gate instead of being ignored.
+select_for_path() {
+    case "$1" in
+        *.md|*.markdown|LICENSE|.github/ISSUE_TEMPLATE/*.yml|.github/ISSUE_TEMPLATE/*.yaml)
+            add_selected docs
+            ;;
+        .gitignore)
+            add_selected docs
+            select_configuration
+            ;;
+        .github/workflows/*.yml|.github/workflows/*.yaml|.github/dependabot.yml|\
+        *.csproj|*.props|*.targets|*.slnx|*.sln|packages.lock.json|*/packages.lock.json|\
+        .editorconfig|*/.editorconfig|.globalconfig|*/.globalconfig|\
+        global.json|NuGet.config|.config/dotnet-tools.json|\
+        BannedSymbols.txt|CodeMetricsConfig.txt)
+            select_configuration
+            ;;
+        *.cs|*.xaml|*.resx|*.ico|*.manifest)
+            select_application
+            ;;
+        scripts/workflow/*.sh|scripts/test-workflow.sh|scripts/check-workflow-shell.sh)
+            add_selected workflow
+            ;;
+        scripts/check-documentation.sh|scripts/test-check-documentation.sh|\
+        scripts/check-public-content.sh|scripts/test-public-content.sh)
+            add_selected docs
+            ;;
+        *)
+            select_application
+            add_selected docs
+            add_selected workflow
+            ;;
+    esac
+}
+
+merge_base_with_head() {
+    base_sha=$("$GIT_BIN" merge-base "$STATE_HEAD" "$1" 2>/dev/null) \
+        || workflow_die "no merge base between HEAD and $2; fetch the missing history" 1
+}
+
+choose_base() {
+    local origin_main
+    local code
+    origin_main=$("$GIT_BIN" rev-parse --verify --quiet "refs/remotes/origin/main^{commit}") \
+        || workflow_die "origin/main is not available; run git fetch origin" 1
+
+    if [ -n "$base_option" ]; then
+        local commit
+        commit=$("$GIT_BIN" rev-parse --verify --quiet --end-of-options "$base_option^{commit}") \
+            || workflow_die "--base does not name a commit" 1
+        merge_base_with_head "$commit" "--base"
+        base_source=explicit
+        return 0
     fi
 
-    classify_staged_profiles
-    local missing=""
-    local profile
-    for profile in csharp config workflow docs; do
-        if list_contains "$required_profiles" "$profile" \
-            && ! list_contains "$profiles" "$profile"; then
-            missing="$missing --$profile"
-        fi
-    done
-    if [ -n "$missing" ]; then
-        workflow_usage_error "staged changes require missing profile(s):$missing"
-    fi
-
-    for profile in csharp config workflow docs; do
-        list_contains "$profiles" "$profile" || continue
-        case "$profile" in
-            csharp)
-                add_selected format
-                add_selected build
-                add_selected test
-                ;;
-            config)
-                add_selected restore
-                add_selected format
-                add_selected build
-                add_selected test
-                add_selected policy
-                ;;
-            workflow)
-                add_selected workflow
-                ;;
-            docs)
-                add_selected docs
-                ;;
+    local verified
+    verified=$("$GIT_BIN" for-each-ref --format='%(objectname)' "$VERIFIED_REF" 2>/dev/null) \
+        || workflow_die "could not read the verified commit" 1
+    if [ -n "$verified" ]; then
+        code=0
+        "$GIT_BIN" merge-base --is-ancestor "$verified" "$STATE_HEAD" 2>/dev/null || code=$?
+        case "$code" in
+            0) base_sha=$verified; base_source=verified; return 0 ;;
+            1) ;;
+            *) workflow_die "could not compare HEAD with the verified commit" 1 ;;
         esac
-    done
+    fi
+    base_source=merge-base
+    merge_base_with_head "$origin_main" "origin/main"
+}
+
+# Committed, staged, unstaged, and untracked paths, separated by NUL. Without
+# rename detection a rename lists both its old and new path.
+list_changed_paths() {
+    local options=(--no-renames --no-relative --name-only -z)
+    "$GIT_BIN" diff "${options[@]}" "$base_sha" "$STATE_HEAD" -- || return 1
+    "$GIT_BIN" diff "${options[@]}" --cached "$STATE_HEAD" -- || return 1
+    "$GIT_BIN" diff "${options[@]}" -- || return 1
+    "$GIT_BIN" ls-files --others --exclude-standard -z
+}
+
+plan_changed() {
+    local paths="$temporary/paths"
+    local path
+    local gate
+    choose_base
+    list_changed_paths > "$paths" 2>/dev/null || workflow_die "could not list the changed paths" 1
+    while IFS= read -r -d '' path; do
+        select_for_path "$path"
+    done < "$paths"
     add_selected public-content
     expand_prerequisites
-    order_selected
+
+    ordered_checks=()
+    for gate in "${changed_gates[@]}"; do
+        # The architecture tests include the repository-policy tests.
+        if [ "$gate" = repository-policy ] \
+            && list_contains "$selected_checks" architecture-tests; then
+            continue
+        fi
+        if list_contains "$selected_checks" "$gate"; then
+            ordered_checks+=("$gate")
+        else
+            deferred_checks="${deferred_checks:+$deferred_checks }$gate"
+        fi
+    done
+    printf 'validate: base_sha=%s\n' "$base_sha"
+    printf 'validate: base_source=%s\n' "$base_source"
+    printf 'validate: selected=%s\n' "${ordered_checks[*]}"
+    printf 'validate: deferred_to_ci=%s\n' "$deferred_checks"
+}
+
+record_verified() {
+    local reason=""
+    if [ "$dry_run" = yes ]; then
+        reason=dry-run
+    elif [ "$base_source" = explicit ]; then
+        reason=explicit-base
+    elif [ "$STATE_DIRTY" = yes ]; then
+        reason=dirty
+    fi
+    if [ -n "$reason" ]; then
+        printf 'validate: record=held reason=%s\n' "$reason"
+        return 0
+    fi
+    "$GIT_BIN" update-ref "$VERIFIED_REF" "$STATE_HEAD" 2>/dev/null \
+        || workflow_die "could not write the verified commit" 1
+    printf 'validate: record=advanced\n'
 }
 
 require_dotnet_for_checks() {
     local check
     for check in "$@"; do
         case "$check" in
-            restore|format|build|test|policy)
+            restore)
                 workflow_require_bin DOTNET_BIN "$DOTNET_BIN"
                 return 0
                 ;;
         esac
     done
-}
-
-run_checkpoint() {
-    local validated_head=""
-    local validated_tree=""
-    local checkpoint_commit=""
-    while [ "$#" -gt 0 ]; do
-        case "$1" in
-            --head) workflow_option_value "$@"; validated_head=$2; shift 2 ;;
-            --tree) workflow_option_value "$@"; validated_tree=$2; shift 2 ;;
-            --commit) workflow_option_value "$@"; checkpoint_commit=$2; shift 2 ;;
-            -h|--help) usage; exit 0 ;;
-            *) workflow_usage_error "unknown argument: $1" ;;
-        esac
-    done
-    workflow_require_sha "--head" "$validated_head"
-    workflow_require_sha "--tree" "$validated_tree"
-    if [ -n "$checkpoint_commit" ]; then
-        workflow_require_sha "--commit" "$checkpoint_commit"
-    fi
-
-    cd "$root"
-    workflow_require_clean_tree "$root"
-
-    local current_commit
-    if ! current_commit=$("$GIT_BIN" rev-parse HEAD 2>/dev/null); then
-        workflow_die "could not read HEAD" 1
-    fi
-    if [ -z "$checkpoint_commit" ]; then
-        checkpoint_commit=$current_commit
-    fi
-    if [ "$checkpoint_commit" != "$current_commit" ]; then
-        workflow_die "checkpoint commit must be the current HEAD" 1
-    fi
-    if ! "$GIT_BIN" cat-file -e "$checkpoint_commit^{commit}" 2>/dev/null; then
-        workflow_die "checkpoint commit is not available locally" 1
-    fi
-    if ! "$GIT_BIN" cat-file -e "$validated_head^{commit}" 2>/dev/null; then
-        workflow_die "validated starting HEAD is not available locally" 1
-    fi
-
-    local commit_tree
-    if ! commit_tree=$("$GIT_BIN" rev-parse "$checkpoint_commit^{tree}" 2>/dev/null); then
-        workflow_die "could not read the checkpoint commit tree" 1
-    fi
-    if [ "$commit_tree" != "$validated_tree" ]; then
-        printf 'validate: checkpoint_tree=%s validated_tree=%s\n' "$commit_tree" "$validated_tree" >&2
-        workflow_die "checkpoint commit tree does not match the validated snapshot" 1
-    fi
-    if ! "$GIT_BIN" merge-base --is-ancestor "$validated_head" "$checkpoint_commit" 2>/dev/null; then
-        workflow_die "validated starting HEAD is not an ancestor of the checkpoint commit" 1
-    fi
-
-    printf 'validate: repository=%s\n' "$root"
-    printf 'validate: validated_head=%s\n' "$validated_head"
-    printf 'validate: validated_tree=%s\n' "$validated_tree"
-    printf 'validate: commit=%s\n' "$checkpoint_commit"
-    printf 'validate: commit_tree=%s\n' "$commit_tree"
-    printf 'validate: dirty=no\n'
-    printf 'validate: mode=checkpoint\n'
-    printf 'validate: checkpoint=verified\n'
-    printf 'validate: result=pass\n'
 }
 
 run_range() {
@@ -632,31 +578,43 @@ main() {
             order_selected
             DOTNET_BIN="${DOTNET_BIN:-dotnet}"
             require_dotnet_for_checks "${ordered_checks[@]}"
+            capture_state
             run_checks "${ordered_checks[@]}"
+            printf 'validate: result=pass\n'
             ;;
-        slice)
-            MODE=slice
+        changed)
+            MODE=changed
             DOTNET_BIN="${DOTNET_BIN:-dotnet}"
-            parse_slice "$@"
-            require_dotnet_for_checks "${ordered_checks[@]}"
-            run_checks "${ordered_checks[@]}"
+            parse_changed "$@"
+            capture_state
+            plan_changed
+            if [ "$dry_run" = no ]; then
+                require_dotnet_for_checks "${ordered_checks[@]}"
+                run_checks "${ordered_checks[@]}"
+            fi
+            record_verified
+            if [ "$dry_run" = yes ]; then
+                printf 'validate: result=plan\n'
+            else
+                printf 'validate: result=pass\n'
+            fi
             ;;
         docs)
             [ "$#" -eq 0 ] || workflow_usage_error "docs takes no arguments"
             MODE=docs
             DOTNET_BIN="${DOTNET_BIN:-dotnet}"
+            capture_state
             run_checks docs public-content
+            printf 'validate: result=pass\n'
             ;;
         targeted)
             MODE=targeted
             DOTNET_BIN="${DOTNET_BIN:-dotnet}"
             parse_targeted "$@"
             require_dotnet_for_checks "${ordered_checks[@]}"
+            capture_state
             run_checks "${ordered_checks[@]}"
-            ;;
-        checkpoint)
-            MODE=checkpoint
-            run_checkpoint "$@"
+            printf 'validate: result=pass\n'
             ;;
         range)
             MODE=range

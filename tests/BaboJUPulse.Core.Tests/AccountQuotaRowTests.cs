@@ -163,6 +163,26 @@ public sealed class AccountQuotaRowTests
     }
 
     [Fact]
+    public void AntigravitySignInFailureSaysWhatToDo()
+    {
+        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+
+        item.Update(
+            CreateState(
+                providerId: "antigravity",
+                status: QuotaRefreshStatus.AuthRequired,
+                isExplicitManual: true,
+                hasObservation: false),
+            isEnabled: true);
+
+        Assert.Equal("Sign-in required", item.StatusText);
+        Assert.StartsWith(
+            "Sign in with agy, then remove this account and add it again.\n",
+            item.TooltipText,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void PerRowCapabilitiesFollowAuthorizationKindAndEnablement()
     {
         var time = new ManualTimeProvider(Start);

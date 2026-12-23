@@ -111,7 +111,7 @@ internal static partial class AntigravityManualUsageParser
             foreach (var bucket in buckets.EnumerateArray().OrderBy(WindowSortKey))
             {
                 QuotaFailureKind? bucketFailure = null;
-                if (windows.Count + bucketIds.Count >= MaximumBuckets ||
+                if (bucketIds.Count >= MaximumBuckets ||
                     bucket.ValueKind != JsonValueKind.Object ||
                     !TryReadBucket(bucket, groupName, bucketIds, windows, out bucketFailure))
                 {
@@ -134,9 +134,11 @@ internal static partial class AntigravityManualUsageParser
         out QuotaFailureKind? failure)
     {
         failure = null;
+        var window = string.Empty;
         if (!TryReadBucketId(bucket, out var id) ||
             !TryReadLabel(bucket, "name", MaximumBucketNameLength, out var bucketName) ||
-            !TryReadLabel(bucket, "window", MaximumWindowLength, out var window) ||
+            (bucket.TryGetProperty("window", out _) &&
+                !TryReadLabel(bucket, "window", MaximumWindowLength, out window)) ||
             !bucketIds.Add(id))
         {
             return false;

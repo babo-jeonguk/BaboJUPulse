@@ -81,7 +81,7 @@ internal static class AccountQuotaRowProjector
             meters.Primary,
             meters.Secondary,
             meters.MonthlyQuota,
-            ClaudeCodeFailureText.DescribeState(state, isEnabled) ?? string.Empty,
+            ProjectFailureText(state, isEnabled),
             ProjectWindowsText(windows, meters.MonthlyQuota, allowMeters, now),
             ProjectLastSyncText(observation));
     }
@@ -307,6 +307,11 @@ internal static class AccountQuotaRowProjector
 
         return string.IsNullOrWhiteSpace(window.Key) ? fallback : window.Key;
     }
+
+    private static string ProjectFailureText(QuotaAccountState state, bool isEnabled) =>
+        state.IsExplicitManual && state.Status == QuotaRefreshStatus.AuthRequired
+            ? "Sign in with agy, then remove this account and add it again."
+            : ClaudeCodeFailureText.DescribeState(state, isEnabled) ?? string.Empty;
 
     private static string ProjectWindowsText(
         IReadOnlyList<QuotaWindow> windows,

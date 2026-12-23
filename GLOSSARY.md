@@ -51,8 +51,8 @@ A **Metric** that estimates how busy a **GPU Adapter** is from the busiest physi
 _Avoid_: GPU usage, GPU load
 
 **Dedicated GPU Memory**:
-Memory reserved for a **GPU Adapter** separately from shared system memory. Its capacity is not overall GPU memory utilization, especially on an integrated adapter.
-_Avoid_: VRAM, video RAM, GPU memory
+Memory reserved for a **GPU Adapter** separately from shared system memory. Its capacity is not overall GPU memory utilization, especially on an integrated adapter. The **Tray Popup** tile uses `VRAM` as its short label.
+_Avoid_: VRAM outside that label, video RAM, GPU memory
 
 **Shared GPU Memory**:
 System memory used by a **GPU Adapter** in addition to dedicated GPU memory. It is a distinct quantity and is never added to dedicated GPU memory to produce a combined percentage.

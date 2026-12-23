@@ -38,8 +38,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     private string _secondaryPercentText = "—";
     private PresentationTone _secondaryTone = PresentationTone.Stale;
     private MonthlyQuotaMeter? _monthlyQuota;
-    private string _plan = string.Empty;
-    private string _contextNote = string.Empty;
+    private string _failureText = string.Empty;
     private string _windowsText = string.Empty;
     private string _lastSyncText = string.Empty;
 
@@ -246,18 +245,20 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     {
         get
         {
-            var lines = new List<string>(8);
-            AddTooltipLine(lines, ProviderName);
-            AddTooltipLine(lines, DisplayAlias);
-            if (!string.IsNullOrEmpty(_plan))
+            // The row already names the provider and the alias.
+            var lines = new List<string>(4);
+            if (ShowTwinMeters)
             {
-                lines.Add($"Plan: {_plan}");
+                AddTooltipLine(lines, _windowsText);
+                AddTooltipLine(lines, HasUnverifiedContext ? "Current (unverified)" : string.Empty);
+            }
+            else
+            {
+                AddTooltipLine(lines, _failureText.Length > 0 ? _failureText : StatusText);
+                AddTooltipLine(lines, _windowsText);
+                AddTooltipLine(lines, _lastSyncText);
             }
 
-            AddTooltipLine(lines, _contextNote);
-            AddTooltipLine(lines, _windowsText);
-            AddTooltipLine(lines, _lastSyncText);
-            AddTooltipLine(lines, StatusText);
             return string.Join("\n", lines);
         }
     }
@@ -292,8 +293,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         SecondaryUsedPercent = projection.Secondary.UsedPercent;
         SecondaryPercentText = projection.Secondary.PercentText;
         SecondaryTone = projection.Secondary.Tone;
-        _plan = projection.Plan;
-        _contextNote = projection.ContextNote;
+        _failureText = projection.FailureText;
         _windowsText = projection.WindowsText;
         _lastSyncText = projection.LastSyncText;
         MonthlyQuota = projection.MonthlyQuota;

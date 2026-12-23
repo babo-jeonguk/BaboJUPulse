@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using BaboJUPulse.Core.Quotas.PassiveCapture;
 
 namespace BaboJUPulse.Core.Quotas.Antigravity;
@@ -25,7 +26,7 @@ internal sealed record AntigravityManualUsageParseResult(
 /// are authoritative. Human-readable response text may classify a provider error but is
 /// never retained, logged, or used as quota data.
 /// </summary>
-internal static class AntigravityManualUsageParser
+internal static partial class AntigravityManualUsageParser
 {
     internal const int MaximumBytes = 1024 * 1024;
     internal const int MaximumGroups = 16;
@@ -106,7 +107,8 @@ internal static class AntigravityManualUsageParser
                 return AntigravityManualUsageParseResult.Failed(QuotaFailureKind.Malformed);
             }
 
-            foreach (var bucket in buckets.EnumerateArray())
+            // As in Paseo, the shorter windows of a group come first.
+            foreach (var bucket in buckets.EnumerateArray().OrderBy(WindowSortKey))
             {
                 QuotaFailureKind? bucketFailure = null;
                 if (windows.Count + bucketIds.Count >= MaximumBuckets ||
@@ -295,25 +297,41 @@ internal static class AntigravityManualUsageParser
             text.LastIndexOf('-') > timeSeparator;
     }
 
+    [GeneratedRegex(@"(?:^|\s+)models$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GroupSuffix();
+
+    [GeneratedRegex(@"(?:\s+Limit)?\s+Remaining$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex WindowSuffix();
+
+    private static TimeSpan WindowSortKey(JsonElement bucket)
+    {
+        if (bucket.ValueKind != JsonValueKind.Object ||
+            !TryReadString(bucket, "window", out var window))
+        {
+            return TimeSpan.MaxValue;
+        }
+
+        return window.Trim().ToUpperInvariant() switch
+        {
+            "5H" => TimeSpan.FromHours(5),
+            "WEEKLY" => TimeSpan.FromDays(7),
+            "MONTHLY" => TimeSpan.FromDays(30),
+            _ => TimeSpan.MaxValue,
+        };
+    }
+
+    /// <summary>
+    /// Ports Paseo's Antigravity labels, such as <c>Gemini · 5h</c>.
+    /// </summary>
     private static string? FormatLabel(string groupName, string bucketName, string window)
     {
-        var parts = new List<string>(3);
-        if (!string.IsNullOrWhiteSpace(groupName))
-        {
-            parts.Add(groupName.Trim());
-        }
-
-        if (!string.IsNullOrWhiteSpace(bucketName))
-        {
-            parts.Add(bucketName.Trim());
-        }
-
-        if (!string.IsNullOrWhiteSpace(window))
-        {
-            parts.Add(window.Trim());
-        }
-
-        var label = string.Join(" · ", parts);
+        var groupLabel = GroupSuffix().Replace(groupName.Trim(), string.Empty).Trim();
+        var windowLabel = string.Equals(window.Trim(), "5h", StringComparison.OrdinalIgnoreCase)
+            ? "5h"
+            : WindowSuffix().Replace(bucketName.Trim(), string.Empty);
+        var label = string.Join(
+            " · ",
+            new[] { groupLabel, windowLabel }.Where(part => part.Length > 0));
         return label.Length > QuotaWindow.MaximumLabelLength
             ? label[..QuotaWindow.MaximumLabelLength]
             : label.Length == 0

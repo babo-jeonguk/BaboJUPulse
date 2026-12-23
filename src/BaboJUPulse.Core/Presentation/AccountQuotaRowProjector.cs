@@ -27,8 +27,7 @@ internal sealed record AccountQuotaRowProjection(
     AccountQuotaMeterSlot Primary,
     AccountQuotaMeterSlot Secondary,
     MonthlyQuotaMeter? MonthlyQuota,
-    string Plan,
-    string ContextNote,
+    string FailureText,
     string WindowsText,
     string LastSyncText);
 
@@ -82,8 +81,7 @@ internal static class AccountQuotaRowProjector
             meters.Primary,
             meters.Secondary,
             meters.MonthlyQuota,
-            observation?.PlanLabel ?? string.Empty,
-            ProjectContextNote(state, isEnabled),
+            ClaudeCodeFailureText.DescribeState(state, isEnabled) ?? string.Empty,
             ProjectWindowsText(windows, meters.MonthlyQuota, allowMeters, now),
             ProjectLastSyncText(observation));
     }
@@ -308,23 +306,6 @@ internal static class AccountQuotaRowProjector
         }
 
         return string.IsNullOrWhiteSpace(window.Key) ? fallback : window.Key;
-    }
-
-    private static string ProjectContextNote(QuotaAccountState state, bool isEnabled)
-    {
-        if (ClaudeCodeFailureText.DescribeState(state, isEnabled) is { } failure)
-        {
-            return failure;
-        }
-
-        if (state.IsExplicitManual)
-        {
-            return "Unverified current CLI sign-in context; subscription identity is not verified.";
-        }
-
-        return state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture
-            ? "Unverified local capture context; subscription identity is not verified."
-            : string.Empty;
     }
 
     private static string ProjectWindowsText(

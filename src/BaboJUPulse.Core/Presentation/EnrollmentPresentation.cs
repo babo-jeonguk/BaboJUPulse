@@ -126,7 +126,7 @@ public static class EnrollmentPresentation
                 new EnrollmentFact("EnrollmentIcon.CredentialManager", "Accepts", "Google-signed antigravity.exe or agy.exe"),
                 new EnrollmentFact("EnrollmentIcon.NoLaunch", "Never reads", "Credentials or transcripts"),
                 new EnrollmentFact("EnrollmentIcon.CloseSessions", "Each Refresh", "Close Antigravity sessions first"),
-                new EnrollmentFact("EnrollmentIcon.SignIn", "New login or file", "Remove, then add again"),
+                new EnrollmentFact("EnrollmentIcon.SignIn", "New login or path", "Remove, then add again"),
             ],
             consent: "I consent to inspect this executable now and run its fixed quota command once each time I select Refresh.");
 

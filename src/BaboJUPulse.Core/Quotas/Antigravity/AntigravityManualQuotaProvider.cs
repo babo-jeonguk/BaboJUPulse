@@ -2,7 +2,7 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 
 /// <summary>
 /// Deep Antigravity manual adapter behind the shared quota port. It rechecks the approved
-/// executable path and per-selection digest without executing it, rejects an existing or
+/// executable path, image, and signature without executing it, rejects an existing or
 /// indeterminate Antigravity process, runs exactly one fixed-argument CLI process, and
 /// maps only the bounded structured response. The result is a local acquisition of the
 /// current unverified CLI sign-in, not a verified subscription identity or a provider

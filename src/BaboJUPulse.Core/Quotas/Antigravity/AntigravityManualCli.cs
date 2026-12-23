@@ -14,35 +14,31 @@ public enum AntigravityCliRejection
     SignatureInvalid,
     PublisherUntrusted,
     MetadataUnavailable,
-    DigestChanged,
 }
 
 /// <summary>
 /// The non-executing result of inspecting one selected executable. An accepted target
-/// carries the exact canonical path, the exact file digest approved for change detection,
-/// and optional best-effort version metadata. Eligibility requires only a native Windows
-/// x64 image, a trusted publisher signature, and a readable digest; a version resource is
-/// descriptive and never required or matched against a fixed release catalog.
+/// carries the exact canonical path and optional best-effort version metadata. Eligibility
+/// requires only a native Windows x64 image and a trusted publisher signature; a version
+/// resource is descriptive and never required or matched against a fixed release catalog.
 /// </summary>
 public sealed record AntigravityCliExecutableCheck(
     AntigravityCliRejection Rejection,
     string? CanonicalPath,
-    string? ObservedVersion,
-    string? Sha256)
+    string? ObservedVersion)
 {
     public bool IsAccepted =>
         Rejection == AntigravityCliRejection.None &&
-        !string.IsNullOrWhiteSpace(CanonicalPath) &&
-        !string.IsNullOrWhiteSpace(Sha256);
+        !string.IsNullOrWhiteSpace(CanonicalPath);
 
     public static AntigravityCliExecutableCheck Rejected(AntigravityCliRejection rejection) =>
-        new(rejection, null, null, null);
+        new(rejection, null, null);
 }
 
 /// <summary>
 /// A non-executing executable inspection boundary. The Windows implementation verifies
-/// the native image, architecture, publisher signature, and exact file digest. Version
-/// metadata is optional descriptive data, not an eligibility gate. It must not run
+/// the native image, architecture, and publisher signature. Version metadata is optional
+/// descriptive data, not an eligibility gate. It must not run
 /// <c>--version</c>, <c>--help</c>, a probe invocation, an install, or an update.
 /// </summary>
 public interface IAntigravityCliExecutableProbe

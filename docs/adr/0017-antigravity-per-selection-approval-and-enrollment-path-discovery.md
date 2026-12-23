@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-19
 - **Deciders:** Maintainer
+- **Superseded in part by:** [ADR-0024](0024-antigravity-updated-executable.md): the saved SHA-256 and the new enrollment after a file change.
 - **Supersedes:** [ADR-0016](0016-antigravity-manual-quota-refresh.md) in part: the fixed 1.5.27 release/digest mapping, required version metadata, and manual-only enrollment path selection. ADR-0016 remains authoritative for the manual acquisition contract, process containment, parser, identity limits, notification exclusion, and passive coexistence.
 - **Related:** [Issue #94](https://github.com/babo-jeonguk/BaboJUPulse/issues/94), [Issue #79](https://github.com/babo-jeonguk/BaboJUPulse/issues/79), [ADR-0006](0006-provider-quota-sources.md), [ADR-0009](0009-claude-code-passive-capture.md), [ADR-0013](0013-claude-code-independent-capture-contexts.md), [ADR-0016](0016-antigravity-manual-quota-refresh.md)
 

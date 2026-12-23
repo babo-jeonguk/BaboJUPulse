@@ -115,6 +115,7 @@ public sealed class CiWorkflowTests
         Assert.True(
             Child(trigger, "pull_request") is YamlScalarNode { Value: null or "" },
             "CI must use the default pull request activity types");
+        Assert.Null(Child(trigger, "pull_request_target"));
     }
 
     [Fact]

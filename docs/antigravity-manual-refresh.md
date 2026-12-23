@@ -9,7 +9,7 @@ This is an **Unverified Current CLI Sign-in Context**, not a verified subscripti
 ## Before you start
 
 - Select an explicitly approved signed Windows x64 native Antigravity executable named `antigravity.exe` or `agy.exe`. Enrollment inspects an AMD64 PE32+ image and a trusted Google LLC Authenticode signer without running it. There is no fixed release catalog or required version metadata: unknown, absent, or arbitrary version metadata is descriptive only and a valid signature does not prove product identity or parser compatibility. Malformed images, wrong architecture, untrusted or invalid signatures, unreadable metadata, and missing files are rejected without a probe.
-- The selected path, image, and signature are rechecked immediately before each launch. An `agy` update at the same path keeps working. An untrusted file or another path fails closed. The metadata check and process creation are not one atomic operation; replacing the file between them is outside the proven boundary.
+- The selected path, file name, image, and signature are rechecked immediately before each launch. An `agy` update at the same path keeps working. An untrusted file or another path fails closed. The metadata check and process creation are not one atomic operation; replacing the file between them is outside the proven boundary.
 - Add account can offer bounded local `PATH` candidates named `antigravity.exe` or `agy.exe` for confirmation, or let you choose explicitly when multiple candidates exist. Missing, ambiguous, or failed discovery stays manual, and Browse is always available. Discovery reads local metadata only, excludes the current directory, network paths, wrappers, and reparse redirects, and never launches the CLI or reads credentials.
 - Close every existing Antigravity session before each refresh. The preflight checks supported process names and rejects the attempt when an Antigravity process exists or the check is indeterminate. This is best effort, not an atomic exclusion against a process starting later, and concurrent-session safety is not claimed.
 - Enroll only one Antigravity Account. Remove the existing Account before changing the CLI login or selecting a different executable.
@@ -61,7 +61,7 @@ The manual source is excluded from **Quota Alerts** and recovery alerts because 
 2. Use a legacy passive-capable build to enroll the passive source again.
 3. Reinstall the forwarding helper and command described in [Antigravity status line](antigravity-statusline.md).
 
-No manual value or passive snapshot is reused or merged. A source revert does not convert, delete, or repair an existing manual record; the record remains readable and removable by a supported older build.
+No manual value or passive snapshot is reused or merged. A source revert does not convert, delete, or repair an existing manual record. A supported older build can remove the record. A build from before [ADR-0024](adr/0024-antigravity-updated-executable.md) cannot read an Account that was added without a digest.
 
 ## Limits
 

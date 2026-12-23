@@ -27,6 +27,17 @@ public sealed class AntigravityManualExecutableTrustTests
     }
 
     [Fact]
+    public void UnexpectedFileNameFailsClosedBeforeInspection()
+    {
+        const string path = @"C:\Antigravity\other.exe";
+        var probe = new FakeExecutableProbe { CanonicalPath = path };
+        var gate = new AntigravityManualExecutableGate(path, probe);
+
+        Assert.Null(gate.InspectApproved());
+        Assert.Equal(0, probe.Inspections);
+    }
+
+    [Fact]
     public void NewApprovalStoresPathWithoutDigestOrReleaseVersion()
     {
         var settings = AntigravityManualCliConfiguration.CreateSettings(

@@ -2,8 +2,8 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 
 /// <summary>
 /// Rechecks the executable at the exact canonical path recorded at enrollment. An updated
-/// file at that path is accepted when it passes the same image and signature inspection.
-/// A changed path or a metadata failure fails closed.
+/// file at that path is accepted when it passes the same name, image, and signature
+/// inspection. A changed path or a metadata failure fails closed.
 /// </summary>
 internal sealed class AntigravityManualExecutableGate
 {
@@ -20,7 +20,7 @@ internal sealed class AntigravityManualExecutableGate
 
     internal AntigravityCliExecutableCheck? InspectApproved()
     {
-        if (AntigravityManualCliConfiguration.IsRejectedExtension(_executablePath))
+        if (!AntigravityManualCliConfiguration.IsExpectedExecutableName(_executablePath))
         {
             return null;
         }

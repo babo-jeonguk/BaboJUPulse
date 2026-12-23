@@ -14,7 +14,7 @@ Each **Refresh** compared the Antigravity executable with the SHA-256 saved at e
 
 ## Decision
 
-- A **Refresh** accepts whatever file is at the saved path when it is a native x64 image with a trusted Google signature. It does not compare a digest.
+- A **Refresh** accepts whatever file is at the saved path when it is named `antigravity.exe` or `agy.exe` and is a native x64 image with a trusted Google signature. It does not compare a digest.
 - Enrollment does not compute or save a digest.
 - A digest saved by an earlier version is ignored, so its **Account** keeps working without being added again.
 - The signature check stays, although the references have none.

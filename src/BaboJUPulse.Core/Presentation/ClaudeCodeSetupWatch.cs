@@ -4,9 +4,9 @@ namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
 /// Repeats one local receipt and settings check while the setup screen is open. Checks
-/// never overlap, report every confirmed tick with its inspection start number, and the
-/// watch ends at the first receipt or on cancellation. Reports arrive on a worker thread;
-/// the screen moves them to its own.
+/// never overlap, deliver the receipt before admitting the settings read, and end at the
+/// first received receipt or on cancellation. The watch holds no published facts; the
+/// session owns ordering, pending failures, and click disposition.
 /// </summary>
 public sealed class ClaudeCodeSetupWatch
 {
@@ -17,12 +17,16 @@ public sealed class ClaudeCodeSetupWatch
 
     /// <summary>Replaces any running watch. The task ends when the watch does.</summary>
     public async Task StartAsync(
-        Func<long> beginInspection,
+        ClaudeCodeSetupSession session,
         Func<PassiveReceiptStatus> readReceipt,
         Func<ClaudeCodeSettingsState>? inspectSettings,
-        Action<long, ClaudeCodeSetupSample> report,
+        Func<Action, Task> onOwner,
         TimeProvider timeProvider)
     {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(readReceipt);
+        ArgumentNullException.ThrowIfNull(onOwner);
+        ArgumentNullException.ThrowIfNull(timeProvider);
         Stop();
         using var source = new CancellationTokenSource();
         lock (_gate)
@@ -33,10 +37,10 @@ public sealed class ClaudeCodeSetupWatch
         try
         {
             await RunAsync(
-                beginInspection,
+                session,
                 readReceipt,
                 inspectSettings,
-                report,
+                onOwner,
                 timeProvider,
                 source.Token).ConfigureAwait(false);
         }
@@ -64,83 +68,52 @@ public sealed class ClaudeCodeSetupWatch
     }
 
     private static async Task RunAsync(
-        Func<long> beginInspection,
+        ClaudeCodeSetupSession session,
         Func<PassiveReceiptStatus> readReceipt,
         Func<ClaudeCodeSettingsState>? inspectSettings,
-        Action<long, ClaudeCodeSetupSample> report,
+        Func<Action, Task> onOwner,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(beginInspection);
-        ArgumentNullException.ThrowIfNull(readReceipt);
-        ArgumentNullException.ThrowIfNull(report);
-        ArgumentNullException.ThrowIfNull(timeProvider);
-        ClaudeCodeSetupSample? reported = null;
-        ClaudeCodeSettingsState? pendingFailure = null;
+        long tick = 0;
         try
         {
             while (true)
             {
-                // The reads touch local files and a cross-process lock, so they must not
-                // run on the UI thread.
-                var tick = await Task.Run(
-                    () => ReadTick(
-                        beginInspection,
-                        readReceipt,
-                        inspectSettings,
-                        cancellationToken),
-                    cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
-                if (tick.Start == 0)
+                if (session.IsClosed)
                 {
                     return;
                 }
 
-                if (tick.Sample is not { } sample)
+                tick++;
+                var receipt = await Task.Run(
+                    () => TryReadReceipt(readReceipt, cancellationToken),
+                    cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (receipt is not { } status)
                 {
-                    pendingFailure = null;
+                    await Task.Delay(Interval, timeProvider, cancellationToken).ConfigureAwait(false);
+                    continue;
                 }
-                else if (sample.Receipt == PassiveReceiptStatus.Received)
+
+                await DeliverAsync(
+                    onOwner,
+                    () => session.ObserveReceipt(tick, status),
+                    cancellationToken).ConfigureAwait(false);
+                if (status == PassiveReceiptStatus.Received)
                 {
-                    report(tick.Start, sample);
                     return;
                 }
-                else if (!IsFailureState(sample.SettingsState))
+
+                if (inspectSettings is not null)
                 {
-                    pendingFailure = null;
-                    report(tick.Start, sample);
-                    reported = sample;
-                }
-                else if (pendingFailure is not null)
-                {
-                    // Two consecutive failure ticks confirm the latest file state.
-                    pendingFailure = null;
-                    report(tick.Start, sample);
-                    reported = sample;
-                }
-                else if (reported is { SettingsState: { } confirmedState } &&
-                    IsConfirmedState(confirmedState))
-                {
-                    pendingFailure = sample.SettingsState;
-                    if (sample.Receipt is PassiveReceiptStatus.Conflict or PassiveReceiptStatus.Unavailable)
-                    {
-                        var receiptSample = sample with { SettingsState = confirmedState };
-                        report(tick.Start, receiptSample);
-                        reported = receiptSample;
-                    }
-                }
-                else if (reported?.SettingsState is null &&
-                    sample.Receipt is PassiveReceiptStatus.Conflict or PassiveReceiptStatus.Unavailable)
-                {
-                    pendingFailure = sample.SettingsState;
-                    var receiptSample = sample with { SettingsState = null };
-                    report(tick.Start, receiptSample);
-                    reported = receiptSample;
-                }
-                else
-                {
-                    report(tick.Start, sample);
-                    reported = sample;
+                    await ReadSettingsAsync(
+                        session,
+                        tick,
+                        inspectSettings,
+                        onOwner,
+                        cancellationToken).ConfigureAwait(false);
                 }
 
                 await Task.Delay(Interval, timeProvider, cancellationToken).ConfigureAwait(false);
@@ -152,53 +125,70 @@ public sealed class ClaudeCodeSetupWatch
         }
     }
 
-    private static (long Start, ClaudeCodeSetupSample? Sample) ReadTick(
-        Func<long> beginInspection,
-        Func<PassiveReceiptStatus> readReceipt,
-        Func<ClaudeCodeSettingsState>? inspectSettings,
+    private static async Task ReadSettingsAsync(
+        ClaudeCodeSetupSession session,
+        long tick,
+        Func<ClaudeCodeSettingsState> inspectSettings,
+        Func<Action, Task> onOwner,
         CancellationToken cancellationToken)
     {
-        var start = beginInspection();
+        cancellationToken.ThrowIfCancellationRequested();
+        if (session.IsClosed)
+        {
+            return;
+        }
+
+        var observation = await Task.Run(
+            () => ReadSettingsObservation(session, inspectSettings, cancellationToken),
+            cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (observation.Start == 0)
+        {
+            return;
+        }
+
+        await DeliverAsync(
+            onOwner,
+            () => session.ObserveWatchSettings(tick, observation.Start, observation.State),
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private static (long Start, ClaudeCodeSettingsState State) ReadSettingsObservation(
+        ClaudeCodeSetupSession session,
+        Func<ClaudeCodeSettingsState> inspectSettings,
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested || session.IsClosed)
+        {
+            return (0L, ClaudeCodeSettingsState.Unreadable);
+        }
+
+        var start = session.BeginSettingsRead();
         if (start == 0)
         {
-            return (0, null);
+            return (0L, ClaudeCodeSettingsState.Unreadable);
         }
 
-        return (start, ReadSample(readReceipt, inspectSettings, cancellationToken));
+        return (start, TryReadSettings(inspectSettings, cancellationToken));
     }
 
-    private static ClaudeCodeSetupSample? ReadSample(
-        Func<PassiveReceiptStatus> readReceipt,
-        Func<ClaudeCodeSettingsState>? inspectSettings,
+    private static async Task DeliverAsync(
+        Func<Action, Task> onOwner,
+        Action apply,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        PassiveReceiptStatus receipt;
-        try
-        {
-            receipt = readReceipt();
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception exception) when (
-            exception is not OperationCanceledException ||
-            !cancellationToken.IsCancellationRequested)
-        {
-            // A receipt failure keeps the last shown state and retries next tick.
-            return null;
-        }
+        await onOwner(apply).ConfigureAwait(false);
+    }
 
+    private static PassiveReceiptStatus? TryReadReceipt(
+        Func<PassiveReceiptStatus> readReceipt,
+        CancellationToken cancellationToken)
+    {
         cancellationToken.ThrowIfCancellationRequested();
-        if (receipt == PassiveReceiptStatus.Received || inspectSettings is null)
-        {
-            return new ClaudeCodeSetupSample(receipt, SettingsState: null);
-        }
-
         try
         {
-            return new ClaudeCodeSetupSample(receipt, inspectSettings());
+            return readReceipt();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -208,20 +198,30 @@ public sealed class ClaudeCodeSetupWatch
             exception is not OperationCanceledException ||
             !cancellationToken.IsCancellationRequested)
         {
-            // A settings read failure is reported as the unreadable file state.
-            return new ClaudeCodeSetupSample(receipt, ClaudeCodeSettingsState.Unreadable);
+            // A receipt failure is not an observation; keep the last state and retry next tick.
+            return null;
         }
     }
 
-    private static bool IsFailureState(ClaudeCodeSettingsState? state) =>
-        state is ClaudeCodeSettingsState.Invalid
-            or ClaudeCodeSettingsState.NoFile
-            or ClaudeCodeSettingsState.Unreadable;
-
-    private static bool IsConfirmedState(ClaudeCodeSettingsState? state) =>
-        state is ClaudeCodeSettingsState.NoStatusLine
-            or ClaudeCodeSettingsState.EmptyObject
-            or ClaudeCodeSettingsState.CurrentCommand
-            or ClaudeCodeSettingsState.OldCommand
-            or ClaudeCodeSettingsState.OtherStatusLine;
+    private static ClaudeCodeSettingsState TryReadSettings(
+        Func<ClaudeCodeSettingsState> inspectSettings,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        try
+        {
+            return inspectSettings();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (
+            exception is not OperationCanceledException ||
+            !cancellationToken.IsCancellationRequested)
+        {
+            // A settings read failure is classified at the read boundary as unreadable.
+            return ClaudeCodeSettingsState.Unreadable;
+        }
+    }
 }

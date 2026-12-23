@@ -985,158 +985,72 @@ public sealed class EnrollmentVisualContractTests
 
     private static void AssertClaudeSetupViewSourceContract(string setupView)
     {
-        var render = MethodBody(setupView, "void Render");
-        AssertInOrder(
-            render,
-            "setup ?? ClaudeCodeSetupPresentation.Unavailable;",
-            "if (_guide?.Setup == next)",
-            "return;",
-            "_watch.Stop();",
-            "CloseSession();",
-            "ClearFeedback();",
-            "var session = new ClaudeCodeSetupSession(next);",
-            "_session = session;",
-            "_watchSetup = next;",
-            "_watchStarted = false;",
-            "Show(session.Guide);",
-            "if (next.IsAvailable && watchNow)",
-            "StartWatch();");
-        Assert.Contains("_body.SetupStepsPanel.Visibility = next.IsAvailable ? Visibility.Visible : Visibility.Collapsed;", render, StringComparison.Ordinal);
-        Assert.Contains("_body.SetupUnavailableText.Visibility = next.IsAvailable ? Visibility.Collapsed : Visibility.Visible;", render, StringComparison.Ordinal);
-        AssertInOrder(
-            MethodBody(setupView, "void StartWatch("),
-            "if (_watchStarted",
-            "_session is not { } session",
-            "_watchSetup is not { } setup",
-            "!setup.IsAvailable",
-            "return;",
-            "_watchStarted = true;",
-            "Watch(setup, session);");
-
-        var clear = MethodBody(setupView, "void Clear()");
-        AssertInOrder(
-            clear,
-            "_watch.Stop();",
-            "CloseSession();",
-            "_watchSetup = null;",
-            "_watchStarted = false;",
-            "_guide = null;",
-            "_body.ClaudeSetupPanel.DataContext = null;",
-            "_body.ClaudeSetupPanel.Visibility = Visibility.Collapsed;",
-            "_body.CopySetupCommandButton.IsEnabled = false;",
-            "_body.OpenSettingsButton.IsEnabled = false;",
-            "ClearFeedback();");
-
-        Assert.Contains(
-            "ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)",
-            setupView,
-            StringComparison.Ordinal);
-        AssertInOrder(
-            MethodBody(setupView, "void Watch("),
-            "ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)",
-            "session.BeginInspection,",
-            "_body.Dispatcher.InvokeAsync(() => ShowSample(session, start, sample))",
-            "ObserveWatchAsync(watch, session)");
-        AssertInOrder(
-            MethodBody(setupView, "Task ObserveWatchAsync("),
-            "await watch.ConfigureAwait(true);",
-            "catch (OperationCanceledException)",
-            "catch (Exception exception) when (exception is not OperationCanceledException)",
-            "session.ApplySample(",
-            "ClaudeCodeSettingsState.Unreadable");
-        AssertInOrder(
-            MethodBody(setupView, "void ShowSample("),
-            "if (!ReferenceEquals(session, _session))",
-            "return;",
-            "var result = session.ApplySample(start, sample);",
-            "if (result.Accepted && result.Changed)",
-            "Show(result.Guide);");
-        var show = MethodBody(setupView, "void Show(");
-        AssertInOrder(
-            show,
-            "var previous = _guide;",
-            "var feedbackStale = previous is not null",
-            "previous.SettingsState != guide.SettingsState",
-            "ClearFeedback();");
-        Assert.Contains(
-            "var copyIsNext = guide.CopyStep == ClaudeCodeSetupStepState.Current;",
-            show,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "!copyIsNext &&",
-            show,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "guide.SettingsState is ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.Unreadable",
-            show,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "guide.SettingsState == ClaudeCodeSettingsState.CurrentCommand",
-            show,
-            StringComparison.Ordinal);
-        Assert.Contains("Visibility.Collapsed", show, StringComparison.Ordinal);
+        Assert.Contains("_body.CopySetupCommandButton.Click += OnCopyClick;", setupView, StringComparison.Ordinal);
+        Assert.Contains("_body.OpenSettingsButton.Click += OnOpenSettingsClick;", setupView, StringComparison.Ordinal);
+        Assert.Contains("var session = new ClaudeCodeSetupSession(next);", setupView, StringComparison.Ordinal);
+        Assert.Contains("_session = session;", setupView, StringComparison.Ordinal);
+        Assert.Contains("CloseSession();", setupView, StringComparison.Ordinal);
+        Assert.Contains("ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)", setupView, StringComparison.Ordinal);
+        Assert.DoesNotContain("ClaudeCodeSetupSample", setupView, StringComparison.Ordinal);
+        Assert.DoesNotContain("ApplySample", setupView, StringComparison.Ordinal);
+        Assert.DoesNotContain("ApplyInspection", setupView, StringComparison.Ordinal);
+        Assert.Contains("OwnerDelivery(session)", setupView, StringComparison.Ordinal);
+        Assert.Contains("StartAsync(", setupView, StringComparison.Ordinal);
 
         var inspect = MethodBody(setupView, "Task<ClaudeCodeSettingsState?> InspectAsync(");
         Assert.Contains("session.IsClosed", inspect, StringComparison.Ordinal);
         Assert.Contains("ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)", inspect, StringComparison.Ordinal);
         Assert.DoesNotContain("Dispatcher", inspect, StringComparison.Ordinal);
 
-        // Clipboard and editor access each stay behind one explicit click. The off-thread
-        // inspection is the only await; after it the ordered session result is applied and
-        // shown in the same synchronous block, and the decision compares click-time text.
         Assert.Equal(2, CountOccurrences(setupView, "OnCopyClick"));
-        Assert.Equal(1, CountOccurrences(setupView, "Clipboard."));
-        var copy = MethodBody(setupView, "void OnCopyClick");
-        AssertInOrder(
-            copy,
-            "if (_guide is not { Setup.IsAvailable: true, CanCopy: true } clickGuide ||",
-            "_session is not { } session)",
-            "return;",
-            "var start = session.BeginInspection();",
-            "if (start == 0)",
-            "state = await InspectAsync(setup, session);",
-            "if (state is null || !ReferenceEquals(session, _session))",
-            "return;",
-            "var result = session.ApplyInspection(start, clickGuide, state);",
-            "if (!result.Accepted)",
-            "return;",
-            "if (result.Outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)",
-            "The file changed. Copy the new text.",
-            "return;",
-            "if (result.Outcome == ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)",
-            "return;",
-            "Clipboard.SetText(result.Guide.CopyText);",
-            "exception is ExternalException or InvalidOperationException",
-            "Couldn't copy. Select the text and copy it.",
-            "return;",
-            "Show(session.MarkCopied());");
-        Assert.DoesNotContain("await", copy[copy.IndexOf("var result = session.ApplyInspection", StringComparison.Ordinal)..], StringComparison.Ordinal);
-        Assert.DoesNotContain("Dispatcher", copy, StringComparison.Ordinal);
         Assert.Equal(2, CountOccurrences(setupView, "OnOpenSettingsClick"));
+        Assert.Equal(1, CountOccurrences(setupView, "Clipboard."));
         Assert.Equal(1, CountOccurrences(setupView, "ClaudeSettingsEditor.TryOpen("));
+        Assert.Equal(2, CountOccurrences(setupView, "ApplyCopyEffect("));
+        Assert.Equal(2, CountOccurrences(setupView, "ApplyOpenEffect("));
+
+        var copy = MethodBody(setupView, "void OnCopyClick");
+        Assert.Contains("session.BeginClick(ClaudeCodeSetupButton.Copy)", copy, StringComparison.Ordinal);
+        Assert.Contains("session.FinishClick(click, settingsState)", copy, StringComparison.Ordinal);
+        Assert.Contains("session.FinishManualClick(click)", copy, StringComparison.Ordinal);
+        Assert.Contains("ApplyCopyEffect(session, effect)", copy, StringComparison.Ordinal);
+        Assert.DoesNotContain("Clipboard.", copy, StringComparison.Ordinal);
+        Assert.DoesNotContain("ClaudeSettingsEditor.TryOpen(", copy, StringComparison.Ordinal);
+        Assert.DoesNotContain("await", After(copy, "session.FinishClick"), StringComparison.Ordinal);
+        Assert.DoesNotContain("await", After(copy, "session.FinishManualClick"), StringComparison.Ordinal);
+
+        var copyEffect = MethodBody(setupView, "void ApplyCopyEffect(");
+        Assert.Contains("Clipboard.SetText(session.Guide.CopyText)", copyEffect, StringComparison.Ordinal);
+        Assert.Contains("exception is ExternalException or InvalidOperationException", copyEffect, StringComparison.Ordinal);
+        Assert.Contains("Couldn't copy. Select the text and copy it.", copyEffect, StringComparison.Ordinal);
+        Assert.Contains("Show(session.MarkCopied());", copyEffect, StringComparison.Ordinal);
+        Assert.Contains("ReferenceEquals(session, _session)", copyEffect, StringComparison.Ordinal);
+
         var open = MethodBody(setupView, "void OnOpenSettingsClick");
-        AssertInOrder(
-            open,
-            "if (_guide is not { Setup.HasSettingsFolder: true } clickGuide ||",
-            "_session is not { } session)",
-            "return;",
-            "var start = session.BeginInspection();",
-            "if (start == 0)",
-            "var state = await InspectAsync(setup, session);",
-            "if (state is null || !ReferenceEquals(session, _session))",
-            "return;",
-            "var result = session.ApplyInspection(start, clickGuide, state);",
-            "if (!result.Accepted)",
-            "return;",
-            "if (result.Outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)",
-            "The file changed. Copy the new text.",
-            "return;",
-            "if (!ClaudeSettingsEditor.TryOpen(setup.SettingsPath))",
-            "Couldn't open it. Open this path in your editor.",
-            "return;",
-            "Show(session.MarkOpened());");
-        Assert.DoesNotContain("await", open[open.IndexOf("var result = session.ApplyInspection", StringComparison.Ordinal)..], StringComparison.Ordinal);
-        Assert.DoesNotContain("Dispatcher", open, StringComparison.Ordinal);
+        Assert.Contains("session.BeginClick(ClaudeCodeSetupButton.OpenFile)", open, StringComparison.Ordinal);
+        Assert.Contains("session.FinishClick(click, settingsState)", open, StringComparison.Ordinal);
+        Assert.Contains("ApplyOpenEffect(session, effect)", open, StringComparison.Ordinal);
+        Assert.DoesNotContain("Clipboard.", open, StringComparison.Ordinal);
+        Assert.DoesNotContain("ClaudeSettingsEditor.TryOpen(", open, StringComparison.Ordinal);
+        Assert.DoesNotContain("await", After(open, "session.FinishClick"), StringComparison.Ordinal);
+
+        var openEffect = MethodBody(setupView, "void ApplyOpenEffect(");
+        Assert.Contains("ClaudeSettingsEditor.TryOpen(session.Guide.Setup.SettingsPath)", openEffect, StringComparison.Ordinal);
+        Assert.Contains("Couldn't open it. Open this path in your editor.", openEffect, StringComparison.Ordinal);
+        Assert.Contains("Show(session.MarkOpened());", openEffect, StringComparison.Ordinal);
+        Assert.Contains("ReferenceEquals(session, _session)", openEffect, StringComparison.Ordinal);
+
+        var owner = MethodBody(setupView, "Func<Action, Task> OwnerDelivery(");
+        Assert.Contains("if (!ReferenceEquals(session, _session))", owner, StringComparison.Ordinal);
+        Assert.Contains("action();", owner, StringComparison.Ordinal);
+        Assert.Contains("Show(after);", owner, StringComparison.Ordinal);
+
+        var clear = MethodBody(setupView, "void Clear()");
+        Assert.Contains("_watch.Stop();", clear, StringComparison.Ordinal);
+        Assert.Contains("CloseSession();", clear, StringComparison.Ordinal);
+        Assert.Contains("_body.ClaudeSetupPanel.DataContext = null;", clear, StringComparison.Ordinal);
+        Assert.Contains("_body.ClaudeSetupPanel.Visibility = Visibility.Collapsed;", clear, StringComparison.Ordinal);
+
         Assert.DoesNotContain("HasStatusLineCheckBox", setupView, StringComparison.Ordinal);
         Assert.Contains("OnLayoutChoiceChecked", setupView, StringComparison.Ordinal);
         Assert.Contains("session.ChooseLayout(choice)", setupView, StringComparison.Ordinal);
@@ -1146,6 +1060,13 @@ public sealed class EnrollmentVisualContractTests
         }
 
         AssertClaudeSettingsEditorContract(TrackedFiles.ReadText("src/BaboJUPulse/Tray/ClaudeSettingsEditor.cs"));
+    }
+
+    private static string After(string source, string marker)
+    {
+        var index = source.IndexOf(marker, StringComparison.Ordinal);
+        Assert.True(index >= 0, $"Missing: {marker}");
+        return source[(index + marker.Length)..];
     }
 
     private static void AssertClaudeSettingsEditorContract(string editor)

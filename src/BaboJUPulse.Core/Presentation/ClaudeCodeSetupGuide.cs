@@ -289,21 +289,8 @@ public sealed record ClaudeCodeSetupGuide
         return this with { LayoutChoice = choice, IsCopied = false, IsOpened = false };
     }
 
-    public ClaudeCodeSetupGuide WithSample(ClaudeCodeSetupSample sample)
-    {
-        ArgumentNullException.ThrowIfNull(sample);
-        var nextState = sample.SettingsState ?? SettingsState;
-        var updated = WithSettingsState(nextState);
-        if (IsConnected)
-        {
-            return updated;
-        }
-
-        return updated with { Receipt = sample.Receipt };
-    }
-
     public ClaudeCodeSetupGuide WithReceipt(PassiveReceiptStatus receipt) =>
-        IsConnected ? this : this with { Receipt = receipt };
+        this with { Receipt = receipt };
 
     /// <summary>
     /// Decides what a re-inspection may do next. Invalid and an already saved command

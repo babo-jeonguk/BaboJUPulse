@@ -56,7 +56,7 @@ public sealed class ClaudeCodeSetupGuideTests
 
         var received = CreateGuide(ClaudeCodeSettingsState.CurrentCommand)
             .WithReceipt(PassiveReceiptStatus.Received);
-        var later = received.WithSample(new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.Invalid));
+        var later = received.WithSettingsState(ClaudeCodeSettingsState.Invalid);
 
         Assert.True(later.IsConnected);
         Assert.Equal("Connected", later.ReceiptText);
@@ -403,8 +403,9 @@ public sealed class ClaudeCodeSetupGuideTests
         Assert.Equal($"{EntryWithoutComma},", resolved.CopyText);
         Assert.Equal("Paste after the first { and save", resolved.PasteTitle);
 
-        var viaSample = changed.WithSample(
-            new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.OtherStatusLine));
+        var viaSample = changed
+            .WithReceipt(PassiveReceiptStatus.Waiting)
+            .WithSettingsState(ClaudeCodeSettingsState.OtherStatusLine);
         Assert.False(viaSample.HasLayoutChoice);
         Assert.Null(viaSample.LayoutChoice);
         Assert.Equal(Command, viaSample.CopyText);
@@ -454,18 +455,6 @@ public sealed class ClaudeCodeSetupGuideTests
             ClaudeCodeSetupStepState.Pending,
             ClaudeCodeSetupStepState.Current,
             ClaudeCodeSetupStepState.Pending);
-    }
-
-    [Fact]
-    public void SampleAppliesFileStateAndKeepsPriorStateWhenReceived()
-    {
-        var guide = CreateGuide(ClaudeCodeSettingsState.NoStatusLine)
-            .WithSample(new ClaudeCodeSetupSample(PassiveReceiptStatus.Waiting, ClaudeCodeSettingsState.OldCommand));
-        Assert.Equal(ClaudeCodeSettingsState.OldCommand, guide.SettingsState);
-
-        var received = guide.WithSample(new ClaudeCodeSetupSample(PassiveReceiptStatus.Received, null));
-        Assert.True(received.IsConnected);
-        Assert.Equal(ClaudeCodeSettingsState.OldCommand, received.SettingsState);
     }
 
     [Theory]

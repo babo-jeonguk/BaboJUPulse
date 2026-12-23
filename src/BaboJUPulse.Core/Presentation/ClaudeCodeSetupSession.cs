@@ -2,27 +2,60 @@ using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Presentation;
 
-/// <summary>
-/// Result of applying one ordered inspection to a setup session.
-/// </summary>
-public sealed record ClaudeCodeSetupApplication(
-    bool Accepted,
-    bool Changed,
-    ClaudeCodeSetupGuide Guide,
-    ClaudeCodeSetupReinspectionOutcome Outcome);
+public enum ClaudeCodeSetupButton
+{
+    Copy,
+    OpenFile,
+}
+
+public enum ClaudeCodeSetupEffect
+{
+    NoAction,
+    ShowChangedText,
+    CopyShownText,
+    OpenDeclaredFile,
+}
 
 /// <summary>
-/// Owns one setup screen's guide, inspection start order, and closed state. Watch
-/// samples and click inspections share increasing start numbers; an older result can
-/// never replace a newer applied one or trigger a clipboard or editor action.
+/// Opaque session-issued token for one click: the session that issued it, the button, the
+/// settings read start reserved at the gesture, and the guide shown when it was clicked.
+/// </summary>
+public sealed class ClaudeCodeSetupClick
+{
+    internal ClaudeCodeSetupClick(
+        ClaudeCodeSetupSession owner,
+        ClaudeCodeSetupButton button,
+        long start,
+        ClaudeCodeSetupGuide atClick)
+    {
+        Owner = owner;
+        Button = button;
+        Start = start;
+        AtClick = atClick;
+    }
+
+    internal ClaudeCodeSetupSession Owner { get; }
+
+    internal ClaudeCodeSetupButton Button { get; }
+
+    internal long Start { get; }
+
+    internal ClaudeCodeSetupGuide AtClick { get; }
+}
+
+/// <summary>
+/// Owns one setup screen's guide, independent receipt and settings order, one pending file
+/// failure, and the closed state. Watch observations and click reads share increasing
+/// settings start numbers; only the session mutates the published facts.
 /// </summary>
 public sealed class ClaudeCodeSetupSession
 {
     private readonly Lock _gate = new();
     private ClaudeCodeSetupGuide _guide;
-    private long _nextInspection;
-    private long _lastAppliedInspection;
-    private long _lastAppliedReceipt;
+    private long _nextSettingsStart;
+    private long _lastSettingsStart;
+    private long _lastReceiptTick;
+    private PendingFailure? _pendingFailure;
     private bool _closed;
 
     public ClaudeCodeSetupSession(ClaudeCodeSetupPresentation setup)
@@ -53,102 +86,134 @@ public sealed class ClaudeCodeSetupSession
         }
     }
 
-    public long BeginInspection()
+    /// <summary>Reserves a settings read start for the watch worker; 0 when closed.</summary>
+    public long BeginSettingsRead()
     {
         lock (_gate)
         {
-            return _closed ? 0 : ++_nextInspection;
+            return _closed ? 0 : ++_nextSettingsStart;
         }
     }
 
-    public ClaudeCodeSetupApplication ApplySample(
-        long inspection,
-        ClaudeCodeSetupSample sample)
+    public void ObserveReceipt(long tick, PassiveReceiptStatus status)
     {
-        ArgumentNullException.ThrowIfNull(sample);
+        if (tick <= 0)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_closed || _guide.Receipt == PassiveReceiptStatus.Received)
+            {
+                return;
+            }
+
+            if (status == PassiveReceiptStatus.Received)
+            {
+                _lastReceiptTick = Math.Max(_lastReceiptTick, tick);
+                _guide = _guide.WithReceipt(status);
+                return;
+            }
+
+            if (tick <= _lastReceiptTick)
+            {
+                return;
+            }
+
+            _lastReceiptTick = tick;
+            _guide = _guide.WithReceipt(status);
+        }
+    }
+
+    public void ObserveWatchSettings(long tick, long start, ClaudeCodeSettingsState state)
+    {
+        if (tick <= 0 || start <= 0)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            if (_closed || start <= _lastSettingsStart)
+            {
+                return;
+            }
+
+            if (!IsFailureState(state))
+            {
+                CommitSettingsLocked(start, state);
+                _pendingFailure = null;
+                return;
+            }
+
+            ObserveWatchFailureLocked(tick, start, state);
+        }
+    }
+
+    public ClaudeCodeSetupClick? BeginClick(ClaudeCodeSetupButton button)
+    {
         lock (_gate)
         {
             if (_closed)
             {
-                return new ClaudeCodeSetupApplication(
-                    Accepted: false,
-                    Changed: false,
-                    _guide,
-                    ClaudeCodeSetupReinspectionOutcome.Proceed);
+                return null;
             }
 
-            var before = _guide;
-            var hasSettingsState = sample.SettingsState is not null;
-            var settingsFresh = hasSettingsState && inspection > _lastAppliedInspection;
-            var receiptFresh = sample.Receipt == PassiveReceiptStatus.Received ||
-                inspection > _lastAppliedReceipt;
-            if (!settingsFresh && !receiptFresh)
+            var hasSettingsFolder = _guide.Setup.HasSettingsFolder;
+            if (button == ClaudeCodeSetupButton.OpenFile && !hasSettingsFolder)
             {
-                return new ClaudeCodeSetupApplication(
-                    Accepted: false,
-                    Changed: false,
-                    _guide,
-                    ClaudeCodeSetupReinspectionOutcome.Proceed);
+                return null;
             }
 
-            var updated = before;
-            if (settingsFresh && sample.SettingsState is { } settingsState)
+            var start = hasSettingsFolder ? ++_nextSettingsStart : 0;
+            return new ClaudeCodeSetupClick(this, button, start, _guide);
+        }
+    }
+
+    public ClaudeCodeSetupEffect FinishClick(
+        ClaudeCodeSetupClick click,
+        ClaudeCodeSettingsState state)
+    {
+        ArgumentNullException.ThrowIfNull(click);
+        lock (_gate)
+        {
+            if (_closed ||
+                !ReferenceEquals(click.Owner, this) ||
+                click.Start <= 0 ||
+                !click.AtClick.Setup.HasSettingsFolder)
             {
-                updated = updated.WithSettingsState(settingsState);
-                _lastAppliedInspection = inspection;
+                return ClaudeCodeSetupEffect.NoAction;
             }
 
-            if (receiptFresh)
+            if (click.Start > _lastSettingsStart)
             {
-                updated = updated.WithReceipt(sample.Receipt);
-                if (inspection > _lastAppliedReceipt)
+                CommitSettingsLocked(click.Start, state);
+                if (_pendingFailure is { } pending && click.Start > pending.Start)
                 {
-                    _lastAppliedReceipt = inspection;
+                    _pendingFailure = null;
                 }
             }
 
-            _guide = updated;
-            return new ClaudeCodeSetupApplication(
-                Accepted: true,
-                Changed: !Equals(before, updated),
-                updated,
-                ClaudeCodeSetupReinspectionOutcome.Proceed);
+            return ClassifyClick(click.Button, click.AtClick, _guide);
         }
     }
 
-    public ClaudeCodeSetupApplication ApplyInspection(
-        long inspection,
-        ClaudeCodeSetupGuide atClick,
-        ClaudeCodeSettingsState? settingsState)
+    public ClaudeCodeSetupEffect FinishManualClick(ClaudeCodeSetupClick click)
     {
-        ArgumentNullException.ThrowIfNull(atClick);
+        ArgumentNullException.ThrowIfNull(click);
         lock (_gate)
         {
-            if (_closed)
+            if (_closed ||
+                !ReferenceEquals(click.Owner, this) ||
+                click.Start != 0 ||
+                click.Button != ClaudeCodeSetupButton.Copy ||
+                click.AtClick.Setup.HasSettingsFolder)
             {
-                return new ClaudeCodeSetupApplication(
-                    Accepted: false,
-                    Changed: false,
-                    _guide,
-                    ClaudeCodeSetupReinspectionOutcome.Proceed);
+                return ClaudeCodeSetupEffect.NoAction;
             }
 
-            var before = _guide;
-            var changed = false;
-            if (inspection > _lastAppliedInspection)
-            {
-                var updated = before.WithSettingsState(settingsState);
-                changed = !Equals(before, updated);
-                _guide = updated;
-                _lastAppliedInspection = inspection;
-            }
-
-            var outcome = ClaudeCodeSetupGuide.ClassifyReinspection(atClick, _guide);
-            return new ClaudeCodeSetupApplication(
-                Accepted: true,
-                Changed: changed,
-                _guide,
-                outcome);
+            return ClassifyClick(click.Button, click.AtClick, _guide);
         }
     }
 
@@ -170,6 +235,11 @@ public sealed class ClaudeCodeSetupSession
     {
         lock (_gate)
         {
+            if (_closed)
+            {
+                return _guide;
+            }
+
             _guide = _guide.MarkCopied();
             return _guide;
         }
@@ -179,6 +249,11 @@ public sealed class ClaudeCodeSetupSession
     {
         lock (_gate)
         {
+            if (_closed)
+            {
+                return _guide;
+            }
+
             _guide = _guide.MarkOpened();
             return _guide;
         }
@@ -191,4 +266,89 @@ public sealed class ClaudeCodeSetupSession
             _closed = true;
         }
     }
+
+    private void ObserveWatchFailureLocked(
+        long tick,
+        long start,
+        ClaudeCodeSettingsState state)
+    {
+        if (_pendingFailure is { } pending && tick == pending.Tick + 1)
+        {
+            CommitSettingsLocked(start, state);
+            _pendingFailure = null;
+            return;
+        }
+
+        if (ShouldHoldFirstFailureLocked())
+        {
+            _pendingFailure = new PendingFailure(tick, start);
+            return;
+        }
+
+        CommitSettingsLocked(start, state);
+        _pendingFailure = null;
+    }
+
+    private bool ShouldHoldFirstFailureLocked()
+    {
+        var current = _guide.SettingsState;
+        if (IsConfirmedState(current))
+        {
+            return true;
+        }
+
+        return current is null &&
+            _guide.Receipt is PassiveReceiptStatus.Conflict or PassiveReceiptStatus.Unavailable;
+    }
+
+    private void CommitSettingsLocked(long start, ClaudeCodeSettingsState state)
+    {
+        _guide = _guide.WithSettingsState(state);
+        _lastSettingsStart = start;
+    }
+
+    private static ClaudeCodeSetupEffect ClassifyClick(
+        ClaudeCodeSetupButton button,
+        ClaudeCodeSetupGuide atClick,
+        ClaudeCodeSetupGuide current)
+    {
+        var outcome = ClaudeCodeSetupGuide.ClassifyReinspection(atClick, current);
+        if (outcome == ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)
+        {
+            return button == ClaudeCodeSetupButton.OpenFile &&
+                current.Setup.HasSettingsFolder
+                ? ClaudeCodeSetupEffect.OpenDeclaredFile
+                : ClaudeCodeSetupEffect.NoAction;
+        }
+
+        if (outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)
+        {
+            return ClaudeCodeSetupEffect.ShowChangedText;
+        }
+
+        if (button == ClaudeCodeSetupButton.Copy)
+        {
+            return current.CanCopy
+                ? ClaudeCodeSetupEffect.CopyShownText
+                : ClaudeCodeSetupEffect.NoAction;
+        }
+
+        return current.Setup.HasSettingsFolder
+            ? ClaudeCodeSetupEffect.OpenDeclaredFile
+            : ClaudeCodeSetupEffect.NoAction;
+    }
+
+    private static bool IsFailureState(ClaudeCodeSettingsState state) =>
+        state is ClaudeCodeSettingsState.Invalid
+            or ClaudeCodeSettingsState.NoFile
+            or ClaudeCodeSettingsState.Unreadable;
+
+    private static bool IsConfirmedState(ClaudeCodeSettingsState? state) =>
+        state is ClaudeCodeSettingsState.NoStatusLine
+            or ClaudeCodeSettingsState.EmptyObject
+            or ClaudeCodeSettingsState.CurrentCommand
+            or ClaudeCodeSettingsState.OldCommand
+            or ClaudeCodeSettingsState.OtherStatusLine;
+
+    private readonly record struct PendingFailure(long Tick, long Start);
 }

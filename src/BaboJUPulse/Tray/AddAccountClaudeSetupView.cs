@@ -20,7 +20,6 @@ internal sealed class AddAccountClaudeSetupView
     private readonly ClaudeCodeSetupWatch _watch = new();
     private ClaudeCodeSetupGuide? _guide;
     private ClaudeCodeSetupSession? _session;
-    private ClaudeCodeSetupPresentation? _watchSetup;
     private bool _watchStarted;
     private bool _syncingLayoutChoice;
 
@@ -49,7 +48,6 @@ internal sealed class AddAccountClaudeSetupView
         ClearFeedback();
         var session = new ClaudeCodeSetupSession(next);
         _session = session;
-        _watchSetup = next;
         _watchStarted = false;
         Show(session.Guide);
         _body.ClaudeSetupPanel.Visibility = Visibility.Visible;
@@ -65,21 +63,19 @@ internal sealed class AddAccountClaudeSetupView
     {
         if (_watchStarted ||
             _session is not { } session ||
-            _watchSetup is not { } setup ||
-            !setup.IsAvailable)
+            !session.Guide.Setup.IsAvailable)
         {
             return;
         }
 
         _watchStarted = true;
-        Watch(setup, session);
+        Watch(session.Guide.Setup, session);
     }
 
     internal void Clear()
     {
         _watch.Stop();
         CloseSession();
-        _watchSetup = null;
         _watchStarted = false;
         _guide = null;
         _body.ClaudeSetupPanel.DataContext = null;
@@ -173,15 +169,33 @@ internal sealed class AddAccountClaudeSetupView
             ? () => ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)
             : null;
         var watch = _watch.StartAsync(
-            session.BeginInspection,
+            session,
             () => _receipts.Read(setup.CaptureGeneration, setup.CaptureContext),
             inspect,
-            (start, sample) => _ = _body.Dispatcher.InvokeAsync(() => ShowSample(session, start, sample)),
+            OwnerDelivery(session),
             TimeProvider.System);
-        _ = ObserveWatchAsync(watch, session);
+        _ = ObserveWatchAsync(watch);
     }
 
-    private async Task ObserveWatchAsync(Task watch, ClaudeCodeSetupSession session)
+    private Func<Action, Task> OwnerDelivery(ClaudeCodeSetupSession session) =>
+        action => _body.Dispatcher.InvokeAsync(() =>
+        {
+            // A queued report can arrive after the setup closed, rendered again, or switched.
+            if (!ReferenceEquals(session, _session))
+            {
+                return;
+            }
+
+            var before = session.Guide;
+            action();
+            var after = session.Guide;
+            if (!Equals(before, after))
+            {
+                Show(after);
+            }
+        }).Task;
+
+    private static async Task ObserveWatchAsync(Task watch)
     {
         try
         {
@@ -192,37 +206,7 @@ internal sealed class AddAccountClaudeSetupView
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            if (ReferenceEquals(session, _session))
-            {
-                var start = session.BeginInspection();
-                if (start != 0)
-                {
-                    var result = session.ApplySample(
-                        start,
-                        new ClaudeCodeSetupSample(
-                            session.Guide.Receipt,
-                            ClaudeCodeSettingsState.Unreadable));
-                    if (result.Accepted && result.Changed)
-                    {
-                        Show(result.Guide);
-                    }
-                }
-            }
-        }
-    }
-
-    private void ShowSample(ClaudeCodeSetupSession session, long start, ClaudeCodeSetupSample sample)
-    {
-        // A queued report can arrive after the setup closed, rendered again, or switched.
-        if (!ReferenceEquals(session, _session))
-        {
-            return;
-        }
-
-        var result = session.ApplySample(start, sample);
-        if (result.Accepted && result.Changed)
-        {
-            Show(result.Guide);
+            // The watch task is observed; no exception text is shown or logged.
         }
     }
 
@@ -247,70 +231,32 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
-        var start = session.BeginInspection();
-        if (start == 0)
+        var click = session.BeginClick(ClaudeCodeSetupButton.Copy);
+        if (click is null)
         {
             return;
         }
 
-        var setup = clickGuide.Setup;
         ClaudeCodeSettingsState? state = null;
-        if (setup.HasSettingsFolder)
+        if (clickGuide.Setup.HasSettingsFolder)
         {
-            state = await InspectAsync(setup, session);
+            state = await InspectAsync(clickGuide.Setup, session);
             if (state is null || !ReferenceEquals(session, _session))
             {
                 return;
             }
         }
 
-        var result = session.ApplyInspection(start, clickGuide, state);
-        if (!result.Accepted)
+        var effect = state is { } settingsState
+            ? session.FinishClick(click, settingsState)
+            : session.FinishManualClick(click);
+        if (!ReferenceEquals(session, _session))
         {
             return;
         }
 
-        if (result.Outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)
-        {
-            if (result.Changed)
-            {
-                Show(result.Guide);
-            }
-
-            SetFeedback(_body.OpenFeedbackText, null);
-            SetFeedback(_body.CopyFeedbackText, "The file changed. Copy the new text.");
-            return;
-        }
-
-        if (result.Outcome == ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)
-        {
-            if (result.Changed)
-            {
-                Show(result.Guide);
-            }
-
-            return;
-        }
-
-        if (result.Changed)
-        {
-            Show(result.Guide);
-        }
-
-        SetFeedback(_body.OpenFeedbackText, null);
-        try
-        {
-            Clipboard.SetText(result.Guide.CopyText);
-        }
-        catch (Exception exception) when (
-            exception is ExternalException or InvalidOperationException)
-        {
-            SetFeedback(_body.CopyFeedbackText, "Couldn't copy. Select the text and copy it.");
-            return;
-        }
-
-        Show(session.MarkCopied());
-        SetFeedback(_body.CopyFeedbackText, "Copied");
+        RenderChanged(session);
+        ApplyCopyEffect(session, effect);
     }
 
     private async void OnOpenSettingsClick(object sender, RoutedEventArgs e)
@@ -321,46 +267,114 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
-        var start = session.BeginInspection();
-        if (start == 0)
+        var click = session.BeginClick(ClaudeCodeSetupButton.OpenFile);
+        if (click is null)
         {
             return;
         }
 
-        var setup = clickGuide.Setup;
-        var state = await InspectAsync(setup, session);
-        if (state is null || !ReferenceEquals(session, _session))
+        var state = await InspectAsync(clickGuide.Setup, session);
+        if (state is not { } settingsState || !ReferenceEquals(session, _session))
         {
             return;
         }
 
-        var result = session.ApplyInspection(start, clickGuide, state);
-        if (!result.Accepted)
+        var effect = session.FinishClick(click, settingsState);
+        if (!ReferenceEquals(session, _session))
         {
             return;
         }
 
-        if (result.Changed)
-        {
-            Show(result.Guide);
-        }
+        RenderChanged(session);
+        ApplyOpenEffect(session, effect);
+    }
 
-        if (result.Outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)
+    private void RenderChanged(ClaudeCodeSetupSession session)
+    {
+        var guide = session.Guide;
+        if (!Equals(_guide, guide))
         {
-            // The user may have copied the old text by hand, so this does not depend on Copy.
-            SetFeedback(_body.CopyFeedbackText, null);
-            SetFeedback(_body.OpenFeedbackText, "The file changed. Copy the new text.");
-            return;
+            Show(guide);
         }
+    }
 
-        if (!ClaudeSettingsEditor.TryOpen(setup.SettingsPath))
+    private void ApplyCopyEffect(
+        ClaudeCodeSetupSession session,
+        ClaudeCodeSetupEffect effect)
+    {
+        switch (effect)
         {
-            SetFeedback(_body.OpenFeedbackText, "Couldn't open it. Open this path in your editor.");
-            return;
-        }
+            case ClaudeCodeSetupEffect.ShowChangedText:
+                SetFeedback(_body.OpenFeedbackText, null);
+                SetFeedback(_body.CopyFeedbackText, "The file changed. Copy the new text.");
+                return;
+            case ClaudeCodeSetupEffect.CopyShownText:
+                SetFeedback(_body.OpenFeedbackText, null);
+                try
+                {
+                    Clipboard.SetText(session.Guide.CopyText);
+                }
+                catch (Exception exception) when (
+                    exception is ExternalException or InvalidOperationException)
+                {
+                    if (ReferenceEquals(session, _session))
+                    {
+                        SetFeedback(
+                            _body.CopyFeedbackText,
+                            "Couldn't copy. Select the text and copy it.");
+                    }
 
-        SetFeedback(_body.OpenFeedbackText, null);
-        Show(session.MarkOpened());
+                    return;
+                }
+
+                if (!ReferenceEquals(session, _session))
+                {
+                    return;
+                }
+
+                Show(session.MarkCopied());
+                SetFeedback(_body.CopyFeedbackText, "Copied");
+                return;
+            default:
+                return;
+        }
+    }
+
+    private void ApplyOpenEffect(
+        ClaudeCodeSetupSession session,
+        ClaudeCodeSetupEffect effect)
+    {
+        switch (effect)
+        {
+            case ClaudeCodeSetupEffect.ShowChangedText:
+                // The user may have copied the old text by hand, so this does not depend on Copy.
+                SetFeedback(_body.CopyFeedbackText, null);
+                SetFeedback(_body.OpenFeedbackText, "The file changed. Copy the new text.");
+                return;
+            case ClaudeCodeSetupEffect.OpenDeclaredFile:
+                if (!ClaudeSettingsEditor.TryOpen(session.Guide.Setup.SettingsPath))
+                {
+                    if (ReferenceEquals(session, _session))
+                    {
+                        SetFeedback(
+                            _body.OpenFeedbackText,
+                            "Couldn't open it. Open this path in your editor.");
+                    }
+
+                    return;
+                }
+
+                if (!ReferenceEquals(session, _session))
+                {
+                    return;
+                }
+
+                SetFeedback(_body.OpenFeedbackText, null);
+                Show(session.MarkOpened());
+                return;
+            default:
+                return;
+        }
     }
 
     private static Task<ClaudeCodeSettingsState?> InspectAsync(

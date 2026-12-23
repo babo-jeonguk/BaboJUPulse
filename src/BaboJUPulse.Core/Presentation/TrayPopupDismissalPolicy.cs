@@ -42,14 +42,17 @@ public static class TrayPopupDismissalPolicy
             return TrayPopupDeactivationAction.Hide;
         }
 
+        if (input.ExplicitManualReadRunning)
+        {
+            return TrayPopupDeactivationAction.HoldForManualRead;
+        }
+
         if (!input.CanDismissOnDeactivate)
         {
             return TrayPopupDeactivationAction.Ignore;
         }
 
-        return input.ExplicitManualReadRunning
-            ? TrayPopupDeactivationAction.HoldForManualRead
-            : TrayPopupDeactivationAction.Hide;
+        return TrayPopupDeactivationAction.Hide;
     }
 
     public static bool ShouldHideAfterManualRead(
@@ -69,12 +72,14 @@ public static class TrayPopupDismissalPolicy
         bool popupActive,
         bool exitRequested,
         bool ownModalOpen,
-        bool pendingModalRestore) =>
+        bool pendingModalRestore,
+        bool heldForManualRead) =>
         popupVisible &&
         !popupActive &&
         !exitRequested &&
         !ownModalOpen &&
-        !pendingModalRestore;
+        !pendingModalRestore &&
+        !heldForManualRead;
 
     public static TrayPopupDeactivationAction DecideAfterGuardActivationAttempt(
         bool popupVisible,

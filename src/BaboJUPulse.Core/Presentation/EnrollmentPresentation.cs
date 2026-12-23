@@ -128,7 +128,7 @@ public static class EnrollmentPresentation
                 new EnrollmentFact("EnrollmentIcon.CloseSessions", "Each Refresh", "Close Antigravity sessions first"),
                 new EnrollmentFact("EnrollmentIcon.SignIn", "New login or file", "Remove, then add again"),
             ],
-            consent: "I consent to inspect this executable now and run its fixed quota command once after each Refresh I confirm.");
+            consent: "I consent to inspect this executable now and run its fixed quota command once each time I select Refresh.");
 
     private static ProviderEnrollmentPresentation CreateFallback(
         ProviderId providerId,

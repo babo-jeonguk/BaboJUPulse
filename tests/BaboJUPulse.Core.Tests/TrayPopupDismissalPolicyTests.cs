@@ -13,6 +13,7 @@ public sealed class TrayPopupDismissalPolicyTests
     [InlineData(false, true, false, true, false, false, false, TrayPopupDeactivationAction.Ignore)]
     [InlineData(false, true, false, false, false, false, true, TrayPopupDeactivationAction.Ignore)]
     [InlineData(false, true, true, false, false, true, true, TrayPopupDeactivationAction.Hide)]
+    [InlineData(false, true, true, false, false, true, false, TrayPopupDeactivationAction.HoldForManualRead)]
     [InlineData(false, true, true, false, false, false, false, TrayPopupDeactivationAction.Ignore)]
     [InlineData(false, true, true, false, true, true, true, TrayPopupDeactivationAction.HoldForModal)]
     [InlineData(false, true, true, true, true, true, true, TrayPopupDeactivationAction.HoldForModal)]
@@ -65,18 +66,20 @@ public sealed class TrayPopupDismissalPolicyTests
                 ownModalOpen));
 
     [Theory]
-    [InlineData(true, false, false, false, false, true)]
-    [InlineData(true, true, false, false, false, false)]
-    [InlineData(true, false, true, false, false, false)]
-    [InlineData(false, false, false, false, false, false)]
-    [InlineData(true, false, false, true, false, false)]
-    [InlineData(true, false, false, false, true, false)]
-    public void GuardTickActivatesOnlyWhenNoModalOrDeferredRestoreOwnsThePopup(
+    [InlineData(true, false, false, false, false, false, true)]
+    [InlineData(true, true, false, false, false, false, false)]
+    [InlineData(true, false, true, false, false, false, false)]
+    [InlineData(false, false, false, false, false, false, false)]
+    [InlineData(true, false, false, true, false, false, false)]
+    [InlineData(true, false, false, false, true, false, false)]
+    [InlineData(true, false, false, false, false, true, false)]
+    public void GuardTickActivatesOnlyWhenNoModalDeferredRestoreOrManualHoldOwnsThePopup(
         bool popupVisible,
         bool popupActive,
         bool exitRequested,
         bool ownModalOpen,
         bool pendingModalRestore,
+        bool heldForManualRead,
         bool expected) =>
         Assert.Equal(
             expected,
@@ -85,7 +88,8 @@ public sealed class TrayPopupDismissalPolicyTests
                 popupActive,
                 exitRequested,
                 ownModalOpen,
-                pendingModalRestore));
+                pendingModalRestore,
+                heldForManualRead));
 
     [Theory]
     [InlineData(true, false, false, false, false, TrayPopupDeactivationAction.Hide)]
@@ -128,7 +132,8 @@ public sealed class TrayPopupDismissalPolicyTests
             popupActive: false,
             exitRequested: false,
             ownModalOpen: false,
-            pendingModalRestore: false));
+            pendingModalRestore: false,
+            heldForManualRead: false));
 
         var guardNoise = TrayPopupDismissalPolicy.DecideDeactivation(
             new TrayPopupDeactivationInput(
@@ -145,7 +150,72 @@ public sealed class TrayPopupDismissalPolicyTests
             popupActive: false,
             exitRequested: false,
             ownModalOpen: false,
-            pendingModalRestore: false));
+            pendingModalRestore: false,
+            heldForManualRead: false));
+    }
+
+    [Fact]
+    public void ManualReadEndingBeforeGuardTickHidesWithoutGuardReactivation()
+    {
+        var action = TrayPopupDismissalPolicy.DecideDeactivation(
+            new TrayPopupDeactivationInput(
+                ExitRequested: false,
+                PopupVisible: true,
+                WasActivated: true,
+                CanDismissOnDeactivate: false,
+                OwnModalOpen: false,
+                ExplicitManualReadRunning: true,
+                PointerButtonDown: false));
+        Assert.Equal(TrayPopupDeactivationAction.HoldForManualRead, action);
+        var held = action == TrayPopupDeactivationAction.HoldForManualRead;
+        Assert.False(TrayPopupDismissalPolicy.ShouldActivateOnGuardTick(
+            popupVisible: true,
+            popupActive: false,
+            exitRequested: false,
+            ownModalOpen: false,
+            pendingModalRestore: false,
+            heldForManualRead: held));
+        Assert.True(TrayPopupDismissalPolicy.ShouldHideAfterManualRead(
+            heldForManualRead: held,
+            exitRequested: false,
+            popupVisible: true,
+            popupActive: false,
+            ownModalOpen: false));
+        Assert.False(TrayPopupDismissalPolicy.ShouldActivateOnGuardTick(
+            popupVisible: false,
+            popupActive: false,
+            exitRequested: false,
+            ownModalOpen: false,
+            pendingModalRestore: false,
+            heldForManualRead: false));
+    }
+
+    [Fact]
+    public void ManualReadAcrossGuardTickHoldsThenHidesWhenComplete()
+    {
+        var action = TrayPopupDismissalPolicy.DecideDeactivation(
+            new TrayPopupDeactivationInput(
+                ExitRequested: false,
+                PopupVisible: true,
+                WasActivated: true,
+                CanDismissOnDeactivate: false,
+                OwnModalOpen: false,
+                ExplicitManualReadRunning: true,
+                PointerButtonDown: false));
+        Assert.Equal(TrayPopupDeactivationAction.HoldForManualRead, action);
+        Assert.False(TrayPopupDismissalPolicy.ShouldActivateOnGuardTick(
+            popupVisible: true,
+            popupActive: false,
+            exitRequested: false,
+            ownModalOpen: false,
+            pendingModalRestore: false,
+            heldForManualRead: true));
+        Assert.True(TrayPopupDismissalPolicy.ShouldHideAfterManualRead(
+            heldForManualRead: true,
+            exitRequested: false,
+            popupVisible: true,
+            popupActive: false,
+            ownModalOpen: false));
     }
 
     [Fact]
@@ -156,7 +226,8 @@ public sealed class TrayPopupDismissalPolicyTests
             popupActive: false,
             exitRequested: false,
             ownModalOpen: false,
-            pendingModalRestore: false));
+            pendingModalRestore: false,
+            heldForManualRead: false));
         Assert.Equal(
             TrayPopupDeactivationAction.Hide,
             TrayPopupDismissalPolicy.DecideAfterGuardActivationAttempt(
@@ -186,7 +257,8 @@ public sealed class TrayPopupDismissalPolicyTests
             popupActive: false,
             exitRequested: false,
             ownModalOpen: true,
-            pendingModalRestore: false));
+            pendingModalRestore: false,
+            heldForManualRead: false));
         Assert.Equal(
             TrayPopupDeactivationAction.HoldForModal,
             TrayPopupDismissalPolicy.DecideAfterGuardActivationAttempt(

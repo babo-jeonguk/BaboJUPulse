@@ -573,7 +573,8 @@ internal sealed class TrayPopupWindowController
                 _popup.IsActive,
                 _isExitRequested,
                 ComponentDispatcher.IsThreadModal,
-                _pendingModalRestore is not null))
+                _pendingModalRestore is not null,
+                _heldForManualRead))
         {
             return;
         }

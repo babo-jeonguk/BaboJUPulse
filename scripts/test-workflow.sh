@@ -1098,7 +1098,7 @@ export STUB_REPOSITORY="owner/repo"
 export STUB_PR_STATE="MERGED"
 STUB_PR_RECORD=$(printf '7\x1fOPEN\x1ffalse\x1fmain\x1f%s\x1fchore/merge-test\x1fowner\x1frepo\x1fMERGEABLE\x1fCLEAN\x1fhttps://example.test/pull/7' "$merge_head")
 export STUB_PR_RECORD
-export STUB_CHECKS=$'build\x1fSUCCESS\x1fpass\ndocumentation\x1fSUCCESS\x1fpass\n'
+export STUB_CHECKS=$'build\x1fSUCCESS\x1fpass\ndocumentation\x1fSUCCESS\x1fpass\npr-text\x1fSUCCESS\x1fpass\n'
 export STUB_CHECKS_EXIT=0
 : > "$gh_log"
 
@@ -1114,12 +1114,13 @@ run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
     --pr 7 --verified-sha "$merge_head"
 assert_exit 1 "merge inspect default documentation"
 assert_contains "merge: check=documentation result=missing" "merge inspect default documentation"
+assert_contains "merge: check=pr-text result=missing" "merge inspect default pull request text"
 
 run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
     --pr 7 --verified-sha "$merge_head" --allow-missing-check documentation
 assert_exit 2 "merge inspect cannot waive a check"
 
-export STUB_CHECKS=$'build\x1fSUCCESS\x1fpass\ndocumentation\x1fSUCCESS\x1fpass\n'
+export STUB_CHECKS=$'build\x1fSUCCESS\x1fpass\ndocumentation\x1fSUCCESS\x1fpass\npr-text\x1fSUCCESS\x1fpass\n'
 
 run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
     --pr 7 --verified-sha "$merge_other"
@@ -1139,7 +1140,7 @@ assert_exit 1 "merge inspect head moved during checks"
 assert_contains "merge: condition=head_stable result=fail" "merge inspect head moved during checks"
 assert_not_contains "merge: result=ready" "merge inspect head moved during checks"
 
-export STUB_CHECKS=$'build\x1fPENDING\x1fpending\ndocumentation\x1fSUCCESS\x1fpass\n'
+export STUB_CHECKS=$'build\x1fPENDING\x1fpending\ndocumentation\x1fSUCCESS\x1fpass\npr-text\x1fSUCCESS\x1fpass\n'
 export STUB_CHECKS_EXIT=8
 run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
     --pr 7 --verified-sha "$merge_head"
@@ -1153,7 +1154,7 @@ run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
 assert_exit 1 "merge inspect unreadable checks"
 assert_contains "merge: check=documentation result=unverified" "merge inspect unreadable checks"
 
-export STUB_CHECKS=$'build\x1fSUCCESS\x1fpass\ndocumentation\x1fSUCCESS\x1fpass\n'
+export STUB_CHECKS=$'build\x1fSUCCESS\x1fpass\ndocumentation\x1fSUCCESS\x1fpass\npr-text\x1fSUCCESS\x1fpass\n'
 export STUB_CHECKS_EXIT=0
 : > "$gh_log"
 run_at "$fixture" "$root/scripts/workflow/merge.sh" execute \

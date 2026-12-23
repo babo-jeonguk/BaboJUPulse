@@ -217,6 +217,27 @@ public sealed class AccountQuotaRowTests
         Assert.True(item.CanFinishSetup);
     }
 
+    [Theory]
+    [InlineData(QuotaRefreshStatus.WaitingForData)]
+    [InlineData(QuotaRefreshStatus.Refreshing)]
+    public void NeverReceivedClaudeCaptureLooksLikeAnyOtherAccountWhenDisabled(QuotaRefreshStatus status)
+    {
+        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+
+        item.Update(
+            CreateState(
+                authorizationKind: QuotaAuthorizationKind.LocalCapture,
+                providerId: "claude-code",
+                status: status,
+                hasObservation: false,
+                failureKind: QuotaFailureKind.NotAvailable),
+            isEnabled: false);
+
+        Assert.Equal("Disabled", item.StatusText);
+        Assert.Equal(PresentationTone.Stale, item.StatusTone);
+        Assert.False(item.CanFinishSetup);
+    }
+
     [Fact]
     public void BeforeTheFirstReadAndReceiptWithoutWindowsDoNotShowNotConnected()
     {

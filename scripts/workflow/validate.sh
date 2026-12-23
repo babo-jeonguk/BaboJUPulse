@@ -33,8 +33,8 @@
 # Validation fails with exit 3 if HEAD, the index, or the working tree changes
 # while checks run, because the result may no longer describe the inspected state.
 #
-# Exit codes: 0 passed or planned, 1 failed or unreadable state, 2 usage error or
-# missing command, 3 concurrent change.
+# Exit codes: 0 passed or planned, 1 failed check or unreadable state, 2 usage error
+# or missing dotnet, 3 concurrent change. A tool missing inside a check fails it.
 set -euo pipefail
 
 WORKFLOW_NAME=validate
@@ -417,17 +417,24 @@ merge_base_with_head() {
 }
 
 # Print the recorded commit, or nothing when there is no record. A symbolic record
-# could point at a shared branch, so it is refused, also when it is dangling.
+# could point at a shared branch, so it is refused, also when it is dangling. So is
+# a record of anything but a commit.
 read_verified_commit() {
     local code=0
     local listing
+    local record
+    local type
     "$GIT_BIN" symbolic-ref --quiet "$VERIFIED_REF" >/dev/null 2>&1 || code=$?
     # 1 means a direct or missing ref; 0 is symbolic, and the rest are unreadable.
     [ "$code" -eq 1 ] || return 1
-    if "$GIT_BIN" show-ref --verify --hash "$VERIFIED_REF" 2>/dev/null; then
+    if record=$("$GIT_BIN" show-ref --verify --hash "$VERIFIED_REF" 2>/dev/null); then
+        type=$("$GIT_BIN" cat-file -t "$record" 2>/dev/null) || return 1
+        [ "$type" = commit ] || return 1
+        printf '%s' "$record"
         return 0
     fi
-    # Only a missing ref lists nothing. A ref below this name is not the record.
+    # A ref below this name is not the record, but it blocks writing one. Git does not
+    # list a dangling one: then the plan starts at the merge base, and the write fails.
     listing=$("$GIT_BIN" for-each-ref "$VERIFIED_REF" 2>/dev/null) || return 1
     [ -z "$listing" ]
 }

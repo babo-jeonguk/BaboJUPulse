@@ -1067,6 +1067,26 @@ assert_contains "could not read the verified commit" "validate changed dangling 
 restore_fixture "$app_head"
 git -C "$changed_fixture" symbolic-ref --delete "$verified_ref"
 
+git -C "$changed_fixture" tag -a -m "record" record-tag HEAD
+tag_object=$(git -C "$changed_fixture" rev-parse record-tag)
+git -C "$changed_fixture" update-ref "$verified_ref" "$tag_object"
+changed --dry-run
+assert_exit 1 "validate changed tag record"
+assert_contains "could not read the verified commit" "validate changed tag record"
+forget_verified_commit
+
+git -C "$changed_fixture" symbolic-ref "$verified_ref/old" refs/heads/missing
+changed --dry-run
+assert_plan "validate changed dangling ref below the record" "$application" \
+    "$application_deferred"
+assert_contains "validate: base_source=merge-base" \
+    "validate changed dangling ref below the record"
+changed
+assert_exit 1 "validate changed blocked record"
+assert_contains "could not write the verified commit" "validate changed blocked record"
+assert_not_contains "validate: result=pass" "validate changed blocked record"
+git -C "$changed_fixture" symbolic-ref --delete "$verified_ref/old"
+
 git -C "$changed_fixture" update-ref "$verified_ref/old" HEAD
 changed --dry-run
 assert_exit 1 "validate changed ref below the record"

@@ -1,6 +1,6 @@
 # ADR-0016: Antigravity explicit manual CLI quota refresh
 
-- **Status:** Accepted; superseded in part by [ADR-0017](0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md) for fixed release/version eligibility, executable persistence, and enrollment path discovery, and by [ADR-0019](0019-single-action-antigravity-refresh.md) for the per-acquisition confirmation only.
+- **Status:** Accepted; superseded in part by [ADR-0017](0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md) for fixed release/version eligibility, executable persistence, and enrollment path discovery, and by [ADR-0021](0021-single-action-antigravity-refresh.md) for the per-acquisition confirmation only.
 - **Date:** 2026-12-10
 - **Deciders:** Maintainer
 - **Supersedes:** [ADR-0010](0010-antigravity-passive-capture.md) in part: only the active-source deferral and the new-enrollment default. ADR-0010 remains the record for legacy passive Accounts.

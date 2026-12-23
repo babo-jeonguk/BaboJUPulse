@@ -4,7 +4,7 @@ BaboJUPulse can read Antigravity subscription quota only when you explicitly ref
 
 This is an **Unverified Current CLI Sign-in Context**, not a verified subscription identity. The alias is only a label. The response has no stable account, subscription, workspace, organization, email, or backend source time, so the displayed value time is the local acquisition time.
 
-[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) decides the manual source, [ADR-0017](adr/0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md) supersedes its fixed release restriction and adds bounded enrollment path discovery, and [ADR-0019](adr/0019-single-action-antigravity-refresh.md) replaces the per-acquisition confirmation with single-action refresh and child-only update suppression. Legacy passive records remain documented in [Antigravity status line](antigravity-statusline.md); new enrollment uses the manual source.
+[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) decides the manual source, [ADR-0017](adr/0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md) supersedes its fixed release restriction and adds bounded enrollment path discovery, and [ADR-0021](adr/0021-single-action-antigravity-refresh.md) replaces the per-acquisition confirmation with single-action refresh and child-only update suppression. Legacy passive records remain documented in [Antigravity status line](antigravity-statusline.md); new enrollment uses the manual source.
 
 ## Before you start
 

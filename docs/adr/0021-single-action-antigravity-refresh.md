@@ -1,4 +1,4 @@
-# ADR-0019: Single-action Antigravity refresh
+# ADR-0021: Single-action Antigravity refresh
 
 - **Status:** Accepted
 - **Date:** 2026-12-23

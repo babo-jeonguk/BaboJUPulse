@@ -252,10 +252,6 @@ public sealed class TrayPopupDismissalTests
         Assert.True(window.IsVisible && window.IsActive);
     }
 
-    /// <summary>
-    /// Plays seeded random window histories. The rules are checked against the fake window, not
-    /// against how the decision is made. A failure names the seed and the steps.
-    /// </summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -286,6 +282,10 @@ public sealed class TrayPopupDismissalTests
         Assert.False(window.IsVisible);
     }
 
+    /// <summary>
+    /// Plays seeded random window histories. The rules are checked against the fake window, not
+    /// against how the decision is made. A failure names the seed and the steps.
+    /// </summary>
     [Fact]
     public void NoWindowHistoryBreaksTheDismissalRules()
     {

@@ -53,10 +53,9 @@ internal sealed partial class ClaudeCodeUsageClient
             _configDirectory,
             workingDirectory);
         var conversation = new ClaudeCodeConversation(process);
-        var output = conversation.ReadOutputAsync();
+        var streams = conversation.RunAsync();
         try
         {
-            conversation.RequestUsage();
             return await conversation.Usage.WaitAsync(_timeout, cancellationToken).ConfigureAwait(false);
         }
         catch (TimeoutException exception)
@@ -68,11 +67,11 @@ internal sealed partial class ClaudeCodeUsageClient
         }
         catch (ClaudeCodeRequestException exception)
         {
-            throw CreateFailure(exception, await process.CloseAsync(output).ConfigureAwait(false));
+            throw CreateFailure(exception, await process.CloseAsync(streams).ConfigureAwait(false));
         }
         finally
         {
-            await process.CloseAsync(output).ConfigureAwait(false);
+            await process.CloseAsync(streams).ConfigureAwait(false);
         }
     }
 

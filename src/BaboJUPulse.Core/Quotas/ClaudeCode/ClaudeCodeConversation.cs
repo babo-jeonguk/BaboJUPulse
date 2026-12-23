@@ -1,6 +1,7 @@
 using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading.Channels;
 
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
@@ -18,41 +19,48 @@ internal sealed class ClaudeCodeConversation
     private readonly TaskCompletionSource<JsonElement> _usage = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
 
-    private readonly ClaudeCodeProcess _process;
+    /// <summary>Lines to write, so a process that does not read its input never stops the reading.</summary>
+    private readonly Channel<string> _outgoing = Channel.CreateUnbounded<string>();
 
-    /// <summary>Requests and answers are written from different threads.</summary>
-    private readonly TextWriter _input;
+    private readonly ClaudeCodeProcess _process;
 
     /// <summary>The latest message was an error result; its text explains the exit that follows.</summary>
     private string? _errorResult;
 
-    internal ClaudeCodeConversation(ClaudeCodeProcess process)
-    {
-        _process = process;
-        _input = TextWriter.Synchronized(process.Input);
-    }
+    internal ClaudeCodeConversation(ClaudeCodeProcess process) => _process = process;
 
     /// <summary>The usage answer, or a <see cref="ClaudeCodeRequestException"/>.</summary>
     internal Task<JsonElement> Usage => _usage.Task;
 
-    internal void RequestUsage()
+    /// <summary>Asks for the usage, and ends when the process has closed its output.</summary>
+    internal Task RunAsync()
+    {
+        Send("control_request", Guid.NewGuid().ToString("D"), "request", new JsonObject
+        {
+            ["subtype"] = "initialize",
+            ["systemPrompt"] = new JsonArray(string.Empty),
+        });
+        Send("control_request", _usageRequestId, "request", new JsonObject
+        {
+            ["subtype"] = "get_usage",
+            ["skip_behaviors"] = true,
+        });
+        return Task.WhenAll(WriteInputAsync(), ReadOutputAsync());
+    }
+
+    private async Task WriteInputAsync()
     {
         try
         {
-            Send("control_request", Guid.NewGuid().ToString("D"), "request", new JsonObject
+            await foreach (var line in _outgoing.Reader.ReadAllAsync().ConfigureAwait(false))
             {
-                ["subtype"] = "initialize",
-                ["systemPrompt"] = new JsonArray(string.Empty),
-            });
-            Send("control_request", _usageRequestId, "request", new JsonObject
-            {
-                ["subtype"] = "get_usage",
-                ["skip_behaviors"] = true,
-            });
+                await _process.Input.WriteAsync(line).ConfigureAwait(false);
+                await _process.Input.FlushAsync().ConfigureAwait(false);
+            }
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
-            // The process has already ended; reading its output reports that.
+            // The input is closed: the read is over, or the process ended and its output says so.
         }
     }
 
@@ -60,7 +68,7 @@ internal sealed class ClaudeCodeConversation
     /// Keeps reading to the end after the answer, so a closing process never waits on a
     /// full pipe.
     /// </summary>
-    internal async Task ReadOutputAsync()
+    private async Task ReadOutputAsync()
     {
         try
         {
@@ -76,6 +84,10 @@ internal sealed class ClaudeCodeConversation
         catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
             _usage.TrySetException(new ClaudeCodeRequestException("The process output failed.", exception));
+        }
+        finally
+        {
+            _outgoing.Writer.TryComplete();
         }
     }
 
@@ -167,14 +179,7 @@ internal sealed class ClaudeCodeConversation
             response["error"] = $"Unsupported control request subtype: {subtype}";
         }
 
-        try
-        {
-            Send("control_response", null, "response", response);
-        }
-        catch (Exception exception) when (exception is IOException or ObjectDisposedException)
-        {
-            // The input is closed: the read is over.
-        }
+        Send("control_response", null, "response", response);
     }
 
     private void Send(string type, string? requestId, string name, JsonObject content)
@@ -186,8 +191,7 @@ internal sealed class ClaudeCodeConversation
         }
 
         message[name] = content;
-        _input.Write(message.ToJsonString() + "\n");
-        _input.Flush();
+        _outgoing.Writer.TryWrite(message.ToJsonString() + "\n");
     }
 
     private static string? ErrorText(JsonElement result)

@@ -51,7 +51,8 @@ public sealed class ClaudeCodeUsageClientTests
     [Theory]
     [InlineData("asks")]
     [InlineData("deep")]
-    public async Task AQuestionOrAnUnknownFieldDoesNotStopTheAnswer(string mode)
+    [InlineData("floods")]
+    public async Task QuestionsOrAnUnknownFieldDoNotStopTheAnswer(string mode)
     {
         using var child = new ClaudeCodeTestChild(mode);
 
@@ -63,6 +64,7 @@ public sealed class ClaudeCodeUsageClientTests
     [Theory]
     [InlineData("silent")]
     [InlineData("tree")]
+    [InlineData("floods-silent")]
     public async Task AStuckRequestIsStoppedWithItsProcessTree(string mode)
     {
         using var child = new ClaudeCodeTestChild(mode);

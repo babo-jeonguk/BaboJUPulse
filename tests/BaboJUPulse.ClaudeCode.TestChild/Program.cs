@@ -128,6 +128,24 @@ internal static class Program
                 await AskAsync("can_use_tool", "\"subtype\":\"error\"");
                 await WriteAsync(id, "success", "response", JsonNode.Parse(Usage));
                 return;
+            case "floods" or "floods-silent":
+                await WriteAsync("another request", "success", "response", new JsonObject
+                {
+                    ["pending_permission_requests"] = new JsonArray([.. Enumerable.Range(0, 5000).Select(number =>
+                        new JsonObject
+                        {
+                            ["type"] = "control_request",
+                            ["request_id"] = $"pending-{number}",
+                            ["request"] = new JsonObject { ["subtype"] = "can_use_tool" },
+                        })]),
+                });
+                if (mode == "floods")
+                {
+                    await WriteAsync(id, "success", "response", JsonNode.Parse(Usage));
+                }
+
+                await Task.Delay(Timeout.Infinite);
+                return;
             case "deep":
                 await WriteAsync(id, "success", "response", JsonNode.Parse(
                     Usage.Replace("{\"subscription_type\"", $"{{\"unknown\":{new string('[', 100)}{new string(']', 100)},\"subscription_type\"", StringComparison.Ordinal),

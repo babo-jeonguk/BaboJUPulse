@@ -91,13 +91,13 @@ internal sealed class ClaudeCodeProcess : IAsyncDisposable
     /// Closes stdin, stops a process still running after the grace, and returns the end of
     /// what it wrote to stderr. The text can carry account details.
     /// </summary>
-    internal async Task<string> CloseAsync(Task output)
+    internal async Task<string> CloseAsync(Task streams)
     {
         await StopAsync().ConfigureAwait(false);
 
-        // A pipe that a surviving descendant holds open must not block the read.
+        // A pipe that a surviving descendant holds open must not block the end of the read.
         await Task.WhenAny(
-            Task.WhenAll(output, _errors),
+            Task.WhenAll(streams, _errors),
             Task.Delay(GracefulExit, CancellationToken.None)).ConfigureAwait(false);
         lock (_errorTail)
         {
@@ -123,9 +123,9 @@ internal sealed class ClaudeCodeProcess : IAsyncDisposable
         {
             _process.StandardInput.Close();
         }
-        catch (IOException)
+        catch (Exception exception) when (exception is IOException or InvalidOperationException)
         {
-            // The process has already closed its end.
+            // The process has already closed its end, or a write it never read is still open.
         }
 
         if (await ExitsAsync().ConfigureAwait(false))

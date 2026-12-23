@@ -46,6 +46,7 @@ public sealed class OpenCodeGoConsoleReadTests
     [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1"}""")]
     [InlineData("""{"limitMicroCents":"many","usedMicroCents":"1","resetsAt":"2026-11-23T00:00:00.000Z"}""")]
     [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1","resetsAt":"2026-11-23"}""")]
+    [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1","resetsAt":"2026-11-23T00:00Z"}""")]
     [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1","resetsAt":"2026-02-30T00:00:00Z"}""")]
     [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1","resetsAt":"\ud800"}""")]
     [InlineData("null")]
@@ -60,7 +61,6 @@ public sealed class OpenCodeGoConsoleReadTests
     }
 
     [Theory]
-    [InlineData("2026-11-23T00:00Z")]
     [InlineData("2026-11-23T00:00:00Z")]
     [InlineData("2026-11-23T00:00:00.123456789Z")]
     public async Task EveryIsoResetTimeKeepsTheMeter(string resetsAt)

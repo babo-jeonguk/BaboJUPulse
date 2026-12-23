@@ -111,7 +111,7 @@ internal static partial class OpenCodeGoConsoleMapper
 
     /// <summary>The form of zod's <c>iso.datetime()</c>; the parser checks the calendar.</summary>
     [GeneratedRegex(
-        @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?Z\z",
+        @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\.[0-9]+)?Z\z",
         RegexOptions.CultureInvariant)]
     private static partial Regex IsoDateTime();
 

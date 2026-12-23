@@ -29,7 +29,7 @@ public partial class TrayPopup : Window
         DpiChanged += OnDpiChanged;
         SizeChanged += OnSizeChanged;
         DataContextChanged += OnDataContextChanged;
-        _windowController = new TrayPopupWindowController(this);
+        _windowController = new TrayPopupWindowController(this, ShowAtCursor);
     }
 
     public event EventHandler? AddAccountRequested;
@@ -50,16 +50,7 @@ public partial class TrayPopup : Window
 
     public event EventHandler<AccountActionEventArgs>? RemoveAccountRequested;
 
-    public void ShowNearCursor()
-    {
-        _windowController.Open(() =>
-        {
-            PositionNearCursor();
-            Show();
-            UpdateLayout();
-            PositionNearCursor();
-        });
-    }
+    public void ShowNearCursor() => _windowController.Open();
 
     /// <summary>
     /// Hides the popup and ends its session when exit starts, so nothing can restore, activate,
@@ -72,8 +63,17 @@ public partial class TrayPopup : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        _windowController.WatchOwnDialogs();
         TrayPopupWindowController.ApplyToolWindow(this);
         ThemeHelper?.Attach(this, isFlyout: true);
+    }
+
+    private void ShowAtCursor()
+    {
+        PositionNearCursor();
+        Show();
+        UpdateLayout();
+        PositionNearCursor();
     }
 
     private void OnDpiChanged(object sender, EventArgs e)
@@ -249,44 +249,108 @@ public sealed class AccountActionEventArgs(QuotaAccountId accountId) : EventArgs
     public bool Admitted { get; internal set; }
 }
 
-internal sealed class TrayPopupWindowController
+internal sealed class TrayPopupWindowController : ITrayPopupWindow
 {
     private readonly TrayPopup _popup;
-    private readonly TrayPopupDismissalSession _session = new();
+    private readonly Action _showWindow;
+    private readonly TrayPopupDismissal _dismissal;
     private readonly DispatcherTimer _guardTimer;
-    private long _guardTicket;
-    private DispatcherOperation? _pendingRestore;
-    private long _pendingRestoreTicket;
+    private DispatcherOperation? _pendingSettle;
+    private bool _closed;
     private TrayPopupViewModel? _viewModel;
 
-    internal TrayPopupWindowController(TrayPopup popup)
+    internal TrayPopupWindowController(TrayPopup popup, Action showWindow)
     {
         ArgumentNullException.ThrowIfNull(popup);
+        ArgumentNullException.ThrowIfNull(showWindow);
         _popup = popup;
+        _showWindow = showWindow;
+        _dismissal = new TrayPopupDismissal(this);
         _guardTimer = new DispatcherTimer(DispatcherPriority.Normal, popup.Dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(400),
         };
         _guardTimer.Tick += OnGuardTimerTick;
-        popup.Activated += OnActivated;
         popup.Deactivated += OnDeactivated;
         popup.Closing += OnClosing;
         popup.Closed += OnClosed;
-        ComponentDispatcher.EnterThreadModal += OnEnterThreadModal;
         ComponentDispatcher.LeaveThreadModal += OnLeaveThreadModal;
     }
 
-    internal void Open(Action showWindow)
+    public bool IsVisible => _popup.IsVisible;
+
+    public bool IsActive => _popup.IsActive;
+
+    /// <summary>
+    /// Gets a value indicating whether an own dialog is open. WPF disables the popup, shows the
+    /// dialog, and only then enters the modal loop, so the popup loses activation before
+    /// <see cref="ComponentDispatcher.IsThreadModal"/> is set.
+    /// </summary>
+    public bool HasOwnDialog
     {
-        ArgumentNullException.ThrowIfNull(showWindow);
-        _ = Dispatch(PopupSignal.OpenRequested, showWindow: showWindow);
+        get
+        {
+            var handle = new WindowInteropHelper(_popup).Handle;
+            return ComponentDispatcher.IsThreadModal ||
+                (handle != IntPtr.Zero && !NativeMethods.IsWindowEnabled(handle));
+        }
     }
 
-    internal void BeginExit() => _ = Dispatch(PopupSignal.ExitStarted);
+    public bool HasManualRead => _viewModel?.IsExplicitManualReadRunning == true;
 
-    internal void Exit() => _ = Dispatch(PopupSignal.ExitRequested);
+    public void Show() => _showWindow();
 
-    internal void Dismiss() => _ = Dispatch(PopupSignal.DismissRequested);
+    public void Activate() => _ = _popup.Activate();
+
+    public void Hide()
+    {
+        ClearRowPins();
+        _popup.Hide();
+    }
+
+    public void FocusCloseButton() => _ = _popup.CloseButton.Focus();
+
+    public void FocusIfLost()
+    {
+        if (!_popup.IsKeyboardFocusWithin)
+        {
+            _ = _popup.Focus();
+        }
+    }
+
+    public void StartOpeningGuard()
+    {
+        _guardTimer.Stop();
+        _guardTimer.Start();
+    }
+
+    public void StopOpeningGuard() => _guardTimer.Stop();
+
+    public void PostSettle() =>
+        _pendingSettle ??= _popup.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(RunSettle));
+
+    /// <summary>
+    /// Windows tells the popup when the last dialog that disabled it is gone, also when that
+    /// dialog closed before its modal loop started and no <see cref="ComponentDispatcher"/>
+    /// event follows.
+    /// </summary>
+    internal void WatchOwnDialogs() =>
+        HwndSource.FromHwnd(new WindowInteropHelper(_popup).Handle)?.AddHook(OnWindowMessage);
+
+    internal void Open() => _dismissal.Open();
+
+    internal void BeginExit() => _dismissal.BeginExit();
+
+    internal void Exit()
+    {
+        _dismissal.BeginExit();
+        if (!_closed)
+        {
+            _popup.Close();
+        }
+    }
+
+    internal void Dismiss() => _dismissal.Dismiss();
 
     internal void AttachViewModel(TrayPopupViewModel? viewModel)
     {
@@ -306,7 +370,7 @@ internal sealed class TrayPopupWindowController
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
 
-        _ = Dispatch(PopupSignal.ReadChanged);
+        _dismissal.RequestSettle();
     }
 
     internal static ListBoxItem? FindRowOwner(object sender) =>
@@ -407,224 +471,51 @@ internal sealed class TrayPopupWindowController
         return null;
     }
 
-    /// <summary>
-    /// WPF disables the popup, shows the dialog, and only then enters the modal loop, so the
-    /// popup loses activation before <see cref="ComponentDispatcher.IsThreadModal"/> is set.
-    /// </summary>
-    private bool IsOwnModalOpen()
+    private void RunSettle()
     {
-        var handle = new WindowInteropHelper(_popup).Handle;
-        return ComponentDispatcher.IsThreadModal ||
-            (handle != IntPtr.Zero && !NativeMethods.IsWindowEnabled(handle));
+        _pendingSettle = null;
+        _dismissal.Settle();
     }
 
-    private PopupFacts CurrentFacts(bool pointerDown = false) =>
-        new(
-            _popup.IsActive,
-            IsOwnModalOpen(),
-            _viewModel?.IsExplicitManualReadRunning == true,
-            pointerDown);
-
-    private PopupEffect Dispatch(
-        PopupSignal signal,
-        long ticket = 0,
-        bool pointerDown = false,
-        Action? showWindow = null)
-    {
-        var effect = _session.Step(signal, CurrentFacts(pointerDown), ticket);
-        ReconcileWork();
-        PerformEffect(effect, showWindow);
-        ReconcileWork();
-        return effect;
-    }
-
-    private void PerformEffect(PopupEffect effect, Action? showWindow)
-    {
-        switch (effect.Kind)
-        {
-            case PopupEffectKind.None:
-                return;
-            case PopupEffectKind.Show:
-                if (!_popup.IsVisible)
-                {
-                    if (showWindow is null)
-                    {
-                        return;
-                    }
-
-                    showWindow();
-                }
-
-                if (!_popup.IsVisible)
-                {
-                    return;
-                }
-
-                _ = Dispatch(PopupSignal.Shown, ticket: effect.Ticket);
-                FocusCloseButtonIfActive();
-                return;
-            case PopupEffectKind.Hide:
-                ClearRowPins();
-                if (_popup.IsVisible)
-                {
-                    _popup.Hide();
-                }
-
-                _ = Dispatch(PopupSignal.Hidden);
-                return;
-            case PopupEffectKind.ActivateInitial:
-            case PopupEffectKind.ActivateGuard:
-            case PopupEffectKind.ActivateRestore:
-            case PopupEffectKind.ActivateByUser:
-                PerformActivation(effect.Ticket);
-                return;
-            case PopupEffectKind.CloseForExit:
-                _popup.Close();
-                return;
-            default:
-                return;
-        }
-    }
-
-    private void PerformActivation(long ticket)
-    {
-        if (_popup.IsVisible && !_popup.IsActive)
-        {
-            _popup.Activate();
-        }
-
-        _ = Dispatch(PopupSignal.ActivationFinished, ticket: ticket);
-    }
-
-    private void FocusCloseButtonIfActive()
-    {
-        if (_popup.IsVisible &&
-            _popup.IsActive &&
-            !IsOwnModalOpen() &&
-            !_session.IsExiting)
-        {
-            _ = _popup.CloseButton.Focus();
-        }
-    }
-
-    private void ReconcileWork()
-    {
-        var work = _session.PendingWork;
-        if (work.Kind == PopupWorkKind.OpeningGuard)
-        {
-            if (_guardTicket != work.Ticket || !_guardTimer.IsEnabled)
-            {
-                _guardTimer.Stop();
-                _guardTicket = work.Ticket;
-                _guardTimer.Start();
-            }
-        }
-        else
-        {
-            if (_guardTimer.IsEnabled)
-            {
-                _guardTimer.Stop();
-            }
-
-            _guardTicket = 0;
-        }
-
-        if (work.Kind == PopupWorkKind.DeferredRestore)
-        {
-            if (_pendingRestoreTicket != work.Ticket || _pendingRestore is null)
-            {
-                AbortPendingRestore();
-                _pendingRestoreTicket = work.Ticket;
-                _pendingRestore = _popup.Dispatcher.BeginInvoke(
-                    DispatcherPriority.Normal,
-                    new Action(() => RunRestoreDue(work.Ticket)));
-            }
-        }
-        else
-        {
-            AbortPendingRestore();
-        }
-    }
-
-    private void AbortPendingRestore()
-    {
-        if (_pendingRestore is { } pending)
-        {
-            _pendingRestore = null;
-            _ = pending.Abort();
-        }
-
-        _pendingRestoreTicket = 0;
-    }
-
-    private void RunRestoreDue(long ticket)
-    {
-        _pendingRestore = null;
-        _pendingRestoreTicket = 0;
-        var ownsRestore = _session.PendingWork is
-        {
-            Kind: PopupWorkKind.DeferredRestore,
-        } work && work.Ticket == ticket;
-        _ = Dispatch(PopupSignal.RestoreDue, ticket);
-        if (ownsRestore)
-        {
-            RestoreFocusIfNeeded();
-        }
-    }
-
-    private void RestoreFocusIfNeeded()
-    {
-        if (_popup.IsVisible &&
-            _popup.IsActive &&
-            !IsOwnModalOpen() &&
-            !_session.IsExiting &&
-            !_popup.IsKeyboardFocusWithin)
-        {
-            _ = _popup.Focus();
-        }
-    }
-
-    private void OnGuardTimerTick(object? sender, EventArgs e)
-    {
-        _guardTimer.Stop();
-        var ticket = _guardTicket;
-        _guardTicket = 0;
-        if (ticket != 0)
-        {
-            _ = Dispatch(PopupSignal.GuardElapsed, ticket);
-        }
-    }
-
-    private void OnActivated(object? sender, EventArgs e) =>
-        _ = Dispatch(PopupSignal.Activated);
+    private void OnGuardTimerTick(object? sender, EventArgs e) => _dismissal.EndOpeningGuard();
 
     private void OnDeactivated(object? sender, EventArgs e) =>
-        _ = Dispatch(PopupSignal.Deactivated, pointerDown: IsPointerButtonDown());
+        _dismissal.OnDeactivated(IsPointerButtonDown());
+
+    private void OnLeaveThreadModal(object? sender, EventArgs e) => _dismissal.RequestSettle();
+
+    private IntPtr OnWindowMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (message == NativeMethods.WindowMessageEnable && wParam != IntPtr.Zero)
+        {
+            _dismissal.RequestSettle();
+        }
+
+        return IntPtr.Zero;
+    }
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (_session.IsExiting)
+        if (_dismissal.IsExiting)
         {
             return;
         }
 
         e.Cancel = true;
-        _ = Dispatch(PopupSignal.DismissRequested);
+        _dismissal.Dismiss();
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        _popup.Activated -= OnActivated;
+        _closed = true;
         _popup.Deactivated -= OnDeactivated;
         _popup.Closing -= OnClosing;
         _popup.Closed -= OnClosed;
-        ComponentDispatcher.EnterThreadModal -= OnEnterThreadModal;
         ComponentDispatcher.LeaveThreadModal -= OnLeaveThreadModal;
         _guardTimer.Stop();
         _guardTimer.Tick -= OnGuardTimerTick;
-        _guardTicket = 0;
-        AbortPendingRestore();
-        _ = Dispatch(PopupSignal.Closed);
+        _ = _pendingSettle?.Abort();
+        _pendingSettle = null;
         AttachViewModel(null);
     }
 
@@ -635,13 +526,7 @@ internal sealed class TrayPopupWindowController
                 nameof(TrayPopupViewModel.IsExplicitManualReadRunning),
                 StringComparison.Ordinal))
         {
-            _ = Dispatch(PopupSignal.ReadChanged);
+            _dismissal.RequestSettle();
         }
     }
-
-    private void OnEnterThreadModal(object? sender, EventArgs e) =>
-        _ = Dispatch(PopupSignal.ModalEntered);
-
-    private void OnLeaveThreadModal(object? sender, EventArgs e) =>
-        _ = Dispatch(PopupSignal.ModalLeft);
 }

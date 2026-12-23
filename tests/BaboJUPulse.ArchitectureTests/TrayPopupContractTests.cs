@@ -230,7 +230,7 @@ public sealed class TrayPopupContractTests
         Assert.Contains("if(!e.IsRepeat){_windowController.ClearFocusedRowPin();}", keyDown, StringComparison.Ordinal);
         Assert.Contains("_windowController.Dismiss();", MethodBody(code, "HidePopup"), StringComparison.Ordinal);
         Assert.Contains("_windowController.ClearRowPins();", MethodBody(code, "OnClosed"), StringComparison.Ordinal);
-        Assert.Contains("ClearRowPins();", MethodBody(code, "PerformEffect"), StringComparison.Ordinal);
+        Assert.Contains("ClearRowPins();", MethodBody(code, "Hide"), StringComparison.Ordinal);
         Assert.Contains("PinOutcome(row.AccountId);", MethodBody(code, "PinRow"), StringComparison.Ordinal);
         Assert.Contains("owner?.Focus();", MethodBody(code, "PinRow"), StringComparison.Ordinal);
         Assert.Contains("ClearOutcomePin(row.AccountId);", MethodBody(code, "ClearFocusedRowPin"), StringComparison.Ordinal);
@@ -578,7 +578,7 @@ public sealed class TrayPopupContractTests
     }
 
     [Fact]
-    public void PopupDismissalWiringUsesPolicyAndDetachesModalHandlers()
+    public void PopupWindowForwardsEveryFactAndDetachesItsHandlers()
     {
         var source = TrackedFiles.ReadText(CodePath);
         var compact = Compact(source);
@@ -598,11 +598,9 @@ public sealed class TrayPopupContractTests
             Assert.DoesNotContain(forbidden, compact, StringComparison.Ordinal);
         }
 
-        Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.EnterThreadModal+="));
-        Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.EnterThreadModal-="));
         Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.LeaveThreadModal+="));
         Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.LeaveThreadModal-="));
-        foreach (var popupEvent in new[] { "Activated", "Deactivated", "Closing", "Closed" })
+        foreach (var popupEvent in new[] { "Deactivated", "Closing", "Closed" })
         {
             Assert.Equal(1, Occurrences(compact, $"popup.{popupEvent}+="));
             Assert.Equal(1, Occurrences(compact, $"popup.{popupEvent}-="));
@@ -616,27 +614,19 @@ public sealed class TrayPopupContractTests
             "ComponentDispatcher.IsThreadModal||(handle!=IntPtr.Zero&&!NativeMethods.IsWindowEnabled(handle))",
             compact,
             StringComparison.Ordinal);
-        Assert.Contains("TrayPopupDismissalSession", compact, StringComparison.Ordinal);
-        Assert.DoesNotContain("TrayPopupDismissalPolicy", source, StringComparison.Ordinal);
-        Assert.Contains("_session.Step(", compact, StringComparison.Ordinal);
-        Assert.Contains("_session.PendingWork", compact, StringComparison.Ordinal);
+        // Every way an own dialog can end asks for a new decision, also when it closed before
+        // its modal loop started.
+        Assert.Contains(
+            "if(message==NativeMethods.WindowMessageEnable&&wParam!=IntPtr.Zero){_dismissal.RequestSettle();}",
+            compact,
+            StringComparison.Ordinal);
+        Assert.Contains("_windowController.WatchOwnDialogs();", MethodBody(compact, "OnSourceInitialized"), StringComparison.Ordinal);
+        Assert.Contains("_dismissal.RequestSettle();", MethodBody(compact, "OnLeaveThreadModal"), StringComparison.Ordinal);
+        Assert.Contains("_dismissal.RequestSettle();", MethodBody(compact, "OnViewModelPropertyChanged"), StringComparison.Ordinal);
+        Assert.Contains("_pendingSettle=null;_dismissal.Settle();", MethodBody(compact, "RunSettle"), StringComparison.Ordinal);
+        Assert.Contains("_dismissal.OnDeactivated(IsPointerButtonDown());", compact, StringComparison.Ordinal);
         Assert.Contains("NativeMethods.GetAsyncKeyState(virtualKey)", compact, StringComparison.Ordinal);
         Assert.Contains("(NativeMethods.GetAsyncKeyState(virtualKey)&0x8000)!=0", compact, StringComparison.Ordinal);
-        Assert.Contains("DispatcherPriority.Normal", compact, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void OpeningFocusesTheCloseButtonEvenWhenShowAlreadyActivatedThePopup()
-    {
-        var compact = Compact(TrackedFiles.ReadText(CodePath));
-
-        Assert.Contains(
-            "_=Dispatch(PopupSignal.Shown,ticket:effect.Ticket);FocusCloseButtonIfActive();return;",
-            MethodBody(compact, "PerformEffect"),
-            StringComparison.Ordinal);
-        var focus = MethodBody(compact, "FocusCloseButtonIfActive");
-        Assert.Contains("_popup.IsActive&&!IsOwnModalOpen()", focus, StringComparison.Ordinal);
-        Assert.Contains("_popup.CloseButton.Focus();", focus, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -778,7 +768,7 @@ public sealed class TrayPopupContractTests
         Assert.Contains("Left=bounds.Left;", positionBody, StringComparison.Ordinal);
         Assert.Contains("Top=bounds.Top;", positionBody, StringComparison.Ordinal);
 
-        var showBody = MethodBody(compact, "ShowNearCursor");
+        var showBody = MethodBody(compact, "ShowAtCursor");
         var firstPosition = showBody.IndexOf("PositionNearCursor();", StringComparison.Ordinal);
         var showIndex = showBody.IndexOf("Show();", StringComparison.Ordinal);
         var updateLayout = showBody.IndexOf("UpdateLayout();", StringComparison.Ordinal);
@@ -786,10 +776,10 @@ public sealed class TrayPopupContractTests
             "PositionNearCursor();",
             firstPosition + "PositionNearCursor();".Length,
             StringComparison.Ordinal);
-        Assert.True(firstPosition >= 0, "ShowNearCursor must position before showing.");
-        Assert.True(showIndex > firstPosition, "ShowNearCursor must show after initial positioning.");
-        Assert.True(updateLayout > showIndex, "ShowNearCursor must update layout after showing.");
-        Assert.True(secondPosition > updateLayout, "ShowNearCursor must reposition after the first layout pass.");
+        Assert.True(firstPosition >= 0, "ShowAtCursor must position before showing.");
+        Assert.True(showIndex > firstPosition, "ShowAtCursor must show after initial positioning.");
+        Assert.True(updateLayout > showIndex, "ShowAtCursor must update layout after showing.");
+        Assert.True(secondPosition > updateLayout, "ShowAtCursor must reposition after the first layout pass.");
 
         var keyHandler = MethodBody(compact, "OnPreviewKeyDown");
         Assert.Contains("HidePopup();", keyHandler, StringComparison.Ordinal);
@@ -916,7 +906,7 @@ public sealed class TrayPopupContractTests
         Assert.True(body.IndexOf("_accountUiController.StopAsync()", StringComparison.Ordinal) > exitIndex);
         Assert.True(body.IndexOf("await", StringComparison.Ordinal) > exitIndex);
         Assert.Contains(
-            "Dispatch(PopupSignal.ExitStarted)",
+            "internalvoidBeginExit()=>_dismissal.BeginExit();",
             Compact(TrackedFiles.ReadText(CodePath)),
             StringComparison.Ordinal);
     }

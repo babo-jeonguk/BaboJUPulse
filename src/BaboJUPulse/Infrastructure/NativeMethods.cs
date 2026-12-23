@@ -35,6 +35,7 @@ internal static partial class NativeMethods
     internal const int NotifyIconSelect = 0x0400;
     internal const int NotifyIconKeySelect = 0x0401;
     internal const int NotifyIconBalloonUserClick = 0x0405;
+    internal const int WindowMessageEnable = 0x000A;
     internal const int WindowMessageLeftButtonUp = 0x0202;
     internal const int WindowMessageRightButtonUp = 0x0205;
     internal const int WindowMessageContextMenu = 0x007B;

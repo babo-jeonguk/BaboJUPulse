@@ -607,7 +607,8 @@ dotnet_log="$fixture/dotnet.log"
 cat > "$dotnet_stub" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
-printf '%s\n' "$*" >> "${STUB_DOTNET_LOG:-/dev/null}"
+# Quoted, so that the log keeps the argument boundaries.
+{ printf '%q ' "$@"; printf '\n'; } >> "${STUB_DOTNET_LOG:-/dev/null}"
 command=${1:-}
 if [ "${STUB_DOTNET_FAIL:-}" = "$command" ]; then
     exit 1
@@ -702,14 +703,18 @@ assert_nothing_started() {
     fi
 }
 
-# assert_test_command <project> <filter arguments> <label>
+# assert_test_command <label> <project> [<filter argument>...]
 assert_test_command() {
-    local command="test tests/$1/$1.csproj -c Release --no-build --no-restore"
-    command+="$2 -- RunConfiguration.TreatNoTestsAsError=true"
+    local label=$1
+    local project=$2
+    local command
+    shift 2
+    printf -v command '%q ' test "tests/$project/$project.csproj" -c Release \
+        --no-build --no-restore "$@" -- RunConfiguration.TreatNoTestsAsError=true
     if grep -Fxq -- "$command" "$dotnet_log"; then
         ok
     else
-        fail "$3: missing '$command'"
+        fail "$label: missing '$command'"
     fi
 }
 
@@ -782,16 +787,23 @@ changed --dry-run
 assert_plan "validate changed without changes" "public-content" \
     "$dotnet_gates docs workflow $ci_only"
 
-for path in src/New.cs src/View.xaml src/app.manifest tests/Native/NewTests.cs \
-    $'src/odd "name"\nline.cs'; do
+for path in src/New.cs src/View.xaml src/app.manifest tests/Native/NewTests.cs; do
     assert_path_plan "$path" "$application" "$application_deferred"
 done
+# Staged without a file, because not every file system can store this name.
+odd_path=$'src/odd "name"\nline.cs'
+odd_blob=$(git -C "$changed_fixture" rev-parse HEAD:App.cs)
+git -C "$changed_fixture" -c core.protectNTFS=false update-index --add \
+    --cacheinfo "100644,$odd_blob,$odd_path"
+changed --dry-run
+assert_plan "validate changed unusual path" "$application" "$application_deferred"
+restore_fixture "$main_sha"
 for path in global.json src/App.csproj src/.editorconfig .github/workflows/new.yml \
     .github/workflows/new.yaml .github/dependabot.yml App.sln src/packages.lock.json; do
     assert_path_plan "$path" "$configuration" "$configuration_deferred"
 done
 for path in "docs/new guide.md" tests/README.md LICENSE .github/ISSUE_TEMPLATE/new.yml \
-    scripts/new.md docs/new.markdown; do
+    .github/ISSUE_TEMPLATE/new.yaml scripts/new.md docs/new.markdown; do
     assert_path_plan "$path" "docs public-content" "$dotnet_gates workflow $ci_only"
 done
 assert_path_plan scripts/workflow/new.sh "public-content workflow" "$dotnet_gates docs $ci_only"
@@ -858,10 +870,9 @@ assert_equals "test-public-content.sh check-public-content.sh " "$shell_gates" \
     "validate changed first pass shell gates"
 assert_dotnet_commands "restore format build test test" \
     "validate changed runs each gate once"
-assert_test_command BaboJUPulse.Core.Tests "" "validate changed Core tests"
-assert_test_command BaboJUPulse.ArchitectureTests \
-    " --filter FullyQualifiedName!~.DocumentationValidationTests." \
-    "validate changed Architecture tests"
+assert_test_command "validate changed Core tests" BaboJUPulse.Core.Tests
+assert_test_command "validate changed Architecture tests" BaboJUPulse.ArchitectureTests \
+    --filter 'FullyQualifiedName!~.DocumentationValidationTests.'
 first_verified=$(git -C "$changed_fixture" rev-parse HEAD)
 assert_verified "$changed_fixture" "$first_verified" \
     "validate changed records HEAD"
@@ -991,11 +1002,17 @@ assert_concurrent_change "validate changed staged file"
 restore_fixture "$app_head"
 
 printf 'before\n' > "$changed_fixture/untracked.txt"
-export STUB_DOTNET_CHMOD_ON=build
-export STUB_DOTNET_CHMOD_PATH="$changed_fixture/untracked.txt"
-changed
-unset STUB_DOTNET_CHMOD_ON STUB_DOTNET_CHMOD_PATH
-assert_concurrent_change "validate changed untracked file mode"
+printf 'probe\n' > "$fixture/mode-probe"
+chmod +x "$fixture/mode-probe"
+if [ -x "$fixture/mode-probe" ] && [ ! -x "$changed_fixture/untracked.txt" ]; then
+    export STUB_DOTNET_CHMOD_ON=build
+    export STUB_DOTNET_CHMOD_PATH="$changed_fixture/untracked.txt"
+    changed
+    unset STUB_DOTNET_CHMOD_ON STUB_DOTNET_CHMOD_PATH
+    assert_concurrent_change "validate changed untracked file mode"
+else
+    printf 'SKIP: validate changed untracked file mode: the file system has no executable bit\n'
+fi
 
 export STUB_DOTNET_DIRTY_ON=build
 export STUB_DOTNET_DIRTY_PATH="$changed_fixture/untracked.txt"
@@ -1041,16 +1058,35 @@ assert_exit 1 "validate changed symbolic record"
 assert_contains "could not read the verified commit" "validate changed symbolic record"
 shared_sha=$(git -C "$changed_fixture" rev-parse refs/heads/shared)
 assert_equals "$main_sha" "$shared_sha" "validate changed symbolic record target"
+
+git -C "$changed_fixture" symbolic-ref "$verified_ref" refs/heads/missing
+printf 'dirty\n' >> "$changed_fixture/App.cs"
+changed
+assert_exit 1 "validate changed dangling record"
+assert_contains "could not read the verified commit" "validate changed dangling record"
+restore_fixture "$app_head"
 git -C "$changed_fixture" symbolic-ref --delete "$verified_ref"
+
+git -C "$changed_fixture" update-ref "$verified_ref/old" HEAD
+changed --dry-run
+assert_exit 1 "validate changed ref below the record"
+assert_contains "could not read the verified commit" "validate changed ref below the record"
+git -C "$changed_fixture" update-ref -d "$verified_ref/old"
+
+DOTNET_BIN="$fixture/missing-dotnet"
+changed
+DOTNET_BIN="$dotnet_stub"
+assert_exit 2 "validate changed missing dotnet"
+assert_contains "required executable is unavailable" "validate changed missing dotnet"
+assert_nothing_started "validate changed missing dotnet"
 
 restore_fixture "$main_sha"
 commit_file global.json '{}'
 changed
 assert_exit 0 "validate changed configuration"
 assert_check_order "$configuration " "validate changed configuration"
-assert_test_command BaboJUPulse.ArchitectureTests \
-    " --filter Category=RepositoryPolicy&FullyQualifiedName!~.DocumentationValidationTests." \
-    "validate changed configuration"
+assert_test_command "validate changed configuration" BaboJUPulse.ArchitectureTests \
+    --filter 'Category=RepositoryPolicy&FullyQualifiedName!~.DocumentationValidationTests.'
 
 # --- Targeted and full validation --------------------------------------------
 

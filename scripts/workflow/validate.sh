@@ -417,15 +417,19 @@ merge_base_with_head() {
 }
 
 # Print the recorded commit, or nothing when there is no record. A symbolic record
-# could point at a shared branch, so it is refused.
+# could point at a shared branch, so it is refused, also when it is dangling.
 read_verified_commit() {
-    local record
-    record=$("$GIT_BIN" for-each-ref --format='%(objectname)%(symref)' "$VERIFIED_REF" 2>/dev/null) \
-        || return 1
-    case "$record" in
-        *[!0-9a-f]*) return 1 ;;
-        *) printf '%s' "$record" ;;
-    esac
+    local code=0
+    local listing
+    "$GIT_BIN" symbolic-ref --quiet "$VERIFIED_REF" >/dev/null 2>&1 || code=$?
+    # 1 means a direct or missing ref; 0 is symbolic, and the rest are unreadable.
+    [ "$code" -eq 1 ] || return 1
+    if "$GIT_BIN" show-ref --verify --hash "$VERIFIED_REF" 2>/dev/null; then
+        return 0
+    fi
+    # Only a missing ref lists nothing. A ref below this name is not the record.
+    listing=$("$GIT_BIN" for-each-ref "$VERIFIED_REF" 2>/dev/null) || return 1
+    [ -z "$listing" ]
 }
 
 choose_base() {

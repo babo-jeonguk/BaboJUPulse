@@ -117,7 +117,7 @@ Include:
 - The documentation-only delta after approval, with changed files, or "none".
 - The documentation validation result and the reason independent re-review was not required for a documentation-only delta.
 - Blocking-finding resolution, or "none".
-- The actual `validate.sh changed` result, the gates it left to CI, and the CI runs that covered them on the final head.
+- The actual `validate.sh changed` result and the gates it left to CI, with the checks on the pull request as their evidence.
 - Known limitations and behavior that was not verified.
 - The Merge Danger assessment.
 - The documentation freshness review record.
@@ -169,6 +169,11 @@ After the review approves the head, update the body once with the review outcome
 
 ```bash
 gh pr edit <number> --body-file "<body-file>"
+```
+
+Wait until the `build` run that the edit started and `documentation` pass on the final head. Then mark the PR ready:
+
+```bash
 gh pr ready <number>
 ```
 
@@ -191,7 +196,6 @@ scripts/workflow/merge.sh inspect \
 It verifies the PR state, base, draft state, head SHA, mergeability, and named checks. It does not approve the change; review and documentation freshness remain separate.
 
 - Verify each check runs against the final head SHA. A result on an earlier commit does not cover a later documentation-only commit.
-- After the last body edit, wait for the `build` run that the edit started.
 - If a check fails, fix the cause, commit, pass `validate.sh changed`, and push.
 - If production code changes, repeat the review for the new head and update the approved SHA.
 - If only documentation changes after approval, record the complete documentation-only delta and its validation instead of requesting a full re-review.

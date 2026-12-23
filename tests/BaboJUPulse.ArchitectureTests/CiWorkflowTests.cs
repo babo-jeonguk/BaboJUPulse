@@ -10,48 +10,17 @@ public sealed class CiWorkflowTests
     {
         var root = LoadWorkflow();
         var jobs = RequireMapping(root, "jobs");
-        var build = RequireMapping(jobs, "build");
-
-        Assert.Equal("build", StringValue(build, "name"));
-        Assert.Null(Child(build, "if"));
-        Assert.Null(Child(build, "continue-on-error"));
         var permissions = RequireMapping(root, "permissions");
         Assert.Equal("read", StringValue(permissions, "contents"));
         AssertReadOnlyPermissions(permissions, "workflow");
-
-        if (Child(build, "permissions") is YamlMappingNode jobPermissions)
-        {
-            AssertReadOnlyPermissions(jobPermissions, "build job");
-        }
-
         Assert.True(HasPullRequestTrigger(root), "CI must run on pull requests");
 
-        var steps = RequireSequence(build, "steps");
         var runs = new List<string>();
-
-        foreach (var node in steps.Children)
+        foreach (var name in GateJobNames(jobs))
         {
-            var step = (YamlMappingNode)node;
-            var name = StringValue(step, "name") ?? "<unnamed>";
-            var run = StringValue(step, "run");
-
-            if (run is not null)
-            {
-                Assert.True(Child(step, "if") is null, $"Mandatory step is conditional: {name}");
-                var continueOnError = StringValue(step, "continue-on-error");
-                Assert.True(
-                    continueOnError is null || string.Equals(continueOnError, "false", StringComparison.OrdinalIgnoreCase),
-                    $"Mandatory step allows failure: {name}");
-
-                foreach (var forbidden in new[] { "|| true", "|| exit 0", "set +e", "exit 0" })
-                {
-                    Assert.False(
-                        run.Contains(forbidden, StringComparison.Ordinal),
-                        $"Mandatory step contains '{forbidden}': {name}");
-                }
-
-                runs.Add(run);
-            }
+            var job = RequireMapping(jobs, name);
+            Assert.True(Child(job, "if") is null, $"Mandatory job is conditional: {name}");
+            runs.AddRange(UnconditionalRuns(job, name));
         }
 
         Assert.True(
@@ -91,7 +60,9 @@ public sealed class CiWorkflowTests
                 StringComparison.Ordinal)),
             "Missing self-contained Antigravity helper publish");
 
-        var publicContentStep = steps.Children
+        var publicContentJob = RequireMapping(jobs, "checks");
+        var publicContentSteps = RequireSequence(publicContentJob, "steps");
+        var publicContentStep = publicContentSteps.Children
             .Select(node => (YamlMappingNode)node)
             .Single(step => StringValue(step, "name") == "Check public content");
         var publicContentRun = StringValue(publicContentStep, "run");
@@ -105,31 +76,51 @@ public sealed class CiWorkflowTests
             publicContentRun,
             StringComparison.Ordinal);
         Assert.Contains(
-            "printf '%s\\n\\n%s\\n' \"$PR_TITLE\" \"$PR_BODY\" | bash scripts/check-public-content.sh",
-            publicContentRun,
-            StringComparison.Ordinal);
-        Assert.Contains(
             "git log --format=%B \"$BASE_SHA..$HEAD_SHA\" | bash scripts/check-public-content.sh",
             publicContentRun,
             StringComparison.Ordinal);
-        var publicContentEnvironment = RequireMapping(publicContentStep, "env");
-        Assert.Equal(
-            "${{ github.event.pull_request.title }}",
-            StringValue(publicContentEnvironment, "PR_TITLE"));
-        Assert.Equal(
-            "${{ github.event.pull_request.body }}",
-            StringValue(publicContentEnvironment, "PR_BODY"));
 
-        var checkout = steps.Children
+        var checkout = publicContentSteps.Children
             .Select(node => (YamlMappingNode)node)
             .Single(step => StringValue(step, "uses")?.StartsWith("actions/checkout@", StringComparison.Ordinal) == true);
         Assert.Equal("0", StringValue(RequireMapping(checkout, "with"), "fetch-depth"));
     }
 
     [Fact]
-    public void PublicContentChecksRerunWhenPullRequestTextChanges()
+    public void RequiredBuildCheckNeedsEveryJobToSucceed()
+    {
+        var jobs = RequireMapping(LoadWorkflow(), "jobs");
+        var build = RequireMapping(jobs, "build");
+        var gates = GateJobNames(jobs);
+
+        Assert.Equal("build", StringValue(build, "name"));
+        // GitHub skips a job whose dependency failed, and a skipped check does not block a merge.
+        Assert.Equal("always()", StringValue(build, "if"));
+        var needs = RequireSequence(build, "needs")
+            .Children
+            .Select(node => ((YamlScalarNode)node).Value);
+        Assert.Equal(gates.Order(StringComparer.Ordinal), needs.Order(StringComparer.Ordinal));
+
+        var run = Assert.Single(UnconditionalRuns(build, "build"));
+        var step = (YamlMappingNode)Assert.Single(RequireSequence(build, "steps").Children);
+        Assert.Equal("${{ join(needs.*.result, ' ') }}", StringValue(RequireMapping(step, "env"), "RESULTS"));
+        Assert.Equal($"test \"$RESULTS\" = \"{string.Join(' ', gates.Select(_ => "success"))}\"", run);
+    }
+
+    [Fact]
+    public void PullRequestTextEditsDoNotRestartTheBuild()
     {
         var root = LoadWorkflow();
+        var trigger = Assert.IsType<YamlMappingNode>(Child(root, "on") ?? Child(root, "true"));
+        Assert.True(
+            Child(trigger, "pull_request") is YamlScalarNode { Value: null or "" },
+            "CI must use the default pull request activity types");
+    }
+
+    [Fact]
+    public void PublicContentChecksRerunWhenPullRequestTextChanges()
+    {
+        var root = LoadWorkflow("pr-text.yml");
         var trigger = Child(root, "on") ?? Child(root, "true");
         var triggerMapping = Assert.IsType<YamlMappingNode>(trigger);
         Assert.Null(Child(triggerMapping, "pull_request_target"));
@@ -146,6 +137,26 @@ public sealed class CiWorkflowTests
                 configured.Contains(required),
                 $"Public-content validation must run when a pull request is '{required}'");
         }
+
+        Assert.Null(Child(pullRequest, "paths"));
+        Assert.Null(Child(pullRequest, "paths-ignore"));
+        var permissions = RequireMapping(root, "permissions");
+        Assert.Equal("read", StringValue(permissions, "contents"));
+        AssertReadOnlyPermissions(permissions, "pull request text workflow");
+
+        var job = RequireMapping(RequireMapping(root, "jobs"), "pr-text");
+        Assert.Equal("pr-text", StringValue(job, "name"));
+        Assert.Null(Child(job, "if"));
+        var run = Assert.Single(UnconditionalRuns(job, "pr-text"));
+        Assert.Equal(
+            "printf '%s\\n\\n%s\\n' \"$PR_TITLE\" \"$PR_BODY\" | bash scripts/check-public-content.sh",
+            run);
+        var step = RequireSequence(job, "steps").Children
+            .Select(node => (YamlMappingNode)node)
+            .Single(candidate => Child(candidate, "run") is not null);
+        var environment = RequireMapping(step, "env");
+        Assert.Equal("${{ github.event.pull_request.title }}", StringValue(environment, "PR_TITLE"));
+        Assert.Equal("${{ github.event.pull_request.body }}", StringValue(environment, "PR_BODY"));
     }
 
     [Fact]
@@ -212,6 +223,49 @@ public sealed class CiWorkflowTests
         var stream = new YamlStream();
         stream.Load(reader);
         return (YamlMappingNode)stream.Documents[0].RootNode;
+    }
+
+    private static List<string> GateJobNames(YamlMappingNode jobs) =>
+        jobs.Children.Keys
+            .Select(key => ((YamlScalarNode)key).Value ?? "<unnamed>")
+            .Where(name => name != "build")
+            .ToList();
+
+    private static List<string> UnconditionalRuns(YamlMappingNode job, string jobName)
+    {
+        Assert.True(Child(job, "continue-on-error") is null, $"Mandatory job allows failure: {jobName}");
+        if (Child(job, "permissions") is YamlMappingNode jobPermissions)
+        {
+            AssertReadOnlyPermissions(jobPermissions, $"{jobName} job");
+        }
+
+        var runs = new List<string>();
+        foreach (var node in RequireSequence(job, "steps").Children)
+        {
+            var step = (YamlMappingNode)node;
+            var name = StringValue(step, "name") ?? "<unnamed>";
+            var run = StringValue(step, "run");
+
+            if (run is not null)
+            {
+                Assert.True(Child(step, "if") is null, $"Mandatory step is conditional: {name}");
+                var continueOnError = StringValue(step, "continue-on-error");
+                Assert.True(
+                    continueOnError is null || string.Equals(continueOnError, "false", StringComparison.OrdinalIgnoreCase),
+                    $"Mandatory step allows failure: {name}");
+
+                foreach (var forbidden in new[] { "|| true", "|| exit 0", "set +e", "exit 0" })
+                {
+                    Assert.False(
+                        run.Contains(forbidden, StringComparison.Ordinal),
+                        $"Mandatory step contains '{forbidden}': {name}");
+                }
+
+                runs.Add(run);
+            }
+        }
+
+        return runs;
     }
 
     private static bool HasPullRequestTrigger(YamlMappingNode root)

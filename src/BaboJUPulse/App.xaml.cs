@@ -185,14 +185,7 @@ public partial class App : System.Windows.Application, IDisposable
             _uiUpdater?.RefreshNow();
             _accountUiController?.RequestPopupOpenRefresh();
 
-            if (popup.IsVisible)
-            {
-                popup.Activate();
-            }
-            else
-            {
-                popup.ShowNearCursor();
-            }
+            popup.ShowNearCursor();
         }
         finally
         {

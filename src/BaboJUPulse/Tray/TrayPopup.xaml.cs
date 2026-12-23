@@ -444,6 +444,7 @@ internal sealed class TrayPopupWindowController
                 }
 
                 _ = Dispatch(PopupSignal.Shown, ticket: effect.Ticket);
+                FocusCloseButtonIfActive();
                 return;
             case PopupEffectKind.Hide:
                 ClearRowPins();
@@ -455,12 +456,10 @@ internal sealed class TrayPopupWindowController
                 _ = Dispatch(PopupSignal.Hidden);
                 return;
             case PopupEffectKind.ActivateInitial:
-                PerformActivation(effect.Ticket, focusCloseButton: true);
-                return;
             case PopupEffectKind.ActivateGuard:
             case PopupEffectKind.ActivateRestore:
             case PopupEffectKind.ActivateByUser:
-                PerformActivation(effect.Ticket, focusCloseButton: false);
+                PerformActivation(effect.Ticket);
                 return;
             case PopupEffectKind.CloseForExit:
                 _popup.Close();
@@ -470,7 +469,7 @@ internal sealed class TrayPopupWindowController
         }
     }
 
-    private void PerformActivation(long ticket, bool focusCloseButton)
+    private void PerformActivation(long ticket)
     {
         if (_popup.IsVisible && !_popup.IsActive)
         {
@@ -478,8 +477,11 @@ internal sealed class TrayPopupWindowController
         }
 
         _ = Dispatch(PopupSignal.ActivationFinished, ticket: ticket);
-        if (focusCloseButton &&
-            _popup.IsVisible &&
+    }
+
+    private void FocusCloseButtonIfActive()
+    {
+        if (_popup.IsVisible &&
             _popup.IsActive &&
             !ComponentDispatcher.IsThreadModal &&
             !_session.IsExiting)

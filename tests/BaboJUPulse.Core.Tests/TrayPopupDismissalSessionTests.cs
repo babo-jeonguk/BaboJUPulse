@@ -244,6 +244,41 @@ public sealed class TrayPopupDismissalSessionTests
         Assert.True(popup.IsVisible);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FocusLossWithoutPointerKeepsTheQueuedRestore(bool manualRead)
+    {
+        var popup = QueuedRestoreAfterDialog();
+        var restore = popup.Session.PendingWork;
+        popup.ManualRead = manualRead;
+        popup.IsActive = false;
+
+        _ = popup.Send(PopupSignal.Deactivated);
+
+        Assert.True(popup.IsVisible);
+        Assert.Equal(restore, popup.Session.PendingWork);
+        _ = popup.Send(PopupSignal.RestoreDue, restore.Ticket);
+        Assert.Equal(1, popup.Count(PopupEffectKind.ActivateRestore));
+        Assert.True(popup.IsVisible);
+        Assert.True(popup.IsActive);
+    }
+
+    [Fact]
+    public void OutsidePointerInvalidatesTheQueuedRestore()
+    {
+        var popup = QueuedRestoreAfterDialog();
+        var restore = popup.Session.PendingWork;
+        popup.IsActive = false;
+        popup.PointerDown = true;
+
+        _ = popup.Send(PopupSignal.Deactivated);
+        _ = popup.Send(PopupSignal.RestoreDue, restore.Ticket);
+
+        Assert.False(popup.IsVisible);
+        Assert.Equal(0, popup.Count(PopupEffectKind.ActivateRestore));
+    }
+
     [Fact]
     public void AlreadyActiveAfterDialogNeedsNoActivateAndFailedRestoreHides()
     {
@@ -392,6 +427,21 @@ public sealed class TrayPopupDismissalSessionTests
         _ = popup.Send(PopupSignal.Deactivated);
         Assert.True(popup.IsVisible);
         Assert.Equal(PopupWorkKind.None, popup.Session.PendingWork.Kind);
+    }
+
+    private static PopupSessionHarness QueuedRestoreAfterDialog()
+    {
+        var popup = new PopupSessionHarness();
+        popup.Send(PopupSignal.OpenRequested);
+        _ = popup.Send(PopupSignal.GuardElapsed, popup.Session.PendingWork.Ticket);
+        popup.IsActive = false;
+        popup.IsThreadModal = true;
+        _ = popup.Send(PopupSignal.ModalEntered);
+        popup.IsThreadModal = false;
+        popup.IsActive = true;
+        _ = popup.Send(PopupSignal.ModalLeft);
+        Assert.Equal(PopupWorkKind.DeferredRestore, popup.Session.PendingWork.Kind);
+        return popup;
     }
 
     private static long FindGuardTicket(PopupSessionHarness popup)

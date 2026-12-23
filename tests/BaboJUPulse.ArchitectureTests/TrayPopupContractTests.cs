@@ -621,6 +621,20 @@ public sealed class TrayPopupContractTests
     }
 
     [Fact]
+    public void OpeningFocusesTheCloseButtonEvenWhenShowAlreadyActivatedThePopup()
+    {
+        var compact = Compact(TrackedFiles.ReadText(CodePath));
+
+        Assert.Contains(
+            "_=Dispatch(PopupSignal.Shown,ticket:effect.Ticket);FocusCloseButtonIfActive();return;",
+            MethodBody(compact, "PerformEffect"),
+            StringComparison.Ordinal);
+        var focus = MethodBody(compact, "FocusCloseButtonIfActive");
+        Assert.Contains("_popup.IsActive&&!ComponentDispatcher.IsThreadModal", focus, StringComparison.Ordinal);
+        Assert.Contains("_popup.CloseButton.Focus();", focus, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void HeaderExposesOnlySettingsAndCloseCommands()
     {
         var document = LoadXaml();
@@ -866,8 +880,6 @@ public sealed class TrayPopupContractTests
         var requestIndex = body.IndexOf(
             "_accountUiController?.RequestPopupOpenRefresh();",
             StringComparison.Ordinal);
-        var visibleIndex = body.IndexOf("if(popup.IsVisible)", StringComparison.Ordinal);
-        var activateIndex = body.IndexOf("popup.Activate();", StringComparison.Ordinal);
         var showIndex = body.IndexOf("popup.ShowNearCursor();", StringComparison.Ordinal);
         var finallyIndex = body.IndexOf("finally{", StringComparison.Ordinal);
         var clearIndex = body.IndexOf("_popupOpenInProgress=false;", StringComparison.Ordinal);
@@ -877,9 +889,8 @@ public sealed class TrayPopupContractTests
         Assert.True(tryIndex > setIndex, "Popup opening work must run inside the guarded try block.");
         Assert.True(refreshIndex > tryIndex, "UI refresh must run inside the guarded try block.");
         Assert.True(requestIndex > refreshIndex, "Account refresh must follow the UI refresh.");
-        Assert.True(visibleIndex > requestIndex, "Visibility selection must follow both refresh calls.");
-        Assert.True(activateIndex > visibleIndex, "An already-visible popup must activate inside the try block.");
-        Assert.True(showIndex > activateIndex, "A hidden popup must show near the cursor inside the try block.");
+        Assert.True(showIndex > requestIndex, "The popup must open after both refresh calls.");
+        Assert.DoesNotContain("popup.Activate();", body, StringComparison.Ordinal);
         Assert.True(finallyIndex > showIndex, "The open guard must be released from finally.");
         Assert.True(clearIndex > finallyIndex, "The finally block must clear the open guard.");
         Assert.DoesNotContain("catch", body, StringComparison.Ordinal);

@@ -198,18 +198,18 @@ public sealed class TrayPopupDismissalSession
             return Hide();
         }
 
+        if (_phase is DismissalPhase.Modal or DismissalPhase.RestoreQueued)
+        {
+            return default;
+        }
+
         if (facts.ManualRead)
         {
             HoldForRead();
             return default;
         }
 
-        return _phase switch
-        {
-            DismissalPhase.Opening => default,
-            DismissalPhase.Normal or DismissalPhase.HeldInactiveForRead or DismissalPhase.RestoreQueued => Hide(),
-            _ => default,
-        };
+        return _phase == DismissalPhase.Opening ? default : Hide();
     }
 
     private PopupEffect OnGuardElapsed(PopupFacts facts, long ticket)

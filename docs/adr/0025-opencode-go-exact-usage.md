@@ -19,6 +19,7 @@ This ports Paseo's `readKey` and `readConsoleGo`.
 - After any failure, including a refused key, the read continues with `GET https://opencode.ai/inference/go/v1/usage`. That answer alone decides what an error of the key means.
 - Both requests follow the transport rules of ADR-0008: no redirects, cookies, or proxy, a 64 KiB response limit, and cancellation.
 - Add account names both addresses before the user consents.
+- An account added before this decision also uses both addresses, without a new consent. The host, the provider, and the purpose stay the same.
 
 Paseo sends the second request to `https://opencode.ai/zen/go/v1/usage`. BaboJUPulse keeps the address in the [OpenCode Go documentation](https://opencode.ai/docs/console/go/).
 

@@ -4,7 +4,7 @@ Authoritative for verification, static-analysis enforcement, suppression approva
 
 ## Required gates
 
-The required CI workflow is [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). It runs on `windows-latest` and is the required `build` check. A separate [documentation workflow](../../.github/workflows/docs.yml) runs lightweight documentation validation on every pull request and push to `main`; it is not a branch-protection required check by default.
+The required CI workflow is [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). Its `checks` and `test` jobs run on `windows-latest` at the same time, and its `build` job is the required check: it passes only when both succeeded. A separate [documentation workflow](../../.github/workflows/docs.yml) runs lightweight documentation validation on every pull request and push to `main`, and the [`pr-text` workflow](../../.github/workflows/pr-text.yml) checks the pull request title and body. Neither is a branch-protection required check; the merge procedure requires both. The decision and its accepted risks are in [ADR-0022](../adr/0022-parallel-ci-jobs-and-separate-text-check.md).
 
 | Gate | Enforces |
 | --- | --- |
@@ -147,7 +147,7 @@ These checks run as tests and as a dedicated `Category=RepositoryPolicy` CI step
 | Nested configuration | Nested `.editorconfig`, `.globalconfig`, `Directory.Build.props`, or `Directory.Build.targets` overrides |
 | Banned symbols | Every active entry is required; removing or commenting out any entry fails the policy test |
 | Coupling thresholds | `CA1506(Type) <= 40` and `CA1506(Method) <= 20` |
-| CI policy | Mandatory steps exist, are unconditional, are not `continue-on-error`, and do not contain `\|\| true`, `\|\| exit 0`, `set +e`, or `exit 0`; required commands and the policy step are present; no-test runs fail; checkout uses full history; PR edits rerun validation |
+| CI policy | Mandatory steps exist, are unconditional, are not `continue-on-error`, and do not contain `\|\| true`, `\|\| exit 0`, `set +e`, or `exit 0`; required commands and the policy step are present; no-test runs fail; checkout uses full history; `build` always runs and requires every other job; PR edits rerun `pr-text` and not `build` |
 | Documentation | Relative links and heading fragments resolve, Git-ignored and local absolute targets are rejected, table columns and fenced-code closure are checked, and public-content rules are applied |
 | Public content | Concrete local-only artifact references, local absolute paths, and obvious secrets are rejected; bare `.scratch/` convention mentions are allowed; failure output is limited to a rule identifier, safe file label, and line number |
 
@@ -183,7 +183,7 @@ The checker is a pattern-based pre-publication control, not a complete data-loss
 - A bare `.scratch/` convention mention is allowed because contributors need to document the local workspace. A reference to a particular artifact below it is rejected.
 - Failure output is deliberately redacted: rule identifier, safe file label, and line number only. The matching text is never printed, so a raw credential cannot leak while the checker reports it.
 - The local script is the practical pre-publication control for issue, PR, comment, and review text. Run it on the exact text before posting.
-- CI rechecks the PR title and body, PR commit messages, and all tracked text files. The `pull_request` trigger includes `edited`, so a title or body change is revalidated. Keep the workflow on `pull_request` with read-only permissions; do not switch to `pull_request_target` to inspect untrusted PR text.
+- CI rechecks the PR title and body, PR commit messages, and all tracked text files. The `pr-text` workflow includes the `edited` type, so a title or body change is revalidated without repeating the build. Keep the workflows on `pull_request` with read-only permissions; do not switch to `pull_request_target` to inspect untrusted PR text.
 - CI runs after the content is visible. It is post-publication detection, not prevention of initial disclosure. Editing or deleting content does not remove every copy or cache.
 
 ## Enforcement layers and trust boundary
@@ -192,8 +192,9 @@ The checker is a pattern-based pre-publication control, not a complete data-loss
 | --- | --- | --- |
 | Local `commit-msg` hook | Clones that configured `core.hooksPath` | Commit format, subject length, and public-content check |
 | Agent instructions | Agents working in the repository | Guidance and review expectations; not enforcement |
-| CI `build` | Every push to `main`, every PR (including title/body edits), manual runs | Restore audit, formatting, build, tests, policy tests, public-content checks |
+| CI `build` | Every push to `main`, every PR, manual runs | Restore audit, formatting, build, tests, policy tests, public-content checks |
 | CI `documentation` | Every push to `main`, every PR, manual runs | Documentation links, fragments, local-only targets, table shape, fence closure, and public-content checks |
+| CI `pr-text` | Every PR, including title/body edits | Public-content check of the title and body |
 | Branch protection | Server-side on `main` | PR required, `build` required, up-to-date branch, resolved conversations, no force push or deletion, admins included |
 | CodeQL / dependency review | CI checks | Advisory security and dependency signals; not required |
 | Secret scanning / push protection | Server-side | Known secret formats in commits and pushes |
@@ -214,12 +215,12 @@ A repository-controlled guard is **not tamper-proof**. An agent with permission 
 ## Known limitations
 
 - CI checks a PR after its title, body, and commits are visible. It cannot prevent initial disclosure in a PR. Issue and comment publication has no server-side pre-publication guard.
-- Adding `edited` to the PR trigger revalidates a changed title or body, but it does not validate the text before the edit becomes visible.
+- The `pr-text` workflow revalidates a changed title or body, but it does not validate the text before the edit becomes visible.
 - The public-content checker is pattern-based. It can miss unusual references and can reject benign text. Sanitized summaries are allowed. Because output is redacted, use the reported rule and line to locate a match locally.
 - The checker scans text. `--tracked` skips binary files, and `--files` fails closed when grep cannot report a line number. Review binary additions manually.
 - Secret scanning and push protection cover known secret formats, not local paths or private context.
 - CodeQL and dependency review are advisory; only `build` is required by branch protection.
-- The `documentation` workflow is not a branch-protection required check. The merge procedure requires its result, but a repository setting change would be needed to enforce it server-side.
+- The `documentation` and `pr-text` workflows are not branch-protection required checks. The merge procedure requires their results, but a repository setting change would be needed to enforce them server-side.
 - The documentation checker does not validate external link reachability, Mermaid rendering, or general Markdown formatting style. It validates repository structure and the checks listed above.
 - The checker resolves inline links and images. Reference-style link definitions are not currently resolved; prefer inline links or verify them manually.
 - The table, link, and anchor checks skip four-space-indented code blocks as a heuristic. A malformed table, broken link, or anchor nested four spaces under a list item may be skipped; verify that case manually.

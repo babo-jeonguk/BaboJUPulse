@@ -126,6 +126,16 @@ evaluate() {
         checks_output=""
     fi
 
+    # The checks belong to whatever head the PR had when they were read.
+    local head_after
+    head_after=$("$GH_BIN" pr view "$pr" --repo "$actual_repository" \
+        --json headRefOid --jq .headRefOid 2>/dev/null) \
+        || workflow_die "could not read the pull request head after its checks" 1
+    if [ "$head_after" != "$head_sha" ]; then
+        printf 'merge: condition=head_stable result=fail; the head moved while its checks were read\n' >&2
+        blocked=1
+    fi
+
     local check
     for check in "${require_checks[@]}"; do
         local matched=0

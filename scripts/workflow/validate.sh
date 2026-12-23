@@ -33,8 +33,8 @@
 # Validation fails with exit 3 if HEAD, the index, or the working tree changes
 # while checks run, because the result may no longer describe the inspected state.
 #
-# Exit codes: 0 passed, 1 failed or invalid state, 2 usage error, 3 concurrent
-# change.
+# Exit codes: 0 passed or planned, 1 failed or unreadable state, 2 usage error or
+# missing command, 3 concurrent change.
 set -euo pipefail
 
 WORKFLOW_NAME=validate
@@ -106,8 +106,9 @@ check_core_tests() {
     test_project BaboJUPulse.Core.Tests
 }
 
-# DocumentationValidationTests only wraps the shell checks behind the docs gate,
-# so the local test gates leave it to CI.
+# Two of the DocumentationValidationTests repeat the slow shell checks behind the
+# docs gate, and the third checks .gitignore. The local test gates leave all three
+# to CI.
 without_documentation_tests='FullyQualifiedName!~.DocumentationValidationTests.'
 
 check_architecture_tests() {
@@ -157,8 +158,12 @@ snapshot_id() {
     while IFS= read -r -d '' path; do
         printf '%s\0' "$path" >> "$records" || return 1
         if [ -L "$path" ]; then
+            printf 'link ' >> "$records" || return 1
             readlink -- "$path" >> "$records" || return 1
         else
+            if [ -x "$path" ]; then
+                printf 'executable ' >> "$records" || return 1
+            fi
             "$GIT_BIN" hash-object --no-filters -- "$path" >> "$records" || return 1
         fi
     done < "$untracked"
@@ -187,16 +192,16 @@ capture_state() {
     printf 'validate: mode=%s\n' "$MODE"
 }
 
-state_unchanged() {
+report_concurrent_change() {
+    printf 'validate: concurrent change detected; repeat validation on the current state\n' >&2
+    exit 3
+}
+
+require_unchanged_state() {
     local snapshot
-    if ! snapshot=$(snapshot_id 2>/dev/null); then
-        printf 'validate: could not read the working tree content after the checks\n' >&2
-        return 1
-    fi
-    if [ "$snapshot" != "$STATE_SNAPSHOT" ]; then
-        printf 'validate: concurrent change detected; repeat validation on the current state\n' >&2
-        return 1
-    fi
+    snapshot=$(snapshot_id 2>/dev/null) \
+        || workflow_die "could not read the working tree content after the checks" 1
+    [ "$snapshot" = "$STATE_SNAPSHOT" ] || report_concurrent_change
 }
 
 list_contains() {
@@ -252,7 +257,7 @@ run_checks() {
         esac
     done
 
-    state_unchanged || exit 3
+    require_unchanged_state
     if [ "$failed" -eq 1 ]; then
         printf 'validate: result=fail\n' >&2
         exit 1
@@ -374,15 +379,15 @@ select_configuration() {
 # every local gate instead of being ignored.
 select_for_path() {
     case "$1" in
-        *.md|LICENSE|.github/ISSUE_TEMPLATE/*.yml)
+        *.md|*.markdown|LICENSE|.github/ISSUE_TEMPLATE/*.yml|.github/ISSUE_TEMPLATE/*.yaml)
             add_selected docs
             ;;
         .gitignore)
             add_selected docs
             select_configuration
             ;;
-        .github/workflows/*.yml|.github/dependabot.yml|\
-        *.csproj|*.props|*.targets|*.slnx|\
+        .github/workflows/*.yml|.github/workflows/*.yaml|.github/dependabot.yml|\
+        *.csproj|*.props|*.targets|*.slnx|*.sln|packages.lock.json|*/packages.lock.json|\
         .editorconfig|*/.editorconfig|.globalconfig|*/.globalconfig|\
         global.json|NuGet.config|.config/dotnet-tools.json|\
         BannedSymbols.txt|CodeMetricsConfig.txt)
@@ -411,6 +416,18 @@ merge_base_with_head() {
         || workflow_die "no merge base between HEAD and $2; fetch the missing history" 1
 }
 
+# Print the recorded commit, or nothing when there is no record. A symbolic record
+# could point at a shared branch, so it is refused.
+read_verified_commit() {
+    local record
+    record=$("$GIT_BIN" for-each-ref --format='%(objectname)%(symref)' "$VERIFIED_REF" 2>/dev/null) \
+        || return 1
+    case "$record" in
+        *[!0-9a-f]*) return 1 ;;
+        *) printf '%s' "$record" ;;
+    esac
+}
+
 choose_base() {
     local origin_main
     local code
@@ -426,8 +443,7 @@ choose_base() {
         return 0
     fi
 
-    verified_sha=$("$GIT_BIN" for-each-ref --format='%(objectname)' "$VERIFIED_REF") \
-        || workflow_die "could not read the verified commit" 1
+    verified_sha=$(read_verified_commit) || workflow_die "could not read the verified commit" 1
     base_source=merge-base
     if [ -n "$verified_sha" ]; then
         code=0
@@ -489,6 +505,7 @@ plan_changed() {
     printf 'validate: base_sha=%s\n' "$base_sha"
     printf 'validate: base_source=%s\n' "$base_source"
     printf 'validate: selected=%s\n' "${ordered_checks[*]}"
+    printf 'validate: deferred_to_ci=%s\n' "$deferred_checks"
 }
 
 record_verified() {
@@ -504,10 +521,21 @@ record_verified() {
         printf 'validate: record=held reason=%s\n' "$reason"
         return 0
     fi
-    # The old value makes the update fail when another run moved the record.
-    if ! "$GIT_BIN" update-ref "$VERIFIED_REF" "$STATE_HEAD" "$verified_sha" 2>/dev/null; then
-        printf 'validate: concurrent change detected; the verified commit moved during the run\n' >&2
-        exit 3
+    # One transaction: it fails when HEAD or the record moved since the plan.
+    local change="create $VERIFIED_REF $STATE_HEAD"
+    if [ -n "$verified_sha" ]; then
+        change="update $VERIFIED_REF $STATE_HEAD $verified_sha"
+    fi
+    if ! printf '%s\n' "verify HEAD $STATE_HEAD" "option no-deref" "$change" \
+        | "$GIT_BIN" update-ref --stdin 2>/dev/null; then
+        local head
+        local record
+        head=$("$GIT_BIN" rev-parse HEAD 2>/dev/null) || workflow_die "could not read HEAD" 1
+        record=$(read_verified_commit) || workflow_die "could not read the verified commit" 1
+        if [ "$head" != "$STATE_HEAD" ] || [ "$record" != "$verified_sha" ]; then
+            report_concurrent_change
+        fi
+        workflow_die "could not write the verified commit" 1
     fi
     printf 'validate: record=advanced\n'
 }
@@ -602,7 +630,6 @@ main() {
                 run_checks "${ordered_checks[@]}"
             fi
             record_verified
-            printf 'validate: deferred_to_ci=%s\n' "$deferred_checks"
             if [ "$dry_run" = yes ]; then
                 printf 'validate: result=plan\n'
             else

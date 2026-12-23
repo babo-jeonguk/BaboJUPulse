@@ -212,6 +212,9 @@ case "$*" in
     "pr view"*"json state"*)
         printf '%s\n' "${STUB_PR_STATE:-MERGED}"
         ;;
+    "pr view"*"--json headRefOid --jq"*)
+        printf '%s\n' "${STUB_PR_HEAD_AFTER:-$(cut -d $'\x1f' -f 5 <<< "$STUB_PR_RECORD")}"
+        ;;
     "pr view"*)
         printf '%s\n' "$STUB_PR_RECORD"
         ;;
@@ -302,6 +305,12 @@ if [ -n "${STUB_GIT_FAIL_STATUS:-}" ] && [[ " $* " == *" status "* ]]; then
             exit 1
         fi
     fi
+fi
+if [ "${STUB_GIT_COMMIT_ON_RECORD:-0}" = "1" ] && [[ " $* " == *" update-ref --stdin "* ]]; then
+    "$real_git" commit -q --allow-empty -m "chore: concurrent"
+fi
+if [ "${STUB_GIT_FAIL_RECORD:-0}" = "1" ] && [[ " $* " == *" update-ref --stdin "* ]]; then
+    exit 128
 fi
 if [ -n "${STUB_RACE_ORIGIN:-}" ] && [[ " $* " == *"--force-with-lease"* && " $* " == *"--delete"* ]]; then
     "$real_git" -C "$STUB_RACE_ORIGIN" update-ref "$STUB_RACE_REF" "$STUB_RACE_SHA"
@@ -616,6 +625,9 @@ fi
 if [ -n "${STUB_DOTNET_COMMIT_ON:-}" ] && [ "$command" = "$STUB_DOTNET_COMMIT_ON" ]; then
     "${REAL_GIT:?}" -C "${STUB_DOTNET_REPO:?}" commit -q --allow-empty -m "chore: concurrent"
 fi
+if [ -n "${STUB_DOTNET_CHMOD_ON:-}" ] && [ "$command" = "$STUB_DOTNET_CHMOD_ON" ]; then
+    chmod +x "${STUB_DOTNET_CHMOD_PATH:?}"
+fi
 if [ -n "${STUB_DOTNET_REF_ON:-}" ] && [ "$command" = "$STUB_DOTNET_REF_ON" ]; then
     "${REAL_GIT:?}" -C "${STUB_DOTNET_REPO:?}" update-ref "${STUB_DOTNET_REF:?}" "${STUB_DOTNET_REF_SHA:?}"
 fi
@@ -637,10 +649,13 @@ verified_ref=refs/worktree/babojupulse/verified
 mkdir -p "$changed_fixture/scripts/workflow" "$changed_fixture/docs"
 git init -q "$changed_fixture"
 configure_repo "$changed_fixture"
+shell_log="$fixture/shell.log"
+export STUB_SHELL_LOG="$shell_log"
 for script in test-check-documentation.sh check-documentation.sh \
     test-public-content.sh check-public-content.sh \
     check-workflow-shell.sh test-workflow.sh; do
-    write_passing_script "$changed_fixture/scripts/$script"
+    printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${0##*/}" >> "$STUB_SHELL_LOG"\n' \
+        > "$changed_fixture/scripts/$script"
 done
 printf 'rules\n' > "$changed_fixture/scripts/workflow/validate.sh"
 printf 'class App { }\n' > "$changed_fixture/App.cs"
@@ -652,6 +667,7 @@ main_sha=$(git -C "$changed_fixture" rev-parse HEAD)
 
 changed() {
     : > "$dotnet_log"
+    : > "$shell_log"
     run_at "$changed_fixture" "$validate" changed "$@"
 }
 
@@ -674,6 +690,25 @@ assert_verified() {
     local actual
     actual=$(verified_commit "$1")
     assert_equals "$2" "$actual" "$3"
+}
+
+assert_nothing_started() {
+    if [ -s "$dotnet_log" ] || [ -s "$shell_log" ]; then
+        fail "$1: a gate started"
+    else
+        ok
+    fi
+}
+
+# assert_test_command <project> <filter arguments> <label>
+assert_test_command() {
+    local command="test tests/$1/$1.csproj -c Release --no-build --no-restore"
+    command+="$2 -- RunConfiguration.TreatNoTestsAsError=true"
+    if grep -Fxq -- "$command" "$dotnet_log"; then
+        ok
+    else
+        fail "$3: missing '$command'"
+    fi
 }
 
 assert_dotnet_commands() {
@@ -726,6 +761,7 @@ assert_plan() {
     assert_output_value selected "$2" "$1 selected"
     assert_output_value deferred_to_ci "$3" "$1 deferred"
     assert_output_value result "plan" "$1 result"
+    assert_nothing_started "$1"
 }
 
 # assert_path_plan <new path> <selected> <deferred>
@@ -749,17 +785,17 @@ for path in src/New.cs src/View.xaml src/app.manifest tests/Native/NewTests.cs \
     assert_path_plan "$path" "$application" "$application_deferred"
 done
 for path in global.json src/App.csproj src/.editorconfig .github/workflows/new.yml \
-    .github/dependabot.yml; do
+    .github/workflows/new.yaml .github/dependabot.yml App.sln src/packages.lock.json; do
     assert_path_plan "$path" "$configuration" "$configuration_deferred"
 done
 for path in "docs/new guide.md" tests/README.md LICENSE .github/ISSUE_TEMPLATE/new.yml \
-    scripts/new.md; do
+    scripts/new.md docs/new.markdown; do
     assert_path_plan "$path" "docs public-content" "$dotnet_gates workflow $ci_only"
 done
 assert_path_plan scripts/workflow/new.sh "public-content workflow" "$dotnet_gates docs $ci_only"
 assert_path_plan .gitignore "restore format build repository-policy docs public-content" \
     "core-tests architecture-tests workflow $ci_only"
-for path in unknown.bin scripts/setup-dev.sh .githooks/new .gitattributes; do
+for path in unknown.bin .github/new.yml scripts/setup-dev.sh .githooks/new .gitattributes; do
     assert_path_plan "$path" "$everything" "$ci_only"
 done
 
@@ -815,17 +851,15 @@ assert_contains "validate: base_source=merge-base" "validate changed first pass"
 assert_contains "validate: record=advanced" "validate changed first pass"
 assert_contains "validate: result=pass" "validate changed first pass"
 assert_not_contains "check=native-tests" "validate changed first pass"
+shell_gates=$(tr '\n' ' ' < "$shell_log")
+assert_equals "test-public-content.sh check-public-content.sh " "$shell_gates" \
+    "validate changed first pass shell gates"
 assert_dotnet_commands "restore format build test test" \
     "validate changed runs each gate once"
-architecture_command="test tests/BaboJUPulse.ArchitectureTests/BaboJUPulse.ArchitectureTests.csproj"
-architecture_command+=" -c Release --no-build --no-restore"
-architecture_command+=" --filter FullyQualifiedName!~.DocumentationValidationTests."
-architecture_command+=" -- RunConfiguration.TreatNoTestsAsError=true"
-if grep -Fxq -- "$architecture_command" "$dotnet_log"; then
-    ok
-else
-    fail "validate changed architecture test command"
-fi
+assert_test_command BaboJUPulse.Core.Tests "" "validate changed Core tests"
+assert_test_command BaboJUPulse.ArchitectureTests \
+    " --filter FullyQualifiedName!~.DocumentationValidationTests." \
+    "validate changed Architecture tests"
 first_verified=$(git -C "$changed_fixture" rev-parse HEAD)
 assert_verified "$changed_fixture" "$first_verified" \
     "validate changed records HEAD"
@@ -838,9 +872,9 @@ assert_plan "validate changed since the record" "docs public-content" \
 assert_contains "validate: base_sha=$first_verified" "validate changed since the record"
 assert_contains "validate: base_source=verified" "validate changed since the record"
 assert_contains "validate: record=held reason=dry-run" "validate changed since the record"
-assert_dotnet_commands "" "validate changed dry run starts nothing"
 
-changed --base origin/main
+side_sha=$(git -C "$changed_fixture" commit-tree -p "$main_sha" -m "chore: side" "$main_sha^{tree}")
+changed --base "$side_sha"
 assert_exit 0 "validate changed explicit base"
 assert_contains "validate: base_sha=$main_sha" "validate changed explicit base"
 assert_contains "validate: record=held reason=explicit-base" "validate changed explicit base"
@@ -909,6 +943,10 @@ for gate in core-tests architecture-tests; do
         "validate changed failed build"
 done
 assert_contains "validate: check=public-content result=pass" "validate changed failed build"
+assert_output_value deferred_to_ci "$application_deferred" "validate changed failed build deferred"
+for gate in $application_deferred; do
+    assert_not_contains "validate: check=$gate " "validate changed failed build deferred"
+done
 assert_dotnet_commands "restore format build" \
     "validate changed failed build stops the tests"
 
@@ -951,6 +989,12 @@ assert_concurrent_change "validate changed staged file"
 restore_fixture "$app_head"
 
 printf 'before\n' > "$changed_fixture/untracked.txt"
+export STUB_DOTNET_CHMOD_ON=build
+export STUB_DOTNET_CHMOD_PATH="$changed_fixture/untracked.txt"
+changed
+unset STUB_DOTNET_CHMOD_ON STUB_DOTNET_CHMOD_PATH
+assert_concurrent_change "validate changed untracked file mode"
+
 export STUB_DOTNET_DIRTY_ON=build
 export STUB_DOTNET_DIRTY_PATH="$changed_fixture/untracked.txt"
 changed
@@ -973,6 +1017,38 @@ assert_exit 3 "validate changed competing record"
 assert_not_contains "validate: result=pass" "validate changed competing record"
 assert_verified "$changed_fixture" "$main_sha" \
     "validate changed keeps the competing record"
+forget_verified_commit
+
+export STUB_GIT_COMMIT_ON_RECORD=1
+changed
+unset STUB_GIT_COMMIT_ON_RECORD
+assert_concurrent_change "validate changed HEAD moved while recording"
+restore_fixture "$app_head"
+
+export STUB_GIT_FAIL_RECORD=1
+changed
+unset STUB_GIT_FAIL_RECORD
+assert_exit 1 "validate changed unwritable record"
+assert_contains "could not write the verified commit" "validate changed unwritable record"
+assert_not_contains "validate: result=pass" "validate changed unwritable record"
+
+git -C "$changed_fixture" update-ref refs/heads/shared "$main_sha"
+git -C "$changed_fixture" symbolic-ref "$verified_ref" refs/heads/shared
+changed
+assert_exit 1 "validate changed symbolic record"
+assert_contains "could not read the verified commit" "validate changed symbolic record"
+shared_sha=$(git -C "$changed_fixture" rev-parse refs/heads/shared)
+assert_equals "$main_sha" "$shared_sha" "validate changed symbolic record target"
+git -C "$changed_fixture" symbolic-ref --delete "$verified_ref"
+
+restore_fixture "$main_sha"
+commit_file global.json '{}'
+changed
+assert_exit 0 "validate changed configuration"
+assert_check_order "$configuration " "validate changed configuration"
+assert_test_command BaboJUPulse.ArchitectureTests \
+    " --filter Category=RepositoryPolicy&FullyQualifiedName!~.DocumentationValidationTests." \
+    "validate changed configuration"
 
 # --- Targeted and full validation --------------------------------------------
 
@@ -1064,6 +1140,14 @@ assert_not_contains "merge: result=ready" "merge inspect mismatch"
 run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
     --pr 7 --verified-sha
 assert_exit 2 "merge inspect missing value"
+
+export STUB_PR_HEAD_AFTER="$merge_other"
+run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
+    --pr 7 --verified-sha "$merge_head"
+unset STUB_PR_HEAD_AFTER
+assert_exit 1 "merge inspect head moved during checks"
+assert_contains "merge: condition=head_stable result=fail" "merge inspect head moved during checks"
+assert_not_contains "merge: result=ready" "merge inspect head moved during checks"
 
 export STUB_CHECKS=$'build\x1fPENDING\x1fpending\ndocumentation\x1fSUCCESS\x1fpass\n'
 export STUB_CHECKS_EXIT=8

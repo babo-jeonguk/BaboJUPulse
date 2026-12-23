@@ -15,7 +15,7 @@ This directory holds operating procedures that agents load on demand. [AGENTS.md
 | [Code review](code-review.md) | Independent review scope, finding format, and approval SHA | Remediation procedure, coding rules, output template details |
 | [Review report template](templates/review-report.md) | Review output format and stable finding identifiers | Review criteria, approval policy |
 | [Review remediation](review-remediation.md) | Finding disposition, correction, and re-review | Review criteria, escalation limits, gate policy |
-| [Pull request](pull-request.md) | PR template use, Summary and Merge Danger, evidence, publication checks, and CI verification | Merge procedure, publication policy details |
+| [Pull request](pull-request.md) | Draft PR before the review, PR template use, Summary and Merge Danger, evidence, publication checks, and CI verification | Merge procedure, publication policy details |
 | [PR merge](pr-merge.md) | Merge preconditions, documentation freshness, post-merge verification, and workspace cleanup | Branch protection settings, PR preparation |
 
 ## Policy and reference

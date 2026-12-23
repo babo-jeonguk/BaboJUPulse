@@ -29,23 +29,19 @@ Closes #
 - **Blocking findings:** None / list each finding ID and its resolution
 - **Non-blocking findings:** None / list each finding ID and its disposition
 - **Documentation-only delta after approval:** None / `<approved SHA>..<final SHA>` and changed files
-- **Documentation validation:** `bash scripts/check-documentation.sh` / CI run / not applicable
+- **Documentation validation:** CI `documentation` run on the final head / not applicable
 - **Reason independent re-review was not required:** None / explain why the complete delta contains no production code, executable configuration, dependency, test, quality-gate, or substantive policy change
 
 ## Validation
 
-<!-- Use actual commands or CI runs. State "not applicable" or "unverified" explicitly. -->
+<!-- Use actual commands or CI runs. In a draft, write "Pending" for CI that has not finished. State "not applicable" or "unverified" explicitly. -->
 
 | Check | Command or CI run | Result |
 | --- | --- | --- |
-| Restore | `dotnet restore BaboJUPulse.slnx` |  |
-| Format | `dotnet format BaboJUPulse.slnx --verify-no-changes --no-restore` |  |
-| Build | `dotnet build BaboJUPulse.slnx -c Release --no-restore -warnaserror` |  |
-| Tests | `dotnet test BaboJUPulse.slnx -c Release --no-build` |  |
-| Repository policy | `dotnet test ... --filter "Category=RepositoryPolicy"` |  |
-| Documentation | `bash scripts/test-check-documentation.sh` and `bash scripts/check-documentation.sh` |  |
-| Public content | `bash scripts/test-public-content.sh` and `bash scripts/check-public-content.sh --tracked` |  |
-| Workflow scripts | `bash scripts/check-workflow-shell.sh` and `bash scripts/test-workflow.sh` |  |
+| Local validation | `scripts/workflow/validate.sh changed` on `<SHA>` |  |
+| Gates left to CI | <the `deferred_to_ci` list> |  |
+| CI `build` on the final head | <run link> | Pending / Passed / Failed |
+| CI `documentation` on the final head | <run link> | Pending / Passed / Failed |
 
 - **Not applicable:**
 - **Unverified:** Include Windows runtime behavior that was not exercised.
@@ -76,8 +72,8 @@ Closes #
 - [ ] Every acceptance criterion is addressed or explicitly marked not applicable or unverified.
 - [ ] The reviewed implementation commit and final PR head are recorded accurately.
 - [ ] Any documentation-only delta was verified from the complete approved-to-final diff and contains no production code, executable configuration, dependency, test, quality-gate, or substantive policy change.
-- [ ] Validation results above are actual results for the final head.
-- [ ] Documentation validation passed for the final head when documentation changed.
+- [ ] Validation results above are actual results for the final head, and no gate left to CI is reported as passed locally.
+- [ ] `build` and `documentation` passed on the final head.
 - [ ] The documentation freshness review is recorded (inspected, updated, unchanged, remaining concerns).
 - [ ] The Merge Danger assessment is proportionate and records any required maintainer decision.
 - [ ] Behavior changes have tests; a bug fix has a regression test.

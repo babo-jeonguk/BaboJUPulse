@@ -25,58 +25,48 @@ The exact quality-gate commands are in [Development](../development.md#quality-g
 
 [`scripts/workflow/`](../../scripts/workflow/) is the deterministic entry point for workspace preparation, validation, merge inspection and execution, and cleanup. It sequences the existing gates; it does not replace or weaken them.
 
-- `validate.sh slice --csharp|--config|--workflow|--docs` validates a completed slice from a staged snapshot. Profiles may be combined for a mixed change; public content is always included.
-- `validate.sh checkpoint --head <sha> --tree <tree>` verifies that the committed checkpoint matches the validated snapshot, descends from the validated starting HEAD, and has a clean worktree.
-- `validate.sh full` runs restore, format, build, tests, repository-policy tests, documentation, public content, ShellCheck, and workflow-script tests from a clean committed worktree.
+- `validate.sh changed` runs the local gates that the changed paths need and names the gates left to CI. It is the only local gate a push requires; see [Local validation before a push](#local-validation-before-a-push).
 - `validate.sh targeted` runs only the named checks for iteration. `--workflow` runs ShellCheck and the workflow-script tests.
 - `validate.sh docs` runs documentation and public-content checks only.
+- `validate.sh full` runs every gate that has a local command from a clean committed worktree. It is optional.
 - `validate.sh range` verifies and prints a review range.
 - `merge.sh` separates read-only inspection from execution and requires the explicit verified SHA. It does not decide whether a review finding is acceptable.
 - `cleanup.sh` is idempotent and retains anything it cannot remove safely. Failed Git state queries and fork or unverified head repositories retain local resources.
 
 `scripts/check-workflow-shell.sh` runs ShellCheck over `scripts/workflow/*.sh` and `scripts/test-workflow.sh` with source following and the optional `check-extra-masked-returns` check for masked exit statuses (SC2312). SC2310 was evaluated and is intentionally not enabled because the workflow helpers are invoked in conditions and return explicit statuses. `scripts/test-workflow.sh` supplies synthetic Git repositories and stubbed GitHub/Paseo commands. Both run locally and in the documentation workflow. A change to a workflow script needs its test coverage and review; do not treat the script's convenience as a reason to skip the underlying gate. Missing `jq` or ShellCheck is an explicit dependency failure, not a skipped check.
 
-A validation result applies only to the snapshot it names. `validate.sh` exits with status 3 when the inspected HEAD, index tree, or working tree changes during the run, because the evidence may no longer describe the inspected state. A merge script result is mechanical evidence, not an architecture approval or a substitute for authorized engineering judgment.
+A validation result applies only to the commit and content it inspected. `validate.sh` exits with status 3 when HEAD, the branch, the index, or the content of a changed or non-ignored untracked file differs after the run, because the evidence may no longer describe the inspected state. The comparison cannot see an edit that was made and reverted during the run, so do not edit the worktree while validation is running. A merge script result is mechanical evidence, not an architecture approval or a substitute for authorized engineering judgment.
 
-## Slice completion validation
+## Local validation before a push
 
-A slice is complete only when its verified changes are committed on the issue branch and the resulting clean checkpoint SHA is confirmed. `validate.sh slice` is the completion gate; `validate.sh targeted` is iteration help and is not completion evidence. Independent review still happens after all slices and full validation.
+Local validation covers what a change touches. CI on the final head runs every gate and is the merge evidence; a local pass never replaces it. The decision and its accepted risks are in [ADR-0019](../adr/0019-change-scoped-local-validation.md).
 
-Select every profile that describes the change. The profiles are deliberately coarse and do not implement a change-impact engine. `validate.sh slice` rejects an omitted profile when the staged paths are an obvious C# (`.cs`), workflow shell, documentation (`.md`), or build/configuration file type. That guard does not identify every affected behavior; the implementation agent remains responsible for adding an affected check when the profile is insufficient.
+- **While working:** run the focused tests for the behavior being changed.
+- **Before every push:** commit, then pass `scripts/workflow/validate.sh changed` without options from the clean worktree.
+- **After the push:** CI and the independent review run at the same time. Merge only when both `build` and `documentation` pass on the exact final head and the review approves it.
 
-| Change type | Profile | Required checks |
+`validate.sh changed` selects the gates from the changed paths. A mixed change runs the union, and each gate runs once.
+
+| Changed paths | Local gates | Left to CI |
 | --- | --- | --- |
-| C# production or test code | `--csharp` | format, build, tests, public content |
-| Dependency, build, or configuration | `--config` | restore, format, build, tests, repository policy, public content |
-| Workflow shell | `--workflow` | ShellCheck, workflow-script tests, public content |
-| Documentation | `--docs` | documentation checks, public content |
-| Mixed | union of the applicable profiles | union, plus public content |
+| C#, XAML, and other application sources | restore, format, build, Core tests, Architecture tests without `DocumentationValidationTests` | Antigravity native tests, `DocumentationValidationTests`, helper publishing |
+| Build, analyzer, dependency, or CI configuration | restore, format, build, repository-policy tests without `DocumentationValidationTests` | Core tests, the other Architecture tests, and the gates above |
+| Documentation, issue forms, and the documentation or public-content scripts | documentation checks | every .NET gate |
+| Workflow scripts and their tests | ShellCheck, workflow-script tests | every .NET gate |
+| Any path that no rule recognizes | all of the local gates above | Antigravity native tests, `DocumentationValidationTests`, helper publishing |
 
-At least one profile is required; an empty selection or unknown flag is a usage error. Repeated profiles are deduplicated. Checks run in a fixed order: restore, format, build, test, policy, docs, public content, workflow.
+Public-content checks always run, because a push publishes the content. The exact path patterns live in `select_for_path` in [`validate.sh`](../../scripts/workflow/validate.sh). The selection follows path patterns, not dependencies, so a change can still break a gate that was left to CI. Add an affected check when you know of one.
 
-Tests and policy checks require a successful fresh build in the same validation run, and format or build requires restore. A failed or unavailable prerequisite marks its dependent checks skipped and fails the run; a stale test binary is never used. This applies to slice, targeted, and full modes.
+The output names the comparison commit, the selected gates, and the gates left to CI as `deferred_to_ci`. A deferred gate has not run; do not report it as passed.
 
-Slice evidence is bound to the exact staged source snapshot:
+A passing run on a clean worktree records HEAD as the verified commit of that worktree, in `refs/worktree/babojupulse/verified`. The next run compares with that commit when it is an ancestor of HEAD, and otherwise with the merge base of HEAD and `origin/main`. It also returns to the merge base when `validate.sh` changed since the record, because the earlier run used other selection rules. The record stays where it was after a failure, a concurrent change, a dirty run, `--dry-run`, or `--base`.
 
-1. Stage only the intended slice. Do not stage unrelated content.
-2. Run `scripts/workflow/validate.sh slice <profiles>`. The command requires the worktree to match the index and no non-ignored untracked files, and records the starting HEAD and index tree.
-3. It rechecks HEAD, the index tree, unstaged changes, and non-ignored untracked files after the checks. A query failure or any change exits with status 3 and is not a valid completion result. Ignored generated build output stays outside the checkpoint.
-4. If a required check fails, fix the cause and rerun. Do not suppress the diagnostic or narrow the gate independently.
-5. Commit the verified snapshot, then confirm the checkpoint:
+- `--dry-run` prints the plan and starts no gate.
+- `--base <ref>` compares with the merge base of HEAD and that ref instead. Use it to look at a wider or narrower range; it is not evidence for a push.
 
-   ```bash
-   git commit
-   scripts/workflow/validate.sh checkpoint \
-     --head <validated-head> \
-     --tree <validated-tree>
-   ```
+Test gates require a successful fresh build in the same run, and format and build require restore. A failed or unavailable prerequisite marks its dependent gates skipped and fails the run; a stale test binary is never used. This applies to every mode.
 
-`checkpoint` requires a clean worktree, the current HEAD to be the checkpoint commit, the commit tree to equal the validated tree, and the validated starting HEAD to be an ancestor of the checkpoint. A tree, lineage, or state mismatch requires revalidation before the next slice.
-
-The pre/post comparisons detect edits made during the run; they cannot prove that nothing was edited and then reverted. Do not edit the worktree while validation is running.
-
-Full validation is separate. `validate.sh full` must start and end with a clean, committed worktree and the same HEAD, and it runs every existing gate in that one run. A pre-commit slice result is not full validation of the final commit. Repeat full validation whenever the final implementation commit changes, as required by review and merge policy.
-
+If a gate fails, fix the cause and rerun. Do not suppress the diagnostic or narrow the gate independently.
 
 ## Enforcement coverage
 

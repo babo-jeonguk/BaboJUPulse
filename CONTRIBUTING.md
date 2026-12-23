@@ -65,23 +65,13 @@ Read [CODING_STANDARDS.md](CODING_STANDARDS.md) before changing code. In particu
 
 ## Run validation
 
-Run the checks in [docs/development.md](docs/development.md#quality-gates) before opening a pull request. The standard set is:
+Commit your change, then run one command before you push:
 
 ```bash
-dotnet restore BaboJUPulse.slnx
-dotnet format BaboJUPulse.slnx --verify-no-changes --no-restore
-dotnet build BaboJUPulse.slnx -c Release --no-restore -warnaserror
-dotnet test BaboJUPulse.slnx -c Release --no-build
-bash scripts/test-public-content.sh
-bash scripts/check-public-content.sh --tracked
+scripts/workflow/validate.sh changed
 ```
 
-If you changed documentation, also run:
-
-```bash
-bash scripts/test-check-documentation.sh
-bash scripts/check-documentation.sh
-```
+It needs Bash (Git Bash or WSL on Windows). It runs the checks that your changed files need and lists the ones it leaves to CI. CI runs every check on the pull request, and those results decide the merge. The individual commands are in [docs/development.md](docs/development.md#quality-gates).
 
 A successful build is not proof of Windows runtime behavior. State what you actually verified and what you could not verify.
 
@@ -100,14 +90,16 @@ cp .github/PULL_REQUEST_TEMPLATE.md "<body-file>"
 # Edit the body file on your machine.
 { printf '%s\n\n' "<type>: <subject>"; cat "<body-file>"; } \
   | bash scripts/check-public-content.sh
-gh pr create --title "<type>: <subject>" --body-file "<body-file>" --base main
+gh pr create --draft --title "<type>: <subject>" --body-file "<body-file>" --base main
 ```
+
+Open the pull request as a draft so that CI starts, and mark it ready when you have finished your changes. Review can start while CI is running.
 
 Interactive `gh pr create --template .github/PULL_REQUEST_TEMPLATE.md` is acceptable only if you save the completed body and run the checker before submitting. `gh pr create --body` overrides `--template`, and API-based creation does not populate repository templates. Fill in the actual evidence; do not leave placeholder claims. Use "not applicable" or "unverified" when a check does not apply or did not run.
 
 Use a Summary that shows the shape of the change with the smallest clear representation, then keep the detailed evidence in the other sections. The Merge Danger section classifies the change as a two-way or one-way door and records blast radius, failure scenarios, mitigation, and rollback. For a one-way door, explain why a Git revert is insufficient and ask the maintainer before merging.
 
-The required CI check is `build` on `windows-latest`. A separate `documentation` workflow validates documentation and runs on every pull request. CodeQL and dependency review are advisory unless the maintainer says otherwise. A later documentation-only commit does not skip the required build or documentation checks.
+The required CI check is `build` on `windows-latest`. A separate `documentation` workflow validates documentation and runs on every pull request; both must pass before a merge. CodeQL and dependency review are advisory unless the maintainer says otherwise. A later documentation-only commit does not skip the required build or documentation checks.
 
 ## Review and remediation
 

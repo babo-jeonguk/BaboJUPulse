@@ -16,10 +16,9 @@ internal static class OpenCodeGoHttpTestSupport
                 : JsonResponse(OpenCodeGoTestSupport.ValidUsageJson)));
 
     internal static HttpMessageHandler CreateCountingHandler(int[] calls) =>
-        new DelegatingHttpHandler((request, _) =>
+        new DelegatingHttpHandler((_, _) =>
         {
-            // A read is one usage request; its Console attempt has no Go status here.
-            calls[0] += request.RequestUri == Core.Quotas.OpenCodeGo.OpenCodeGoProviderOptions.UsageEndpoint ? 1 : 0;
+            calls[0]++;
             return Task.FromResult(JsonResponse(OpenCodeGoTestSupport.ValidUsageJson));
         });
 
@@ -73,7 +72,7 @@ internal sealed class DelegatingHttpHandler : HttpMessageHandler
     /// <summary>One line per request, such as <c>GET https://example.invalid/</c>.</summary>
     internal string Requests { get; private set; } = string.Empty;
 
-    internal AuthenticationHeaderValue? LastAuthorization { get; private set; }
+    internal List<string> Authorizations { get; } = [];
 
     protected override Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
@@ -81,7 +80,7 @@ internal sealed class DelegatingHttpHandler : HttpMessageHandler
     {
         _ = Interlocked.Increment(ref _calls);
         Requests += $"{request.Method} {request.RequestUri}\n";
-        LastAuthorization = request.Headers.Authorization;
+        Authorizations.Add($"{request.Headers.Authorization}");
         return _handler(request, cancellationToken);
     }
 }

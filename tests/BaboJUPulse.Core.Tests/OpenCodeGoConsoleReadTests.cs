@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
@@ -44,6 +45,7 @@ public sealed class OpenCodeGoConsoleReadTests
     [InlineData("""{"limitMicroCents":"10","usedMicroCents":"-1","resetsAt":"2026-11-23T00:00:00.000Z"}""")]
     [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1"}""")]
     [InlineData("""{"limitMicroCents":"many","usedMicroCents":"1","resetsAt":"2026-11-23T00:00:00.000Z"}""")]
+    [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1","resetsAt":"2026-11-23"}""")]
     [InlineData("null")]
     public async Task UnreadableConsoleMeterIsLeftOut(string week)
     {
@@ -60,6 +62,7 @@ public sealed class OpenCodeGoConsoleReadTests
     [InlineData(HttpStatusCode.InternalServerError, "{}")]
     [InlineData(HttpStatusCode.OK, "not json")]
     [InlineData(HttpStatusCode.OK, """{"product":"zen","access":{"meters":{}}}""")]
+    [InlineData(HttpStatusCode.OK, """{"product":"\ud800","access":{"meters":{}}}""")]
     [InlineData(HttpStatusCode.OK, """{"product":"go","access":null}""")]
     [InlineData(HttpStatusCode.OK, """{"product":"go","access":{"meters":{}}}""")]
     public async Task AnyConsoleFailureFallsThroughToTheUsageEndpoint(HttpStatusCode code, string status)
@@ -89,6 +92,7 @@ public sealed class OpenCodeGoConsoleReadTests
     [Fact]
     public async Task SilentConsoleFallsThroughToTheUsageEndpointAfterItsLimit()
     {
+        var started = Stopwatch.StartNew();
         using var handler = new DelegatingHttpHandler(async (request, cancellationToken) =>
         {
             if (request.RequestUri == OpenCodeGoProviderOptions.ConsoleStatusEndpoint)
@@ -101,9 +105,11 @@ public sealed class OpenCodeGoConsoleReadTests
 
         var result = await OpenCodeGoTestSupport.ReadAsync(
             OpenCodeGoTestSupport.Key("oc_sk_console_silent"),
-            handler);
+            handler,
+            new OpenCodeGoProviderOptions());
 
         Assert.True(result.IsSuccess);
+        Assert.InRange(started.Elapsed.TotalSeconds, 0d, 20d);
         Assert.Equal(2, handler.Calls);
     }
 

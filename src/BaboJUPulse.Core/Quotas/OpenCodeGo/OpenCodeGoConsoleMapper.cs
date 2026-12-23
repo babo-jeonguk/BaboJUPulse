@@ -49,10 +49,11 @@ internal static class OpenCodeGoConsoleMapper
             used < 0m ||
             !meter.TryGetProperty("resetsAt", out var resetsElement) ||
             resetsElement.ValueKind != JsonValueKind.String ||
-            !DateTimeOffset.TryParse(
+            !DateTimeOffset.TryParseExact(
                 resetsElement.GetString(),
+                "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
                 CultureInfo.InvariantCulture,
-                DateTimeStyles.RoundtripKind,
+                DateTimeStyles.AssumeUniversal,
                 out var resetsAt))
         {
             return;

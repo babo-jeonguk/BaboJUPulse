@@ -105,15 +105,8 @@ internal sealed class OpenCodeGoHttpTransport : IDisposable
         {
             return null;
         }
-        catch (HttpRequestException)
-        {
-            return null;
-        }
-        catch (IOException)
-        {
-            return null;
-        }
-        catch (OpenCodeGoProtocolException)
+        catch (Exception exception) when (
+            exception is HttpRequestException or IOException or OpenCodeGoProtocolException or InvalidOperationException)
         {
             return null;
         }

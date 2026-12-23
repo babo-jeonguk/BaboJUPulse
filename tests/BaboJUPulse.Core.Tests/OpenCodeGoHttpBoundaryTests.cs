@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
 
@@ -24,8 +23,8 @@ public sealed class OpenCodeGoHttpBoundaryTests
         Assert.True(result.IsSuccess);
         Assert.Equal(ConsoleThenUsage, handler.Requests);
         Assert.Equal(
-            new AuthenticationHeaderValue("Bearer", "oc_sk_request_key_0123456789"),
-            handler.LastAuthorization);
+            ["Bearer oc_sk_request_key_0123456789", "Bearer oc_sk_request_key_0123456789"],
+            handler.Authorizations);
     }
 
     [Fact]

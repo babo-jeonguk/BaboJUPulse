@@ -31,6 +31,8 @@ This is an **Unverified Current CLI Sign-in Context**, not a verified subscripti
 
 One request admits at most one attempt. A second request while an attempt is in flight, or one inside the existing two-minute minimum manual age, is rejected rather than queued. There is no retry or fallback command.
 
+The **Tray Popup** stays open while the manual read runs and while one of the app's own dialogs is open, and focus returns when the dialog closes. Losing focus without a pointer press during a read holds the popup until the read ends; a pointer button down, Escape, or the close button hides it at once without cancelling the read. The popup uses no global input hook or foreground-window polling. The admitted attempt immediately projects `Refreshing`, and later display updates and freshness checks resolve the current runtime state by local account ID, so disabling or replacing the account never leaves an old attempt shown as running.
+
 ## What the display means
 
 - **Not checked** means this application session has not performed a manual read. Restart, disable/enable, removal, re-enrollment, and context replacement return to this state. A previous result is never restored as current.

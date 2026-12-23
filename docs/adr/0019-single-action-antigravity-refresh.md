@@ -26,6 +26,8 @@ Only that activation can start a manual Antigravity read. Startup, schedule, pop
 
 The row shows `Refreshing` and then the result after Refresh is pressed, even while the pointer or focus stays on the row. The row actions return on the next pointer entry or key press. An executable that no longer matches its approval shows `Re-add account`, not `Unsupported`. A new failure is not hidden behind `Stale`.
 
+The implementation keeps one authority for each concern. The refresh coordinator owns the single explicit-manual slot, projects its reserved or executing phase as `Refreshing`, and returns an immutable stamped admission snapshot before the waiting worker can take it; the terminal result and slot release commit in one coordinator critical section. The click applies that admission edge once through the ordinary update path, while later display updates and freshness ticks resolve current state by local **QuotaAccountId** from dirty-ID invalidations instead of replaying payloads. Notifications continue to receive full stamped payloads, including removal tombstones. A disabled or retired runtime never reports a running read.
+
 ### Child-only update suppression
 
 The owned CLI child receives `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The app's own environment, the user's environment, and the CLI installation are unchanged. Each launch builds a Unicode environment block from the current process environment. Every inherited case variant of the variable is dropped, exactly one entry with the value `true` is added, and every other entry is kept unchanged. If the child environment block cannot be built, the CLI is not started.
@@ -33,6 +35,8 @@ The owned CLI child receives `AGY_CLI_DISABLE_AUTO_UPDATE=true`. The app's own e
 ### Tray Popup dismissal
 
 The **Tray Popup** stays open while one of the app's own dialogs is open, and gets focus back when the dialog closes. While a manual read is running, losing focus without a pointer press does not close the popup. When the read ends, a popup that is still inactive closes.
+
+The portable `TrayPopupDismissalSession` in Core owns one dismissal phase and non-reused tickets for the opening guard, deferred restore, and activation attempts. The WPF host forwards synchronized window, modal, pointer-at-deactivation, and aggregate-read facts, keeps the real 400 ms timer and dispatcher handles, and performs at most one effect per event. Modal entry invalidates an earlier guard or restore; modal leave requests one deferred restore, and re-entry invalidates that restore and any old activation result. A stale callback cannot hide or activate a newer session.
 
 A pointer button down that deactivates the popup, Escape, and the close button still close the popup at once, also during a read. Once another window already has focus during a manual read, a later click elsewhere raises no deactivation event, so the popup closes when the read ends, not at that click. A pointer-button deactivation during the 400 ms opening guard also hides at once; a non-pointer guard deactivation stays ignored unless an explicit-manual read is running, which holds the popup and blocks guard reactivation. A failed guard activation hides an inactive popup unless an own modal or manual read holds it. The popup is never topmost, never takes focus repeatedly, and is never stuck open. Exit while a dialog is open, a dialog that opens while the popup is hidden, and nested dialogs do not reopen or activate the popup. No global input hook, foreground-window polling, or new package is added.
 
@@ -48,6 +52,8 @@ A pointer button down that deactivates the popup, Escape, and the close button s
 ### Positive
 
 - One click starts the read, and the row shows progress and the result.
+- The coordinator's admission edge and current-state reconciliation prevent a queued display payload or a replaced generation from overriding newer state.
+- Dismissal is one portable event-driven session: late callbacks cannot reopen or re-activate a newer popup, and the host keeps only real platform handles and pointer sampling.
 - The **Tray Popup** stays usable while an own dialog is open or a manual read runs.
 - The owned child does not replace its executable during a Refresh.
 
@@ -57,7 +63,8 @@ A pointer button down that deactivates the popup, Escape, and the close button s
 - While a manual read holds an inactive popup, a later click on another window does not close it before the read ends. This is the accepted cost of having no global input hook or foreground-window polling.
 - The child setting relies on documented CLI behavior and may change in a future CLI release.
 - An executable updated outside the app still needs removal and re-adding the **Account** to approve the new digest.
-- Windows-native visual and update-suppression behavior remains runtime verification.
+- Display and freshness reconciliation coalesce to current state per account; intermediate frames are not guaranteed to render.
+- Portable dismissal-session sequences cover the state and effect order, while real WPF activation, modal ordering, pointer sampling, DPI, keyboard, and screen-reader behavior remain Windows runtime verification.
 
 ## References
 

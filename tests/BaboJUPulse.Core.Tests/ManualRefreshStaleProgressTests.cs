@@ -27,7 +27,6 @@ public sealed class ManualRefreshStaleProgressTests
     {
         Assert.Equal("Not checked", row.StatusText);
         Assert.False(viewModel.IsExplicitManualReadRunning);
-        Assert.Equal(TrayPopupDeactivationAction.Hide, DismissalDecision(viewModel));
         return Task.CompletedTask;
     }
 
@@ -43,7 +42,6 @@ public sealed class ManualRefreshStaleProgressTests
         viewModel.UpdateQuota(scenario.Account.AccountId, scenario.GetState(), isEnabled: true);
         Assert.Equal("Current (unverified)", row.StatusText);
         Assert.False(viewModel.IsExplicitManualReadRunning);
-        Assert.Equal(TrayPopupDeactivationAction.Hide, DismissalDecision(viewModel));
     }
 
     private static Task AssertStaleAsync(
@@ -58,7 +56,6 @@ public sealed class ManualRefreshStaleProgressTests
         viewModel.UpdateQuota(scenario.Account.AccountId, stale, isEnabled: true);
         Assert.Equal("Stale", row.StatusText);
         Assert.False(viewModel.IsExplicitManualReadRunning);
-        Assert.Equal(TrayPopupDeactivationAction.Hide, DismissalDecision(viewModel));
         return Task.CompletedTask;
     }
 
@@ -72,7 +69,6 @@ public sealed class ManualRefreshStaleProgressTests
         Assert.NotNull(admission);
         viewModel.UpdateQuota(scenario.Account.AccountId, admission, isEnabled: true);
         Assert.True(viewModel.IsExplicitManualReadRunning);
-        Assert.Equal(TrayPopupDeactivationAction.HoldForManualRead, DismissalDecision(viewModel));
         await scenario.Provider.WaitForCallsAsync(2);
         var refreshing = await scenario.WaitForStatusAsync(QuotaRefreshStatus.Refreshing);
         Assert.True(refreshing.IsStale);
@@ -80,7 +76,6 @@ public sealed class ManualRefreshStaleProgressTests
         Assert.Equal("Refreshing", row.StatusText);
         Assert.Equal(PresentationTone.Normal, row.StatusTone);
         Assert.True(viewModel.IsExplicitManualReadRunning);
-        Assert.Equal(TrayPopupDeactivationAction.HoldForManualRead, DismissalDecision(viewModel));
     }
 
     private static Task AssertTickAsync(
@@ -95,7 +90,6 @@ public sealed class ManualRefreshStaleProgressTests
         viewModel.UpdateQuota(scenario.Account.AccountId, tick, isEnabled: true);
         Assert.Equal("Refreshing", row.StatusText);
         Assert.True(viewModel.IsExplicitManualReadRunning);
-        Assert.Equal(TrayPopupDeactivationAction.HoldForManualRead, DismissalDecision(viewModel));
         return Task.CompletedTask;
     }
 
@@ -114,17 +108,6 @@ public sealed class ManualRefreshStaleProgressTests
         viewModel.UpdateQuota(scenario.Account.AccountId, scenario.GetState(), isEnabled: true);
         Assert.Equal("Current (unverified)", row.StatusText);
         Assert.False(viewModel.IsExplicitManualReadRunning);
-        Assert.Equal(TrayPopupDeactivationAction.Hide, DismissalDecision(viewModel));
         await scenario.StopAsync();
     }
-
-    private static TrayPopupDeactivationAction DismissalDecision(TrayPopupViewModel viewModel) =>
-        TrayPopupDismissalPolicy.DecideDeactivation(new TrayPopupDeactivationInput(
-            ExitRequested: false,
-            PopupVisible: true,
-            WasActivated: true,
-            CanDismissOnDeactivate: true,
-            OwnModalOpen: false,
-            ExplicitManualReadRunning: viewModel.IsExplicitManualReadRunning,
-            PointerButtonDown: false));
 }

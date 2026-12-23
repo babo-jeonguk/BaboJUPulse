@@ -52,27 +52,16 @@ public partial class TrayPopup : Window
 
     public void ShowNearCursor()
     {
-        if (IsVisible)
+        _windowController.Open(() =>
         {
-            Activate();
-            return;
-        }
-
-        PositionNearCursor();
-        _windowController.BeginShow();
-        Show();
-        UpdateLayout();
-        PositionNearCursor();
-        Activate();
-        CloseButton.Focus();
-        _windowController.StartActivationGuard();
+            PositionNearCursor();
+            Show();
+            UpdateLayout();
+            PositionNearCursor();
+        });
     }
 
-    public void CloseForExit()
-    {
-        _windowController.MarkExitRequested();
-        Close();
-    }
+    public void CloseForExit() => _windowController.Exit();
 
     protected override void OnSourceInitialized(EventArgs e)
     {
@@ -207,8 +196,7 @@ public partial class TrayPopup : Window
 
     internal void HidePopup()
     {
-        _windowController.PrepareHide();
-        Hide();
+        _windowController.Dismiss();
     }
 
     private void OnSizeChanged(object sender, EventArgs e)
@@ -260,18 +248,22 @@ public sealed class AccountActionEventArgs(QuotaAccountId accountId) : EventArgs
 internal sealed class TrayPopupWindowController
 {
     private readonly TrayPopup _popup;
-    private bool _isExitRequested;
-    private bool _wasActivated;
-    private bool _canDismissOnDeactivate;
-    private bool _heldForManualRead;
-    private DispatcherTimer? _activationTimer;
-    private DispatcherOperation? _pendingModalRestore;
+    private readonly TrayPopupDismissalSession _session = new();
+    private readonly DispatcherTimer _guardTimer;
+    private long _guardTicket;
+    private DispatcherOperation? _pendingRestore;
+    private long _pendingRestoreTicket;
     private TrayPopupViewModel? _viewModel;
 
     internal TrayPopupWindowController(TrayPopup popup)
     {
         ArgumentNullException.ThrowIfNull(popup);
         _popup = popup;
+        _guardTimer = new DispatcherTimer(DispatcherPriority.Normal, popup.Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(400),
+        };
+        _guardTimer.Tick += OnGuardTimerTick;
         popup.Activated += OnActivated;
         popup.Deactivated += OnDeactivated;
         popup.Closing += OnClosing;
@@ -280,19 +272,15 @@ internal sealed class TrayPopupWindowController
         ComponentDispatcher.LeaveThreadModal += OnLeaveThreadModal;
     }
 
-    internal void BeginShow()
+    internal void Open(Action showWindow)
     {
-        _wasActivated = false;
-        _canDismissOnDeactivate = false;
-        _heldForManualRead = false;
+        ArgumentNullException.ThrowIfNull(showWindow);
+        _ = Dispatch(PopupSignal.OpenRequested, showWindow: showWindow);
     }
 
-    internal void MarkExitRequested()
-    {
-        _isExitRequested = true;
-        _activationTimer?.Stop();
-        CancelPendingModalRestore();
-    }
+    internal void Exit() => _ = Dispatch(PopupSignal.ExitRequested);
+
+    internal void Dismiss() => _ = Dispatch(PopupSignal.DismissRequested);
 
     internal void AttachViewModel(TrayPopupViewModel? viewModel)
     {
@@ -311,6 +299,8 @@ internal sealed class TrayPopupWindowController
         {
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
+
+        _ = Dispatch(PopupSignal.ReadChanged);
     }
 
     internal static ListBoxItem? FindRowOwner(object sender) =>
@@ -357,56 +347,6 @@ internal sealed class TrayPopupWindowController
         _viewModel.AccountList.ClearOutcomePin(row.AccountId);
     }
 
-    internal void StartActivationGuard()
-    {
-        if (_activationTimer is null)
-        {
-            _activationTimer = new DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(400),
-            };
-            _activationTimer.Tick += OnActivationGuardTick;
-        }
-
-        _activationTimer.Stop();
-        _activationTimer.Start();
-    }
-
-    internal void PrepareHide()
-    {
-        ClearRowPins();
-        _wasActivated = false;
-        _canDismissOnDeactivate = false;
-        _heldForManualRead = false;
-        _activationTimer?.Stop();
-        CancelPendingModalRestore();
-    }
-
-    private static bool IsPointerButtonDown() =>
-        IsKeyDown(NativeMethods.VirtualKeyLeftButton) ||
-        IsKeyDown(NativeMethods.VirtualKeyRightButton) ||
-        IsKeyDown(NativeMethods.VirtualKeyMiddleButton);
-
-    private static bool IsKeyDown(int virtualKey) =>
-        (NativeMethods.GetAsyncKeyState(virtualKey) & 0x8000) != 0;
-
-    private static T? FindAncestor<T>(DependencyObject? source)
-        where T : DependencyObject
-    {
-        var current = source;
-        while (current is not null)
-        {
-            if (current is T match)
-            {
-                return match;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
-
     internal static void ApplyToolWindow(Window window)
     {
         var handle = new System.Windows.Interop.WindowInteropHelper(window).Handle;
@@ -436,43 +376,221 @@ internal sealed class TrayPopupWindowController
         }
     }
 
-    private void OnActivated(object? sender, EventArgs e)
+    private static bool IsPointerButtonDown() =>
+        IsKeyDown(NativeMethods.VirtualKeyLeftButton) ||
+        IsKeyDown(NativeMethods.VirtualKeyRightButton) ||
+        IsKeyDown(NativeMethods.VirtualKeyMiddleButton);
+
+    private static bool IsKeyDown(int virtualKey) =>
+        (NativeMethods.GetAsyncKeyState(virtualKey) & 0x8000) != 0;
+
+    private static T? FindAncestor<T>(DependencyObject? source)
+        where T : DependencyObject
     {
-        _wasActivated = true;
-        _heldForManualRead = false;
+        var current = source;
+        while (current is not null)
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
-    private void OnDeactivated(object? sender, EventArgs e)
-    {
-        var action = TrayPopupDismissalPolicy.DecideDeactivation(new TrayPopupDeactivationInput(
-            _isExitRequested,
-            _popup.IsVisible,
-            _wasActivated,
-            _canDismissOnDeactivate,
+    private PopupFacts CurrentFacts(bool pointerDown = false) =>
+        new(
+            _popup.IsActive,
             ComponentDispatcher.IsThreadModal,
             _viewModel?.IsExplicitManualReadRunning == true,
-            IsPointerButtonDown()));
-        if (action == TrayPopupDeactivationAction.Hide)
+            pointerDown);
+
+    private PopupEffect Dispatch(
+        PopupSignal signal,
+        long ticket = 0,
+        bool pointerDown = false,
+        Action? showWindow = null)
+    {
+        var effect = _session.Step(signal, CurrentFacts(pointerDown), ticket);
+        ReconcileWork();
+        PerformEffect(effect, showWindow);
+        ReconcileWork();
+        return effect;
+    }
+
+    private void PerformEffect(PopupEffect effect, Action? showWindow)
+    {
+        switch (effect.Kind)
         {
-            _popup.HidePopup();
-        }
-        else if (action == TrayPopupDeactivationAction.HoldForManualRead)
-        {
-            _heldForManualRead = true;
+            case PopupEffectKind.None:
+                return;
+            case PopupEffectKind.Show:
+                if (!_popup.IsVisible)
+                {
+                    if (showWindow is null)
+                    {
+                        return;
+                    }
+
+                    showWindow();
+                }
+
+                if (!_popup.IsVisible)
+                {
+                    return;
+                }
+
+                _ = Dispatch(PopupSignal.Shown, ticket: effect.Ticket);
+                return;
+            case PopupEffectKind.Hide:
+                ClearRowPins();
+                if (_popup.IsVisible)
+                {
+                    _popup.Hide();
+                }
+
+                _ = Dispatch(PopupSignal.Hidden);
+                return;
+            case PopupEffectKind.ActivateInitial:
+                PerformActivation(effect.Ticket, focusCloseButton: true);
+                return;
+            case PopupEffectKind.ActivateGuard:
+            case PopupEffectKind.ActivateRestore:
+            case PopupEffectKind.ActivateByUser:
+                PerformActivation(effect.Ticket, focusCloseButton: false);
+                return;
+            case PopupEffectKind.CloseForExit:
+                _popup.Close();
+                return;
+            default:
+                return;
         }
     }
+
+    private void PerformActivation(long ticket, bool focusCloseButton)
+    {
+        if (_popup.IsVisible && !_popup.IsActive)
+        {
+            _popup.Activate();
+        }
+
+        _ = Dispatch(PopupSignal.ActivationFinished, ticket: ticket);
+        if (focusCloseButton &&
+            _popup.IsVisible &&
+            _popup.IsActive &&
+            !ComponentDispatcher.IsThreadModal &&
+            !_session.IsExiting)
+        {
+            _ = _popup.CloseButton.Focus();
+        }
+    }
+
+    private void ReconcileWork()
+    {
+        var work = _session.PendingWork;
+        if (work.Kind == PopupWorkKind.OpeningGuard)
+        {
+            if (_guardTicket != work.Ticket || !_guardTimer.IsEnabled)
+            {
+                _guardTimer.Stop();
+                _guardTicket = work.Ticket;
+                _guardTimer.Start();
+            }
+        }
+        else
+        {
+            if (_guardTimer.IsEnabled)
+            {
+                _guardTimer.Stop();
+            }
+
+            _guardTicket = 0;
+        }
+
+        if (work.Kind == PopupWorkKind.DeferredRestore)
+        {
+            if (_pendingRestoreTicket != work.Ticket || _pendingRestore is null)
+            {
+                AbortPendingRestore();
+                _pendingRestoreTicket = work.Ticket;
+                _pendingRestore = _popup.Dispatcher.BeginInvoke(
+                    DispatcherPriority.Normal,
+                    new Action(() => RunRestoreDue(work.Ticket)));
+            }
+        }
+        else
+        {
+            AbortPendingRestore();
+        }
+    }
+
+    private void AbortPendingRestore()
+    {
+        if (_pendingRestore is { } pending)
+        {
+            _pendingRestore = null;
+            _ = pending.Abort();
+        }
+
+        _pendingRestoreTicket = 0;
+    }
+
+    private void RunRestoreDue(long ticket)
+    {
+        _pendingRestore = null;
+        _pendingRestoreTicket = 0;
+        var ownsRestore = _session.PendingWork is
+        {
+            Kind: PopupWorkKind.DeferredRestore,
+        } work && work.Ticket == ticket;
+        _ = Dispatch(PopupSignal.RestoreDue, ticket);
+        if (ownsRestore)
+        {
+            RestoreFocusIfNeeded();
+        }
+    }
+
+    private void RestoreFocusIfNeeded()
+    {
+        if (_popup.IsVisible &&
+            _popup.IsActive &&
+            !ComponentDispatcher.IsThreadModal &&
+            !_session.IsExiting &&
+            !_popup.IsKeyboardFocusWithin)
+        {
+            _ = _popup.Focus();
+        }
+    }
+
+    private void OnGuardTimerTick(object? sender, EventArgs e)
+    {
+        _guardTimer.Stop();
+        var ticket = _guardTicket;
+        _guardTicket = 0;
+        if (ticket != 0)
+        {
+            _ = Dispatch(PopupSignal.GuardElapsed, ticket);
+        }
+    }
+
+    private void OnActivated(object? sender, EventArgs e) =>
+        _ = Dispatch(PopupSignal.Activated);
+
+    private void OnDeactivated(object? sender, EventArgs e) =>
+        _ = Dispatch(PopupSignal.Deactivated, pointerDown: IsPointerButtonDown());
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (_isExitRequested)
+        if (_session.IsExiting)
         {
-            _activationTimer?.Stop();
-            CancelPendingModalRestore();
             return;
         }
 
         e.Cancel = true;
-        _popup.HidePopup();
+        _ = Dispatch(PopupSignal.DismissRequested);
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -483,120 +601,28 @@ internal sealed class TrayPopupWindowController
         _popup.Closed -= OnClosed;
         ComponentDispatcher.EnterThreadModal -= OnEnterThreadModal;
         ComponentDispatcher.LeaveThreadModal -= OnLeaveThreadModal;
-        CancelPendingModalRestore();
-        if (_activationTimer is not null)
-        {
-            _activationTimer.Stop();
-            _activationTimer.Tick -= OnActivationGuardTick;
-            _activationTimer = null;
-        }
-
+        _guardTimer.Stop();
+        _guardTimer.Tick -= OnGuardTimerTick;
+        _guardTicket = 0;
+        AbortPendingRestore();
+        _ = Dispatch(PopupSignal.Closed);
         AttachViewModel(null);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (!string.Equals(
+        if (string.Equals(
                 e.PropertyName,
                 nameof(TrayPopupViewModel.IsExplicitManualReadRunning),
-                StringComparison.Ordinal) ||
-            _viewModel is null ||
-            _viewModel.IsExplicitManualReadRunning)
+                StringComparison.Ordinal))
         {
-            return;
-        }
-
-        if (TrayPopupDismissalPolicy.ShouldHideAfterManualRead(
-                _heldForManualRead,
-                _isExitRequested,
-                _popup.IsVisible,
-                _popup.IsActive,
-                ComponentDispatcher.IsThreadModal))
-        {
-            _popup.HidePopup();
+            _ = Dispatch(PopupSignal.ReadChanged);
         }
     }
 
-    private void OnEnterThreadModal(object? sender, EventArgs e) => CancelPendingModalRestore();
+    private void OnEnterThreadModal(object? sender, EventArgs e) =>
+        _ = Dispatch(PopupSignal.ModalEntered);
 
-    private void OnLeaveThreadModal(object? sender, EventArgs e)
-    {
-        if (!TrayPopupDismissalPolicy.ShouldScheduleModalRestore(_isExitRequested, _popup.IsVisible))
-        {
-            CancelPendingModalRestore();
-            return;
-        }
-
-        CancelPendingModalRestore();
-        _pendingModalRestore = _popup.Dispatcher.BeginInvoke(
-            DispatcherPriority.Normal,
-            new Action(RestoreAfterModalClose));
-    }
-
-    private void RestoreAfterModalClose()
-    {
-        _pendingModalRestore = null;
-        if (!TrayPopupDismissalPolicy.ShouldRestoreAfterModalClose(
-                _isExitRequested,
-                _popup.IsVisible,
-                ComponentDispatcher.IsThreadModal))
-        {
-            return;
-        }
-
-        if (!_popup.IsActive)
-        {
-            _popup.Activate();
-        }
-
-        if (TrayPopupDismissalPolicy.ShouldHideAfterFailedModalRestore(
-                _isExitRequested,
-                _popup.IsVisible,
-                _popup.IsActive,
-                ComponentDispatcher.IsThreadModal))
-        {
-            _popup.HidePopup();
-        }
-    }
-
-    private void CancelPendingModalRestore()
-    {
-        if (_pendingModalRestore is { } pending)
-        {
-            _pendingModalRestore = null;
-            _ = pending.Abort();
-        }
-    }
-
-    private void OnActivationGuardTick(object? sender, EventArgs e)
-    {
-        _activationTimer?.Stop();
-        _canDismissOnDeactivate = true;
-        if (!TrayPopupDismissalPolicy.ShouldActivateOnGuardTick(
-                _popup.IsVisible,
-                _popup.IsActive,
-                _isExitRequested,
-                ComponentDispatcher.IsThreadModal,
-                _pendingModalRestore is not null,
-                _heldForManualRead))
-        {
-            return;
-        }
-
-        _popup.Activate();
-        var outcome = TrayPopupDismissalPolicy.DecideAfterGuardActivationAttempt(
-            _popup.IsVisible,
-            _popup.IsActive,
-            _isExitRequested,
-            ComponentDispatcher.IsThreadModal,
-            _viewModel?.IsExplicitManualReadRunning == true);
-        if (outcome == TrayPopupDeactivationAction.Hide)
-        {
-            _popup.HidePopup();
-        }
-        else if (outcome == TrayPopupDeactivationAction.HoldForManualRead)
-        {
-            _heldForManualRead = true;
-        }
-    }
+    private void OnLeaveThreadModal(object? sender, EventArgs e) =>
+        _ = Dispatch(PopupSignal.ModalLeft);
 }

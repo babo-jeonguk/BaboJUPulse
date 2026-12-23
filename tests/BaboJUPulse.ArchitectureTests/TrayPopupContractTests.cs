@@ -228,9 +228,9 @@ public sealed class TrayPopupContractTests
             StringComparison.Ordinal);
         var keyDown = MethodBody(code, "OnPreviewKeyDown");
         Assert.Contains("if(!e.IsRepeat){_windowController.ClearFocusedRowPin();}", keyDown, StringComparison.Ordinal);
-        Assert.Contains("_windowController.PrepareHide();", MethodBody(code, "HidePopup"), StringComparison.Ordinal);
+        Assert.Contains("_windowController.Dismiss();", MethodBody(code, "HidePopup"), StringComparison.Ordinal);
         Assert.Contains("_windowController.ClearRowPins();", MethodBody(code, "OnClosed"), StringComparison.Ordinal);
-        Assert.Contains("ClearRowPins();", MethodBody(code, "PrepareHide"), StringComparison.Ordinal);
+        Assert.Contains("ClearRowPins();", MethodBody(code, "PerformEffect"), StringComparison.Ordinal);
         Assert.Contains("PinOutcome(row.AccountId);", MethodBody(code, "PinRow"), StringComparison.Ordinal);
         Assert.Contains("owner?.Focus();", MethodBody(code, "PinRow"), StringComparison.Ordinal);
         Assert.Contains("ClearOutcomePin(row.AccountId);", MethodBody(code, "ClearFocusedRowPin"), StringComparison.Ordinal);
@@ -598,15 +598,23 @@ public sealed class TrayPopupContractTests
             Assert.DoesNotContain(forbidden, compact, StringComparison.Ordinal);
         }
 
-        Assert.Contains("ComponentDispatcher.EnterThreadModal+=OnEnterThreadModal;", compact, StringComparison.Ordinal);
-        Assert.Contains("ComponentDispatcher.LeaveThreadModal+=OnLeaveThreadModal;", compact, StringComparison.Ordinal);
-        Assert.Contains("Closed-=OnClosed;ComponentDispatcher.EnterThreadModal-=OnEnterThreadModal;ComponentDispatcher.LeaveThreadModal-=OnLeaveThreadModal;", compact, StringComparison.Ordinal);
+        Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.EnterThreadModal+="));
+        Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.EnterThreadModal-="));
+        Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.LeaveThreadModal+="));
+        Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.LeaveThreadModal-="));
+        foreach (var popupEvent in new[] { "Activated", "Deactivated", "Closing", "Closed" })
+        {
+            Assert.Equal(1, Occurrences(compact, $"popup.{popupEvent}+="));
+            Assert.Equal(1, Occurrences(compact, $"popup.{popupEvent}-="));
+        }
+
+        Assert.Equal(1, Occurrences(compact, "_guardTimer.Tick+="));
+        Assert.Equal(1, Occurrences(compact, "_guardTimer.Tick-="));
         Assert.Contains("ComponentDispatcher.IsThreadModal", compact, StringComparison.Ordinal);
-        Assert.Contains("TrayPopupDismissalPolicy.DecideDeactivation(", compact, StringComparison.Ordinal);
-        Assert.Contains("privatevoidOnEnterThreadModal(object?sender,EventArgse)=>CancelPendingModalRestore();", compact, StringComparison.Ordinal);
-        Assert.Contains("CancelPendingModalRestore();_pendingModalRestore=_popup.Dispatcher.BeginInvoke(", compact, StringComparison.Ordinal);
-        Assert.Contains("TrayPopupDismissalPolicy.ShouldActivateOnGuardTick(", compact, StringComparison.Ordinal);
-        Assert.Contains("TrayPopupDismissalPolicy.DecideAfterGuardActivationAttempt(", compact, StringComparison.Ordinal);
+        Assert.Contains("TrayPopupDismissalSession", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("TrayPopupDismissalPolicy", source, StringComparison.Ordinal);
+        Assert.Contains("_session.Step(", compact, StringComparison.Ordinal);
+        Assert.Contains("_session.PendingWork", compact, StringComparison.Ordinal);
         Assert.Contains("NativeMethods.GetAsyncKeyState(virtualKey)", compact, StringComparison.Ordinal);
         Assert.Contains("(NativeMethods.GetAsyncKeyState(virtualKey)&0x8000)!=0", compact, StringComparison.Ordinal);
         Assert.Contains("DispatcherPriority.Normal", compact, StringComparison.Ordinal);
@@ -769,7 +777,7 @@ public sealed class TrayPopupContractTests
         Assert.Contains("e.Handled=true;", keyHandler, StringComparison.Ordinal);
 
         var hideBody = MethodBody(compact, "HidePopup");
-        Assert.Contains("Hide();", hideBody, StringComparison.Ordinal);
+        Assert.Contains("_windowController.Dismiss();", hideBody, StringComparison.Ordinal);
 
         foreach (var eventName in new[]
                  {
@@ -921,6 +929,9 @@ public sealed class TrayPopupContractTests
 
     private static string? Named(XElement element) =>
         element.Attribute(XName.Get("Name", XamlNamespace))?.Value;
+
+    private static int Occurrences(string text, string value) =>
+        text.Split(value, StringSplitOptions.None).Length - 1;
 
     private static string Compact(string text) =>
         string.Concat(text.Where(character => !char.IsWhiteSpace(character)));

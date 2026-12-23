@@ -24,7 +24,7 @@ To open the draft:
 To mark it ready:
 
 - The final head matches the approved implementation SHA, or the difference is a documentation-only delta recorded under [Code review](code-review.md#7-documentation-only-follow-up-after-approval).
-- `build` and `documentation` passed on the final head.
+- `build`, `documentation`, and `pr-text` passed on the final head.
 - The branch is mergeable with the target branch.
 
 ## Procedure
@@ -165,13 +165,13 @@ The checker reports a rule, safe file label, and line number without printing th
 
 ### 9. Complete the body and mark the PR ready
 
-After the review approves the head, update the body once with the review outcome, the final head, and the remaining records. A title or body edit restarts `build` and cancels a `build` run in progress, so collect the changes into one edit. The body cannot show the result of the run that its own edit starts: point to the checks on the pull request, and do not edit again to announce the result. `merge.sh inspect` reads the actual result.
+After the review approves the head, update the body once with the review outcome, the final head, and the remaining records. A title or body edit starts only the `pr-text` check; `build` keeps its result. The body cannot show the result of the run that its own edit starts: point to the checks on the pull request, and do not edit again to announce the result. `merge.sh inspect` reads the actual result.
 
 ```bash
 gh pr edit <number> --body-file "<body-file>"
 ```
 
-Wait until the `build` run that the edit started and `documentation` pass on the final head. Then mark the PR ready:
+Wait until the `pr-text` run that the edit started, `build`, and `documentation` pass on the final head. Then mark the PR ready:
 
 ```bash
 gh pr ready <number>
@@ -181,7 +181,7 @@ gh pr ready <number>
 
 ### 10. Verify CI
 
-The required check is `build` on `windows-latest`. It runs restore/audit, formatting, build, tests, repository-policy tests, and public-content checks. CodeQL and dependency review are advisory unless the maintainer says otherwise.
+The required check is `build`. It passes only when two parallel jobs on `windows-latest` succeeded: `checks` runs the public-content and formatting gates, and `test` runs the build, all tests, repository-policy tests, and helper publishing. CodeQL and dependency review are advisory unless the maintainer says otherwise.
 
 The separate `documentation` workflow runs the documentation checker, its synthetic tests, the public-content tests, ShellCheck over the scoped workflow scripts, and the workflow-script tests. It installs the pinned ShellCheck release and requires `jq`. It is not a branch-protection required check, but [PR merge](pr-merge.md#entry-criteria) requires it. Do not add path filters that could leave a required check pending.
 
@@ -201,7 +201,7 @@ It verifies the PR state, base, draft state, head SHA, mergeability, and named c
 - If only documentation changes after approval, record the complete documentation-only delta and its validation instead of requesting a full re-review.
 - If a check is infrastructure-flaky, retry once, then report the failure rather than claiming success.
 
-The `pull_request` trigger includes `edited`, so a title or body edit is revalidated by CI. That is post-publication detection; run the local checker before editing, not after.
+The separate `pr-text` workflow checks the title and body when the pull request is opened, updated, or edited. [PR merge](pr-merge.md#entry-criteria) requires it, but branch protection does not. It is post-publication detection; run the local checker before editing, not after.
 
 ### 11. Keep the PR body current
 
@@ -217,14 +217,14 @@ Update the body when the head changes, a review finding is resolved, or the docu
 - Actual validation evidence and explicit unverified items.
 - A proportionate Merge Danger assessment.
 - A documentation freshness review record.
-- Current `build` and `documentation` results for the final head, on the pull request's checks rather than in its body.
+- Current `build`, `documentation`, and `pr-text` results for the final head, on the pull request's checks rather than in its body.
 - No dependency on a local review report or other temporary artifact.
 
 ## Exit criteria
 
 - The PR is open against `main` and no longer a draft.
 - The issue is linked with a closing keyword.
-- `build` and `documentation` pass on the final head.
+- `build`, `documentation`, and `pr-text` pass on the final head.
 - The approved implementation SHA matches the final head, or the difference is a recorded documentation-only delta with passing documentation validation.
 - No blocking review conversation remains unresolved.
 - The PR body records the documentation review and Merge Danger assessment.

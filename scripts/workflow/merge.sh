@@ -13,7 +13,7 @@
 # Options:
 #   --repository <owner/name>  Require this GitHub repository.
 #   --require-check <name>     Add a required check name (repeatable; the default
-#                              set is build and documentation).
+#                              set is build, documentation, and pr-text).
 #
 # Branch deletion is not part of this command; cleanup.sh verifies ancestry
 # before deleting anything.
@@ -34,7 +34,7 @@ pr=""
 verified_sha=""
 repository=""
 verified_repository=""
-require_checks=(build documentation)
+require_checks=(build documentation pr-text)
 
 parse_args() {
     while [ "$#" -gt 0 ]; do

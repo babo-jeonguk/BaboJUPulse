@@ -99,7 +99,7 @@ Interactive `gh pr create --template .github/PULL_REQUEST_TEMPLATE.md` is accept
 
 Use a Summary that shows the shape of the change with the smallest clear representation, then keep the detailed evidence in the other sections. The Merge Danger section classifies the change as a two-way or one-way door and records blast radius, failure scenarios, mitigation, and rollback. For a one-way door, explain why a Git revert is insufficient and ask the maintainer before merging.
 
-The required CI check is `build` on `windows-latest`. A separate `documentation` workflow validates documentation and runs on every pull request; both must pass before a merge. CodeQL and dependency review are advisory unless the maintainer says otherwise. A later documentation-only commit does not skip the required build or documentation checks.
+The required CI check is `build`, which collects two parallel jobs on `windows-latest`. A separate `documentation` workflow validates documentation, and `pr-text` checks the title and body; all three must pass before a merge. CodeQL and dependency review are advisory unless the maintainer says otherwise. A later documentation-only commit does not skip the required build or documentation checks.
 
 ## Review and remediation
 

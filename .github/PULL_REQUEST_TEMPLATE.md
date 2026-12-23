@@ -34,13 +34,13 @@ Closes #
 
 ## Validation
 
-<!-- Use actual commands or CI runs. CI results live in the checks on this pull request, because an edit to this text restarts `build`. State "not applicable" or "unverified" explicitly. -->
+<!-- Use actual commands or CI runs. CI results live in the checks on this pull request. State "not applicable" or "unverified" explicitly. -->
 
 | Check | Command or CI run | Result |
 | --- | --- | --- |
 | Local validation | `scripts/workflow/validate.sh changed` on `<SHA>` |  |
 | Gates left to CI | <the `deferred_to_ci` list> |  |
-| CI `build` and `documentation` | The checks on this pull request | See the checks |
+| CI `build`, `documentation`, and `pr-text` | The checks on this pull request | See the checks |
 
 - **Not applicable:**
 - **Unverified:** Include Windows runtime behavior that was not exercised.

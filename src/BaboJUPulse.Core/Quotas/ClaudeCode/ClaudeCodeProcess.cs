@@ -105,6 +105,12 @@ internal sealed class ClaudeCodeProcess : IAsyncDisposable
         }
     }
 
+    internal async Task<int> WaitForExitCodeAsync()
+    {
+        await _process.WaitForExitAsync().ConfigureAwait(false);
+        return _process.ExitCode;
+    }
+
     public async ValueTask DisposeAsync()
     {
         await StopAsync().ConfigureAwait(false);
@@ -178,5 +184,5 @@ internal sealed class ClaudeCodeProcess : IAsyncDisposable
     }
 
     private static ClaudeCodeUsageException NotStarted(Win32Exception exception) =>
-        new(QuotaFailureKind.Unsupported, "Claude Code could not be started.", exception);
+        new(QuotaFailureKind.Transient, "Claude Code could not be started.", exception);
 }

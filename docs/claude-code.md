@@ -4,7 +4,7 @@ BaboJUPulse shows the plan limits of a Claude Code **Account** by asking the Cla
 
 ## Before you start
 
-- Install Claude Code for Windows. BaboJUPulse looks for `claude.exe` in `PATH`, then in `.local\bin` in your user folder, then in the npm folder. For an npm installation it starts the `claude.exe` that the npm command points to. An npm version without a `claude.exe` counts as not found. Claude Code inside WSL is not used.
+- Install Claude Code for Windows. BaboJUPulse uses the first `claude` command in `PATH`, then in the folders that the usual installers use. For an npm installation it starts the `claude.exe` that the npm command points to. If the first command is an npm version without a `claude.exe`, Claude Code counts as not found. Claude Code inside WSL is not used.
 - Sign in to Claude Code with a Claude subscription. An API key, Bedrock, or Vertex has no plan limits.
 - For more than one Account, sign in to each one with its own configuration folder. Claude Code uses the folder that `CLAUDE_CONFIG_DIR` names, or `.claude` in your user folder when that variable is not set.
 

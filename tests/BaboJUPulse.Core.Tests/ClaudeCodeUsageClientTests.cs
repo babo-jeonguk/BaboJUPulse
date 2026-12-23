@@ -33,6 +33,7 @@ public sealed class ClaudeCodeUsageClientTests
     [Theory]
     [InlineData("signed-out", QuotaFailureKind.AuthRequired)]
     [InlineData("signed-out-stderr", QuotaFailureKind.AuthRequired)]
+    [InlineData("signed-out-result", QuotaFailureKind.AuthRequired)]
     [InlineData("error", QuotaFailureKind.Transient)]
     [InlineData("exit", QuotaFailureKind.Transient)]
     public async Task AFailedRequestReportsOnlyItsCategory(string mode, object kind)
@@ -45,6 +46,18 @@ public sealed class ClaudeCodeUsageClientTests
         Assert.Equal(kind, exception.Kind);
         Assert.DoesNotContain("private detail", exception.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("example.invalid", exception.ToString(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("asks")]
+    [InlineData("deep")]
+    public async Task AQuestionOrAnUnknownFieldDoesNotStopTheAnswer(string mode)
+    {
+        using var child = new ClaudeCodeTestChild(mode);
+
+        var usage = await child.CreateClient().ReadAsync(CancellationToken.None);
+
+        Assert.True(usage.GetProperty("rate_limits_available").GetBoolean());
     }
 
     [Theory]
@@ -90,7 +103,7 @@ public sealed class ClaudeCodeUsageClientTests
     }
 
     [Fact]
-    public async Task AProgramThatCannotStartIsUnsupported()
+    public async Task AProgramThatCannotStartIsAFailedRead()
     {
         using var child = new ClaudeCodeTestChild();
         var client = new ClaudeCodeUsageClient(Path.Combine(child.Folder, "missing.exe"), child.Folder);
@@ -98,7 +111,7 @@ public sealed class ClaudeCodeUsageClientTests
         var exception = await Assert.ThrowsAsync<ClaudeCodeUsageException>(
             () => client.ReadAsync(CancellationToken.None));
 
-        Assert.Equal(QuotaFailureKind.Unsupported, exception.Kind);
+        Assert.Equal(QuotaFailureKind.Transient, exception.Kind);
     }
 
     private static void AssertRequests(string text)

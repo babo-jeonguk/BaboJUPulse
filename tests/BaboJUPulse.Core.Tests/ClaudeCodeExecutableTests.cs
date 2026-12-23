@@ -31,6 +31,14 @@ public sealed class ClaudeCodeExecutableTests : IDisposable
     }
 
     [Fact]
+    public void AWinGetLinkIsUsedWhenPathMissesIt()
+    {
+        var link = AddFile(Path.Combine("local-app-data", "Microsoft", "WinGet", "Links"), "claude.exe");
+
+        Assert.Equal(link, Find("empty"));
+    }
+
+    [Fact]
     public void AnNpmShimLeadsToItsNativeProgram()
     {
         AddFile("npm-prefix", "claude.cmd", NativeShim);
@@ -47,8 +55,9 @@ public sealed class ClaudeCodeExecutableTests : IDisposable
     public void AShimWithoutANativeProgramIsNotStarted(string shim)
     {
         AddFile("npm-prefix", "claude.cmd", shim);
+        AddFile("later", "claude.exe");
 
-        Assert.Null(Find("npm-prefix"));
+        Assert.Null(Find("npm-prefix", "later"));
     }
 
     private string AddFile(string folder, string name, string content = "")
@@ -65,6 +74,7 @@ public sealed class ClaudeCodeExecutableTests : IDisposable
                 Path.PathSeparator,
                 folders.Select(folder => Path.Combine(_root.FullName, folder)).Prepend("relative")),
             "USERPROFILE" => Path.Combine(_root.FullName, "profile"),
+            "LOCALAPPDATA" => Path.Combine(_root.FullName, "local-app-data"),
             "APPDATA" => Path.Combine(_root.FullName, "app-data"),
             _ => null,
         });

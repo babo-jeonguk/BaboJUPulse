@@ -4,7 +4,7 @@ BaboJUPulse contains code ported from the projects below. The ported code is C# 
 
 | Project | Source files | Used for | Licence |
 | --- | --- | --- | --- |
-| [TasteCode](https://github.com/Leonxlnx/tastecode) at `4d0479b` | `packages/adapter-claude-code/src/cli-runtime.ts`, `limits.ts`, `limits.test.ts`; `packages/proc/src/cli.ts`, `desktop-path.ts` | Usage request, process lifetime, response mapping, executable lookup | Apache-2.0 |
+| [TasteCode](https://github.com/Leonxlnx/tastecode) at `4d0479b` | `packages/adapter-claude-code/src/cli-runtime.ts`, `limits.ts`, `limits.test.ts`; `packages/proc/src/cli.ts`, `desktop-path.ts`, `locate.ts` | Usage request, process lifetime, response mapping, executable lookup | Apache-2.0 |
 | [codex-minibar](https://github.com/vertopolkaLF/codex-minibar) at `da956c6` | `src/providers/claude.rs` | Variables that select another sign-in | Apache-2.0 |
 | [conduit](https://github.com/dibstern/conduit) | `src/lib/provider/claude/claude-sdk-env.ts`, `claude-usage-probe.ts` | Configuration folder rule, sign-in failure text | MIT |
 | [rex-pack](https://github.com/boundsj/rex-pack) | Claude usage reader | Empty working folder for one read | MIT |

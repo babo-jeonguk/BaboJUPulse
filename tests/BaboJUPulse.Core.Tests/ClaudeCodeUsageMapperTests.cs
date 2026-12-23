@@ -62,6 +62,17 @@ public sealed class ClaudeCodeUsageMapperTests
     }
 
     [Fact]
+    public void AModelKeyIsLowercasedBeforeOtherCharactersAreReplaced()
+    {
+        AssertWindows(
+            """
+            {"rate_limits_available":true,"rate_limits":{
+              "model_scoped":[{"display_name":"\u212A2","utilization":20,"resets_at":null}]}}
+            """,
+            Window("model:k2", "\u212A2 weekly", 20m, null, 10_080));
+    }
+
+    [Fact]
     public void ASignInWithoutPlanLimitsIsNotAFailedRead()
     {
         AssertFailure(
@@ -82,6 +93,7 @@ public sealed class ClaudeCodeUsageMapperTests
     [InlineData("""{"rate_limits_available":true}""")]
     [InlineData("""{"rate_limits":{}}""")]
     [InlineData("""{"rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":20,"resets_at":"not-a-date"}}}""")]
+    [InlineData("""{"rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":20,"resets_at":"12:34"}}}""")]
     [InlineData("""{"rate_limits_available":true,"rate_limits":{"five_hour":{"utilization":"20","resets_at":null}}}""")]
     [InlineData("""{"rate_limits_available":true,"rate_limits":{"five_hour":{"percent":20,"resets_at":null}}}""")]
     [InlineData("""{"rate_limits_available":true,"rate_limits":{"model_scoped":{}}}""")]

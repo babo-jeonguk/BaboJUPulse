@@ -4,9 +4,10 @@ using System.Text.RegularExpressions;
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
 /// <summary>
-/// Finds the native `claude.exe` to start: PATH first, then the folders its installers
-/// use, which a PATH fixed at sign-in can miss. An npm install puts `claude.cmd` there;
-/// its target is started directly. Ported from TasteCode (Apache-2.0) at 4d0479b,
+/// Finds the native `claude.exe` to start. The first folder with a `claude` command
+/// decides, as in a terminal: this process's PATH, then the PATH Windows gives a process
+/// started now, then the folders that installers use. An npm install puts `claude.cmd`
+/// there; its target is started directly. Ported from TasteCode (Apache-2.0) at 4d0479b,
 /// packages/proc/src/desktop-path.ts and `nativeShimTarget` in cli.ts; see
 /// THIRD_PARTY_NOTICES.md. Unlike TasteCode, a shim without a native target is not
 /// started through cmd.exe.
@@ -16,7 +17,30 @@ internal static partial class ClaudeCodeExecutable
     private const string ExecutableName = "claude.exe";
     private const string ShimName = "claude.cmd";
 
-    internal static string? Find() => Find(Environment.GetEnvironmentVariable);
+    /// <summary>
+    /// TasteCode's list in its order, without the folders of other products and toolchains.
+    /// </summary>
+    private static readonly (string Variable, string Folder)[] InstallerFolders =
+    [
+        ("APPDATA", "npm"),
+        ("LOCALAPPDATA", Path.Combine("Microsoft", "WindowsApps")),
+        ("LOCALAPPDATA", "pnpm"),
+        ("LOCALAPPDATA", Path.Combine("Microsoft", "WinGet", "Links")),
+        ("USERPROFILE", Path.Combine(".local", "bin")),
+        ("USERPROFILE", "bin"),
+        ("USERPROFILE", Path.Combine(".bun", "bin")),
+        ("USERPROFILE", Path.Combine(".volta", "bin")),
+        ("USERPROFILE", Path.Combine("scoop", "shims")),
+        ("ProgramData", Path.Combine("chocolatey", "bin")),
+    ];
+
+    internal static string? Find() => Find(static name => name == "PATH"
+        ? string.Join(
+            Path.PathSeparator,
+            Environment.GetEnvironmentVariable(name),
+            Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Machine),
+            Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.User))
+        : Environment.GetEnvironmentVariable(name));
 
     internal static string? Find(Func<string, string?> readVariable)
     {
@@ -29,9 +53,10 @@ internal static partial class ClaudeCodeExecutable
                 return executable;
             }
 
-            if (ReadShimTarget(Path.Combine(directory, ShimName)) is { } target)
+            var shim = Path.Combine(directory, ShimName);
+            if (File.Exists(shim))
             {
-                return target;
+                return ReadShimTarget(shim);
             }
         }
 
@@ -49,14 +74,12 @@ internal static partial class ClaudeCodeExecutable
             }
         }
 
-        if (readVariable("USERPROFILE") is { Length: > 0 } profile)
+        foreach (var (variable, folder) in InstallerFolders)
         {
-            yield return Path.Combine(profile, ".local", "bin");
-        }
-
-        if (readVariable("APPDATA") is { Length: > 0 } appData)
-        {
-            yield return Path.Combine(appData, "npm");
+            if (readVariable(variable) is { Length: > 0 } root)
+            {
+                yield return Path.Combine(root, folder);
+            }
         }
     }
 
@@ -65,11 +88,6 @@ internal static partial class ClaudeCodeExecutable
         string text;
         try
         {
-            if (!File.Exists(shim))
-            {
-                return null;
-            }
-
             text = File.ReadAllText(shim);
         }
         catch (IOException)

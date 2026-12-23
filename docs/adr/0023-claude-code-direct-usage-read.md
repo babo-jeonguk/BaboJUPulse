@@ -22,7 +22,7 @@ The maintainer decided to port that working code instead of designing another pa
 
 ### Source
 
-Each read starts the installed native `claude.exe` once, sends `initialize` and `get_usage`, takes the answer, closes standard input, and stops the process tree if it is still running after two seconds. A read has 20 seconds. It sends no message to a model.
+Each read starts the installed native `claude.exe` once, sends `initialize` and `get_usage`, takes the answer, closes standard input, and stops the process tree if it is still running after two seconds. A read has 20 seconds. It sends no message to a model. As in TasteCode, it declines or refuses what Claude Code asks meanwhile.
 
 The code is a port. [Third-party notices](../../THIRD_PARTY_NOTICES.md) lists the source files and licences.
 
@@ -40,7 +40,7 @@ The read uses no hooks, setting sources, MCP servers, saved session, or IDE conn
 
 The maintainer approved these:
 
-- Only a native `claude.exe` is started. TasteCode starts an npm `claude.cmd` through `cmd.exe`. Current npm packages contain `claude.exe`, so the app starts that file, found with TasteCode's own shim lookup.
+- Only a native `claude.exe` is started. TasteCode starts an npm `claude.cmd` through `cmd.exe`. Current npm packages contain `claude.exe`, so the app starts that file, found with TasteCode's own shim lookup. When the first `claude` command has no native program, Claude Code counts as not found.
 - The variables that select another sign-in are removed for the default folder too. codex-minibar removes them only for a chosen folder.
 
 ### Accounts

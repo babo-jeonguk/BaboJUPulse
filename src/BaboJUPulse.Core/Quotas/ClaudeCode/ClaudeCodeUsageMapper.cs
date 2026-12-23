@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
@@ -201,12 +200,8 @@ internal static class ClaudeCodeUsageMapper
             return null;
         }
 
-        return reset.ValueKind == JsonValueKind.String &&
-            DateTimeOffset.TryParse(
-                reset.GetString(),
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal,
-                out var value)
+        // Reads ISO 8601 only and, as in the reference, takes a time without an offset as local.
+        return reset.ValueKind == JsonValueKind.String && reset.TryGetDateTimeOffset(out var value)
             ? value
             : throw Invalid();
     }
@@ -225,11 +220,11 @@ internal static class ClaudeCodeUsageMapper
     private static string CreateSlug(string name)
     {
         var slug = new StringBuilder(name.Length);
-        foreach (var character in name)
+        foreach (var character in name.ToLowerInvariant())
         {
             if (char.IsAsciiLetterOrDigit(character))
             {
-                slug.Append(char.ToLowerInvariant(character));
+                slug.Append(character);
             }
             else if (slug.Length > 0 && slug[^1] != '-')
             {

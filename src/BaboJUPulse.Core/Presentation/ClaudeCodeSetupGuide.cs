@@ -1,5 +1,3 @@
-using System.Text.Encodings.Web;
-using System.Text.Json;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Presentation;
@@ -18,13 +16,6 @@ public enum ClaudeCodeSetupPillTone
     Critical,
     Accent,
     Healthy,
-}
-
-public enum ClaudeCodeSetupReinspectionOutcome
-{
-    Proceed,
-    ShowUpdatedState,
-    TextChanged,
 }
 
 public enum ClaudeCodeSetupLayout
@@ -62,10 +53,7 @@ public sealed record ClaudeCodeSetupGuide
     public ClaudeCodeSetupLayout? LayoutChoice { get; private init; }
 
     public bool HasLayoutChoice =>
-        Setup.IsAvailable &&
-        !IsConnected &&
-        (SettingsState == ClaudeCodeSettingsState.Unreadable ||
-         (SettingsState is null && !Setup.HasSettingsFolder));
+        ClaudeCodeSetupPastePlan.OffersLayoutChoice(Setup, SettingsState, IsConnected);
 
     public bool IsCopied { get; private init; }
 
@@ -78,57 +66,24 @@ public sealed record ClaudeCodeSetupGuide
     public bool HasReceiptProblem =>
         Receipt is PassiveReceiptStatus.Conflict or PassiveReceiptStatus.Unavailable;
 
-    public bool CanCopy =>
-        CopyText.Length > 0 &&
-        SettingsState is not (ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.CurrentCommand);
+    public ClaudeCodeSetupPastePlan PastePlan =>
+        ClaudeCodeSetupPastePlan.Create(Setup, SettingsState, LayoutChoice, IsConnected);
+
+    public bool CanCopy => PastePlan.CanCopy;
 
     /// <summary>Exactly what the screen shows and Copy writes.</summary>
-    public string CopyText =>
-        !Setup.IsAvailable
-            ? string.Empty
-            : CreateCopyText();
+    public string CopyText => PastePlan.Text;
 
     /// <summary>True when the copied entry goes between the file's existing braces.</summary>
-    public bool PastesInsideBraces =>
-        Setup.IsAvailable &&
-        (HasLayoutChoice
-            ? LayoutChoice == ClaudeCodeSetupLayout.HasSettings
-            : SettingsState is ClaudeCodeSettingsState.EmptyObject or ClaudeCodeSettingsState.NoStatusLine);
+    public bool PastesInsideBraces => PastePlan.PastesInsideBraces;
 
     /// <summary>True when the copied string literal follows "command": in the file.</summary>
-    public bool ShowsCommandKey =>
-        Setup.IsAvailable && SettingsState == ClaudeCodeSettingsState.OldCommand;
+    public bool ShowsCommandKey => PastePlan.ShowsCommandKey;
 
     /// <summary>True when the bare command goes into the user's own status line script.</summary>
-    public bool UsesStatusLineScript =>
-        Setup.IsAvailable &&
-        (HasLayoutChoice
-            ? LayoutChoice == ClaudeCodeSetupLayout.HasStatusLine
-            : SettingsState == ClaudeCodeSettingsState.OtherStatusLine);
+    public bool UsesStatusLineScript => PastePlan.UsesStatusLineScript;
 
-    public string PasteTitle =>
-        !Setup.IsAvailable
-            ? string.Empty
-            : HasLayoutChoice
-                ? LayoutChoice switch
-                {
-                    ClaudeCodeSetupLayout.EmptyFile => "Replace everything in the file and save",
-                    ClaudeCodeSetupLayout.HasSettings => "Paste after the first { and save",
-                    ClaudeCodeSetupLayout.HasStatusLine => "Add to your status line script",
-                    _ => string.Empty,
-                }
-                : SettingsState switch
-                {
-                    ClaudeCodeSettingsState.NoFile => "Paste into the empty file and save",
-                    ClaudeCodeSettingsState.EmptyObject => "Paste between { and } and save",
-                    ClaudeCodeSettingsState.NoStatusLine => "Paste after the first { and save",
-                    ClaudeCodeSettingsState.OldCommand => "Replace the old command and save",
-                    ClaudeCodeSettingsState.OtherStatusLine => "Add to your status line script",
-                    ClaudeCodeSettingsState.Invalid => "Fix the file and save",
-                    ClaudeCodeSettingsState.Unreadable => string.Empty,
-                    ClaudeCodeSettingsState.CurrentCommand => "Saved in settings.json",
-                    _ => "Checking settings.json",
-                };
+    public string PasteTitle => PastePlan.Title;
 
     public string ReceiptText =>
         Receipt switch
@@ -274,7 +229,7 @@ public sealed record ClaudeCodeSetupGuide
             SettingsState = settingsState,
             LayoutChoice = layoutUnknown ? LayoutChoice : null,
         };
-        return updated.CopyText == CopyText
+        return updated.PastePlan.IsCompatibleWith(PastePlan)
             ? updated
             : updated with { IsCopied = false, IsOpened = false };
     }
@@ -292,60 +247,11 @@ public sealed record ClaudeCodeSetupGuide
     public ClaudeCodeSetupGuide WithReceipt(PassiveReceiptStatus receipt) =>
         this with { Receipt = receipt };
 
-    /// <summary>
-    /// Decides what a re-inspection may do next. Invalid and an already saved command
-    /// need no copy or open stop; another state with different copy text requires the
-    /// user to copy again.
-    /// </summary>
-    public static ClaudeCodeSetupReinspectionOutcome ClassifyReinspection(
-        ClaudeCodeSetupGuide previous,
-        ClaudeCodeSetupGuide updated)
-    {
-        ArgumentNullException.ThrowIfNull(previous);
-        ArgumentNullException.ThrowIfNull(updated);
-
-        if (updated.SettingsState is ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.CurrentCommand)
-        {
-            return ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState;
-        }
-
-        return string.Equals(updated.CopyText, previous.CopyText, StringComparison.Ordinal)
-            ? ClaudeCodeSetupReinspectionOutcome.Proceed
-            : ClaudeCodeSetupReinspectionOutcome.TextChanged;
-    }
-
     public ClaudeCodeSetupGuide MarkCopied() =>
         Setup.IsAvailable && CanCopy ? this with { IsCopied = true } : this;
 
     public ClaudeCodeSetupGuide MarkOpened() =>
         Setup.HasSettingsFolder ? this with { IsOpened = true } : this;
-
-    private string CreateCopyText()
-    {
-        if (HasLayoutChoice)
-        {
-            return LayoutChoice switch
-            {
-                ClaudeCodeSetupLayout.EmptyFile => CreateSettingsDocument(Setup.Command),
-                ClaudeCodeSetupLayout.HasSettings => $"{CreateSettingsEntry(Setup.Command)},",
-                ClaudeCodeSetupLayout.HasStatusLine => Setup.Command,
-                _ => string.Empty,
-            };
-        }
-
-        return SettingsState switch
-        {
-            ClaudeCodeSettingsState.NoFile => CreateSettingsDocument(Setup.Command),
-            ClaudeCodeSettingsState.EmptyObject => CreateSettingsEntry(Setup.Command),
-            ClaudeCodeSettingsState.NoStatusLine => $"{CreateSettingsEntry(Setup.Command)},",
-            ClaudeCodeSettingsState.OldCommand => CreateJsonString(Setup.Command),
-            ClaudeCodeSettingsState.OtherStatusLine => Setup.Command,
-            ClaudeCodeSettingsState.Unreadable or
-                ClaudeCodeSettingsState.CurrentCommand or
-                ClaudeCodeSettingsState.Invalid => string.Empty,
-            _ => string.Empty,
-        };
-    }
 
     private string FileReceiptText =>
         !Setup.HasSettingsFolder
@@ -382,20 +288,4 @@ public sealed record ClaudeCodeSetupGuide
             };
         }
     }
-
-    private static string CreateSettingsDocument(string command) =>
-        $"{{\n{CreateSettingsEntry(command)}\n}}";
-
-    private static string CreateSettingsEntry(string command)
-    {
-        // Relaxed escaping keeps non-ASCII folder names readable; the text is pasted into a
-        // local JSON file and is never embedded in HTML.
-        var value = Encode(command);
-        return $"  \"statusLine\": {{\n    \"type\": \"command\",\n    \"command\": \"{value}\"\n  }}";
-    }
-
-    private static string CreateJsonString(string command) => $"\"{Encode(command)}\"";
-
-    private static string Encode(string value) =>
-        JsonEncodedText.Encode(value, JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString();
 }

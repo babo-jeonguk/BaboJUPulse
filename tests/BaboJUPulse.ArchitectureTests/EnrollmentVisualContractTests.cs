@@ -1062,6 +1062,9 @@ public sealed class EnrollmentVisualContractTests
         AssertClaudeSettingsEditorContract(TrackedFiles.ReadText("src/BaboJUPulse/Tray/ClaudeSettingsEditor.cs"));
     }
 
+    private static string XamlLiteral(string value) =>
+        value.StartsWith("{}", StringComparison.Ordinal) ? value[2..] : value;
+
     private static string After(string source, string marker)
     {
         var index = source.IndexOf(marker, StringComparison.Ordinal);
@@ -1174,6 +1177,7 @@ public sealed class EnrollmentVisualContractTests
         var copy = NamedElement(copyStep, "CopySetupCommandButton");
         Assert.Equal("Copy exactly the text shown.", copy.Attribute("AutomationProperties.HelpText")?.Value);
         var layoutChoice = NamedElement(copyStep, "SetupLayoutChoicePanel");
+        Assert.Equal("WrapPanel", layoutChoice.Name.LocalName);
         Assert.Equal("Horizontal", layoutChoice.Attribute("Orientation")?.Value);
         Assert.Contains(
             "HasLayoutChoice",
@@ -1184,8 +1188,8 @@ public sealed class EnrollmentVisualContractTests
             .ToList();
         Assert.Equal(3, radios.Count);
         Assert.Equal(
-            ["Empty file", "Has settings", "Has statusLine"],
-            radios.Select(radio => radio.Attribute("Content")?.Value ?? string.Empty).ToArray());
+            ["Empty or {}", "Other settings", "Has statusLine"],
+            radios.Select(radio => XamlLiteral(radio.Attribute("Content")?.Value ?? string.Empty)).ToArray());
         Assert.All(radios, radio =>
         {
             Assert.Equal("{StaticResource EnrollmentRadioButton}", radio.Attribute("Style")?.Value);

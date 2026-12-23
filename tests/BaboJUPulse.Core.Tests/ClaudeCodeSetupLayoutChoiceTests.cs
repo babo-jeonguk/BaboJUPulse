@@ -21,11 +21,15 @@ public sealed class ClaudeCodeSetupLayoutChoiceTests
         var session = new ClaudeCodeSetupSession(setup);
         var chose = session.ChooseLayout(ClaudeCodeSetupLayout.EmptyFile);
         Assert.Equal(ClaudeCodeSetupLayout.EmptyFile, chose.LayoutChoice);
+        Assert.Equal(ClaudeCodeSetupEdit.WholeDocument, chose.PastePlan.Edit);
+        Assert.Equal("Replace everything in the file and save", chose.PasteTitle);
         _ = session.MarkCopied();
         Assert.True(session.Guide.IsCopied);
 
         var changed = session.ChooseLayout(ClaudeCodeSetupLayout.HasSettings);
         Assert.Equal(ClaudeCodeSetupLayout.HasSettings, changed.LayoutChoice);
+        Assert.Equal(ClaudeCodeSetupEdit.BeforeFirstMember, changed.PastePlan.Edit);
+        Assert.Equal("Paste after the first { and save", changed.PasteTitle);
         Assert.False(changed.IsCopied);
     }
 }

@@ -312,8 +312,7 @@ public sealed class ClaudeCodeSetupSession
         ClaudeCodeSetupGuide atClick,
         ClaudeCodeSetupGuide current)
     {
-        var outcome = ClaudeCodeSetupGuide.ClassifyReinspection(atClick, current);
-        if (outcome == ClaudeCodeSetupReinspectionOutcome.ShowUpdatedState)
+        if (current.SettingsState is ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.CurrentCommand)
         {
             return button == ClaudeCodeSetupButton.OpenFile &&
                 current.Setup.HasSettingsFolder
@@ -321,14 +320,14 @@ public sealed class ClaudeCodeSetupSession
                 : ClaudeCodeSetupEffect.NoAction;
         }
 
-        if (outcome == ClaudeCodeSetupReinspectionOutcome.TextChanged)
+        if (!current.PastePlan.IsCompatibleWith(atClick.PastePlan))
         {
             return ClaudeCodeSetupEffect.ShowChangedText;
         }
 
         if (button == ClaudeCodeSetupButton.Copy)
         {
-            return current.CanCopy
+            return current.PastePlan.CanCopy
                 ? ClaudeCodeSetupEffect.CopyShownText
                 : ClaudeCodeSetupEffect.NoAction;
         }

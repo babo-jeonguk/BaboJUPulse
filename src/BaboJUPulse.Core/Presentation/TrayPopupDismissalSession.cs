@@ -118,7 +118,7 @@ public sealed class TrayPopupDismissalSession
         {
             PopupSignal.OpenRequested => OnOpenRequested(facts),
             PopupSignal.Shown => OnShown(facts, ticket),
-            PopupSignal.Activated => OnActivated(),
+            PopupSignal.Activated => OnActivated(facts),
             PopupSignal.Deactivated => OnDeactivated(facts),
             PopupSignal.GuardElapsed => OnGuardElapsed(facts, ticket),
             PopupSignal.ModalEntered => OnModalEntered(),
@@ -177,9 +177,11 @@ public sealed class TrayPopupDismissalSession
         return new PopupEffect(PopupEffectKind.ActivateInitial, activation);
     }
 
-    private PopupEffect OnActivated()
+    private PopupEffect OnActivated(PopupFacts facts)
     {
-        if (_phase == DismissalPhase.HeldInactiveForRead)
+        // A dialog can close before its modal loop starts, and then no ModalLeft follows.
+        if (_phase == DismissalPhase.HeldInactiveForRead ||
+            (_phase == DismissalPhase.Modal && !facts.OwnModal))
         {
             _phase = DismissalPhase.Normal;
         }

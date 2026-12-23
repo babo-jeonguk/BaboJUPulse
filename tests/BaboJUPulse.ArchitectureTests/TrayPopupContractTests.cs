@@ -610,7 +610,12 @@ public sealed class TrayPopupContractTests
 
         Assert.Equal(1, Occurrences(compact, "_guardTimer.Tick+="));
         Assert.Equal(1, Occurrences(compact, "_guardTimer.Tick-="));
-        Assert.Contains("ComponentDispatcher.IsThreadModal", compact, StringComparison.Ordinal);
+        // A dialog deactivates the popup before WPF reports the modal loop, but WPF disables the
+        // popup first, so the disabled window is what identifies an own dialog at that moment.
+        Assert.Contains(
+            "ComponentDispatcher.IsThreadModal||(handle!=IntPtr.Zero&&!NativeMethods.IsWindowEnabled(handle))",
+            compact,
+            StringComparison.Ordinal);
         Assert.Contains("TrayPopupDismissalSession", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("TrayPopupDismissalPolicy", source, StringComparison.Ordinal);
         Assert.Contains("_session.Step(", compact, StringComparison.Ordinal);
@@ -630,7 +635,7 @@ public sealed class TrayPopupContractTests
             MethodBody(compact, "PerformEffect"),
             StringComparison.Ordinal);
         var focus = MethodBody(compact, "FocusCloseButtonIfActive");
-        Assert.Contains("_popup.IsActive&&!ComponentDispatcher.IsThreadModal", focus, StringComparison.Ordinal);
+        Assert.Contains("_popup.IsActive&&!IsOwnModalOpen()", focus, StringComparison.Ordinal);
         Assert.Contains("_popup.CloseButton.Focus();", focus, StringComparison.Ordinal);
     }
 

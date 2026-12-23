@@ -407,10 +407,21 @@ internal sealed class TrayPopupWindowController
         return null;
     }
 
+    /// <summary>
+    /// WPF disables the popup, shows the dialog, and only then enters the modal loop, so the
+    /// popup loses activation before <see cref="ComponentDispatcher.IsThreadModal"/> is set.
+    /// </summary>
+    private bool IsOwnModalOpen()
+    {
+        var handle = new WindowInteropHelper(_popup).Handle;
+        return ComponentDispatcher.IsThreadModal ||
+            (handle != IntPtr.Zero && !NativeMethods.IsWindowEnabled(handle));
+    }
+
     private PopupFacts CurrentFacts(bool pointerDown = false) =>
         new(
             _popup.IsActive,
-            ComponentDispatcher.IsThreadModal,
+            IsOwnModalOpen(),
             _viewModel?.IsExplicitManualReadRunning == true,
             pointerDown);
 
@@ -489,7 +500,7 @@ internal sealed class TrayPopupWindowController
     {
         if (_popup.IsVisible &&
             _popup.IsActive &&
-            !ComponentDispatcher.IsThreadModal &&
+            !IsOwnModalOpen() &&
             !_session.IsExiting)
         {
             _ = _popup.CloseButton.Focus();
@@ -565,7 +576,7 @@ internal sealed class TrayPopupWindowController
     {
         if (_popup.IsVisible &&
             _popup.IsActive &&
-            !ComponentDispatcher.IsThreadModal &&
+            !IsOwnModalOpen() &&
             !_session.IsExiting &&
             !_popup.IsKeyboardFocusWithin)
         {

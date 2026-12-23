@@ -148,7 +148,7 @@ public sealed class TrayPopupDismissalSessionTests
         popup.IsActive = false;
         popup.ManualRead = true;
         popup.PointerDown = true;
-        popup.IsThreadModal = true;
+        popup.IsOwnModal = true;
         _ = popup.Send(PopupSignal.Deactivated);
         Assert.Equal(0, popup.Count(PopupEffectKind.Hide));
 
@@ -156,7 +156,7 @@ public sealed class TrayPopupDismissalSessionTests
         _ = popup.Send(PopupSignal.ReadChanged);
         Assert.Equal(0, popup.Count(PopupEffectKind.Hide));
 
-        popup.IsThreadModal = false;
+        popup.IsOwnModal = false;
         popup.PointerDown = false;
         _ = popup.Send(PopupSignal.ModalLeft);
         var restore = popup.Session.PendingWork;
@@ -177,6 +177,50 @@ public sealed class TrayPopupDismissalSessionTests
     }
 
     [Fact]
+    public void DialogThatDeactivatesThePopupBeforeTheModalLoopStartsKeepsAndRestoresIt()
+    {
+        var popup = SettledPopup();
+
+        // WPF disables the popup, shows the dialog, and only then enters the modal loop.
+        popup.IsOwnModal = true;
+        popup.IsActive = false;
+        _ = popup.Send(PopupSignal.Deactivated);
+        Assert.True(popup.IsVisible);
+        _ = popup.Send(PopupSignal.ModalEntered);
+
+        // Closing activates the popup before the modal loop ends.
+        popup.IsActive = true;
+        _ = popup.Send(PopupSignal.Activated);
+        popup.IsOwnModal = false;
+        _ = popup.Send(PopupSignal.ModalLeft);
+        _ = popup.Send(PopupSignal.RestoreDue, popup.Session.PendingWork.Ticket);
+
+        Assert.True(popup.IsVisible);
+        Assert.Equal(0, popup.Count(PopupEffectKind.ActivateRestore));
+        popup.IsActive = false;
+        _ = popup.Send(PopupSignal.Deactivated);
+        Assert.False(popup.IsVisible);
+    }
+
+    [Fact]
+    public void DialogThatClosesBeforeItsModalLoopReturnsThePopupToNormalDismissal()
+    {
+        var popup = SettledPopup();
+        popup.IsOwnModal = true;
+        popup.IsActive = false;
+        _ = popup.Send(PopupSignal.Deactivated);
+
+        popup.IsOwnModal = false;
+        popup.IsActive = true;
+        _ = popup.Send(PopupSignal.Activated);
+        Assert.True(popup.IsVisible);
+
+        popup.IsActive = false;
+        _ = popup.Send(PopupSignal.Deactivated);
+        Assert.False(popup.IsVisible);
+    }
+
+    [Fact]
     public void GuardDuringModalDoesNotActivateOwner()
     {
         var popup = new PopupSessionHarness();
@@ -184,7 +228,7 @@ public sealed class TrayPopupDismissalSessionTests
         popup.DuringShow = () =>
         {
             guardTicket = popup.Session.PendingWork.Ticket;
-            popup.IsThreadModal = true;
+            popup.IsOwnModal = true;
             _ = popup.Send(PopupSignal.ModalEntered);
         };
         popup.Send(PopupSignal.OpenRequested);
@@ -195,7 +239,7 @@ public sealed class TrayPopupDismissalSessionTests
         Assert.Equal(PopupEffectKind.None, late.Kind);
         Assert.Equal(0, popup.Count(PopupEffectKind.ActivateGuard));
 
-        popup.IsThreadModal = false;
+        popup.IsOwnModal = false;
         _ = popup.Send(PopupSignal.ModalLeft);
         var restore = popup.Session.PendingWork;
         _ = popup.Send(PopupSignal.RestoreDue, restore.Ticket);
@@ -208,17 +252,17 @@ public sealed class TrayPopupDismissalSessionTests
         var popup = new PopupSessionHarness();
         popup.Send(PopupSignal.OpenRequested);
         popup.IsActive = false;
-        popup.IsThreadModal = true;
+        popup.IsOwnModal = true;
         _ = popup.Send(PopupSignal.ModalEntered);
-        popup.IsThreadModal = false;
+        popup.IsOwnModal = false;
         _ = popup.Send(PopupSignal.ModalLeft);
         var firstRestore = popup.Session.PendingWork;
 
-        popup.IsThreadModal = true;
+        popup.IsOwnModal = true;
         _ = popup.Send(PopupSignal.ModalEntered);
         Assert.Equal(PopupWorkKind.None, popup.Session.PendingWork.Kind);
         _ = popup.Send(PopupSignal.RestoreDue, firstRestore.Ticket);
-        popup.IsThreadModal = false;
+        popup.IsOwnModal = false;
         _ = popup.Send(PopupSignal.ModalLeft);
         var secondRestore = popup.Session.PendingWork;
         Assert.NotEqual(firstRestore.Ticket, secondRestore.Ticket);
@@ -226,14 +270,14 @@ public sealed class TrayPopupDismissalSessionTests
         popup.ActivationSucceeds = false;
         popup.DuringActivate = () =>
         {
-            popup.IsThreadModal = true;
+            popup.IsOwnModal = true;
             _ = popup.Send(PopupSignal.ModalEntered);
         };
         _ = popup.Send(PopupSignal.RestoreDue, secondRestore.Ticket);
         Assert.Equal(0, popup.Count(PopupEffectKind.Hide));
 
         popup.DuringActivate = null;
-        popup.IsThreadModal = false;
+        popup.IsOwnModal = false;
         _ = popup.Send(PopupSignal.ModalLeft);
         var thirdRestore = popup.Session.PendingWork;
         Assert.NotEqual(secondRestore.Ticket, thirdRestore.Ticket);
@@ -285,9 +329,9 @@ public sealed class TrayPopupDismissalSessionTests
         var active = new PopupSessionHarness();
         active.Send(PopupSignal.OpenRequested);
         active.IsActive = false;
-        active.IsThreadModal = true;
+        active.IsOwnModal = true;
         _ = active.Send(PopupSignal.ModalEntered);
-        active.IsThreadModal = false;
+        active.IsOwnModal = false;
         _ = active.Send(PopupSignal.ModalLeft);
         var activeRestore = active.Session.PendingWork;
         active.IsActive = true;
@@ -298,9 +342,9 @@ public sealed class TrayPopupDismissalSessionTests
         var failed = new PopupSessionHarness();
         failed.Send(PopupSignal.OpenRequested);
         failed.IsActive = false;
-        failed.IsThreadModal = true;
+        failed.IsOwnModal = true;
         _ = failed.Send(PopupSignal.ModalEntered);
-        failed.IsThreadModal = false;
+        failed.IsOwnModal = false;
         _ = failed.Send(PopupSignal.ModalLeft);
         var failedRestore = failed.Session.PendingWork;
         failed.ActivationSucceeds = false;
@@ -328,9 +372,9 @@ public sealed class TrayPopupDismissalSessionTests
         popup.ManualRead = false;
         popup.Send(PopupSignal.OpenRequested);
         popup.IsActive = false;
-        popup.IsThreadModal = true;
+        popup.IsOwnModal = true;
         _ = popup.Send(PopupSignal.ModalEntered);
-        popup.IsThreadModal = false;
+        popup.IsOwnModal = false;
         _ = popup.Send(PopupSignal.ModalLeft);
         var restore = popup.Session.PendingWork;
         _ = popup.Send(PopupSignal.DismissRequested);
@@ -358,7 +402,7 @@ public sealed class TrayPopupDismissalSessionTests
         popup.Send(PopupSignal.OpenRequested);
         _ = popup.Send(PopupSignal.GuardElapsed, popup.Session.PendingWork.Ticket);
         popup.IsActive = false;
-        popup.IsThreadModal = true;
+        popup.IsOwnModal = true;
         _ = popup.Send(PopupSignal.ModalEntered);
 
         var start = popup.Send(PopupSignal.ExitStarted);
@@ -367,7 +411,7 @@ public sealed class TrayPopupDismissalSessionTests
         var effects = popup.Effects.Count;
 
         // The dialog closes and every later callback runs before the shutdown drain ends.
-        popup.IsThreadModal = false;
+        popup.IsOwnModal = false;
         _ = popup.Send(PopupSignal.ModalLeft);
         Assert.Equal(PopupWorkKind.None, popup.Session.PendingWork.Kind);
         _ = popup.Send(PopupSignal.OpenRequested);
@@ -411,9 +455,9 @@ public sealed class TrayPopupDismissalSessionTests
         var popup = new PopupSessionHarness();
         Assert.Equal(PopupEffectKind.None, popup.Send(PopupSignal.ModalEntered).Kind);
         Assert.Equal(PopupEffectKind.None, popup.Send(PopupSignal.ModalLeft).Kind);
-        popup.IsThreadModal = true;
+        popup.IsOwnModal = true;
         Assert.Equal(PopupEffectKind.None, popup.Send(PopupSignal.OpenRequested).Kind);
-        popup.IsThreadModal = false;
+        popup.IsOwnModal = false;
 
         var firstShow = popup.Send(PopupSignal.OpenRequested);
         var firstGuard = popup.Session.PendingWork;
@@ -483,15 +527,21 @@ public sealed class TrayPopupDismissalSessionTests
         Assert.Equal(PopupWorkKind.None, popup.Session.PendingWork.Kind);
     }
 
-    private static PopupSessionHarness QueuedRestoreAfterDialog()
+    private static PopupSessionHarness SettledPopup()
     {
         var popup = new PopupSessionHarness();
         popup.Send(PopupSignal.OpenRequested);
         _ = popup.Send(PopupSignal.GuardElapsed, popup.Session.PendingWork.Ticket);
+        return popup;
+    }
+
+    private static PopupSessionHarness QueuedRestoreAfterDialog()
+    {
+        var popup = SettledPopup();
         popup.IsActive = false;
-        popup.IsThreadModal = true;
+        popup.IsOwnModal = true;
         _ = popup.Send(PopupSignal.ModalEntered);
-        popup.IsThreadModal = false;
+        popup.IsOwnModal = false;
         popup.IsActive = true;
         _ = popup.Send(PopupSignal.ModalLeft);
         Assert.Equal(PopupWorkKind.DeferredRestore, popup.Session.PendingWork.Kind);
@@ -523,7 +573,7 @@ internal sealed class PopupSessionHarness
 
     internal bool IsActive { get; set; }
 
-    internal bool IsThreadModal { get; set; }
+    internal bool IsOwnModal { get; set; }
 
     internal bool ManualRead { get; set; }
 
@@ -552,7 +602,7 @@ internal sealed class PopupSessionHarness
     {
         var effect = Session.Step(
             signal,
-            new PopupFacts(IsActive, IsThreadModal, ManualRead, PointerDown),
+            new PopupFacts(IsActive, IsOwnModal, ManualRead, PointerDown),
             ticket);
         if (effect.Kind != PopupEffectKind.None)
         {
@@ -581,6 +631,7 @@ internal sealed class PopupSessionHarness
             case PopupEffectKind.Hide:
                 IsVisible = false;
                 IsActive = false;
+                _ = Send(PopupSignal.Hidden);
                 return;
             case PopupEffectKind.ActivateInitial:
             case PopupEffectKind.ActivateGuard:

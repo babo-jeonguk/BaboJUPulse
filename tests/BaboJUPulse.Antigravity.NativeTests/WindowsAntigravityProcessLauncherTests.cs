@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using BaboJUPulse.Infrastructure.Antigravity;
 using Microsoft.Win32.SafeHandles;
 
@@ -10,6 +11,10 @@ public sealed class WindowsAntigravityProcessLauncherTests
 {
     private const string ChildName = "BaboJUPulse.Antigravity.TestChild";
     private static string ChildPath => Path.Combine(AppContext.BaseDirectory, ChildName + ".exe");
+
+    [DllImport("kernel32.dll", EntryPoint = "SetEnvironmentVariableW", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetEnvironmentVariable(string name, string? value);
 
     [Fact]
     public void MissingExecutableIsALaunchFailureWithVerifiedContainment()
@@ -65,12 +70,15 @@ public sealed class WindowsAntigravityProcessLauncherTests
 
         const string sentinelName = "BJU_ANTIGRAVITY_FAKE_SENTINEL_Ü";
         const string sentinelValue = "sentinel=값";
+        const string driveName = "=Q:";
+        const string driveValue = "Q:\\bju-synthetic";
         var previousAutoUpdate = Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE");
         var previousSentinel = Environment.GetEnvironmentVariable(sentinelName);
         try
         {
             Environment.SetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE", "false");
             Environment.SetEnvironmentVariable(sentinelName, sentinelValue);
+            Assert.True(SetEnvironmentVariable(driveName, driveValue));
             var process = Start("environment");
             Assert.NotNull(process);
             try
@@ -82,6 +90,7 @@ public sealed class WindowsAntigravityProcessLauncherTests
                 Assert.Equal(0u, exitCode);
                 Assert.Equal("false", Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE"));
                 Assert.Equal(sentinelValue, Environment.GetEnvironmentVariable(sentinelName));
+                Assert.Equal(driveValue, ReadEnvironmentEntry(driveName));
             }
             finally
             {
@@ -91,9 +100,31 @@ public sealed class WindowsAntigravityProcessLauncherTests
         }
         finally
         {
+            _ = SetEnvironmentVariable(driveName, null);
             Environment.SetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE", previousAutoUpdate);
             Environment.SetEnvironmentVariable(sentinelName, previousSentinel);
         }
+    }
+
+    private static string? ReadEnvironmentEntry(string name)
+    {
+        if (!AntigravityNativeMethods.TryReadCurrentEnvironmentBlock(out var block))
+        {
+            return null;
+        }
+
+        var content = new string(block);
+        foreach (var segment in content.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separatorAfterFirst = segment.Length > 1 ? segment.IndexOf('=', 1) : -1;
+            if (separatorAfterFirst > 0 &&
+                string.Equals(segment[..separatorAfterFirst], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return segment[(separatorAfterFirst + 1)..];
+            }
+        }
+
+        return null;
     }
 
     [Fact]

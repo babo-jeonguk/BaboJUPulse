@@ -73,15 +73,23 @@ public sealed class AntigravityChildEnvironmentTests
         Assert.Equal("A=1\0AGY_CLI_DISABLE_AUTO_UPDATE=true\0\0", new string(block));
     }
 
+    [Fact]
+    public void AcceptsAValidEmptyBlockAndAddsOnlyTheOption()
+    {
+        var block = Build("\0\0");
+
+        Assert.Equal("AGY_CLI_DISABLE_AUTO_UPDATE=true\0\0", new string(block));
+    }
+
     [Theory]
     [InlineData("")]
+    [InlineData("\0")]
     [InlineData("A=1")]
     [InlineData("A=1\0")]
     [InlineData("A=1\0\0\0")]
     [InlineData("A=1\0\0junk\0\0")]
     [InlineData("BAD\0\0")]
     [InlineData("=C:\0\0")]
-    [InlineData("\0\0")]
     public void RejectsMalformedBlock(string source)
     {
         Assert.False(AntigravityChildEnvironment.TryBuild(source, out var block));

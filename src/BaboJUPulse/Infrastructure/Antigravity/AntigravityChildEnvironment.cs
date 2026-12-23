@@ -27,7 +27,7 @@ internal static class AntigravityChildEnvironment
         [NotNullWhen(true)] out char[]? environmentBlock)
     {
         environmentBlock = null;
-        if (sourceBlock.Length < 4 ||
+        if (sourceBlock.Length < 2 ||
             sourceBlock[^1] != '\0' ||
             sourceBlock[^2] != '\0')
         {
@@ -35,50 +35,53 @@ internal static class AntigravityChildEnvironment
         }
 
         var entries = new List<(string Name, string Value)>();
-        var position = 0;
-        var sawTerminator = false;
-        while (position < sourceBlock.Length)
+        if (sourceBlock.Length > 2)
         {
-            var terminator = sourceBlock[position..].IndexOf('\0');
-            if (terminator < 0)
+            var position = 0;
+            var sawTerminator = false;
+            while (position < sourceBlock.Length)
             {
-                return false;
-            }
-
-            if (terminator == 0)
-            {
-                if (position != sourceBlock.Length - 1)
+                var terminator = sourceBlock[position..].IndexOf('\0');
+                if (terminator < 0)
                 {
                     return false;
                 }
 
-                sawTerminator = true;
-                position++;
-                break;
+                if (terminator == 0)
+                {
+                    if (position != sourceBlock.Length - 1)
+                    {
+                        return false;
+                    }
+
+                    sawTerminator = true;
+                    position++;
+                    break;
+                }
+
+                var segment = sourceBlock.Slice(position, terminator);
+                var separatorAfterFirst = segment.Length > 1 ? segment[1..].IndexOf('=') : -1;
+                if (separatorAfterFirst < 0)
+                {
+                    return false;
+                }
+
+                var separator = separatorAfterFirst + 1;
+
+                var name = segment[..separator].ToString();
+                var value = segment[(separator + 1)..].ToString();
+                if (!string.Equals(name, DisableAutoUpdateVariable, StringComparison.OrdinalIgnoreCase))
+                {
+                    entries.Add((name, value));
+                }
+
+                position += terminator + 1;
             }
 
-            var segment = sourceBlock.Slice(position, terminator);
-            var separatorAfterFirst = segment.Length > 1 ? segment[1..].IndexOf('=') : -1;
-            if (separatorAfterFirst < 0)
+            if (!sawTerminator || position != sourceBlock.Length)
             {
                 return false;
             }
-
-            var separator = separatorAfterFirst + 1;
-
-            var name = segment[..separator].ToString();
-            var value = segment[(separator + 1)..].ToString();
-            if (!string.Equals(name, DisableAutoUpdateVariable, StringComparison.OrdinalIgnoreCase))
-            {
-                entries.Add((name, value));
-            }
-
-            position += terminator + 1;
-        }
-
-        if (!sawTerminator || position != sourceBlock.Length)
-        {
-            return false;
         }
 
         var insertIndex = 0;

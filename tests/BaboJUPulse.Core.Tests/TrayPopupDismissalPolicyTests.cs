@@ -342,9 +342,12 @@ public sealed class TrayPopupDismissalPolicyTests
             accountId,
             State(QuotaRefreshStatus.NotChecked, accountId: accountId),
             isEnabled: true);
+        var row = viewModel.AccountList.Items.Single();
+        var before = row.StatusText;
 
         viewModel.MarkRefreshAdmitted(accountId);
 
         Assert.False(viewModel.IsExplicitManualReadRunning);
+        Assert.Equal(before, row.StatusText);
     }
 }

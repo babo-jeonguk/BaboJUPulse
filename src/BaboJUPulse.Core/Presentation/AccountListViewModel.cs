@@ -49,7 +49,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
     public QuotaAccountState? SelectedState =>
         SelectedAccount is { } selected &&
         _states.TryGetValue(selected.AccountId.Value, out var state)
-            ? state
+            ? PresentState(state, _pendingExplicitManualAttempts.ContainsKey(selected.AccountId.Value))
             : null;
 
     public bool SelectedEnabled =>
@@ -79,6 +79,11 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 
         var wasRunning = IsExplicitManualReadRunning;
         _pendingExplicitManualAttempts[key] = item.LastAttemptAt?.UtcTicks;
+        if (_states.TryGetValue(key, out var state) && _enabled.TryGetValue(key, out var isEnabled))
+        {
+            item.Update(state, isEnabled, isRefreshPending: true);
+        }
+
         if (!wasRunning)
         {
             PropertyChanged?.Invoke(
@@ -186,17 +191,14 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
             Items.Insert(FindInsertIndex(key), item);
         }
 
-        item.Update(state, isEnabled);
-        if (_pendingExplicitManualAttempts.TryGetValue(key, out var baselineAttempt) &&
-            (!state.IsExplicitManual ||
-             !isEnabled ||
-             state.IsSuspended ||
-             state.Status == QuotaRefreshStatus.Refreshing ||
-             state.LastAttemptAt?.UtcTicks != baselineAttempt))
+        var refreshPending = _pendingExplicitManualAttempts.TryGetValue(key, out var baselineAttempt);
+        if (refreshPending && !ShouldKeepPending(state, isEnabled, baselineAttempt))
         {
             _ = _pendingExplicitManualAttempts.Remove(key);
+            refreshPending = false;
         }
 
+        item.Update(state, isEnabled, isRefreshPending: refreshPending);
         RefreshDisambiguators();
         if (SelectedAccount is null)
         {
@@ -211,15 +213,45 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         var wasRunning = IsExplicitManualReadRunning;
         foreach (var item in Items)
         {
-            if (_states.TryGetValue(item.AccountId.Value, out var state))
+            var key = item.AccountId.Value;
+            if (!_states.TryGetValue(key, out var state))
             {
-                item.Update(state, _enabled[item.AccountId.Value]);
+                continue;
             }
+
+            var isEnabled = _enabled[key];
+            var refreshPending = _pendingExplicitManualAttempts.TryGetValue(key, out var baselineAttempt);
+            if (refreshPending && !ShouldKeepPending(state, isEnabled, baselineAttempt))
+            {
+                _ = _pendingExplicitManualAttempts.Remove(key);
+                refreshPending = false;
+            }
+
+            item.Update(state, isEnabled, isRefreshPending: refreshPending);
         }
 
         RefreshDisambiguators();
         RaiseExplicitManualRunningIfChanged(wasRunning);
     }
+
+    private static bool ShouldKeepPending(
+        QuotaAccountState state,
+        bool isEnabled,
+        long? baselineAttempt) =>
+        state.IsExplicitManual &&
+        isEnabled &&
+        !state.IsSuspended &&
+        state.Status != QuotaRefreshStatus.Refreshing &&
+        state.LastAttemptAt?.UtcTicks == baselineAttempt;
+
+    private static QuotaAccountState PresentState(QuotaAccountState state, bool refreshPending) =>
+        refreshPending
+            ? state with
+            {
+                Status = QuotaRefreshStatus.Refreshing,
+                CanRequestManualRefresh = false,
+            }
+            : state;
 
     private void RaiseExplicitManualRunningIfChanged(bool wasRunning)
     {

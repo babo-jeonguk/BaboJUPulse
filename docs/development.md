@@ -56,7 +56,13 @@ Only the latest result for each collector is queued for the UI. CPU/RAM readings
 
 ## Quality gates
 
-Run these before opening a PR and after the final change:
+Before every push, run one command from the clean worktree in Git Bash, WSL, or another Bash environment:
+
+```bash
+scripts/workflow/validate.sh changed
+```
+
+It runs the gates that your changes need and names the ones it leaves to CI. The selection rules are in [Quality gates](agents/quality-gates.md#local-validation-before-a-push). CI runs every gate on every pull request. These are the individual .NET commands behind the gates:
 
 ```powershell
 dotnet restore BaboJUPulse.slnx
@@ -84,10 +90,9 @@ Required checks, suppression approval, analyzer changes, gate integrity, and enf
 | --- | --- |
 | `scripts/workflow/workspace.sh prepare` | Verify the repository and issue, refresh `origin/main`, capture the base SHA, and detect an existing branch or worktree before a Paseo workspace operation. |
 | `scripts/workflow/workspace.sh verify` | Verify the worktree, branch, base ancestry, current `origin/main` ancestry, and clean state after workspace creation. |
-| `scripts/workflow/validate.sh slice` | Validate a completed slice with `--csharp`, `--config`, `--workflow`, `--docs`, or a combination. The staged snapshot is bound to the result; public content is always checked. |
-| `scripts/workflow/validate.sh checkpoint` | Confirm that the committed checkpoint tree matches the validated tree, descends from the validated starting HEAD, and has a clean worktree. |
-| `scripts/workflow/validate.sh targeted` | Run selected gates for iteration, for example `--format --build --test`, `--docs`, `--policy`, or `--workflow`. Build prerequisites are added automatically. Not completion evidence. |
-| `scripts/workflow/validate.sh full` | Run restore, format, build, tests, repository-policy tests, documentation, public content, workflow ShellCheck, and workflow-script tests from a clean committed worktree. |
+| `scripts/workflow/validate.sh changed` | Run the local gates that the changed paths need, name the gates left to CI, and record the verified commit. Required before every push. `--dry-run` prints the plan; `--base <ref>` compares with another base. |
+| `scripts/workflow/validate.sh targeted` | Run selected gates for iteration, for example `--format --build --test`, `--docs`, `--policy`, or `--workflow`. Build prerequisites are added automatically. |
+| `scripts/workflow/validate.sh full` | Optionally run restore, format, build, tests, repository-policy tests, documentation, public content, workflow ShellCheck, and workflow-script tests from a clean committed worktree. |
 | `scripts/workflow/validate.sh docs` | Run documentation and public-content checks only. |
 | `scripts/workflow/validate.sh range` | Verify and print a base-to-head review range, commit count, and diffstat. |
 | `scripts/workflow/merge.sh inspect` | Read-only merge-readiness inspection against an explicit verified SHA. |
@@ -95,20 +100,13 @@ Required checks, suppression approval, analyzer changes, gate integrity, and enf
 | `scripts/workflow/cleanup.sh inspect` | Read-only post-merge cleanup inspection, including effective repository identity, worktree, branch, workspace, agent identity, and Git query failures. |
 | `scripts/workflow/cleanup.sh execute` | Verify repository and merge ancestry, retain unmerged local work, delete a safe same-repository remote branch with a lease, fast-forward local `main`, archive an ownership-verified Paseo workspace, remove a clean worktree, and delete the merged local branch. A fork or unverified PR head repository retains local branch, worktree, and workspace resources. A failed tracked, untracked, or ignored-content query blocks the affected destructive step. Use `--remove-build-output` only for fully reproducible generated output. |
 
-Run `scripts/workflow/<script>.sh --help` for the exact options. `validate.sh` reports the repository, commit, snapshot or tree, checks, and results. Slice validation requires a staged snapshot whose worktree matches the index and has no non-ignored untracked files; full validation requires a clean committed worktree. Tests and policy checks run only after a successful restore and build in the same invocation, and dependent checks are skipped after a failed prerequisite. `workspace.sh` reports the base and head plus worktree cleanliness; `merge.sh` and `cleanup.sh` report the PR, SHAs, evaluated conditions, and final state. A failed required check exits nonzero; a concurrent HEAD, snapshot, index, or working-tree change during validation exits with status 3. Do not treat a script result as permission to skip review, documentation freshness, or a maintainer decision.
+Run `scripts/workflow/<script>.sh --help` for the exact options. `validate.sh` reports the repository, commit, dirty state, checks, and results. Full validation requires a clean committed worktree; a dirty `changed` run is allowed during the work but records nothing. Tests and policy checks run only after a successful restore and build in the same invocation, and dependent checks are skipped after a failed prerequisite. `workspace.sh` reports the base and head plus worktree cleanliness; `merge.sh` and `cleanup.sh` report the PR, SHAs, evaluated conditions, and final state. A failed required check exits nonzero; a concurrent HEAD, index, or working-tree change during validation exits with status 3. Do not treat a script result as permission to skip review, documentation freshness, or a maintainer decision.
 
-Complete a slice with:
+Look at the plan first when you are unsure what a change selects:
 
 ```bash
-git add <intended paths>
-scripts/workflow/validate.sh slice --csharp --workflow
-git commit
-scripts/workflow/validate.sh checkpoint \
-  --head <validated-head> \
-  --tree <validated-tree>
+scripts/workflow/validate.sh changed --dry-run
 ```
-
-Run `scripts/workflow/validate.sh full` from the final clean commit before review. The authoritative selection matrix and snapshot contract are in [Quality gates](agents/quality-gates.md#slice-completion-validation).
 
 Run the scoped static check and the workflow-script tests directly:
 
@@ -168,7 +166,7 @@ The checker reports only a rule identifier, safe file label, and line number. It
 
 External contributors start at [CONTRIBUTING.md](../CONTRIBUTING.md). They may use any editor, IDE, or local workflow; Paseo and the internal agent orchestration are not required.
 
-The internal sequence is defined in [Development workflow](agents/development-workflow.md): issue and readiness, isolated workspace, slice-based implementation, independent review, PR, documentation freshness review, and merge with cleanup. Branch naming, commit messages, publication, and local-only artifact rules are in [GitHub operations](agents/github-operations.md). Required validation and review gates are in [Quality gates](agents/quality-gates.md). The PR Summary and Merge Danger guidance is in [Pull request](agents/pull-request.md). Canonical product terminology is in [GLOSSARY.md](../GLOSSARY.md) and [Domain guidance](agents/domain.md).
+The internal sequence is defined in [Development workflow](agents/development-workflow.md): issue and readiness, isolated workspace, slice-based implementation, local validation, draft PR, independent review alongside CI, documentation freshness review, and merge with cleanup. Branch naming, commit messages, publication, and local-only artifact rules are in [GitHub operations](agents/github-operations.md). Required validation and review gates are in [Quality gates](agents/quality-gates.md). The PR Summary and Merge Danger guidance is in [Pull request](agents/pull-request.md). Canonical product terminology is in [GLOSSARY.md](../GLOSSARY.md) and [Domain guidance](agents/domain.md).
 
 ## Windows-specific validation
 

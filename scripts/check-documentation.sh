@@ -31,14 +31,18 @@ documents() {
 
     if [ "$#" -gt 0 ]; then
         for path in "$@"; do
-            [ -f "$path" ] && printf '%s\n' "$path"
+            if [ -f "$path" ]; then
+                printf '%s\n' "$path"
+            fi
         done
         return 0
     fi
 
     git ls-files -z --cached --others --exclude-standard -- '*.md' '*.markdown' \
         | while IFS= read -r -d '' path; do
-            [ -f "$path" ] && printf '%s\n' "$path"
+            if [ -f "$path" ]; then
+                printf '%s\n' "$path"
+            fi
         done
 }
 
@@ -232,6 +236,7 @@ check_link() {
     local name
     local resolved
     local relative
+    local code
 
     target=${target#"${target%%[![:space:]]*}"}
     target=${target%"${target##*[![:space:]]}"}
@@ -289,9 +294,14 @@ check_link() {
         return 0
     fi
 
-    if git check-ignore --quiet --no-index -- "$relative"; then
+    code=0
+    git check-ignore --quiet --no-index -- "$relative" 2>/dev/null || code=$?
+    if [ "$code" -eq 0 ]; then
         report "ignored-target" "$(safe_label "$document")" "$line"
         return 0
+    elif [ "$code" -ne 1 ]; then
+        echo "documentation: could not read the ignore rules" >&2
+        exit 2
     fi
 
     if [ -f "$resolved" ]; then
@@ -324,6 +334,7 @@ check_document() {
 main() {
     local docs=()
     local document
+    local listing
     local result=0
     local code=0
 
@@ -333,19 +344,22 @@ main() {
             echo "usage: $0 [--files <path>...]" >&2
             exit 2
         fi
-        while IFS= read -r document; do
-            docs+=("$document")
-        done < <(documents "$@")
     else
-        while IFS= read -r document; do
-            docs+=("$document")
-        done < <(documents)
+        set --
     fi
 
-    if [ "${#docs[@]}" -eq 0 ]; then
+    # A partial list must not pass as the whole list.
+    if ! listing=$(documents "$@"); then
+        echo "documentation: could not list the Markdown files" >&2
+        exit 2
+    fi
+    if [ -z "$listing" ]; then
         echo "documentation: no Markdown files found" >&2
         exit 2
     fi
+    while IFS= read -r document; do
+        docs+=("$document")
+    done <<< "$listing"
 
     for document in "${docs[@]}"; do
         check_document "$document"

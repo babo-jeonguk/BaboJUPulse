@@ -8,7 +8,7 @@ namespace BaboJUPulse.Core.Presentation;
 /// </summary>
 internal static class QuotaPresentationPolicy
 {
-    private const string ClaudeCodeProviderId = "claude-code";
+    private static readonly ProviderId Codex = new("codex");
 
     internal static bool CanShowCurrentMeters(QuotaAccountState state, bool isEnabled)
     {
@@ -97,11 +97,6 @@ internal static class QuotaPresentationPolicy
             return "Conflict";
         }
 
-        if (CanFinishSetup(state, isEnabled))
-        {
-            return "Not connected";
-        }
-
         if (state.Status == QuotaRefreshStatus.Refreshing)
         {
             return "Refreshing";
@@ -126,7 +121,9 @@ internal static class QuotaPresentationPolicy
                 state.IsExplicitManual &&
                 state.Failure?.Kind == QuotaFailureKind.ExecutableRejected
                     ? "Re-add account"
-                    : "Unsupported",
+                    : state.Account.ProviderId == ClaudeCodeFailureText.ClaudeCode
+                        ? "Claude Code not found"
+                        : "Unsupported",
             QuotaRefreshStatus.TransientFailure =>
                 state.IsExplicitManual ? "Refresh failed" : "Retrying",
             QuotaRefreshStatus.Malformed => "Malformed",
@@ -134,7 +131,8 @@ internal static class QuotaPresentationPolicy
             QuotaRefreshStatus.BindingUnavailable => "Binding unavailable",
             QuotaRefreshStatus.ActivationDeferred => "Deferred",
             QuotaRefreshStatus.Deferred => "Paused",
-            QuotaRefreshStatus.ContextUnavailable => "Context unavailable",
+            QuotaRefreshStatus.ContextUnavailable =>
+                ClaudeCodeFailureText.NeedsAddAgain(state) ? "Re-add account" : "Context unavailable",
             QuotaRefreshStatus.NoSubscriptionQuota => "No subscription quota",
             QuotaRefreshStatus.ProviderError => "Provider error",
             QuotaRefreshStatus.PreflightRejected => "Close sessions",
@@ -144,7 +142,7 @@ internal static class QuotaPresentationPolicy
 
     private static bool IsDisabledWithoutFailure(QuotaAccountState state, bool isEnabled) =>
         !isEnabled &&
-        (state.Failure is null || HasNeverConnectedClaudeCodeCapture(state)) &&
+        state.Failure is null &&
         state.Status is not (
             QuotaRefreshStatus.BindingUnavailable or
             QuotaRefreshStatus.ActivationDeferred or
@@ -172,21 +170,12 @@ internal static class QuotaPresentationPolicy
             state.IsExplicitManual;
     }
 
-    internal static bool HasNeverConnectedClaudeCodeCapture(QuotaAccountState state)
+    /// <summary>Only Codex can confirm that a new sign-in belongs to the same account.</summary>
+    internal static bool CanRebind(QuotaAccountState state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return string.Equals(state.Account.ProviderId.Value, ClaudeCodeProviderId, StringComparison.Ordinal) &&
-            state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture &&
-            state.Observation is null &&
-            state.Failure is { Kind: QuotaFailureKind.NotAvailable } &&
-            !state.IsStale &&
-            !state.IsSuspended &&
-            state.Status is QuotaRefreshStatus.WaitingForData or QuotaRefreshStatus.Refreshing;
-    }
-
-    internal static bool CanFinishSetup(QuotaAccountState state, bool isEnabled)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        return isEnabled && HasNeverConnectedClaudeCodeCapture(state);
+        return state.Account.ProviderId == Codex &&
+            state.Account.AuthorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin &&
+            !state.IsExplicitManual;
     }
 }

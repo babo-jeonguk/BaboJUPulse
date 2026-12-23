@@ -18,13 +18,11 @@ namespace BaboJUPulse.Tray;
 internal sealed class AddAccountProviderSubmission
 {
     private readonly AccountManager _accountManager;
-    private readonly AddAccountResultMapper _mapper;
 
     internal AddAccountProviderSubmission(AccountManager accountManager)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         _accountManager = accountManager;
-        _mapper = new AddAccountResultMapper(accountManager);
     }
 
     internal async Task<AddAccountSubmissionResult> SubmitAsync(
@@ -171,7 +169,7 @@ internal sealed class AddAccountProviderSubmission
         }
     }
 
-    private async Task<AddAccountSubmissionResult> SubmitCoreAsync(
+    private static async Task<AddAccountSubmissionResult> SubmitCoreAsync(
         ProviderId providerId,
         IEnrollmentEditor editor,
         Func<CancellationToken, Task<AccountOperationResult>> enroll,
@@ -180,7 +178,7 @@ internal sealed class AddAccountProviderSubmission
         try
         {
             var result = await enroll(cancellationToken).ConfigureAwait(true);
-            var mapped = _mapper.Map(result, providerId);
+            var mapped = AddAccountResultMapper.Map(result, providerId);
             if (mapped.Outcome != AddAccountSubmissionOutcome.Committed)
             {
                 editor.HandleSubmissionFailure();

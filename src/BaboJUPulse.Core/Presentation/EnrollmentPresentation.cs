@@ -79,19 +79,19 @@ public static class EnrollmentPresentation
             providerId,
             "EnrollmentIcon.Claude",
             "Claude Code",
-            "Subscription not verified",
-            hasNotice: true,
-            noticeTitle: "Subscription not verified",
-            noticeSupport: "Local context only",
+            "Local claude.exe",
+            hasNotice: false,
+            noticeTitle: string.Empty,
+            noticeSupport: string.Empty,
             facts:
             [
-                new EnrollmentFact("EnrollmentIcon.Snapshot", "Reads", "Quota; checks statusLine while setup is open"),
-                new EnrollmentFact("EnrollmentIcon.CredentialManager", "Stores", "Alias, folder path, and a capture marker"),
-                new EnrollmentFact("EnrollmentIcon.NoLaunch", "Never touches", "Logins, transcripts; never writes settings"),
-                new EnrollmentFact("EnrollmentIcon.Home", "Per account", "Its own folder and its own command"),
-                new EnrollmentFact("EnrollmentIcon.CloseSessions", "Before switching", "Account/org/folder: stop sessions, remove, add"),
+                new EnrollmentFact("EnrollmentIcon.Executable", "Runs", "claude.exe, only while reading"),
+                new EnrollmentFact("EnrollmentIcon.Endpoint", "Contacts", "Anthropic, through your Claude Code login"),
+                new EnrollmentFact("EnrollmentIcon.Account", "Reads", "Plan limits of the folder's sign-in"),
+                new EnrollmentFact("EnrollmentIcon.CredentialManager", "Stores", "Alias, folder path, and a keyed fingerprint"),
+                new EnrollmentFact("EnrollmentIcon.NoLaunch", "Never touches", "Logins, settings, transcripts"),
             ],
-            consent: "I consent to create a local capture marker, check statusLine in settings.json while setup is open, and read quota from the status line command I add.");
+            consent: "I consent to start claude.exe with this folder now, every 10 minutes, and on Refresh to read its plan limits.");
 
     private static ProviderEnrollmentPresentation CreateOpenCodeGo(ProviderId providerId) =>
         Create(

@@ -1,7 +1,6 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Core.Quotas.ClaudeCode;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -18,9 +17,7 @@ internal sealed class InvocationScenario : IDisposable
     private readonly CancellationTokenSource _lifetime = new();
     private TaskCompletionSource<AddAccountSubmissionResult>? _heldSubmission;
     private TaskCompletionSource<AddAccountSubmissionResult>? _lastHeldSubmission;
-    private AddAccountSubmissionResult? _heldPrepared;
     private Task<AddAccountSubmissionOutcome?>? _pendingConfirm;
-    private string _expectedClaudeSetupCommand = string.Empty;
 
     internal InvocationScenario()
     {
@@ -52,20 +49,6 @@ internal sealed class InvocationScenario : IDisposable
     internal QuotaAccountId? CommittedAccountId => _invocation.State.CommittedAccountId;
 
     internal QuotaAccountId? ExpectedAccountId { get; private set; }
-
-    internal bool ClaudeSetupAvailable => _invocation.State.ClaudeSetup?.IsAvailable == true;
-
-    internal string ClaudeSetupCommand => _invocation.State.ClaudeSetup?.Command ?? string.Empty;
-
-    internal string ClaudeSetupUnavailableMessage =>
-        _invocation.State.ClaudeSetup?.UnavailableMessage ?? string.Empty;
-
-    internal bool LastCommitCarriesExpectedClaudeSetup =>
-        _invocation.State.ClaudeSetup is { IsAvailable: true } setup &&
-        string.Equals(
-            setup.Command,
-            _expectedClaudeSetupCommand,
-            StringComparison.Ordinal);
 
     internal string[] SelectedDisplayNames
     {
@@ -199,48 +182,12 @@ internal sealed class InvocationScenario : IDisposable
         return this;
     }
 
-    internal InvocationScenario EnqueueClaudeCommitWithSetup()
-    {
-        ExpectedAccountId = QuotaAccountId.New();
-        var result = InvocationFixtures.CreateClaudeCommitResult(ExpectedAccountId.Value);
-        _expectedClaudeSetupCommand = result.ClaudeCodeSetup?.Command ?? string.Empty;
-        _host.EnqueueSubmission(result);
-        return this;
-    }
-
-    internal InvocationScenario EnqueueClaudeCommitWithoutSetup()
-    {
-        ExpectedAccountId = QuotaAccountId.New();
-        _host.EnqueueSubmission(AddAccountSubmissionResult.Committed(ExpectedAccountId.Value));
-        return this;
-    }
-
     internal int HoldSubmission()
     {
         _heldSubmission = new TaskCompletionSource<AddAccountSubmissionResult>();
         _lastHeldSubmission = _heldSubmission;
         _host.EnqueueSubmission(_ => _heldSubmission.Task);
         return 0;
-    }
-
-    internal void HoldClaudeCommitWithSetup()
-    {
-        ExpectedAccountId = QuotaAccountId.New();
-        var result = InvocationFixtures.CreateClaudeCommitResult(ExpectedAccountId.Value);
-        _expectedClaudeSetupCommand = result.ClaudeCodeSetup?.Command ?? string.Empty;
-        _heldPrepared = result;
-        HoldSubmission();
-    }
-
-    internal void CompletePreparedSubmission()
-    {
-        if (_heldPrepared is not { } result)
-        {
-            throw new InvalidOperationException("No prepared held submission exists.");
-        }
-
-        _heldPrepared = null;
-        CompleteHeldSubmission(result);
     }
 
     internal void CompleteHeldSubmissionWithCommit()
@@ -441,31 +388,6 @@ internal sealed class InvocationScenario : IDisposable
                 antigravity ? string.Empty : antigravityReason ?? reason),
             };
             return new AddAccountAvailability(Array.AsReadOnly(options), status, isReadOnly);
-        }
-
-        internal static AddAccountSubmissionResult CreateClaudeCommitResult(QuotaAccountId accountId)
-        {
-            var configuration = new AccountConfiguration
-            {
-                AccountId = accountId.Value,
-                ProviderId = "claude-code",
-                Alias = "Synthetic Claude Code",
-                Enabled = true,
-                BindingKeyId = Guid.NewGuid(),
-                BindingFingerprint = "synthetic-fingerprint",
-                AuthorizationKind = QuotaAuthorizationKind.LocalCapture,
-                ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal)
-                {
-                    [ClaudeCodeProviderComposition.CaptureGenerationKey] = "11111111-1111-4111-8111-111111111111",
-                    [ClaudeCodeProviderComposition.CaptureContextKey] = "22222222-2222-4222-8222-222222222222",
-                    [ClaudeCodeProviderComposition.ConfigDirectoryKey] = @"C:\Synthetic\ClaudeConfig",
-                },
-            };
-            var setup = ClaudeCodeSetupPresentation.Create(
-                configuration,
-                accountId,
-                @"C:\App\BaboJUPulse.ClaudeCode.StatusLine.exe");
-            return AddAccountSubmissionResult.Committed(accountId, setup);
         }
 
         private static AddAccountProviderOption CreateOption(

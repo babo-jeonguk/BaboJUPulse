@@ -198,7 +198,7 @@ public sealed class QuotaPopupViewModelTests
     {
         var viewModel = CreateViewModel();
         var observation = LocalCaptureObservation(
-            [Window("claude-code:five_hour")],
+            [Window("antigravity:five_hour")],
             contentReceivedAt: Start,
             lastReceivedAt: Start.AddMinutes(5));
 
@@ -218,7 +218,7 @@ public sealed class QuotaPopupViewModelTests
     {
         var viewModel = CreateViewModel();
         var window = new QuotaWindow(
-            "claude-code:five_hour",
+            "antigravity:five_hour",
             "5-hour",
             QuotaWindowDirection.Consumed,
             QuotaWindowValueKind.Percent,
@@ -252,7 +252,7 @@ public sealed class QuotaPopupViewModelTests
     {
         var viewModel = CreateViewModel();
         var window = new QuotaWindow(
-            "claude-code:five_hour",
+            "antigravity:five_hour",
             "5-hour",
             QuotaWindowDirection.Consumed,
             QuotaWindowValueKind.Percent,
@@ -277,7 +277,7 @@ public sealed class QuotaPopupViewModelTests
         var time = new ManualTimeProvider(Start);
         var viewModel = new QuotaPopupViewModel(time);
         var window = new QuotaWindow(
-            "claude-code:five_hour",
+            "antigravity:five_hour",
             "5-hour",
             QuotaWindowDirection.Consumed,
             QuotaWindowValueKind.Percent,
@@ -337,7 +337,7 @@ public sealed class QuotaPopupViewModelTests
     public void ConflictingPassiveValuesAreExplicitInsteadOfFreshness()
     {
         var viewModel = CreateViewModel();
-        var observation = LocalCaptureObservation([Window("claude-code:five_hour")], Start, Start);
+        var observation = LocalCaptureObservation([Window("antigravity:five_hour")], Start, Start);
         var state = State(
             observation,
             QuotaRefreshStatus.Conflict,
@@ -360,10 +360,10 @@ public sealed class QuotaPopupViewModelTests
         new(
             new QuotaAccount(
                 QuotaAccountId.New(),
-                new ProviderId("claude-code"),
-                "Claude account",
+                new ProviderId("antigravity"),
+                "Antigravity account",
                 QuotaAuthorizationKind.LocalCapture),
-            new QuotaSource("Claude Code status line", "2.1.312", QuotaDeliveryMode.Passive),
+            new QuotaSource("Antigravity status line", "2.1.312", QuotaDeliveryMode.Passive),
             contentReceivedAt,
             lastReceivedAt,
             windows,

@@ -1,4 +1,5 @@
 using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Tray;
@@ -20,12 +21,14 @@ internal sealed class AccountOperationFeedback
         _promptHost = promptHost;
     }
 
-    internal async Task RunAsync(Func<Task<AccountOperationResult>> operation)
+    internal async Task RunAsync(
+        Func<Task<AccountOperationResult>> operation,
+        ProviderId? providerId = null)
     {
         ArgumentNullException.ThrowIfNull(operation);
         try
         {
-            Show(await operation().ConfigureAwait(true));
+            Show(await operation().ConfigureAwait(true), providerId);
         }
         catch (OperationCanceledException)
         {
@@ -40,7 +43,7 @@ internal sealed class AccountOperationFeedback
         }
     }
 
-    internal void Show(AccountOperationResult result)
+    internal void Show(AccountOperationResult result, ProviderId? providerId = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (result.IsSuccess)
@@ -52,13 +55,13 @@ internal sealed class AccountOperationFeedback
             _popup,
             new PulsePromptMessage(
                 "Account operation",
-                Describe(result),
+                Describe(result, providerId),
                 result.IsDeferredActivation
                     ? PulsePromptTone.Information
                     : PulsePromptTone.Caution));
     }
 
-    internal static string Describe(AccountOperationResult result)
+    internal static string Describe(AccountOperationResult result, ProviderId? providerId = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (result.IsCleanupIncomplete)
@@ -81,7 +84,10 @@ internal sealed class AccountOperationFeedback
             return "The local account binding is missing. Rebind, replace the key, or remove the account.";
         }
 
-        return DescribeQuotaFailure(result.Failure);
+        return providerId is { } provider &&
+            ClaudeCodeFailureText.Describe(provider, result.Failure?.Kind) is { } claudeCode
+            ? claudeCode
+            : DescribeQuotaFailure(result.Failure);
     }
 
     private static string DescribeQuotaFailure(QuotaReadFailure? failure) => failure?.Kind switch

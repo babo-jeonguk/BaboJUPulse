@@ -472,29 +472,6 @@ public sealed class AddAccountFlowCoordinatorTests
     }
 
     [Fact]
-    public async Task DismissDuringCommittingClaudeCommitStillPresentsSetupBeforeClosing()
-    {
-        using var scenario = new InvocationScenario()
-            .EnqueueAvailability()
-            .EnqueueAvailability();
-        scenario.HoldClaudeCommitWithSetup();
-        await scenario.InitializeAsync();
-        Assert.True(scenario.SelectClaude());
-        scenario.StartConfirm();
-        Assert.Equal(AddAccountFlowPhase.Committing, scenario.Phase);
-        Assert.False(scenario.Dismiss());
-        scenario.CompletePreparedSubmission();
-
-        Assert.Equal(AddAccountSubmissionOutcome.Committed, await scenario.AwaitConfirmAsync());
-        Assert.Equal(AddAccountFlowPhase.ClaudeSetup, scenario.Phase);
-        Assert.True(scenario.ClaudeSetupAvailable);
-        Assert.Equal(scenario.ExpectedAccountId, scenario.CommittedAccountId);
-        Assert.True(scenario.Dismiss());
-        Assert.Equal(AddAccountFlowPhase.Closed, scenario.Phase);
-        Assert.Equal(1, scenario.SubmitCount);
-    }
-
-    [Fact]
     public async Task DismissDuringCommittingCleanupIncompleteStillPresentsRecoveryBeforeClosing()
     {
         const string cleanup = "Local cleanup remains incomplete; retry removal before re-enrolling.";
@@ -516,56 +493,12 @@ public sealed class AddAccountFlowCoordinatorTests
         Assert.Equal(1, scenario.SubmitCount);
     }
 
-    [Fact]
-    public async Task ClaudeCodeCommitShowsSetupFromReturnedAccountIdAndClosingSetupDoesNotRepeatEnrollment()
-    {
-        using var scenario = new InvocationScenario()
-            .EnqueueAvailability()
-            .EnqueueAvailability();
-        scenario.EnqueueClaudeCommitWithSetup();
-        await scenario.InitializeAsync();
-        Assert.True(scenario.SelectClaude());
-
-        var outcome = await scenario.ConfirmAsync(2);
-
-        Assert.Equal(AddAccountSubmissionOutcome.Committed, outcome);
-        Assert.Equal(AddAccountFlowPhase.ClaudeSetup, scenario.Phase);
-        Assert.Equal(scenario.ExpectedAccountId, scenario.CommittedAccountId);
-        Assert.True(scenario.ClaudeSetupAvailable);
-        Assert.True(scenario.LastCommitCarriesExpectedClaudeSetup);
-        Assert.Contains("--capture", scenario.ClaudeSetupCommand, StringComparison.Ordinal);
-        Assert.Null(scenario.SelectedProvider);
-        Assert.Equal(3, scenario.Epoch);
-        Assert.True(scenario.Dismiss());
-        Assert.Equal(AddAccountFlowPhase.Closed, scenario.Phase);
-        Assert.Equal(1, scenario.SubmitCount);
-    }
-
-    [Fact]
-    public async Task ClaudeCodeCommitWithoutSetupEntersTypedUnavailableSetup()
-    {
-        using var scenario = new InvocationScenario()
-            .EnqueueAvailability()
-            .EnqueueAvailability();
-        scenario.EnqueueClaudeCommitWithoutSetup();
-        await scenario.InitializeAsync();
-        Assert.True(scenario.SelectClaude());
-
-        await scenario.ConfirmAsync(2);
-
-        Assert.Equal(AddAccountFlowPhase.ClaudeSetup, scenario.Phase);
-        Assert.False(scenario.ClaudeSetupAvailable);
-        Assert.Equal(
-            ClaudeCodeSetupPresentation.UnavailableCommandMessage,
-            scenario.ClaudeSetupUnavailableMessage);
-        Assert.Equal(string.Empty, scenario.ClaudeSetupCommand);
-    }
-
     [Theory]
     [InlineData(true, false, false, false, false)]
+    [InlineData(false, true, false, false, false)]
     [InlineData(false, false, true, false, false)]
     [InlineData(false, false, false, true, true)]
-    public async Task OtherCommittedProvidersCloseWindowWithoutSetupScreen(
+    public async Task ACommittedAccountClosesTheWindow(
         bool codex,
         bool claude,
         bool openCode,
@@ -576,7 +509,7 @@ public sealed class AddAccountFlowCoordinatorTests
             ? "opencode-go"
             : antigravity
                 ? "antigravity"
-                : "codex";
+                : claude ? "claude-code" : "codex";
         using var scenario = new InvocationScenario()
             .EnqueueAvailability(
                 codex: codex,
@@ -599,7 +532,6 @@ public sealed class AddAccountFlowCoordinatorTests
         Assert.Equal(AddAccountSubmissionOutcome.Committed, outcome);
         Assert.Equal(AddAccountFlowPhase.Closed, scenario.Phase);
         Assert.Equal(scenario.ExpectedAccountId, scenario.CommittedAccountId);
-        Assert.False(scenario.ClaudeSetupAvailable);
         Assert.Equal(1, scenario.SubmitCount);
     }
 
@@ -631,15 +563,5 @@ public sealed class AddAccountFlowCoordinatorTests
         Assert.Equal(["codex", "claude-code", "opencode-go", "antigravity"], scenario.OptionProviderIds);
         Assert.False(scenario.CanSelect("antigravity"));
         Assert.Equal("Already added", scenario.Reason("antigravity"));
-    }
-
-    [Fact]
-    public void ClaudeSetupUnavailableFactoryProducesNoTemplate()
-    {
-        Assert.False(ClaudeCodeSetupPresentation.Unavailable.IsAvailable);
-        Assert.Equal(string.Empty, ClaudeCodeSetupPresentation.Unavailable.Command);
-        Assert.Equal(
-            "Account added; setup command unavailable.",
-            ClaudeCodeSetupPresentation.Unavailable.UnavailableMessage);
     }
 }

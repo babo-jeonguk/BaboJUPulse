@@ -75,26 +75,22 @@ public sealed class ClaudeCodeContextTests
     }
 
     [Fact]
-    public void LegacyRecordBlocksASecondAccountButRemainsUsableAlone()
+    public void AnAccountFromAnEarlierReleaseNeverStartsAndNeverBlocksItsFolder()
     {
         using var fixture = new ContextFixture();
         var composition = fixture.Composition;
-        var legacy = Configuration(configDirectory: null);
-        var modern = Configuration(fixture.CreateDirectory("modern"));
+        var directory = fixture.CreateDirectory("shared");
+        var legacy = Configuration(directory) with { AuthorizationKind = QuotaAuthorizationKind.LocalCapture };
+        var added = Configuration(directory);
 
-        Assert.Null(composition.ValidateActivationContext(legacy, [legacy]));
         Assert.Equal(
             QuotaFailureKind.ContextRequired,
-            composition.ValidateActivationContext(legacy, [legacy, modern])?.Kind);
-        Assert.Equal(
-            QuotaFailureKind.ContextRequired,
-            composition.ValidateActivationContext(modern, [legacy, modern])?.Kind);
-        Assert.Equal(
-            QuotaFailureKind.ContextRequired,
-            composition.ValidateEnrollmentContext(
-                Request(fixture.CreateDirectory("new")),
-                [legacy],
-                rebindAccountId: null)?.Kind);
+            composition.ValidateActivationContext(legacy, [legacy])?.Kind);
+        Assert.Null(composition.ValidateEnrollmentContext(
+            Request(directory),
+            [legacy],
+            rebindAccountId: null));
+        Assert.Null(composition.ValidateActivationContext(added, [legacy, added]));
     }
 
     [Fact]
@@ -141,24 +137,6 @@ public sealed class ClaudeCodeContextTests
         Assert.Equal(1, await fixture.AccountCountAsync());
     }
 
-    [Fact]
-    public async Task TwoDeclaredDirectoriesProduceIndependentGenerationsAndCaptureState()
-    {
-        using var fixture = new ContextFixture();
-
-        var (first, second) = await fixture.EnrollTwoAsync(
-            fixture.CreateDirectory("first"),
-            fixture.CreateDirectory("second"));
-
-        Assert.True(first.IsSuccess);
-        Assert.True(second.IsSuccess);
-        Assert.NotEqual(first.AccountId, second.AccountId);
-        Assert.Equal(2, await fixture.AccountCountAsync());
-        var generations = await fixture.ReadGenerationsAsync();
-        Assert.Equal(2, generations.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(2, (await fixture.ReadConfigDirectoriesAsync()).Distinct(StringComparer.Ordinal).Count());
-    }
-
     private static AccountEnrollmentRequest Request(string? configDirectory = null)
     {
         var settings = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -170,18 +148,12 @@ public sealed class ClaudeCodeContextTests
         return new AccountEnrollmentRequest("Claude Code", consentGranted: true, settings);
     }
 
-    private static AccountConfiguration Configuration(string? configDirectory)
+    private static AccountConfiguration Configuration(string configDirectory)
     {
         var settings = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [ClaudeCodeProviderComposition.CaptureGenerationKey] = Guid.NewGuid().ToString("D"),
-            [ClaudeCodeProviderComposition.CaptureContextKey] = Guid.NewGuid().ToString("D"),
+            [ClaudeCodeProviderComposition.ConfigDirectoryKey] = configDirectory,
         };
-        if (configDirectory is not null)
-        {
-            settings[ClaudeCodeProviderComposition.ConfigDirectoryKey] = configDirectory;
-        }
-
         return new AccountConfiguration
         {
             AccountId = Guid.NewGuid(),
@@ -191,7 +163,7 @@ public sealed class ClaudeCodeContextTests
             ProviderSettings = settings,
             BindingKeyId = Guid.NewGuid(),
             BindingFingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            AuthorizationKind = QuotaAuthorizationKind.LocalCapture,
+            AuthorizationKind = QuotaAuthorizationKind.DelegatedProviderLogin,
         };
     }
 
@@ -222,7 +194,6 @@ public sealed class ClaudeCodeContextTests
         private readonly AccountRuntimeSet _runtimes;
         private readonly AccountBindingWorkflow _bindingWorkflow;
         private readonly ClaudeCodeProviderComposition _composition;
-        private readonly AccountEnrollmentWorkflow _workflow;
 
         internal ContextFixture()
         {
@@ -230,10 +201,10 @@ public sealed class ClaudeCodeContextTests
             Directory.CreateDirectory(Root);
             _composition = new ClaudeCodeProviderComposition(
                 TimeProvider.System,
+                static () => ClaudeCodeTestChild.ExecutablePath,
                 Path.Combine(Root, "capture"));
             _runtimes = CreateRuntimes(_composition);
             _bindingWorkflow = CreateBindingWorkflow(_store.Store, _composition, _runtimes);
-            _workflow = CreateEnrollmentWorkflow(_runtimes, _bindingWorkflow, _composition);
         }
 
         internal string Root { get; }
@@ -249,24 +220,6 @@ public sealed class ClaudeCodeContextTests
 
         internal AccountEnrollmentWorkflow CreateEnrollmentWorkflow() =>
             CreateEnrollmentWorkflow(_runtimes, _bindingWorkflow, _composition);
-
-        internal async Task<(AccountOperationResult First, AccountOperationResult Second)> EnrollTwoAsync(
-            string firstDirectory,
-            string secondDirectory) =>
-            (await _workflow.EnrollAsync(Request(firstDirectory), CancellationToken.None),
-             await _workflow.EnrollAsync(Request(secondDirectory), CancellationToken.None));
-
-        internal async Task<string[]> ReadGenerationsAsync() =>
-            (await _store.Store.LoadAsync(CancellationToken.None)).Accounts
-                .Select(account =>
-                    account.ProviderSettings[ClaudeCodeProviderComposition.CaptureGenerationKey])
-                .ToArray();
-
-        internal async Task<string[]> ReadConfigDirectoriesAsync() =>
-            (await _store.Store.LoadAsync(CancellationToken.None)).Accounts
-                .Select(account =>
-                    account.ProviderSettings[ClaudeCodeProviderComposition.ConfigDirectoryKey])
-                .ToArray();
 
         internal async Task<int> AccountCountAsync() =>
             (await _store.Store.LoadAsync(CancellationToken.None)).Accounts.Count;
@@ -293,9 +246,7 @@ public sealed class ClaudeCodeContextTests
                 new AccountBindingService(new InMemoryAccountKeyStore(), TimeProvider.System),
                 runtimes,
                 new AccountLocalState(
-                    (_, settings, _) => composition.RemoveLocalStateAsync(settings, CancellationToken.None),
-                    (_, settings, cancellationToken) =>
-                        composition.CreateLocalStateAsync(settings, cancellationToken)));
+                    (_, settings, _) => composition.RemoveLocalStateAsync(settings, CancellationToken.None)));
 
         private static AccountEnrollmentWorkflow CreateEnrollmentWorkflow(
             AccountRuntimeSet runtimes,

@@ -112,7 +112,7 @@ internal static class EnrollmentDialogInput
         if (!consent)
         {
             controller.ShowError(
-                "Consent is required before BaboJUPulse can create the local capture enrollment.",
+                "Consent is required before BaboJUPulse can start Claude Code.",
                 consentBox);
             return false;
         }

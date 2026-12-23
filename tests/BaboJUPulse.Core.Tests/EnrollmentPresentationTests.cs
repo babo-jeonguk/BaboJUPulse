@@ -21,12 +21,11 @@ public sealed class EnrollmentPresentationTests
         Assert.Equal(string.Empty, codex.NoticeTitle);
         Assert.Equal(string.Empty, codex.NoticeSupport);
         Assert.Equal("Multiple accounts", codex.CardinalityPill);
-        AssertNotice(
-            EnrollmentPresentation.Describe(Claude, "verbose", "verbose"),
-            "Claude Code",
-            "Subscription not verified",
-            "Local context only",
-            "Multiple accounts");
+        var claude = EnrollmentPresentation.Describe(Claude, "verbose", "verbose");
+        Assert.Equal("Claude Code", claude.DisplayName);
+        Assert.Equal("Local claude.exe", claude.RowSubline);
+        Assert.False(claude.HasNotice);
+        Assert.Equal("Multiple accounts", claude.CardinalityPill);
         AssertNotice(
             EnrollmentPresentation.Describe(OpenCode, "verbose", "verbose"),
             "OpenCode Go",
@@ -64,10 +63,10 @@ public sealed class EnrollmentPresentationTests
             ("Never stores", "Tokens, email"));
         AssertFacts(
             Claude,
-            ("Reads", "checks statusLine while setup is open"),
-            ("Never touches", "Logins, transcripts; never writes settings"),
-            ("Per account", "Its own folder and its own command"),
-            ("Before switching", "Account/org/folder: stop sessions, remove, add"));
+            ("Runs", "claude.exe, only while reading"),
+            ("Contacts", "Anthropic"),
+            ("Reads", "Plan limits of the folder's sign-in"),
+            ("Never touches", "Logins, settings, transcripts"));
         AssertFacts(
             OpenCode,
             ("Key stored in", "Windows Credential Manager"),
@@ -88,9 +87,8 @@ public sealed class EnrollmentPresentationTests
         AssertConsent(Codex, "start this Codex app-server", "read this account's quota");
         AssertConsent(
             Claude,
-            "create a local capture marker",
-            "check statusLine in settings.json while setup is open",
-            "read quota from the status line command I add");
+            "start claude.exe with this folder now, every 10 minutes, and on Refresh",
+            "read its plan limits");
         AssertConsent(OpenCode, "store this key in Windows Credential Manager", "send it to the OpenCode Go usage endpoint to read quota");
         AssertConsent(Antigravity, "inspect this executable now", "run its fixed quota command once each time I select Refresh");
         Assert.DoesNotContain(

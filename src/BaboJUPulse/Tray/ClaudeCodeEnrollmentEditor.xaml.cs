@@ -18,7 +18,7 @@ internal sealed partial class ClaudeCodeEnrollmentEditor : UserControl, IEnrollm
         Presentation = EnrollmentPresentation.Describe(
             ClaudeCodeQuotaProvider.ClaudeCodeProviderId,
             "Claude Code",
-            "Subscription not verified");
+            "Local claude.exe");
         DataContext = Presentation;
         _support = new EnrollmentEditorSupport(OnEditorInputChanged, ConsentCheckBox);
         _support.AttachText(ConfigDirectoryTextBox);

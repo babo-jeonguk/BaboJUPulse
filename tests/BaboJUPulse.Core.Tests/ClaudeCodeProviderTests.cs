@@ -4,137 +4,99 @@ using BaboJUPulse.Core.Quotas.ClaudeCode;
 
 namespace BaboJUPulse.Core.Tests;
 
-public sealed class ClaudeCodeProviderTests
+public sealed class ClaudeCodeProviderTests : IDisposable
 {
-    private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+    private readonly ClaudeCodeProviderFixture _fixture = new();
 
     [Fact]
-    public async Task ReadsDocumentedWindowsAndZeroAsValidValues()
+    public async Task EnrollmentReadsOnceAndStoresOnlyTheFolder()
     {
-        using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await context.WriteAsync("""
-            {"session_id":"session-a","version":"2.1.312","rate_limits":{
-              "five_hour":{"used_percentage":12.5,"resets_at":1893456000},
-              "seven_day":{"used_percentage":0}
-            }}
-            """);
+        var enrollment = await _fixture.EnrollAsync();
 
-        var result = await context.CreateProvider().ReadQuotaAsync(
-            context.Configuration.CreateQuotaAccount(),
+        Assert.Equal(1, _fixture.Child.Starts);
+        Assert.Equal(QuotaAuthorizationKind.DelegatedProviderLogin, enrollment.AuthorizationKind);
+        Assert.Equal(QuotaDeliveryMode.OnDemand, enrollment.Source.DeliveryMode);
+        var setting = Assert.Single(enrollment.ProviderSettings);
+        Assert.Equal(ClaudeCodeProviderComposition.ConfigDirectoryKey, setting.Key);
+        Assert.Equal(_fixture.Child.Folder, setting.Value);
+    }
+
+    [Theory]
+    [InlineData("empty", QuotaFailureKind.NoSubscriptionQuota)]
+    [InlineData("no-plan", QuotaFailureKind.NoSubscriptionQuota)]
+    [InlineData("signed-out", QuotaFailureKind.AuthRequired)]
+    [InlineData("changed", QuotaFailureKind.Malformed)]
+    [InlineData("exit", QuotaFailureKind.Transient)]
+    public async Task EnrollmentNeedsAReportedLimit(string mode, QuotaFailureKind expected)
+    {
+        _fixture.Child.SetMode(mode);
+
+        var result = await ClaudeCodeProviderFixture.CreateComposition().EnrollAsync(_fixture.Request(), CancellationToken.None);
+
+        Assert.Equal(expected, result.Failure?.Kind);
+    }
+
+    [Fact]
+    public async Task EnrollmentWithoutConsentOrProgramStartsNothing()
+    {
+        var refused = await ClaudeCodeProviderFixture.CreateComposition().EnrollAsync(
+            _fixture.Request(consentGranted: false),
             CancellationToken.None);
+        var missing = await ClaudeCodeProviderFixture.CreateComposition(static () => null).EnrollAsync(_fixture.Request(), CancellationToken.None);
+
+        Assert.Equal(QuotaFailureKind.Unsupported, refused.Failure?.Kind);
+        Assert.Equal(QuotaFailureKind.Unsupported, missing.Failure?.Kind);
+        Assert.Equal(0, _fixture.Child.Starts);
+    }
+
+    [Fact]
+    public async Task ReadReportsTheLimitsWithTheTimeOfTheRead()
+    {
+        var configuration = _fixture.Configuration(await _fixture.EnrollAsync());
+
+        var result = await ClaudeCodeProviderFixture.ReadAsync(configuration, _fixture.Key);
 
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Observation);
-        Assert.Equal(2, result.Observation.Windows.Count);
-        Assert.Equal(12.5m, result.Observation.Windows[0].Value);
-        Assert.Equal(0m, result.Observation.Windows[1].Value);
-        Assert.Equal(QuotaObservationTimeBasis.LocalContentReceipt, result.Observation.TimeBasis);
-        Assert.Equal(QuotaDeliveryMode.Passive, result.Observation.Source.DeliveryMode);
-        Assert.Equal(Start, result.Observation.ObservedAt);
-        Assert.Equal(Start, result.Observation.AcquiredAt);
+        Assert.NotEmpty(result.Observation.Windows);
+        Assert.Equal(QuotaObservationTimeBasis.AcquisitionFallback, result.Observation.TimeBasis);
+        Assert.Equal(ClaudeCodeProviderFixture.Start, result.Observation.AcquiredAt);
+        Assert.Null(result.Observation.PlanLabel);
+        Assert.Equal(2, _fixture.Child.Starts);
     }
 
     [Fact]
-    public async Task ValidReceiptWithNoWindowsIsSuccessNotAuthFailureOrZero()
+    public async Task ReadStopsBeforeTheProgramWhenTheFolderIsNotTheBoundOne()
     {
-        using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await context.WriteAsync("""{"session_id":"session-a","version":"2.1.312"}""");
+        var configuration = _fixture.Configuration(await _fixture.EnrollAsync());
 
-        var result = await context.CreateProvider().ReadQuotaAsync(
-            context.Configuration.CreateQuotaAccount(),
-            CancellationToken.None);
+        var otherKey = await ClaudeCodeProviderFixture.ReadAsync(configuration, RandomNumberGenerator.GetBytes(32));
+        using var other = new ClaudeCodeTestChild();
+        var otherFolder = await ClaudeCodeProviderFixture.ReadAsync(
+            configuration with { ProviderSettings = ClaudeCodeProviderFixture.Settings(other.Folder) },
+            _fixture.Key);
+        var missingFolder = await ClaudeCodeProviderFixture.ReadAsync(
+            configuration with { ProviderSettings = ClaudeCodeProviderFixture.Settings(Path.Combine(_fixture.Child.Folder, "missing")) },
+            _fixture.Key);
 
-        Assert.True(result.IsSuccess);
-        Assert.Empty(result.Observation?.Windows ?? []);
+        Assert.Equal(QuotaFailureKind.AccountMismatch, otherKey.Failure?.Kind);
+        Assert.Equal(QuotaFailureKind.AccountMismatch, otherFolder.Failure?.Kind);
+        Assert.Equal(QuotaFailureKind.ContextUnavailable, missingFolder.Failure?.Kind);
+        Assert.Equal(1, _fixture.Child.Starts);
+        Assert.Equal(0, other.Starts);
     }
 
     [Fact]
-    public async Task MissingSnapshotIsNonSuspendingNotAvailable()
+    public async Task AnAccountFromAnEarlierReleaseHasNoReader()
     {
-        using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
+        var configuration = _fixture.Configuration(await _fixture.EnrollAsync()) with
+        {
+            AuthorizationKind = QuotaAuthorizationKind.LocalCapture,
+        };
 
-        var result = await context.CreateProvider().ReadQuotaAsync(
-            context.Configuration.CreateQuotaAccount(),
-            CancellationToken.None);
-
-        Assert.False(result.IsSuccess);
-        Assert.Equal(QuotaFailureKind.NotAvailable, result.Failure?.Kind);
+        using var verifier = new HmacQuotaBindingVerifier(_fixture.Key, configuration.BindingFingerprint);
+        Assert.Throws<ArgumentException>(() => ClaudeCodeProviderFixture.CreateComposition().CreateProvider(configuration, verifier));
     }
 
-    [Fact]
-    public async Task MissingMarkerIsMalformedInsteadOfNoData()
-    {
-        using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await context.WriteAsync("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":25}}}""");
-        var paths = ClaudeCodeCapturePaths.Create(context.Root, context.Generation);
-        File.Delete(paths.MarkerPath);
-
-        var result = await context.CreateProvider().ReadQuotaAsync(
-            context.Configuration.CreateQuotaAccount(),
-            CancellationToken.None);
-
-        Assert.False(result.IsSuccess);
-        Assert.Equal(QuotaFailureKind.Malformed, result.Failure?.Kind);
-    }
-
-    [Fact]
-    public async Task WrongGenerationSnapshotIsAnAccountMismatch()
-    {
-        using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        using var other = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await other.WriteAsync("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":50}}}""");
-        context.CopySnapshotFrom(other);
-
-        var result = await context.CreateProvider().ReadQuotaAsync(
-            context.Configuration.CreateQuotaAccount(),
-            CancellationToken.None);
-
-        Assert.Equal(QuotaFailureKind.AccountMismatch, result.Failure?.Kind);
-    }
-
-    [Fact]
-    public async Task ChangedBindingKeyIsAnAccountMismatch()
-    {
-        using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await context.WriteAsync("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":50}}}""");
-
-        var result = await context.CreateProvider(
-            RandomNumberGenerator.GetBytes(32)).ReadQuotaAsync(
-                context.Configuration.CreateQuotaAccount(),
-                CancellationToken.None);
-
-        Assert.Equal(QuotaFailureKind.AccountMismatch, result.Failure?.Kind);
-    }
-
-    [Fact]
-    public async Task UnsupportedAndMalformedSnapshotsFailClosed()
-    {
-        using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        context.WriteRawSnapshot("""{"version":99}""");
-        var unsupported = await context.CreateProvider().ReadQuotaAsync(
-            context.Configuration.CreateQuotaAccount(),
-            CancellationToken.None);
-        Assert.Equal(QuotaFailureKind.Unsupported, unsupported.Failure?.Kind);
-
-        context.WriteRawSnapshot("""{"version":1""");
-        var malformed = await context.CreateProvider().ReadQuotaAsync(
-            context.Configuration.CreateQuotaAccount(),
-            CancellationToken.None);
-        Assert.Equal(QuotaFailureKind.Malformed, malformed.Failure?.Kind);
-    }
-
-    [Fact]
-    public async Task ConflictingValuesAreUnavailableInsteadOfFresh()
-    {
-        using var context = await ClaudeCodeProviderTestFactory.CreateAsync(Start);
-        await context.WriteAsync("""{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":10}}}""");
-        context.Time.Advance(TimeSpan.FromSeconds(1));
-        await context.WriteAsync("""{"session_id":"session-b","rate_limits":{"five_hour":{"used_percentage":11}}}""");
-
-        var result = await context.CreateProvider().ReadQuotaAsync(
-            context.Configuration.CreateQuotaAccount(),
-            CancellationToken.None);
-
-        Assert.Equal(QuotaFailureKind.Conflict, result.Failure?.Kind);
-    }
+    public void Dispose() => _fixture.Dispose();
 }

@@ -19,9 +19,7 @@ internal sealed class AddAccountWindowView
     private readonly AddAccountFlowCoordinator _coordinator;
     private readonly AddAccountSelectionView _selection;
     private readonly AddAccountEditorHost _editorHost;
-    private readonly AddAccountClaudeSetupView _setupView;
     private bool _initialFocusApplied;
-    private bool _setupOnly;
 
     internal AddAccountWindowView(
         AddAccountWindow window,
@@ -35,7 +33,6 @@ internal sealed class AddAccountWindowView
         _coordinator = coordinator;
         _selection = new AddAccountSelectionView(_body.ProviderListBox, coordinator);
         _editorHost = new AddAccountEditorHost(_shell, _body.EditorHost);
-        _setupView = new AddAccountClaudeSetupView(_body);
         EnrollmentShellPresenter.SetHeader(
             _shell,
             "Add account",
@@ -46,15 +43,12 @@ internal sealed class AddAccountWindowView
         _shell.CloseRequested += OnCloseOrCancelRequested;
         _shell.CancelRequested += OnCloseOrCancelRequested;
         _shell.ConfirmRequested += OnConfirmRequested;
-        _shell.DoneRequested += OnDoneRequested;
         _editorHost.InputChanged += OnEditorInputChanged;
     }
 
     internal event EventHandler? ConfirmRequested;
 
     internal event EventHandler? CancelOrCloseRequested;
-
-    internal event EventHandler? DoneRequested;
 
     internal IEnrollmentEditor? ActiveEditor => _editorHost.ActiveEditor;
 
@@ -113,42 +107,7 @@ internal sealed class AddAccountWindowView
             case AddAccountFlowPhase.Committing:
                 RenderBusy(BusyMessage);
                 break;
-            case AddAccountFlowPhase.ClaudeSetup:
-                RenderClaudeSetup(state);
-                break;
         }
-    }
-
-    internal void RenderSetupOnly(ClaudeCodeSetupReopen reopen)
-    {
-        ArgumentNullException.ThrowIfNull(reopen);
-        _setupOnly = true;
-        EnrollmentShellPresenter.SetHeader(
-            _shell,
-            "Finish setup",
-            "Finish Claude Code setup",
-            "Close setup",
-            "Icon.Settings");
-        _shell.ClearError();
-        _body.LoadingTextBlock.Visibility = Visibility.Collapsed;
-        _selection.SetVisible(false);
-        _selection.SetEnabled(false);
-        _editorHost.SetVisible(false);
-        _editorHost.SetEnabled(false);
-        _editorHost.Unmount();
-        _editorHost.UpdateClaudeDetails();
-        var setup = reopen.Setup;
-        _setupView.Render(setup, watchNow: false);
-        EnrollmentShellPresenter.SetStatus(
-            _shell,
-            setup.ResolveReopenStatusText(reopen.Alias),
-            setup.IsAvailable ? EnrollmentStatusTone.Ready : EnrollmentStatusTone.Pending);
-        EnrollmentShellPresenter.SetActions(
-            _shell,
-            cancelVisible: false,
-            confirmVisible: false,
-            doneVisible: true);
-        EnrollmentShellPresenter.SetDoneEnabled(_shell, true);
     }
 
     internal void ApplyInitialFocusIfNeeded()
@@ -156,11 +115,6 @@ internal sealed class AddAccountWindowView
         if (!_window.IsVisible)
         {
             return;
-        }
-
-        if (_setupOnly)
-        {
-            _setupView.StartWatch();
         }
 
         if (_initialFocusApplied || WindowStateClosed())
@@ -177,12 +131,10 @@ internal sealed class AddAccountWindowView
     {
         _editorHost.InputChanged -= OnEditorInputChanged;
         _editorHost.Unmount();
-        _setupView.Clear();
         _selection.Detach();
         _shell.CloseRequested -= OnCloseOrCancelRequested;
         _shell.CancelRequested -= OnCloseOrCancelRequested;
         _shell.ConfirmRequested -= OnConfirmRequested;
-        _shell.DoneRequested -= OnDoneRequested;
     }
 
     private bool WindowStateClosed() =>
@@ -218,12 +170,6 @@ internal sealed class AddAccountWindowView
         _editorHost.SetEnabled(false);
         _editorHost.Unmount();
         _editorHost.ClearDetails();
-        _setupView.Clear();
-        EnrollmentShellPresenter.SetActions(
-            _shell,
-            cancelVisible: true,
-            confirmVisible: true,
-            doneVisible: false);
         EnrollmentShellPresenter.SetCancelEnabled(_shell, true);
         EnrollmentShellPresenter.SetConfirmEnabled(_shell, false);
         EnrollmentShellPresenter.SetStatus(_shell, "Loading accounts…", EnrollmentStatusTone.Pending);
@@ -236,16 +182,10 @@ internal sealed class AddAccountWindowView
         _selection.SetEnabled(true);
         _editorHost.SetVisible(true);
         _editorHost.SetEnabled(true);
-        _setupView.Clear();
         if (state.SelectedProviderId is null)
         {
             _editorHost.Unmount();
             _editorHost.ClearDetails();
-            EnrollmentShellPresenter.SetActions(
-                _shell,
-                cancelVisible: true,
-                confirmVisible: true,
-                doneVisible: false);
             EnrollmentShellPresenter.SetCancelEnabled(_shell, true);
             EnrollmentShellPresenter.SetConfirmEnabled(_shell, false);
             EnrollmentShellPresenter.SetStatus(
@@ -261,11 +201,6 @@ internal sealed class AddAccountWindowView
             _selection.FocusSelectedTile();
         }
 
-        EnrollmentShellPresenter.SetActions(
-            _shell,
-            cancelVisible: true,
-            confirmVisible: true,
-            doneVisible: false);
         EnrollmentShellPresenter.SetCancelEnabled(_shell, true);
         UpdateEditingFooter(canSubmit: true);
     }
@@ -279,12 +214,6 @@ internal sealed class AddAccountWindowView
         _editorHost.SetEnabled(false);
         _editorHost.Unmount();
         _editorHost.ClearDetails();
-        _setupView.Clear();
-        EnrollmentShellPresenter.SetActions(
-            _shell,
-            cancelVisible: true,
-            confirmVisible: true,
-            doneVisible: false);
         EnrollmentShellPresenter.SetCancelEnabled(_shell, true);
         EnrollmentShellPresenter.SetConfirmEnabled(_shell, false);
         var caption = state.Availability.StatusMessage ??
@@ -301,38 +230,9 @@ internal sealed class AddAccountWindowView
         _editorHost.SetVisible(true);
         _editorHost.SetEnabled(false);
         _editorHost.FreezeActiveEditor();
-        _setupView.Clear();
-        EnrollmentShellPresenter.SetActions(
-            _shell,
-            cancelVisible: true,
-            confirmVisible: true,
-            doneVisible: false);
         EnrollmentShellPresenter.SetCancelEnabled(_shell, true);
         EnrollmentShellPresenter.SetConfirmEnabled(_shell, false);
         EnrollmentShellPresenter.SetStatus(_shell, caption, EnrollmentStatusTone.Pending);
-    }
-
-    private void RenderClaudeSetup(AddAccountFlowState state)
-    {
-        _body.LoadingTextBlock.Visibility = Visibility.Collapsed;
-        _selection.SetVisible(false);
-        _selection.SetEnabled(false);
-        _editorHost.SetVisible(false);
-        _editorHost.SetEnabled(false);
-        _editorHost.Unmount();
-        _editorHost.UpdateClaudeDetails(state);
-        var setup = state.ClaudeSetup ?? ClaudeCodeSetupPresentation.Unavailable;
-        _setupView.Render(setup);
-        EnrollmentShellPresenter.SetStatus(
-            _shell,
-            setup.IsAvailable ? "Account added" : setup.UnavailableMessage,
-            setup.IsAvailable ? EnrollmentStatusTone.Ready : EnrollmentStatusTone.Pending);
-        EnrollmentShellPresenter.SetActions(
-            _shell,
-            cancelVisible: false,
-            confirmVisible: false,
-            doneVisible: true);
-        EnrollmentShellPresenter.SetDoneEnabled(_shell, true);
     }
 
     private void OnEditorInputChanged(object? sender, EventArgs e)
@@ -357,11 +257,6 @@ internal sealed class AddAccountWindowView
 
     private FrameworkElement ResolveInitialFocus()
     {
-        if (_setupOnly || _coordinator.State.Phase == AddAccountFlowPhase.ClaudeSetup)
-        {
-            return _shell.DoneButton;
-        }
-
         if (_coordinator.State.Phase == AddAccountFlowPhase.Loading)
         {
             return _shell.CancelButton;
@@ -375,7 +270,4 @@ internal sealed class AddAccountWindowView
 
     private void OnConfirmRequested(object? sender, EventArgs e) =>
         ConfirmRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnDoneRequested(object? sender, EventArgs e) =>
-        DoneRequested?.Invoke(this, EventArgs.Empty);
 }

@@ -6,8 +6,8 @@ namespace BaboJUPulse.Core.Presentation;
 /// <summary>
 /// Claude Code setup values derived only from the committed account record resolved by its
 /// local **QuotaAccountId** and the bundled helper's path. It never edits settings, executes
-/// helpers, or reads a configuration directory; <see cref="SettingsPath"/> only names the
-/// file to paste into.
+/// helpers, or reads a configuration directory itself; the setup view inspects only
+/// `statusLine` in <see cref="SettingsPath"/> while setup is open.
 /// </summary>
 public sealed record ClaudeCodeSetupPresentation(
     bool IsAvailable,
@@ -21,6 +21,7 @@ public sealed record ClaudeCodeSetupPresentation(
     string UnavailableExplanation)
 {
     public const string UnavailableCommandMessage = "Account added; setup command unavailable.";
+    public const string ReopenUnavailableMessage = "Setup command unavailable.";
 
     private const string SettingsFileName = "settings.json";
     private const string SetupHeading = "Finish Claude Code setup";
@@ -37,6 +38,21 @@ public sealed record ClaudeCodeSetupPresentation(
 
     /// <summary>False for an account without a declared folder: there is no file to name.</summary>
     public bool HasSettingsFolder => SettingsPath.Length > SettingsFileName.Length;
+
+    /// <summary>
+    /// Footer text for a reopened setup screen. The Add flow keeps its own added message.
+    /// </summary>
+    public string ResolveReopenStatusText(string alias)
+    {
+        ArgumentNullException.ThrowIfNull(alias);
+        var name = alias.Trim();
+        if (IsAvailable)
+        {
+            return name.Length == 0 ? SetupHeading : name;
+        }
+
+        return name.Length == 0 ? ReopenUnavailableMessage : $"{name}: {ReopenUnavailableMessage}";
+    }
 
     public static ClaudeCodeSetupPresentation Create(
         AccountConfiguration? configuration,

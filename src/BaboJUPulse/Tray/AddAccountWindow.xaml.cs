@@ -16,14 +16,15 @@ public partial class AddAccountWindow : Window
     internal AddAccountWindow(
         AccountAddFlowHost host,
         ProviderEnrollmentFlow enrollmentFlow,
-        CancellationToken lifetimeToken)
+        CancellationToken lifetimeToken,
+        ClaudeCodeSetupReopen? reopen = null)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(enrollmentFlow);
         InitializeComponent();
         DialogWorkArea.AttachCentered(this);
         SettingsFocusCues.Attach(this);
-        _controller = new AddAccountWindowController(this, host, enrollmentFlow, lifetimeToken);
+        _controller = new AddAccountWindowController(this, host, enrollmentFlow, lifetimeToken, reopen);
     }
 
     internal AddAccountBody Body

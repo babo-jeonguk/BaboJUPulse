@@ -576,11 +576,17 @@
     <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
     <Setter Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
     <Style.Triggers>
-      <DataTrigger Binding="{Binding IsConnected}" Value="True">
-        <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
+      <DataTrigger Binding="{Binding PillTone}" Value="Caution">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
       </DataTrigger>
-      <DataTrigger Binding="{Binding HasReceiptProblem}" Value="True">
+      <DataTrigger Binding="{Binding PillTone}" Value="Critical">
         <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Accent">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Healthy">
+        <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
       </DataTrigger>
     </Style.Triggers>
   </Style>
@@ -592,11 +598,17 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Fill" Value="{DynamicResource Brush.Text.Tertiary}" />
     <Style.Triggers>
-      <DataTrigger Binding="{Binding IsConnected}" Value="True">
-        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
+      <DataTrigger Binding="{Binding PillTone}" Value="Caution">
+        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
       </DataTrigger>
-      <DataTrigger Binding="{Binding HasReceiptProblem}" Value="True">
+      <DataTrigger Binding="{Binding PillTone}" Value="Critical">
         <Setter Property="Fill" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Accent">
+        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Healthy">
+        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
       </DataTrigger>
     </Style.Triggers>
   </Style>
@@ -606,12 +618,91 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
     <Style.Triggers>
-      <DataTrigger Binding="{Binding IsConnected}" Value="True">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
+      <DataTrigger Binding="{Binding PillTone}" Value="Caution">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
       </DataTrigger>
-      <DataTrigger Binding="{Binding HasReceiptProblem}" Value="True">
+      <DataTrigger Binding="{Binding PillTone}" Value="Critical">
         <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
       </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Accent">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding PillTone}" Value="Healthy">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
+      </DataTrigger>
     </Style.Triggers>
+  </Style>
+
+  <Style x:Key="EnrollmentRadioButton" TargetType="{x:Type RadioButton}">
+    <Setter Property="FontFamily" Value="{StaticResource Font.UI}" />
+    <Setter Property="FontSize" Value="{StaticResource FontSize.Body}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="8,0,0,0" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type RadioButton}">
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="FocusRing"
+                    Grid.Column="0"
+                    Margin="-3"
+                    BorderBrush="{DynamicResource Brush.Border.Focus}"
+                    BorderThickness="2"
+                    CornerRadius="{StaticResource Radius.Card}"
+                    Visibility="Collapsed" />
+            <Border x:Name="Circle"
+                    Grid.Column="0"
+                    Width="18"
+                    Height="18"
+                    Background="{DynamicResource Brush.Surface.Card}"
+                    BorderBrush="{DynamicResource Brush.Border.Control}"
+                    BorderThickness="1"
+                    CornerRadius="9"
+                    VerticalAlignment="Center">
+              <Ellipse x:Name="Dot"
+                       Width="6"
+                       Height="6"
+                       Fill="{DynamicResource Brush.Text.OnAccent}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       Visibility="Collapsed" />
+            </Border>
+            <ContentPresenter Grid.Column="1"
+                              Margin="{TemplateBinding Padding}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              RecognizesAccessKey="True"
+                              Focusable="False" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource Brush.Border.Focus}" />
+            </Trigger>
+            <MultiDataTrigger>
+              <MultiDataTrigger.Conditions>
+                <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
+              </MultiDataTrigger.Conditions>
+              <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+            </MultiDataTrigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Circle" Property="Background" Value="{DynamicResource Brush.Action.Primary}" />
+              <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource Brush.Action.Primary}" />
+              <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter TargetName="Circle" Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
+              <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
+              <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 </ResourceDictionary>

@@ -28,6 +28,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     private bool _isOutcomePinned;
     private bool _canRebind;
     private bool _canReplaceKey;
+    private bool _canFinishSetup;
     private bool _showTwinMeters;
     private string _primaryWindowLabel = "5h";
     private double? _primaryUsedPercent;
@@ -153,6 +154,12 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     {
         get => _canReplaceKey;
         private set => SetField(ref _canReplaceKey, value);
+    }
+
+    public bool CanFinishSetup
+    {
+        get => _canFinishSetup;
+        private set => SetField(ref _canFinishSetup, value);
     }
 
     public bool ShowTwinMeters
@@ -283,6 +290,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         RefreshTooltip = projection.RefreshTooltip;
         CanRebind = projection.CanRebind;
         CanReplaceKey = projection.CanReplaceKey;
+        CanFinishSetup = projection.CanFinishSetup;
         ShowTwinMeters = projection.ShowTwinMeters;
         PrimaryWindowLabel = projection.Primary.Label;
         PrimaryUsedPercent = projection.Primary.UsedPercent;

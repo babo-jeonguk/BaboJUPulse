@@ -4,6 +4,7 @@
 - **Date:** 2026-12-04
 - **Deciders:** Maintainer
 - **Amends:** [ADR-0009](0009-claude-code-passive-capture.md) single-context scope and [ADR-0012](0012-staged-same-provider-accounts.md) stage policy
+- **Amended by:** [ADR-0020](0020-claude-code-setup-diagnosis.md) for the setup-only read of the user-level `statusLine` in the declared folder
 - **Related:** [ADR-0006](0006-provider-quota-sources.md), [ADR-0007](0007-account-identity-and-credential-ownership.md), [ADR-0010](0010-antigravity-passive-capture.md), [ADR-0011](0011-concurrent-provider-accounts.md)
 
 ## Context

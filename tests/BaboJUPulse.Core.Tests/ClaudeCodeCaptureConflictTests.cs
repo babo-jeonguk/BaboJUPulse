@@ -190,7 +190,7 @@ public sealed class ClaudeCodeCaptureConflictTests : ClaudeCodeCaptureTestBase
             context,
             """{"session_id":"session-a","rate_limits":{"five_hour":{"used_percentage":50}}}""");
         Assert.False(File.Exists(paths.SnapshotPath));
-        Assert.Equal(QuotaFailureKind.NotAvailable, store.Read(generation, context).Failure);
+        Assert.Equal(QuotaFailureKind.Malformed, store.Read(generation, context).Failure);
     }
 
     [Fact]

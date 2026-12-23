@@ -1,5 +1,5 @@
 using System.IO;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Accounts;
 

@@ -49,7 +49,7 @@ public sealed class ClaudeHelperBundleTests
 
         Assert.Contains(
             $"HelperFileName = \"{HelperFileName}\"",
-            TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/ClaudeCodeHelperCommand.cs"),
+            TrackedFiles.ReadText("src/BaboJUPulse.Core/Quotas/ClaudeCodeHelperCommand.cs"),
             StringComparison.Ordinal);
     }
 }

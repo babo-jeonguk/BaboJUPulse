@@ -64,7 +64,8 @@ public sealed class EnrollmentPresentationTests
             ("Never stores", "Tokens, email"));
         AssertFacts(
             Claude,
-            ("Never touches", "settings, logins, transcripts"),
+            ("Reads", "checks statusLine while setup is open"),
+            ("Never touches", "Logins, transcripts; never writes settings"),
             ("Per account", "Its own folder and its own command"),
             ("Before switching", "Account/org/folder: stop sessions, remove, add"));
         AssertFacts(
@@ -85,7 +86,11 @@ public sealed class EnrollmentPresentationTests
     public void ConsentNamesTheActionAndItsPurposeInOneSentence()
     {
         AssertConsent(Codex, "start this Codex app-server", "read this account's quota");
-        AssertConsent(Claude, "create a local capture marker", "read quota from the status line command I add");
+        AssertConsent(
+            Claude,
+            "create a local capture marker",
+            "check statusLine in settings.json while setup is open",
+            "read quota from the status line command I add");
         AssertConsent(OpenCode, "store this key in Windows Credential Manager", "send it to the OpenCode Go usage endpoint to read quota");
         AssertConsent(Antigravity, "inspect this executable now", "run its fixed quota command once each time I select Refresh");
         Assert.DoesNotContain(

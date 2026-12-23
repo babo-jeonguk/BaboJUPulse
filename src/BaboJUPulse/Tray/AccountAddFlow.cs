@@ -31,4 +31,29 @@ internal static class AccountAddFlow
             attachDialogTheme);
         await host.RunAsync(cancellationToken).ConfigureAwait(true);
     }
+
+    internal static async Task FinishClaudeCodeSetupAsync(
+        AccountManager accountManager,
+        Window owner,
+        Action<string> showAccountCollectionNotice,
+        ProviderEnrollmentFlow enrollmentFlow,
+        Action<Window> attachDialogTheme,
+        ClaudeCodeSetupReopen reopen,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(accountManager);
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(showAccountCollectionNotice);
+        ArgumentNullException.ThrowIfNull(enrollmentFlow);
+        ArgumentNullException.ThrowIfNull(attachDialogTheme);
+        ArgumentNullException.ThrowIfNull(reopen);
+
+        var host = new AccountAddFlowHost(
+            accountManager,
+            owner,
+            showAccountCollectionNotice,
+            enrollmentFlow,
+            attachDialogTheme);
+        await host.RunSetupAsync(reopen, cancellationToken).ConfigureAwait(true);
+    }
 }

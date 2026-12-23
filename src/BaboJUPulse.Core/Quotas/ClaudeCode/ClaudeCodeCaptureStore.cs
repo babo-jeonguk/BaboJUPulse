@@ -83,7 +83,7 @@ internal sealed class ClaudeCodeCaptureStore
         using var coordination = ClaudeCodeCaptureLock.TryAcquire(paths, CoordinationTimeout);
         if (coordination is null)
         {
-            return ClaudeCodeCaptureReadResult.Failed(QuotaFailureKind.NotAvailable);
+            return ClaudeCodeCaptureReadResult.Failed(QuotaFailureKind.Transient);
         }
 
         var markerRead = ReadMarker(paths);
@@ -256,7 +256,6 @@ internal sealed class ClaudeCodeCaptureStore
                 marker.Generation == generation &&
                 marker.ContextMarker == contextMarker => null,
             ClaudeCodeMarkerParseOutcome.Success => QuotaFailureKind.AccountMismatch,
-            ClaudeCodeMarkerParseOutcome.Missing => QuotaFailureKind.NotAvailable,
             ClaudeCodeMarkerParseOutcome.UnsupportedVersion => QuotaFailureKind.Unsupported,
             _ => QuotaFailureKind.Malformed,
         };

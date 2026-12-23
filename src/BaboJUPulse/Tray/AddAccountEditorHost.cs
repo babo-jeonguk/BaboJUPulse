@@ -106,16 +106,26 @@ internal sealed class AddAccountEditorHost
     {
         ArgumentNullException.ThrowIfNull(state);
         var presentation = state.Availability.FindOption(new ProviderId("claude-code"))?.Presentation ??
-            EnrollmentPresentation.Describe(
-                new ProviderId("claude-code"),
-                "Claude Code",
-                "Subscription not verified");
+            ClaudePresentation();
         UpdateDetails(new AddAccountProviderOption(
             new ProviderId("claude-code"),
             presentation,
             CanSelect: false,
             Reason: string.Empty));
     }
+
+    internal void UpdateClaudeDetails() =>
+        UpdateDetails(new AddAccountProviderOption(
+            new ProviderId("claude-code"),
+            ClaudePresentation(),
+            CanSelect: false,
+            Reason: string.Empty));
+
+    private static ProviderEnrollmentPresentation ClaudePresentation() =>
+        EnrollmentPresentation.Describe(
+            new ProviderId("claude-code"),
+            "Claude Code",
+            "Subscription not verified");
 
     private void UpdateDetails(AddAccountProviderOption option)
     {

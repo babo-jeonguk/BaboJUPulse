@@ -141,7 +141,81 @@ public sealed class ClaudeCodeSetupPresentationTests
         Assert.Equal("Account added; setup command unavailable.", setup.UnavailableMessage);
         Assert.Contains("No command for this account", setup.UnavailableExplanation, StringComparison.Ordinal);
         Assert.Contains("Don't reuse another account's", setup.UnavailableExplanation, StringComparison.Ordinal);
-        Assert.Equal(string.Empty, new ClaudeCodeSetupGuide(setup, isSettingsFileEmpty: false).CopyText);
+        Assert.Equal(string.Empty, new ClaudeCodeSetupGuide(setup).CopyText);
+    }
+
+    [Fact]
+    public void TwoClaudeAccountsResolveDistinctExactReopenCommands()
+    {
+        var firstId = QuotaAccountId.New();
+        var secondId = QuotaAccountId.New();
+        var firstConfiguration = CreateConfiguration(
+            firstId,
+            "aaaaaaaa-1111-4111-8111-111111111111",
+            "aaaaaaaa-2222-4222-8222-222222222222") with
+        {
+            Alias = "First Claude",
+        };
+        var secondConfiguration = CreateConfiguration(
+            secondId,
+            "bbbbbbbb-1111-4111-8111-111111111111",
+            "bbbbbbbb-2222-4222-8222-222222222222") with
+        {
+            Alias = "Second Claude",
+        };
+
+        var first = Create(firstConfiguration, firstId);
+        var second = Create(secondConfiguration, secondId);
+
+        Assert.True(first.IsAvailable);
+        Assert.True(second.IsAvailable);
+        Assert.Contains("--capture aaaaaaaa-1111-4111-8111-111111111111", first.Command, StringComparison.Ordinal);
+        Assert.Contains("--context aaaaaaaa-2222-4222-8222-222222222222", first.Command, StringComparison.Ordinal);
+        Assert.Contains("--capture bbbbbbbb-1111-4111-8111-111111111111", second.Command, StringComparison.Ordinal);
+        Assert.Contains("--context bbbbbbbb-2222-4222-8222-222222222222", second.Command, StringComparison.Ordinal);
+        Assert.NotEqual(first.Command, second.Command);
+        Assert.Equal("First Claude", firstConfiguration.Alias);
+        Assert.Equal("Second Claude", secondConfiguration.Alias);
+    }
+
+    [Fact]
+    public void RemovedOrForeignAccountHasNoReopenCommand()
+    {
+        var accountId = QuotaAccountId.New();
+        var otherId = QuotaAccountId.New();
+        var configuration = CreateConfiguration(
+            accountId,
+            "11111111-1111-4111-8111-111111111111",
+            "22222222-2222-4222-8222-222222222222");
+
+        AssertUnavailable(Create(null, accountId));
+        AssertUnavailable(Create(configuration, otherId));
+        AssertUnavailable(Create(configuration with { ProviderId = "codex" }, accountId));
+    }
+
+    [Fact]
+    public void ReopenStatusResolvesAliasAndUnavailableMessageWhileAddKeepsItsText()
+    {
+        var accountId = QuotaAccountId.New();
+        var available = Create(
+            CreateConfiguration(accountId, "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"),
+            accountId);
+
+        Assert.Equal("Work account", available.ResolveReopenStatusText(" Work account "));
+        Assert.Equal("Finish Claude Code setup", available.ResolveReopenStatusText(" "));
+        Assert.Equal(
+            "Work account: Setup command unavailable.",
+            ClaudeCodeSetupPresentation.HelperMissing.ResolveReopenStatusText("Work account"));
+        Assert.Equal(
+            "Setup command unavailable.",
+            ClaudeCodeSetupPresentation.HelperMissing.ResolveReopenStatusText(" "));
+        Assert.DoesNotContain(
+            "Account added",
+            ClaudeCodeSetupPresentation.HelperMissing.ResolveReopenStatusText("Work account"),
+            StringComparison.Ordinal);
+        Assert.Equal(
+            "Account added; setup command unavailable.",
+            ClaudeCodeSetupPresentation.HelperMissing.UnavailableMessage);
     }
 
     [Fact]

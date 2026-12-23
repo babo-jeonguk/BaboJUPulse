@@ -4,7 +4,7 @@ using System.IO;
 
 namespace BaboJUPulse.Tray;
 
-/// <summary>Hands the user's Claude settings file to Notepad without reading it.</summary>
+/// <summary>Hands the user's Claude settings file to Notepad. The setup view classifies it first.</summary>
 internal static class ClaudeSettingsEditor
 {
     /// <summary>

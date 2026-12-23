@@ -94,8 +94,8 @@ internal sealed class AccountUiController : IDisposable
         return secondarySettingsTimedOut || accountsTimedOut;
     }
 
-    internal QuotaAccountState? GetCurrentState(QuotaAccountId accountId) =>
-        _accountManager.GetCurrentState(accountId);
+    internal bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state) =>
+        _accountManager.TryReadQuotaState(accountId, out state);
 
     internal AccountManager AccountManager => _accountManager;
 
@@ -216,10 +216,32 @@ internal sealed class AccountUiController : IDisposable
 
     private void OnRefreshQuotaRequested(object? sender, AccountActionEventArgs e)
     {
-        if (AccountFor(e) is { } account)
+        if (AccountFor(e) is not { } account)
         {
-            e.Admitted = _actions.Refresh(account.AccountId, out var explicitAdmission);
-            e.ExplicitAdmission = explicitAdmission;
+            return;
+        }
+
+        e.Admitted = _actions.Refresh(account.AccountId, out var explicitAdmission);
+        e.ExplicitAdmission = explicitAdmission;
+        if (e.Admitted && account.IsExplicitManual)
+        {
+            ApplyAdmittedExplicitRefresh(account.AccountId, explicitAdmission);
+        }
+    }
+
+    private void ApplyAdmittedExplicitRefresh(
+        QuotaAccountId accountId,
+        QuotaAccountState? admission)
+    {
+        if (admission is not null)
+        {
+            _viewModel.UpdateQuota(accountId, admission, admission.IsEnabled);
+            return;
+        }
+
+        if (_accountManager.TryReadQuotaState(accountId, out var state))
+        {
+            _viewModel.UpdateQuota(accountId, state, state?.IsEnabled == true);
         }
     }
 

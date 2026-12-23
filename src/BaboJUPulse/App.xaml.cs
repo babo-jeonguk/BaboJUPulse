@@ -128,12 +128,15 @@ public partial class App : System.Windows.Application, IDisposable
 
         _trayIcon = new TrayIconHost(OpenPopup, ExitApplication, NotifySystemThemeChanged);
         _notificationFeed = TrayNotificationFeed.Create(_trayIcon, _timeProvider);
+        var accountUiController = _accountUiController;
         _uiUpdater = new TrayUiUpdater(
             _viewModel,
             _trayIcon,
             Dispatcher,
             FreshnessTickInterval,
-            accountId => _accountUiController?.GetCurrentState(accountId),
+            accountUiController is not null
+                ? accountUiController.TryReadQuotaState
+                : TrayUiUpdater.NotReadyQuotaSource,
             _notificationFeed);
         if (_accountUiController is null)
         {

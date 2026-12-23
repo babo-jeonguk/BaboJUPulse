@@ -217,10 +217,11 @@ public sealed class TrayPopupContractTests
 
         var code = Compact(TrackedFiles.ReadText(CodePath));
         var refreshClick = MethodBody(code, "OnRefreshQuotaClick");
+        Assert.Contains("varowner=TrayPopupWindowController.FindRowOwner(sender);", refreshClick, StringComparison.Ordinal);
         Assert.Contains("RaiseAccountAction(sender,RefreshQuotaRequested,args);", refreshClick, StringComparison.Ordinal);
         Assert.Contains("if(args.Admitted)", refreshClick, StringComparison.Ordinal);
-        Assert.Contains("_windowController.PinRow(row,sender);", refreshClick, StringComparison.Ordinal);
-        Assert.Contains("_viewModel?.MarkRefreshAdmitted(row.AccountId);", refreshClick, StringComparison.Ordinal);
+        Assert.Contains("_windowController.PinRow(row,owner);", refreshClick, StringComparison.Ordinal);
+        Assert.DoesNotContain("MarkRefreshAdmitted", refreshClick, StringComparison.Ordinal);
         Assert.Contains(
             "_windowController.ClearEnteredRowPin(sender);",
             MethodBody(code, "OnAccountRowMouseEnter"),

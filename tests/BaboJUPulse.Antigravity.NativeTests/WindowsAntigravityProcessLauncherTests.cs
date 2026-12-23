@@ -10,6 +10,13 @@ namespace BaboJUPulse.Antigravity.NativeTests;
 public sealed class WindowsAntigravityProcessLauncherTests
 {
     private const string ChildName = "BaboJUPulse.Antigravity.TestChild";
+    private const string DriveName = "=Q:";
+    private const string DriveValue = "Q:\\bju-synthetic";
+    private const string InheritedDriveValue = "Q:\\bju-inherited";
+    private const string SentinelName = "BJU_ANTIGRAVITY_FAKE_SENTINEL_Ü";
+    private const string SentinelValue = "sentinel=값";
+    private const string InheritedSentinelValue = "inherited=값";
+    private const string AutoUpdateVariable = "AGY_CLI_DISABLE_AUTO_UPDATE";
     private static string ChildPath => Path.Combine(AppContext.BaseDirectory, ChildName + ".exe");
 
     [DllImport("kernel32.dll", EntryPoint = "SetEnvironmentVariableW", CharSet = CharSet.Unicode, SetLastError = true)]
@@ -40,7 +47,8 @@ public sealed class WindowsAntigravityProcessLauncherTests
             return;
         }
 
-        var process = Start("success");
+        using var mode = new ChildModeScope("success");
+        var process = Start();
         Assert.NotNull(process);
         try
         {
@@ -56,7 +64,6 @@ public sealed class WindowsAntigravityProcessLauncherTests
         finally
         {
             await process.DisposeAsync();
-            ResetMode();
         }
     }
 
@@ -68,63 +75,38 @@ public sealed class WindowsAntigravityProcessLauncherTests
             return;
         }
 
-        const string sentinelName = "BJU_ANTIGRAVITY_FAKE_SENTINEL_Ü";
-        const string sentinelValue = "sentinel=값";
-        const string driveName = "=Q:";
-        const string driveValue = "Q:\\bju-synthetic";
-        var previousAutoUpdate = Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE");
-        var previousSentinel = Environment.GetEnvironmentVariable(sentinelName);
-        try
+        var inheritedDrive = CaptureEnvironmentEntry(DriveName);
+        using (var outer = new NativeEnvironmentScope())
         {
-            Environment.SetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE", "false");
-            Environment.SetEnvironmentVariable(sentinelName, sentinelValue);
-            Assert.True(SetEnvironmentVariable(driveName, driveValue));
-            var process = Start("environment");
-            Assert.NotNull(process);
-            try
-            {
-                Assert.Equal(
-                    AntigravityProcessWaitOutcome.Signaled,
-                    await process.WaitForExitAsync(TimeSpan.FromSeconds(5)));
-                Assert.True(process.TryGetExitCode(out var exitCode));
-                Assert.Equal(0u, exitCode);
-                Assert.Equal("false", Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE"));
-                Assert.Equal(sentinelValue, Environment.GetEnvironmentVariable(sentinelName));
-                Assert.Equal(driveValue, ReadEnvironmentEntry(driveName));
-            }
-            finally
-            {
-                await process.DisposeAsync();
-                ResetMode();
-            }
-        }
-        finally
-        {
-            _ = SetEnvironmentVariable(driveName, null);
-            Environment.SetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE", previousAutoUpdate);
-            Environment.SetEnvironmentVariable(sentinelName, previousSentinel);
-        }
-    }
+            outer.Set(AutoUpdateVariable, "true");
+            outer.Set(SentinelName, InheritedSentinelValue);
+            outer.SetSpecial(DriveName, InheritedDriveValue);
 
-    private static string? ReadEnvironmentEntry(string name)
-    {
-        if (!AntigravityNativeMethods.TryReadCurrentEnvironmentBlock(out var block))
-        {
-            return null;
+            await RunEnvironmentChildCheckAsync(injectFailure: false);
+            Assert.Equal("true", Environment.GetEnvironmentVariable(AutoUpdateVariable));
+            Assert.Equal(InheritedSentinelValue, Environment.GetEnvironmentVariable(SentinelName));
+            Assert.Equal(InheritedDriveValue, CaptureEnvironmentEntry(DriveName).Value);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => RunEnvironmentChildCheckAsync(injectFailure: true));
+            Assert.Equal(InheritedDriveValue, CaptureEnvironmentEntry(DriveName).Value);
+
+            using (var absent = new NativeEnvironmentScope())
+            {
+                absent.ClearSpecial(DriveName);
+                Assert.False(CaptureEnvironmentEntry(DriveName).Found);
+                await RunEnvironmentChildCheckAsync(injectFailure: false);
+                Assert.False(CaptureEnvironmentEntry(DriveName).Found);
+            }
+
+            Assert.Equal(InheritedDriveValue, CaptureEnvironmentEntry(DriveName).Value);
         }
 
-        var content = new string(block);
-        foreach (var segment in content.Split('\0', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var separatorAfterFirst = segment.Length > 1 ? segment.IndexOf('=', 1) : -1;
-            if (separatorAfterFirst > 0 &&
-                string.Equals(segment[..separatorAfterFirst], name, StringComparison.OrdinalIgnoreCase))
-            {
-                return segment[(separatorAfterFirst + 1)..];
-            }
-        }
-
-        return null;
+        var restoredDrive = CaptureEnvironmentEntry(DriveName);
+        Assert.True(
+            inheritedDrive.Found == restoredDrive.Found &&
+            string.Equals(inheritedDrive.Value, restoredDrive.Value, StringComparison.Ordinal),
+            "The inherited drive environment entry was not restored.");
     }
 
     [Fact]
@@ -135,7 +117,8 @@ public sealed class WindowsAntigravityProcessLauncherTests
             return;
         }
 
-        var process = Start("timeout");
+        using var mode = new ChildModeScope("timeout");
+        var process = Start();
         Assert.NotNull(process);
         try
         {
@@ -155,7 +138,6 @@ public sealed class WindowsAntigravityProcessLauncherTests
         finally
         {
             await process.DisposeAsync();
-            ResetMode();
         }
 
         await AssertNoOwnedChildAsync();
@@ -169,7 +151,8 @@ public sealed class WindowsAntigravityProcessLauncherTests
             return;
         }
 
-        var process = Start("timeout");
+        using var mode = new ChildModeScope("timeout");
+        var process = Start();
         Assert.NotNull(process);
         var wait = process.WaitForExitAsync(TimeSpan.FromSeconds(10));
         await Task.Delay(100);
@@ -179,7 +162,6 @@ public sealed class WindowsAntigravityProcessLauncherTests
 
         await Task.Delay(500);
         await AssertNoOwnedChildAsync();
-        ResetMode();
     }
 
     [Fact]
@@ -216,9 +198,60 @@ public sealed class WindowsAntigravityProcessLauncherTests
         }
     }
 
-    private static WindowsAntigravityProcessLauncher Start(string mode)
+    private static async Task RunEnvironmentChildCheckAsync(bool injectFailure)
     {
-        Environment.SetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE", mode);
+        using var environment = new NativeEnvironmentScope();
+        environment.Set(AutoUpdateVariable, "false");
+        environment.Set(SentinelName, SentinelValue);
+        environment.SetSpecial(DriveName, DriveValue);
+        using var mode = new ChildModeScope("environment");
+        var process = Start();
+        Assert.NotNull(process);
+        try
+        {
+            Assert.Equal(
+                AntigravityProcessWaitOutcome.Signaled,
+                await process.WaitForExitAsync(TimeSpan.FromSeconds(5)));
+            Assert.True(process.TryGetExitCode(out var exitCode));
+            Assert.Equal(0u, exitCode);
+            Assert.Equal("false", Environment.GetEnvironmentVariable(AutoUpdateVariable));
+            Assert.Equal(SentinelValue, Environment.GetEnvironmentVariable(SentinelName));
+            Assert.Equal(DriveValue, CaptureEnvironmentEntry(DriveName).Value);
+        }
+        finally
+        {
+            await process.DisposeAsync();
+        }
+
+        if (injectFailure)
+        {
+            throw new InvalidOperationException("Injected environment test-body failure.");
+        }
+    }
+
+    private static SpecialEnvironmentEntry CaptureEnvironmentEntry(string name)
+    {
+        if (!AntigravityNativeMethods.TryReadCurrentEnvironmentBlock(out var block))
+        {
+            throw new InvalidOperationException("The current environment block could not be read.");
+        }
+
+        var content = new string(block);
+        foreach (var segment in content.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separatorAfterFirst = segment.Length > 1 ? segment.IndexOf('=', 1) : -1;
+            if (separatorAfterFirst > 0 &&
+                string.Equals(segment[..separatorAfterFirst], name, StringComparison.OrdinalIgnoreCase))
+            {
+                return new SpecialEnvironmentEntry(true, segment[(separatorAfterFirst + 1)..]);
+            }
+        }
+
+        return new SpecialEnvironmentEntry(false, null);
+    }
+
+    private static WindowsAntigravityProcessLauncher Start()
+    {
         var process = WindowsAntigravityProcessLauncher.TryStart(
             ChildPath,
             out var containmentUnverified);
@@ -229,9 +262,6 @@ public sealed class WindowsAntigravityProcessLauncherTests
 
         return process;
     }
-
-    private static void ResetMode() =>
-        Environment.SetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE", null);
 
     private static async Task AssertNoOwnedChildAsync()
     {
@@ -264,6 +294,121 @@ public sealed class WindowsAntigravityProcessLauncherTests
                 process.Kill(entireProcessTree: true);
                 process.Dispose();
             }
+        }
+    }
+
+    private readonly record struct SpecialEnvironmentEntry(bool Found, string? Value);
+
+    private sealed class ChildModeScope : IDisposable
+    {
+        private const string ModeVariable = "BJU_ANTIGRAVITY_FAKE_MODE";
+        private readonly string? _previous;
+        private bool _disposed;
+
+        internal ChildModeScope(string mode)
+        {
+            _previous = Environment.GetEnvironmentVariable(ModeVariable);
+            Environment.SetEnvironmentVariable(ModeVariable, mode);
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            Environment.SetEnvironmentVariable(ModeVariable, _previous);
+        }
+    }
+
+    private sealed class NativeEnvironmentScope : IDisposable
+    {
+        private readonly HashSet<string> _captured = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<Action> _restore = [];
+        private bool _disposed;
+
+        internal void Set(string name, string? value)
+        {
+            CaptureNormal(name);
+            Environment.SetEnvironmentVariable(name, value);
+        }
+
+        internal void SetSpecial(string name, string value)
+        {
+            CaptureSpecial(name);
+            if (!SetEnvironmentVariable(name, value))
+            {
+                throw new InvalidOperationException("The test environment entry could not be set.");
+            }
+        }
+
+        internal void ClearSpecial(string name)
+        {
+            CaptureSpecial(name);
+            if (!SetEnvironmentVariable(name, null))
+            {
+                throw new InvalidOperationException("The test environment entry could not be cleared.");
+            }
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            RestoreAll(_restore.Count - 1);
+        }
+
+        private void RestoreAll(int index)
+        {
+            if (index < 0)
+            {
+                return;
+            }
+
+            try
+            {
+                _restore[index]();
+            }
+            finally
+            {
+                RestoreAll(index - 1);
+            }
+        }
+
+        private void CaptureNormal(string name)
+        {
+            if (_captured.Contains(name))
+            {
+                return;
+            }
+
+            var previous = Environment.GetEnvironmentVariable(name);
+            _captured.Add(name);
+            _restore.Add(() => Environment.SetEnvironmentVariable(name, previous));
+        }
+
+        private void CaptureSpecial(string name)
+        {
+            if (_captured.Contains(name))
+            {
+                return;
+            }
+
+            var previous = CaptureEnvironmentEntry(name);
+            _captured.Add(name);
+            _restore.Add(() =>
+            {
+                if (!SetEnvironmentVariable(name, previous.Found ? previous.Value : null))
+                {
+                    throw new InvalidOperationException("The test environment entry could not be restored.");
+                }
+            });
         }
     }
 }

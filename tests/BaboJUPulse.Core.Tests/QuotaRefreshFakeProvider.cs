@@ -71,7 +71,15 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
             _callWaiters.Add((count, completion));
         }
 
-        await completion.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        try
+        {
+            await completion.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            throw new TimeoutException($"The provider did not reach {count} calls within 30 seconds.");
+        }
+
         Assert.True(Calls >= count);
     }
 

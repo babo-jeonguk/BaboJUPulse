@@ -102,7 +102,10 @@ internal sealed class QuotaRefreshScenario : IDisposable
 
     internal bool RequestManual() => _coordinator.RequestRefresh(QuotaRefreshTrigger.Manual);
 
-    internal bool RequestExplicitManual() => _coordinator.TryRequestExplicitManual(out _);
+    internal bool RequestExplicitManual() => RequestExplicitManual(out _);
+
+    internal bool RequestExplicitManual(out QuotaAccountState? admission) =>
+        _coordinator.TryRequestExplicitManual(out admission);
 
     internal bool RequestScheduled() => _coordinator.RequestRefresh(QuotaRefreshTrigger.Scheduled);
 

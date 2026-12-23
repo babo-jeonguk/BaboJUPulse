@@ -68,8 +68,9 @@ public sealed class ManualRefreshStaleProgressTests
         AccountListItemViewModel row)
     {
         scenario.Provider.Blocks();
-        Assert.True(scenario.RequestExplicitManual());
-        viewModel.MarkRefreshAdmitted(scenario.Account.AccountId);
+        Assert.True(scenario.RequestExplicitManual(out var admission));
+        Assert.NotNull(admission);
+        viewModel.UpdateQuota(scenario.Account.AccountId, admission, isEnabled: true);
         Assert.True(viewModel.IsExplicitManualReadRunning);
         Assert.Equal(TrayPopupDeactivationAction.HoldForManualRead, DismissalDecision(viewModel));
         await scenario.Provider.WaitForCallsAsync(2);

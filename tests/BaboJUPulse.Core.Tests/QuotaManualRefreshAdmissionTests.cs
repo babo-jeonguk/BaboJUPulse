@@ -253,7 +253,7 @@ public sealed class QuotaManualRefreshAdmissionTests
             throw new InvalidOperationException("The stop request was not captured.");
         }
 
-        _ = await stop.WaitAsync(TimeSpan.FromSeconds(5));
+        _ = await BoundedWait.ForAsync(stop, "the coordinator stop");
         await scenario.WaitForNoAdditionalCallsAsync();
         Assert.Equal(0, scenario.Calls);
         var state = scenario.GetState();
@@ -277,7 +277,7 @@ public sealed class QuotaManualRefreshAdmissionTests
         scenario.MarkStopRequested();
         var stopTask = scenario.StopAsync();
         scenario.Provider.ReleaseSuccess();
-        await stopTask.WaitAsync(TimeSpan.FromSeconds(5));
+        await BoundedWait.ForAsync(stopTask, "the canceled attempt stop");
 
         Assert.False(scenario.PublishedAfterStop);
         var restored = scenario.GetState();
@@ -493,34 +493,17 @@ internal sealed class ManualRefreshScenario : IDisposable
 
     internal async Task<QuotaAccountState> WaitForStatusAsync(QuotaRefreshStatus status)
     {
-        for (var attempt = 0; attempt < 500; attempt++)
-        {
-            var state = GetState();
-            if (state.Status == status)
-            {
-                return state;
-            }
-
-            await Task.Delay(10).ConfigureAwait(false);
-        }
-
-        throw new TimeoutException($"The quota state did not become {status}.");
+        QuotaAccountState? found = null;
+        await BoundedWait.UntilAsync(
+            () => (found = GetState()).Status == status,
+            $"the quota state to become {status}");
+        return found ?? throw new InvalidOperationException("The quota state was not captured.");
     }
 
-    internal async Task WaitForTimerAsync(TimeSpan dueIn)
-    {
-        for (var attempt = 0; attempt < 500; attempt++)
-        {
-            if (_time.HasPendingTimer(dueIn))
-            {
-                return;
-            }
-
-            await Task.Delay(1).ConfigureAwait(false);
-        }
-
-        throw new TimeoutException("The expected coordinator timer was not scheduled.");
-    }
+    internal Task WaitForTimerAsync(TimeSpan dueIn) =>
+        BoundedWait.UntilAsync(
+            () => _time.HasPendingTimer(dueIn),
+            $"the coordinator timer due in {dueIn}");
 
     internal async Task WaitForNoAdditionalCallsAsync()
     {
@@ -531,7 +514,9 @@ internal sealed class ManualRefreshScenario : IDisposable
 
     internal async Task StopAsync()
     {
-        _ = await _coordinator.StopAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(false);
+        _ = await BoundedWait.ForAsync(
+            _coordinator.StopAsync(TimeSpan.FromSeconds(1)),
+            "the coordinator stop").ConfigureAwait(false);
     }
 
     public void Dispose() => _coordinator.Dispose();

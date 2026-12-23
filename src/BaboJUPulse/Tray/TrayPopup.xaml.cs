@@ -154,12 +154,12 @@ public partial class TrayPopup : Window
             return;
         }
 
+        var owner = TrayPopupWindowController.FindRowOwner(sender);
         var args = new AccountActionEventArgs(row.AccountId);
         RaiseAccountAction(sender, RefreshQuotaRequested, args);
         if (args.Admitted)
         {
-            _windowController.PinRow(row, sender);
-            _viewModel?.MarkRefreshAdmitted(row.AccountId);
+            _windowController.PinRow(row, owner);
         }
     }
 
@@ -313,14 +313,16 @@ internal sealed class TrayPopupWindowController
         }
     }
 
-    internal void PinRow(AccountListItemViewModel row, object sender)
+    internal static ListBoxItem? FindRowOwner(object sender) =>
+        sender is DependencyObject source ? FindAncestor<ListBoxItem>(source) : null;
+
+    internal void PinRow(AccountListItemViewModel row, ListBoxItem? owner)
     {
         if (_viewModel is null)
         {
             return;
         }
 
-        var owner = sender is DependencyObject source ? FindAncestor<ListBoxItem>(source) : null;
         _viewModel.AccountList.PinOutcome(row.AccountId);
         _ = owner?.Focus();
     }

@@ -244,12 +244,6 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         UpdateTrayText();
     }
 
-    public void MarkRefreshAdmitted(QuotaAccountId accountId)
-    {
-        AccountList.MarkRefreshAdmitted(accountId);
-        RenderSelectedQuota();
-    }
-
     public void UpdateQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
         var hadAccounts = AccountList.Items.Count > 0;

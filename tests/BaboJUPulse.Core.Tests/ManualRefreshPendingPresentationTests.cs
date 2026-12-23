@@ -7,126 +7,161 @@ namespace BaboJUPulse.Core.Tests;
 public sealed class ManualRefreshPendingPresentationTests
 {
     [Fact]
-    public void AdmissionShowsRefreshingImmediatelyOnRowAndDetail()
+    public async Task ReplacementGenerationWithoutAttemptTimeDoesNotInheritOldPending()
     {
-        var fixture = new PendingRefreshFixture();
+        var result = await DisplayRefreshScenarios.RunReplacementWithoutAttemptTimeAsync();
 
-        fixture.Admit();
-
-        Assert.Equal("Refreshing", fixture.Row.StatusText);
-        Assert.Equal(PresentationTone.Normal, fixture.Row.StatusTone);
-        Assert.Contains("Refreshing", fixture.Row.AccessibleName, StringComparison.Ordinal);
-        Assert.Contains("Refreshing", fixture.Row.TooltipText, StringComparison.Ordinal);
-        Assert.Equal("Try again later", fixture.Row.RefreshTooltip);
-        Assert.False(fixture.Row.CanRefresh);
-        Assert.True(fixture.ViewModel.IsExplicitManualReadRunning);
-        Assert.Contains(
-            "Reading the current Antigravity CLI sign-in",
-            fixture.ViewModel.Quota.StatusText,
-            StringComparison.Ordinal);
+        Assert.Equal("Not checked", result.Row.StatusText);
+        Assert.True(result.Row.CanRefresh);
+        Assert.False(result.IsExplicitManualReadRunning);
+        Assert.False(result.Row.IsRefreshing);
+        Assert.True(result.StateIsEnabled);
+        Assert.NotNull(result.State);
+        Assert.Equal(QuotaRefreshStatus.NotChecked, result.State.Status);
+        Assert.Null(result.State.LastAttemptAt);
+        Assert.NotNull(result.AdmissionGeneration);
+        Assert.NotNull(result.State.RuntimeGeneration);
+        Assert.NotEqual(result.AdmissionGeneration, result.State.RuntimeGeneration);
+        Assert.Contains("Not checked", result.DetailAfterReplacement, StringComparison.Ordinal);
+        Assert.DoesNotContain("Reading the current", result.DetailAfterReplacement, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void CoalescedTerminalRejectionReplacesPendingPresentation()
+    public async Task QueuedWaitingBeforeClickCannotUndoRefreshing()
     {
-        var fixture = new PendingRefreshFixture();
-        fixture.Admit();
+        var result = await DisplayRefreshScenarios.RunQueuedWaitingBeforeClickAsync();
 
-        fixture.ApplyTerminalRejection();
-
-        Assert.Equal("Close sessions", fixture.Row.StatusText);
-        Assert.Equal(PresentationTone.Caution, fixture.Row.StatusTone);
-        Assert.False(fixture.ViewModel.IsExplicitManualReadRunning);
-        Assert.NotEqual("Refreshing", fixture.Row.StatusText);
+        Assert.Equal("Refreshing", result.AfterClick.StatusText);
+        Assert.Equal(PresentationTone.Normal, result.AfterClick.StatusTone);
+        Assert.Contains("Refreshing", result.AfterClick.AccessibleName, StringComparison.Ordinal);
+        Assert.Contains("Refreshing", result.AfterClick.TooltipText, StringComparison.Ordinal);
+        Assert.Equal("Try again later", result.AfterClick.RefreshTooltip);
+        Assert.False(result.AfterClick.CanRefresh);
+        Assert.Equal("Refreshing", result.AfterDrain.StatusText);
+        Assert.Equal(PresentationTone.Normal, result.AfterDrain.StatusTone);
+        Assert.Contains("Refreshing", result.AfterDrain.AccessibleName, StringComparison.Ordinal);
+        Assert.Contains("Refreshing", result.AfterDrain.TooltipText, StringComparison.Ordinal);
+        Assert.Equal("Try again later", result.AfterDrain.RefreshTooltip);
+        Assert.False(result.AfterDrain.CanRefresh);
+        Assert.True(result.RunningAfterDrain);
+        Assert.Contains("Reading the current Antigravity CLI sign-in", result.DetailDuringRead, StringComparison.Ordinal);
+        Assert.Equal("Current (unverified)", result.Terminal.StatusText);
+        Assert.False(result.RunningAtTerminal);
     }
 
     [Fact]
-    public void UnchangedSnapshotAndFreshnessRefreshKeepPendingPresentation()
+    public async Task OnlyTerminalDrainStillFollowsSynchronousRefreshing()
     {
-        var fixture = new PendingRefreshFixture();
-        fixture.Admit();
+        var result = await DisplayRefreshScenarios.RunInstantTerminalBeforeDrainAsync();
 
-        fixture.ApplyUnchangedWaitingSnapshot();
-        fixture.RefreshFreshness();
-
-        Assert.Equal("Refreshing", fixture.Row.StatusText);
-        Assert.True(fixture.ViewModel.IsExplicitManualReadRunning);
+        Assert.Equal(
+            ["Not checked", "Refreshing", "Close sessions"],
+            result.StatusHistory.ToArray());
+        Assert.Contains("Reading the current Antigravity CLI sign-in", result.DetailDuringRead, StringComparison.Ordinal);
+        Assert.Equal("Refreshing", result.BeforeDrainAfterTerminal.StatusText);
+        Assert.Equal("Close sessions", result.Terminal.StatusText);
+        Assert.Equal(PresentationTone.Caution, result.Terminal.StatusTone);
+        Assert.False(result.RunningAtTerminal);
     }
 
     [Fact]
-    public void DisableClearsPendingPresentation()
+    public async Task RebindAndFreshnessWithEqualNullTimesLeaveReplacementEligible()
     {
-        var fixture = new PendingRefreshFixture();
-        fixture.Admit();
+        var result = await DisplayRefreshScenarios.RunReplacementWithoutAttemptTimeAsync();
 
-        fixture.Disable();
-
-        Assert.NotEqual("Refreshing", fixture.Row.StatusText);
-        Assert.False(fixture.ViewModel.IsExplicitManualReadRunning);
+        Assert.Equal("Not checked", result.AfterTick.StatusText);
+        Assert.True(result.AfterTick.CanRefresh);
+        Assert.False(result.RunningAfterTick);
     }
 
     [Fact]
-    public void SuspensionClearsPendingPresentation()
+    public async Task OldRemovalCannotEraseReplacementAndOldPayloadCannotResurrectRemovedRow()
     {
-        var fixture = new PendingRefreshFixture();
-        fixture.Admit();
+        var result = await DisplayRefreshScenarios.RunOldRemovalAndPayloadAsync();
 
-        fixture.Suspend();
-
-        Assert.NotEqual("Refreshing", fixture.Row.StatusText);
-        Assert.False(fixture.ViewModel.IsExplicitManualReadRunning);
-    }
-}
-
-internal sealed class PendingRefreshFixture
-{
-    private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
-    private readonly TrayPopupViewModel _viewModel;
-    private readonly QuotaAccountState _waiting;
-
-    internal PendingRefreshFixture()
-    {
-        AccountId = QuotaAccountId.New();
-        _viewModel = new TrayPopupViewModel(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
-        _waiting = State(QuotaRefreshStatus.Waiting, isExplicitManual: true, accountId: AccountId);
-        _viewModel.UpdateQuota(AccountId, _waiting, isEnabled: true);
-        Row = _viewModel.AccountList.Items.Single();
+        Assert.True(result.ReplacementRowKept);
+        Assert.Equal("Not checked", result.ReplacementStatus);
+        Assert.False(result.RemovedRowRestored);
+        Assert.Empty(result.RemainingItemIds);
     }
 
-    internal QuotaAccountId AccountId { get; }
+    [Fact]
+    public async Task UnresolvedRegisteredIdIsRetriedAtTickNotDeleted()
+    {
+        var result = await DisplayRefreshScenarios.RunUnresolvedRegisteredIdAsync();
 
-    internal TrayPopupViewModel ViewModel => _viewModel;
+        Assert.True(result.DeferredAfterDrain);
+        Assert.False(result.RowVisibleAfterDrain);
+        Assert.Empty(result.AppliedIdsDuringDrain);
+        Assert.True(result.RowVisibleAfterTick);
+        Assert.False(result.DeferredAfterTick);
+        Assert.Equal("Not checked", result.StatusAfterTick);
+    }
 
-    internal AccountListItemViewModel Row { get; }
+    [Fact]
+    public async Task DisablingOrChangingToAutomaticClearsHoldOnlyForThatAccount()
+    {
+        var result = await DisplayRefreshScenarios.RunDisableOnlyThisAccountAsync();
 
-    internal void Admit() => _viewModel.MarkRefreshAdmitted(AccountId);
+        Assert.True(result.RunningBeforeDisable);
+        Assert.True(result.OtherAccountStillRunning);
+        Assert.False(result.DisabledRowRefreshing);
+        Assert.Equal("Refreshing", result.OtherRowStatus);
+        Assert.False(result.AutomaticRunning);
+    }
 
-    internal void ApplyTerminalRejection() =>
-        _viewModel.UpdateQuota(
-            AccountId,
-            State(
-                QuotaRefreshStatus.PreflightRejected,
-                failure: new QuotaReadFailure(QuotaFailureKind.PreflightRejected),
-                isExplicitManual: true,
-                accountId: AccountId,
-                lastAttemptAt: Start.AddMinutes(1)),
+    [Fact]
+    public void ViewModelNotifiesRunningOnlyForEnabledUnsuspendedExplicitRefreshing()
+    {
+        var time = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        var viewModel = new TrayPopupViewModel(time, TimeSpan.FromSeconds(3));
+        var accountId = QuotaAccountId.New();
+        var changes = new List<string?>();
+        viewModel.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
+
+        viewModel.UpdateQuota(
+            accountId,
+            State(QuotaRefreshStatus.NotChecked, isExplicitManual: true, accountId: accountId),
             isEnabled: true);
+        Assert.False(viewModel.IsExplicitManualReadRunning);
 
-    internal void ApplyUnchangedWaitingSnapshot() =>
-        _viewModel.UpdateQuota(AccountId, _waiting, isEnabled: true);
+        viewModel.UpdateQuota(
+            accountId,
+            State(QuotaRefreshStatus.Refreshing, isExplicitManual: true, accountId: accountId),
+            isEnabled: true);
+        Assert.True(viewModel.IsExplicitManualReadRunning);
+        Assert.Contains(nameof(TrayPopupViewModel.IsExplicitManualReadRunning), changes);
+        changes.Clear();
 
-    internal void RefreshFreshness() => _viewModel.RefreshFreshness();
+        viewModel.UpdateQuota(
+            accountId,
+            State(QuotaRefreshStatus.Refreshing, isExplicitManual: true, accountId: accountId),
+            isEnabled: true);
+        Assert.DoesNotContain(nameof(TrayPopupViewModel.IsExplicitManualReadRunning), changes);
 
-    internal void Disable() => _viewModel.UpdateQuota(AccountId, _waiting, isEnabled: false);
+        viewModel.UpdateQuota(
+            accountId,
+            State(QuotaRefreshStatus.Refreshing, isExplicitManual: true, accountId: accountId),
+            isEnabled: false);
+        Assert.False(viewModel.IsExplicitManualReadRunning);
+        Assert.Contains(nameof(TrayPopupViewModel.IsExplicitManualReadRunning), changes);
+        changes.Clear();
 
-    internal void Suspend() =>
-        _viewModel.UpdateQuota(
-            AccountId,
+        viewModel.UpdateQuota(
+            accountId,
+            State(QuotaRefreshStatus.Refreshing, isExplicitManual: false, accountId: accountId),
+            isEnabled: true);
+        Assert.False(viewModel.IsExplicitManualReadRunning);
+        Assert.DoesNotContain(nameof(TrayPopupViewModel.IsExplicitManualReadRunning), changes);
+
+        viewModel.UpdateQuota(
+            accountId,
             State(
-                QuotaRefreshStatus.Waiting,
+                QuotaRefreshStatus.Refreshing,
                 suspended: true,
                 isExplicitManual: true,
-                accountId: AccountId),
+                accountId: accountId),
             isEnabled: true);
-
+        Assert.False(viewModel.IsExplicitManualReadRunning);
+    }
 }

@@ -12,7 +12,6 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 {
     private readonly Dictionary<Guid, QuotaAccountState> _states = [];
     private readonly Dictionary<Guid, bool> _enabled = [];
-    private readonly Dictionary<Guid, long?> _pendingExplicitManualAttempts = [];
     private readonly List<Guid> _accountOrder = [];
     private readonly TimeProvider _timeProvider;
     private List<Guid>? _previewOrder;
@@ -49,7 +48,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
     public QuotaAccountState? SelectedState =>
         SelectedAccount is { } selected &&
         _states.TryGetValue(selected.AccountId.Value, out var state)
-            ? PresentState(state, _pendingExplicitManualAttempts.ContainsKey(selected.AccountId.Value))
+            ? state
             : null;
 
     public bool SelectedEnabled =>
@@ -64,33 +63,13 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
     public bool HasAccountOrderPreview => _previewOrder is not null;
 
     public bool IsExplicitManualReadRunning =>
-        _pendingExplicitManualAttempts.Count > 0 ||
-        Items.Any(item => item.IsExplicitManual && item.IsRefreshing);
-
-    public void MarkRefreshAdmitted(QuotaAccountId accountId)
-    {
-        var key = accountId.Value;
-        var item = Items.FirstOrDefault(candidate => candidate.AccountId == accountId);
-        if (item is not { IsExplicitManual: true } || item.IsRefreshing ||
-            _pendingExplicitManualAttempts.ContainsKey(key))
-        {
-            return;
-        }
-
-        var wasRunning = IsExplicitManualReadRunning;
-        _pendingExplicitManualAttempts[key] = item.LastAttemptAt?.UtcTicks;
-        if (_states.TryGetValue(key, out var state) && _enabled.TryGetValue(key, out var isEnabled))
-        {
-            item.Update(PresentState(state, refreshPending: true), isEnabled);
-        }
-
-        if (!wasRunning)
-        {
-            PropertyChanged?.Invoke(
-                this,
-                new PropertyChangedEventArgs(nameof(IsExplicitManualReadRunning)));
-        }
-    }
+        Items.Any(item =>
+            _enabled.TryGetValue(item.AccountId.Value, out var isEnabled) &&
+            isEnabled &&
+            _states.TryGetValue(item.AccountId.Value, out var state) &&
+            state.IsExplicitManual &&
+            !state.IsSuspended &&
+            state.Status == QuotaRefreshStatus.Refreshing);
 
     /// <summary>
     /// Applies a committed local-ID order. Existing item instances move without changing
@@ -172,7 +151,6 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 
             _ = _states.Remove(key);
             _ = _enabled.Remove(key);
-            _ = _pendingExplicitManualAttempts.Remove(key);
             if (item is not null && ReferenceEquals(SelectedAccount, item))
             {
                 SelectedAccount = Items.FirstOrDefault();
@@ -191,14 +169,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
             Items.Insert(FindInsertIndex(key), item);
         }
 
-        var refreshPending = _pendingExplicitManualAttempts.TryGetValue(key, out var baselineAttempt);
-        if (refreshPending && !ShouldKeepPending(state, isEnabled, baselineAttempt))
-        {
-            _ = _pendingExplicitManualAttempts.Remove(key);
-            refreshPending = false;
-        }
-
-        item.Update(PresentState(state, refreshPending), isEnabled);
+        item.Update(state, isEnabled);
         RefreshDisambiguators();
         if (SelectedAccount is null)
         {
@@ -219,39 +190,12 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
                 continue;
             }
 
-            var isEnabled = _enabled[key];
-            var refreshPending = _pendingExplicitManualAttempts.TryGetValue(key, out var baselineAttempt);
-            if (refreshPending && !ShouldKeepPending(state, isEnabled, baselineAttempt))
-            {
-                _ = _pendingExplicitManualAttempts.Remove(key);
-                refreshPending = false;
-            }
-
-            item.Update(PresentState(state, refreshPending), isEnabled);
+            item.Update(state, _enabled[key]);
         }
 
         RefreshDisambiguators();
         RaiseExplicitManualRunningIfChanged(wasRunning);
     }
-
-    private static bool ShouldKeepPending(
-        QuotaAccountState state,
-        bool isEnabled,
-        long? baselineAttempt) =>
-        state.IsExplicitManual &&
-        isEnabled &&
-        !state.IsSuspended &&
-        state.Status != QuotaRefreshStatus.Refreshing &&
-        state.LastAttemptAt?.UtcTicks == baselineAttempt;
-
-    private static QuotaAccountState PresentState(QuotaAccountState state, bool refreshPending) =>
-        refreshPending
-            ? state with
-            {
-                Status = QuotaRefreshStatus.Refreshing,
-                CanRequestManualRefresh = false,
-            }
-            : state;
 
     private void RaiseExplicitManualRunningIfChanged(bool wasRunning)
     {

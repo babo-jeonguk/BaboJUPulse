@@ -109,15 +109,21 @@ public sealed class AccountRuntimeManualAdmissionTests
     public async Task DisableOrPrepareBetweenSelectionAndReservationRejectsOldLifecycle()
     {
         using var fixture = new RuntimeManualFixture();
-        await fixture.ActivateAsync();
+        await BoundedWait.ForAsync(fixture.ActivateAsync(), "the account activation");
         fixture.Time.BlockNextGetUtcNow();
         var requestTask = Task.Run(() =>
             fixture.Runtime.TryRequestRowRefresh(out var admission) ? admission : null);
-        await fixture.Time.WaitForBlockedGetUtcNowAsync();
-        fixture.Runtime.PublishDisabled();
-        fixture.Time.ReleaseBlockedGetUtcNow();
+        try
+        {
+            await fixture.Time.WaitForBlockedGetUtcNowAsync();
+            fixture.Runtime.PublishDisabled();
+        }
+        finally
+        {
+            fixture.Time.ReleaseBlockedGetUtcNow();
+        }
 
-        Assert.Null(await requestTask.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Null(await BoundedWait.ForAsync(requestTask, "the old lifecycle request rejection"));
         await RuntimeManualWaits.AssertNoCallsAsync(fixture.Provider);
         var state = fixture.Runtime.GetCurrentState();
         Assert.NotNull(state);
@@ -129,18 +135,29 @@ public sealed class AccountRuntimeManualAdmissionTests
     public async Task PrepareBetweenSelectionAndReservationRejectsOldLifecycle()
     {
         using var fixture = new RuntimeManualFixture();
-        await fixture.ActivateAsync();
+        await BoundedWait.ForAsync(fixture.ActivateAsync(), "the account activation");
         fixture.Time.BlockNextGetUtcNow();
         var requestTask = Task.Run(() =>
             fixture.Runtime.TryRequestRowRefresh(out var admission) ? admission : null);
-        await fixture.Time.WaitForBlockedGetUtcNowAsync();
-        var prepareTask = Task.Run(() =>
-            fixture.Runtime.PrepareForEnrollmentAsync(CancellationToken.None));
-        await RuntimeManualWaits.WaitForDisabledAsync(fixture.Runtime);
-        fixture.Time.ReleaseBlockedGetUtcNow();
+        Task<bool>? prepareTask = null;
+        try
+        {
+            await fixture.Time.WaitForBlockedGetUtcNowAsync();
+            prepareTask = fixture.StartPrepareForEnrollment();
+            await RuntimeManualWaits.WaitForDisabledAsync(fixture.Runtime);
+        }
+        finally
+        {
+            fixture.Time.ReleaseBlockedGetUtcNow();
+        }
 
-        Assert.Null(await requestTask.WaitAsync(TimeSpan.FromSeconds(5)));
-        Assert.True(await prepareTask.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Null(await RuntimeManualFixture.WaitForOldLifecycleRequestAsync(requestTask));
+        if (prepareTask is null)
+        {
+            throw new InvalidOperationException("The prepare task was not started.");
+        }
+
+        Assert.True(await RuntimeManualFixture.WaitForPrepareAsync(prepareTask));
         await RuntimeManualWaits.AssertNoCallsAsync(fixture.Provider);
         var state = fixture.Runtime.GetCurrentState();
         Assert.NotNull(state);
@@ -198,7 +215,7 @@ public sealed class AccountRuntimeManualAdmissionTests
         firstProvider.ReleaseSuccess();
         Assert.Equal(
             QuotaActivationOutcome.Activated,
-            await replacement.WaitAsync(TimeSpan.FromSeconds(5)));
+            await RuntimeManualFixture.WaitForReplacementActivationAsync(replacement));
     }
 
     [Fact]
@@ -234,18 +251,33 @@ internal static class LocalInvalidationScenario
     internal static async Task<LocalInvalidationResult> RunAsync()
     {
         using var fixture = LocalInvalidationFixture.Create();
-        await fixture.ActivateAsync();
+        await BoundedWait.ForAsync(fixture.ActivateAsync(), "the account activation");
         fixture.Time.BlockNextGetUtcNow();
         var requestTask = Task.Run(() => fixture.Runtime.TryRequestRowRefresh(out _));
-        await fixture.Time.WaitForBlockedGetUtcNowAsync();
-        var invalidation = Task.Run(fixture.Runtime.PublishDisabled);
-        var freshness = Task.Run(() => fixture.Runtime.GetCurrentState());
-        var completed = await Task.WhenAny(invalidation, Task.Delay(TimeSpan.FromSeconds(2)));
-        fixture.Time.ReleaseBlockedGetUtcNow();
-        var invalidationCompleted = ReferenceEquals(completed, invalidation);
-        await invalidation.WaitAsync(TimeSpan.FromSeconds(5));
-        var requestAdmitted = await requestTask.WaitAsync(TimeSpan.FromSeconds(5));
-        var state = await freshness.WaitAsync(TimeSpan.FromSeconds(5));
+        Task? invalidation = null;
+        Task<QuotaAccountState?>? freshness = null;
+        var invalidationCompleted = false;
+        try
+        {
+            await fixture.Time.WaitForBlockedGetUtcNowAsync();
+            invalidation = Task.Run(fixture.Runtime.PublishDisabled);
+            freshness = Task.Run(() => fixture.Runtime.GetCurrentState());
+            var completed = await Task.WhenAny(invalidation, Task.Delay(TimeSpan.FromSeconds(2)));
+            invalidationCompleted = ReferenceEquals(completed, invalidation);
+        }
+        finally
+        {
+            fixture.Time.ReleaseBlockedGetUtcNow();
+        }
+
+        if (invalidation is null || freshness is null)
+        {
+            throw new InvalidOperationException("The local invalidation tasks were not started.");
+        }
+
+        await BoundedWait.ForAsync(invalidation, "the local invalidation to complete under the held gate");
+        var requestAdmitted = await BoundedWait.ForAsync(requestTask, "the old lifecycle request rejection");
+        var state = await BoundedWait.ForAsync(freshness, "the freshness read");
         return new LocalInvalidationResult(invalidationCompleted, requestAdmitted, state);
     }
 }
@@ -318,12 +350,25 @@ internal static class RuntimeManualScenarios
         await fixture.ActivateAsync();
         fixture.Time.BlockNextGetUtcNow();
         var requestTask = Task.Run(() => fixture.Runtime.TryRequestRowRefresh(out _));
-        await fixture.Time.WaitForBlockedGetUtcNowAsync();
-        var replacement = Task.Run(() => fixture.ActivateReplacementAsync());
-        await RuntimeManualWaits.WaitForDisabledAsync(fixture.Runtime);
-        fixture.Time.ReleaseBlockedGetUtcNow();
-        var requestAdmitted = await requestTask.WaitAsync(TimeSpan.FromSeconds(5));
-        var outcome = await replacement.WaitAsync(TimeSpan.FromSeconds(5));
+        Task<QuotaActivationOutcome>? replacement = null;
+        try
+        {
+            await fixture.Time.WaitForBlockedGetUtcNowAsync();
+            replacement = Task.Run(() => fixture.ActivateReplacementAsync());
+            await RuntimeManualWaits.WaitForDisabledAsync(fixture.Runtime);
+        }
+        finally
+        {
+            fixture.Time.ReleaseBlockedGetUtcNow();
+        }
+
+        var requestAdmitted = await BoundedWait.ForAsync(requestTask, "the old lifecycle request rejection");
+        if (replacement is null)
+        {
+            throw new InvalidOperationException("The replacement activation was not started.");
+        }
+
+        var outcome = await BoundedWait.ForAsync(replacement, "the replacement activation");
         return new ReplacementAdmissionResult(
             requestAdmitted,
             outcome,
@@ -339,14 +384,18 @@ internal static class RuntimeManualScenarios
         await fixture.ActivateAsync();
         var oldRuntime = fixture.Runtime;
         Assert.True(oldRuntime.TryRequestRowRefresh(out _));
-        await fixture.Providers[0].WaitForCallsAsync(1);
+        await BoundedWait.ForAsync(
+            fixture.Providers[0].WaitForCallsAsync(1),
+            "the old provider call");
         var accountId = new QuotaAccountId(fixture.Account.Configuration.AccountId);
         var removeTask = fixture.Set.RemoveAsync(accountId);
         var removalTimedOut = await CompleteRemovalTimeoutAsync(fixture.Time, removeTask);
-        await fixture.ActivateReplacementRuntimeAsync();
+        await BoundedWait.ForAsync(
+            fixture.ActivateReplacementRuntimeAsync(),
+            "the replacement runtime activation");
         var before = fixture.PublicationCount;
         fixture.Providers[0].ReleaseSuccess();
-        await oldRuntime.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        await BoundedWait.ForAsync(oldRuntime.Completion, "the retired runtime completion");
         return new RetiredCompletionResult(
             removalTimedOut,
             before,
@@ -358,17 +407,25 @@ internal static class RuntimeManualScenarios
         GatedTimeProvider time,
         Task<bool> removeTask)
     {
-        for (var attempt = 0; attempt < 1000 && !removeTask.IsCompleted; attempt++)
+        using var cancellation = new CancellationTokenSource(BoundedWait.StandardTimeout);
+        while (!removeTask.IsCompleted)
         {
             if (time.HasPendingTimer(TimeSpan.FromSeconds(2)))
             {
                 time.Advance(TimeSpan.FromSeconds(2));
             }
 
-            await Task.Delay(1);
+            try
+            {
+                await Task.Delay(10, cancellation.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+            {
+                throw new TimeoutException("Timed out waiting for the removal stop timeout.");
+            }
         }
 
-        return await removeTask.WaitAsync(TimeSpan.FromSeconds(5));
+        return await BoundedWait.ForAsync(removeTask, "the timed-out removal");
     }
 
     private static RuntimeManualFixture CreateTwoProviderFixture(string? secondAlias = null)
@@ -432,13 +489,29 @@ internal sealed class RuntimeManualFixture : IDisposable
     internal async Task ActivateAsync() =>
         Assert.Equal(
             QuotaActivationOutcome.Activated,
-            await Runtime.ActivateAsync(
-                Account.Configuration,
-                Account.Key,
-                CancellationToken.None));
+            await BoundedWait.ForAsync(
+                Runtime.ActivateAsync(
+                    Account.Configuration,
+                    Account.Key,
+                    CancellationToken.None),
+                "the account activation"));
 
     internal Task<QuotaActivationOutcome> ActivateReplacementAsync() =>
         Runtime.ActivateAsync(Account.Configuration, Account.Key, CancellationToken.None);
+
+    internal static Task<QuotaAccountState?> WaitForOldLifecycleRequestAsync(
+        Task<QuotaAccountState?> task) =>
+        BoundedWait.ForAsync(task, "the old lifecycle request rejection");
+
+    internal Task<bool> StartPrepareForEnrollment() =>
+        Task.Run(() => Runtime.PrepareForEnrollmentAsync(CancellationToken.None));
+
+    internal static Task<bool> WaitForPrepareAsync(Task<bool> task) =>
+        BoundedWait.ForAsync(task, "the enrollment preparation");
+
+    internal static Task<QuotaActivationOutcome> WaitForReplacementActivationAsync(
+        Task<QuotaActivationOutcome> task) =>
+        BoundedWait.ForAsync(task, "the replacement activation");
 
     internal Task<QuotaActivationOutcome> ActivateReplacementRuntimeAsync()
     {
@@ -509,67 +582,33 @@ internal static class RuntimeManualWaits
 {
     internal static async Task<QuotaAccountState> WaitForObservationAsync(AccountRuntime runtime)
     {
-        for (var attempt = 0; attempt < 500; attempt++)
-        {
-            var state = runtime.GetCurrentState();
-            if (state?.Observation is not null)
-            {
-                return state;
-            }
-
-            await Task.Delay(10).ConfigureAwait(false);
-        }
-
-        throw new TimeoutException("The manual read did not publish an observation.");
+        QuotaAccountState? found = null;
+        await BoundedWait.UntilAsync(
+            () => (found = runtime.GetCurrentState())?.Observation is not null,
+            "the manual read to publish an observation");
+        return found ?? throw new InvalidOperationException("The observation was not captured.");
     }
 
     internal static async Task<QuotaAccountState> WaitForStatusAsync(
         AccountRuntime runtime,
         QuotaRefreshStatus status)
     {
-        for (var attempt = 0; attempt < 500; attempt++)
-        {
-            var state = runtime.GetCurrentState();
-            if (state?.Status == status)
-            {
-                return state;
-            }
-
-            await Task.Delay(10).ConfigureAwait(false);
-        }
-
-        throw new TimeoutException($"The quota state did not become {status}.");
+        QuotaAccountState? found = null;
+        await BoundedWait.UntilAsync(
+            () => (found = runtime.GetCurrentState())?.Status == status,
+            $"the quota state to become {status}");
+        return found ?? throw new InvalidOperationException("The quota state was not captured.");
     }
 
-    internal static async Task WaitForTimerAsync(GatedTimeProvider time, TimeSpan dueIn)
-    {
-        for (var attempt = 0; attempt < 500; attempt++)
-        {
-            if (time.HasPendingTimer(dueIn))
-            {
-                return;
-            }
+    internal static Task WaitForTimerAsync(GatedTimeProvider time, TimeSpan dueIn) =>
+        BoundedWait.UntilAsync(
+            () => time.HasPendingTimer(dueIn),
+            $"the account timer due in {dueIn}");
 
-            await Task.Delay(1).ConfigureAwait(false);
-        }
-
-        throw new TimeoutException("The expected account timer was not scheduled.");
-    }
-
-    internal static async Task WaitForDisabledAsync(AccountRuntime runtime)
-    {
-        for (var attempt = 0; attempt < 500; attempt++)
-        {
-            if (!runtime.IsEnabled)
-            {
-                return;
-            }
-
-            await Task.Delay(1).ConfigureAwait(false);
-        }
-
-        throw new TimeoutException("The account did not enter its disabled transition.");
-    }
+    internal static Task WaitForDisabledAsync(AccountRuntime runtime) =>
+        BoundedWait.UntilAsync(
+            () => !runtime.IsEnabled,
+            "the account to enter its disabled transition");
 
     internal static async Task AssertNoCallsAsync(QuotaRefreshFakeProvider provider)
     {
@@ -629,7 +668,7 @@ internal sealed class GatedTimeProvider : TimeProvider
     private readonly object _gate = new();
     private TaskCompletionSource? _entered;
     private bool _blockNext;
-    private bool _released;
+    private bool _released = true;
 
     internal GatedTimeProvider(ManualTimeProvider inner)
     {
@@ -659,7 +698,7 @@ internal sealed class GatedTimeProvider : TimeProvider
                 throw new InvalidOperationException("No GetUtcNow block is armed.");
         }
 
-        return entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        return BoundedWait.ForAsync(entered.Task, "the gated clock to be entered");
     }
 
     internal void ReleaseBlockedGetUtcNow()
@@ -676,26 +715,28 @@ internal sealed class GatedTimeProvider : TimeProvider
     public override DateTimeOffset GetUtcNow()
     {
         TaskCompletionSource? entered = null;
-        var block = false;
         lock (_gate)
         {
             if (_blockNext)
             {
                 _blockNext = false;
-                block = true;
                 entered = _entered;
-                _entered = null;
             }
         }
 
-        if (block)
+        if (entered is not null)
         {
-            entered?.TrySetResult();
+            _ = entered.TrySetResult();
             lock (_gate)
             {
-                while (!_released)
+                for (var attempt = 0; attempt < 100 && !_released; attempt++)
                 {
-                    _ = Monitor.Wait(_gate);
+                    _ = Monitor.Wait(_gate, TimeSpan.FromMilliseconds(100));
+                }
+
+                if (!_released)
+                {
+                    throw new TimeoutException("The gated clock was not released within 10 seconds.");
                 }
             }
         }

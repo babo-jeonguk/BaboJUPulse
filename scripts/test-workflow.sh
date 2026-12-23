@@ -654,8 +654,10 @@ export STUB_SHELL_LOG="$shell_log"
 for script in test-check-documentation.sh check-documentation.sh \
     test-public-content.sh check-public-content.sh \
     check-workflow-shell.sh test-workflow.sh; do
-    printf '#!/usr/bin/env bash\nprintf "%%s\\n" "${0##*/}" >> "$STUB_SHELL_LOG"\n' \
-        > "$changed_fixture/scripts/$script"
+    cat > "$changed_fixture/scripts/$script" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "${0##*/}" >> "$STUB_SHELL_LOG"
+STUB
 done
 printf 'rules\n' > "$changed_fixture/scripts/workflow/validate.sh"
 printf 'class App { }\n' > "$changed_fixture/App.cs"

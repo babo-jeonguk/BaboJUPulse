@@ -96,9 +96,8 @@ internal sealed class AddAccountClaudeSetupView
         var previous = _guide;
         var textChanged = previous?.ReceiptText != guide.ReceiptText;
         var feedbackStale = previous is not null &&
-            (previous.SettingsState != guide.SettingsState ||
-             previous.LayoutChoice != guide.LayoutChoice ||
-             !string.Equals(previous.CopyText, guide.CopyText, StringComparison.Ordinal) ||
+            (previous.Guidance != guide.Guidance ||
+             previous.PastePlan != guide.PastePlan ||
              previous.Receipt != guide.Receipt);
         _guide = guide;
         _body.ClaudeSetupPanel.DataContext = guide;
@@ -117,20 +116,18 @@ internal sealed class AddAccountClaudeSetupView
             _syncingLayoutChoice = false;
         }
 
-        _body.CopySetupCommandButton.IsEnabled = guide.Setup.IsAvailable && guide.CanCopy;
+        _body.CopySetupCommandButton.IsEnabled =
+            guide.Setup.IsAvailable && guide.PastePlan.CanCopy;
         _body.CopySetupCommandButton.Visibility =
-            guide.SettingsState == ClaudeCodeSettingsState.CurrentCommand
-                ? Visibility.Collapsed
-                : Visibility.Visible;
+            guide.ShowCopyButton ? Visibility.Visible : Visibility.Collapsed;
         _body.OpenSettingsButton.IsEnabled = guide.Setup.HasSettingsFolder;
-        var copyIsNext = guide.CopyStep == ClaudeCodeSetupStepState.Current;
-        Emphasize(_body.CopySetupCommandButton, copyIsNext);
+        var next = guide.Guidance.NextAction;
+        Emphasize(
+            _body.CopySetupCommandButton,
+            next == ClaudeCodeSetupNextAction.Copy);
         Emphasize(
             _body.OpenSettingsButton,
-            !copyIsNext &&
-            guide.Setup.HasSettingsFolder &&
-            (guide.SettingsState is ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.Unreadable ||
-             (guide.PasteStep == ClaudeCodeSetupStepState.Current && !guide.IsOpened)));
+            next == ClaudeCodeSetupNextAction.OpenFile);
         if (feedbackStale)
         {
             ClearFeedback();

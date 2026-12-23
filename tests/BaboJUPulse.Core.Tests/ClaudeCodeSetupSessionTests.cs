@@ -427,6 +427,23 @@ public sealed class ClaudeCodeSetupSessionTests
             ClaudeCodeSetupEffect.OpenDeclaredFile,
             session.FinishClick(open, ClaudeCodeSettingsState.Invalid));
 
+        var connected = CreateSession();
+        connected.ObserveWatchSettings(1, connected.BeginSettingsRead(), ClaudeCodeSettingsState.OldCommand);
+        connected.ObserveReceipt(2, PassiveReceiptStatus.Received);
+        var connectedOpen = connected.BeginClick(ClaudeCodeSetupButton.OpenFile);
+        Assert.NotNull(connectedOpen);
+        Assert.Equal(
+            ClaudeCodeSetupEffect.OpenDeclaredFile,
+            connected.FinishClick(connectedOpen, ClaudeCodeSettingsState.OldCommand));
+
+        var script = CreateSession();
+        script.ObserveWatchSettings(1, script.BeginSettingsRead(), ClaudeCodeSettingsState.OtherStatusLine);
+        var scriptOpen = script.BeginClick(ClaudeCodeSetupButton.OpenFile);
+        Assert.NotNull(scriptOpen);
+        Assert.Equal(
+            ClaudeCodeSetupEffect.OpenDeclaredFile,
+            script.FinishClick(scriptOpen, ClaudeCodeSettingsState.OtherStatusLine));
+
         var noFolder = new ClaudeCodeSetupSession(CreateSetup(hasSettingsFolder: false));
         Assert.Null(noFolder.BeginClick(ClaudeCodeSetupButton.OpenFile));
     }

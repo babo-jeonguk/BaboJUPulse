@@ -106,6 +106,8 @@ public sealed class ClaudeCodeSetupGuideTests
         var guide = CreateGuide(ClaudeCodeSettingsState.CurrentCommand);
 
         AssertSteps(guide, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current);
+        Assert.Equal(ClaudeCodeSetupStage.UseWindows, guide.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.UseWindows, guide.Guidance.NextAction);
         Assert.False(guide.IsConnected);
         Assert.False(guide.CanCopy);
     }
@@ -283,6 +285,219 @@ public sealed class ClaudeCodeSetupGuideTests
         Assert.Same(guide, guide.MarkOpened());
         Assert.Equal(ClaudeCodeSetupStepState.Pending, guide.CopyStep);
     }
+
+    [Theory]
+    [InlineData(ClaudeCodeSetupStage.Waiting, ClaudeCodeSetupNextAction.None, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending)]
+    [InlineData(ClaudeCodeSetupStage.Connected, ClaudeCodeSetupNextAction.None, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done)]
+    [InlineData(ClaudeCodeSetupStage.UseWindows, ClaudeCodeSetupNextAction.UseWindows, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current)]
+    [InlineData(ClaudeCodeSetupStage.ChooseLayout, ClaudeCodeSetupNextAction.ChooseLayout, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending)]
+    [InlineData(ClaudeCodeSetupStage.OpenFile, ClaudeCodeSetupNextAction.OpenFile, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending)]
+    [InlineData(ClaudeCodeSetupStage.Copy, ClaudeCodeSetupNextAction.Copy, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending)]
+    [InlineData(ClaudeCodeSetupStage.OpenCopiedFile, ClaudeCodeSetupNextAction.OpenFile, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending)]
+    [InlineData(ClaudeCodeSetupStage.PasteInSettings, ClaudeCodeSetupNextAction.PasteInSettings, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Current)]
+    [InlineData(ClaudeCodeSetupStage.PasteInScript, ClaudeCodeSetupNextAction.PasteInScript, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Current)]
+    public void EachNextActionMatchesItsStepAndAtMostOneEnabledButton(
+        ClaudeCodeSetupStage stage,
+        ClaudeCodeSetupNextAction next,
+        ClaudeCodeSetupStepState copy,
+        ClaudeCodeSetupStepState paste,
+        ClaudeCodeSetupStepState use)
+    {
+        var guide = GuideForStage(stage);
+
+        Assert.Equal(stage, guide.Stage);
+        Assert.Equal(next, guide.Guidance.NextAction);
+        Assert.Equal(copy, guide.Guidance.Copy);
+        Assert.Equal(paste, guide.Guidance.Paste);
+        Assert.Equal(use, guide.Guidance.Use);
+        Assert.Equal(copy, guide.CopyStep);
+        Assert.Equal(paste, guide.PasteStep);
+        Assert.Equal(use, guide.UseStep);
+        var copyPrimary = guide.Guidance.NextAction == ClaudeCodeSetupNextAction.Copy;
+        var openPrimary = guide.Guidance.NextAction == ClaudeCodeSetupNextAction.OpenFile;
+        Assert.False(copyPrimary && openPrimary);
+        if (next == ClaudeCodeSetupNextAction.Copy)
+        {
+            Assert.True(guide.Setup.IsAvailable && guide.PastePlan.CanCopy);
+        }
+
+        if (next == ClaudeCodeSetupNextAction.OpenFile)
+        {
+            Assert.True(guide.Setup.HasSettingsFolder);
+        }
+    }
+
+    [Fact]
+    public void WaitingRowCoversUnavailableAndChecking()
+    {
+        var unavailable = new ClaudeCodeSetupGuide(ClaudeCodeSetupPresentation.HelperMissing);
+        Assert.Equal(ClaudeCodeSetupStage.Waiting, unavailable.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.None, unavailable.Guidance.NextAction);
+
+        var checking = CreateGuide();
+        Assert.Equal(ClaudeCodeSetupStage.Waiting, checking.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.None, checking.Guidance.NextAction);
+    }
+
+    [Fact]
+    public void ConnectedFromInvalidOrUnreadableHasNoPrimary()
+    {
+        foreach (var state in Enum.GetValues<ClaudeCodeSettingsState>())
+        {
+            var guide = CreateGuide(state).WithReceipt(PassiveReceiptStatus.Received);
+            Assert.Equal(ClaudeCodeSetupStage.Connected, guide.Stage);
+            Assert.Equal(ClaudeCodeSetupNextAction.None, guide.Guidance.NextAction);
+            AssertSteps(guide, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done);
+        }
+
+        foreach (var choice in Enum.GetValues<ClaudeCodeSetupLayout>())
+        {
+            var guide = CreateGuide(ClaudeCodeSettingsState.Unreadable)
+                .WithLayoutChoice(choice)
+                .WithReceipt(PassiveReceiptStatus.Received);
+            Assert.Equal(ClaudeCodeSetupStage.Connected, guide.Stage);
+            Assert.Equal(ClaudeCodeSetupNextAction.None, guide.Guidance.NextAction);
+        }
+
+        var noFolder = CreateGuide(hasSettingsFolder: false)
+            .WithReceipt(PassiveReceiptStatus.Received);
+        Assert.Equal(ClaudeCodeSetupStage.Connected, noFolder.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.None, noFolder.Guidance.NextAction);
+    }
+
+    [Fact]
+    public void ReceiptProblemStillShowsTheFileAppropriateStep()
+    {
+        var invalid = CreateGuide(ClaudeCodeSettingsState.Invalid)
+            .WithReceipt(PassiveReceiptStatus.Conflict);
+        Assert.True(invalid.HasReceiptProblem);
+        Assert.Equal("Two sessions disagree. Use one at a time.", invalid.ReceiptText);
+        Assert.Equal(ClaudeCodeSetupStage.OpenFile, invalid.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.OpenFile, invalid.Guidance.NextAction);
+        AssertSteps(invalid, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending);
+
+        var old = CreateGuide(ClaudeCodeSettingsState.OldCommand)
+            .WithReceipt(PassiveReceiptStatus.Unavailable);
+        Assert.Equal("Can't read this account's capture.", old.ReceiptText);
+        Assert.Equal(ClaudeCodeSetupStage.Copy, old.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.Copy, old.Guidance.NextAction);
+        AssertSteps(old, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
+    }
+
+    [Fact]
+    public void ManualWithoutFolderChoosesLayoutNotDisabledCopy()
+    {
+        var guide = CreateGuide(hasSettingsFolder: false);
+        Assert.Equal(ClaudeCodeSetupStage.ChooseLayout, guide.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.ChooseLayout, guide.Guidance.NextAction);
+        Assert.Equal(ClaudeCodeSetupStepState.Current, guide.CopyStep);
+        Assert.False(guide.PastePlan.CanCopy);
+
+        var chosen = guide.WithLayoutChoice(ClaudeCodeSetupLayout.HasSettings);
+        Assert.Equal(ClaudeCodeSetupStage.Copy, chosen.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.Copy, chosen.Guidance.NextAction);
+        Assert.True(chosen.PastePlan.CanCopy);
+
+        var copied = chosen.MarkCopied();
+        Assert.Equal(ClaudeCodeSetupStage.PasteInSettings, copied.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.PasteInSettings, copied.Guidance.NextAction);
+        AssertSteps(copied, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Current);
+    }
+
+    [Fact]
+    public void CopiedAutomaticAndManualScriptsNeverRecommendTheSettingsEditor()
+    {
+        var automatic = CreateGuide(ClaudeCodeSettingsState.OtherStatusLine).MarkCopied();
+        Assert.Equal(ClaudeCodeSetupStage.PasteInScript, automatic.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.PasteInScript, automatic.Guidance.NextAction);
+        AssertSteps(automatic, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Current);
+
+        var manualNoFolder = CreateGuide(hasSettingsFolder: false)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.HasStatusLine)
+            .MarkCopied();
+        Assert.Equal(ClaudeCodeSetupStage.PasteInScript, manualNoFolder.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.PasteInScript, manualNoFolder.Guidance.NextAction);
+
+        var manualFolder = CreateGuide(ClaudeCodeSettingsState.Unreadable)
+            .WithLayoutChoice(ClaudeCodeSetupLayout.HasStatusLine)
+            .MarkCopied();
+        Assert.Equal(ClaudeCodeSetupStage.PasteInScript, manualFolder.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.PasteInScript, manualFolder.Guidance.NextAction);
+    }
+
+    [Fact]
+    public void OpeningAndCopyingDoNotProveSaving()
+    {
+        var start = CreateGuide(ClaudeCodeSettingsState.NoStatusLine);
+        Assert.Equal(ClaudeCodeSetupStage.Copy, start.Stage);
+
+        var copied = start.MarkCopied();
+        Assert.Equal(ClaudeCodeSetupStage.OpenCopiedFile, copied.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.OpenFile, copied.Guidance.NextAction);
+
+        var opened = copied.MarkOpened();
+        Assert.Equal(ClaudeCodeSetupStage.PasteInSettings, opened.Stage);
+        Assert.Equal(ClaudeCodeSetupStepState.Current, opened.UseStep);
+        Assert.False(opened.IsConnected);
+        Assert.Equal(PassiveReceiptStatus.Waiting, opened.Receipt);
+
+        var received = opened.WithReceipt(PassiveReceiptStatus.Received);
+        Assert.Equal(ClaudeCodeSetupStage.Connected, received.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.None, received.Guidance.NextAction);
+        AssertSteps(received, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done);
+
+        var script = CreateGuide(ClaudeCodeSettingsState.OtherStatusLine).MarkCopied();
+        Assert.Equal(ClaudeCodeSetupStepState.Current, script.UseStep);
+        Assert.False(script.IsConnected);
+    }
+
+    [Fact]
+    public void ProgressionFromChooseToCopyOpenKnownReceived()
+    {
+        var guide = CreateGuide(ClaudeCodeSettingsState.Unreadable);
+        Assert.Equal(ClaudeCodeSetupStage.OpenFile, guide.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.OpenFile, guide.Guidance.NextAction);
+        AssertSteps(guide, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending);
+
+        var chosen = guide.WithLayoutChoice(ClaudeCodeSetupLayout.HasSettings);
+        Assert.Equal(ClaudeCodeSetupStage.Copy, chosen.Stage);
+        AssertSteps(chosen, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending, ClaudeCodeSetupStepState.Pending);
+
+        var copied = chosen.MarkCopied();
+        Assert.Equal(ClaudeCodeSetupStage.OpenCopiedFile, copied.Stage);
+        AssertSteps(copied, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Pending);
+
+        var opened = copied.MarkOpened();
+        Assert.Equal(ClaudeCodeSetupStage.PasteInSettings, opened.Stage);
+        AssertSteps(opened, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current, ClaudeCodeSetupStepState.Current);
+
+        var known = opened.WithSettingsState(ClaudeCodeSettingsState.CurrentCommand);
+        Assert.Equal(ClaudeCodeSetupStage.UseWindows, known.Stage);
+        Assert.Equal(ClaudeCodeSetupNextAction.UseWindows, known.Guidance.NextAction);
+        AssertSteps(known, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Current);
+
+        var received = known.WithReceipt(PassiveReceiptStatus.Received);
+        Assert.Equal(ClaudeCodeSetupStage.Connected, received.Stage);
+        AssertSteps(received, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done, ClaudeCodeSetupStepState.Done);
+    }
+
+    private static ClaudeCodeSetupGuide GuideForStage(ClaudeCodeSetupStage stage) =>
+        stage switch
+        {
+            ClaudeCodeSetupStage.Waiting => CreateGuide(),
+            ClaudeCodeSetupStage.Connected => CreateGuide(ClaudeCodeSettingsState.Invalid)
+                .WithReceipt(PassiveReceiptStatus.Received),
+            ClaudeCodeSetupStage.UseWindows => CreateGuide(ClaudeCodeSettingsState.CurrentCommand),
+            ClaudeCodeSetupStage.ChooseLayout => CreateGuide(hasSettingsFolder: false),
+            ClaudeCodeSetupStage.OpenFile => CreateGuide(ClaudeCodeSettingsState.Invalid),
+            ClaudeCodeSetupStage.Copy => CreateGuide(ClaudeCodeSettingsState.NoStatusLine),
+            ClaudeCodeSetupStage.OpenCopiedFile => CreateGuide(ClaudeCodeSettingsState.NoStatusLine).MarkCopied(),
+            ClaudeCodeSetupStage.PasteInSettings => CreateGuide(ClaudeCodeSettingsState.NoStatusLine)
+                .MarkCopied()
+                .MarkOpened(),
+            ClaudeCodeSetupStage.PasteInScript => CreateGuide(ClaudeCodeSettingsState.OtherStatusLine).MarkCopied(),
+            _ => CreateGuide(),
+        };
 
     private const string EntryWithoutComma =
         "  \"statusLine\": {\n" +

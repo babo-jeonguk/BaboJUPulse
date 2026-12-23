@@ -1045,6 +1045,18 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("action();", owner, StringComparison.Ordinal);
         Assert.Contains("Show(after);", owner, StringComparison.Ordinal);
 
+        var show = MethodBody(setupView, "void Show(");
+        Assert.Contains("guide.Guidance.NextAction", show, StringComparison.Ordinal);
+        Assert.Contains("ClaudeCodeSetupNextAction.Copy", show, StringComparison.Ordinal);
+        Assert.Contains("ClaudeCodeSetupNextAction.OpenFile", show, StringComparison.Ordinal);
+        Assert.Contains("guide.PastePlan.CanCopy", show, StringComparison.Ordinal);
+        Assert.Contains("guide.ShowCopyButton", show, StringComparison.Ordinal);
+        Assert.DoesNotContain("ClaudeCodeSettingsState", show, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsOpened", setupView, StringComparison.Ordinal);
+        Assert.DoesNotContain("CopyStep", setupView, StringComparison.Ordinal);
+        Assert.DoesNotContain("PasteStep", setupView, StringComparison.Ordinal);
+        Assert.DoesNotContain("UseStep", setupView, StringComparison.Ordinal);
+
         var clear = MethodBody(setupView, "void Clear()");
         Assert.Contains("_watch.Stop();", clear, StringComparison.Ordinal);
         Assert.Contains("CloseSession();", clear, StringComparison.Ordinal);

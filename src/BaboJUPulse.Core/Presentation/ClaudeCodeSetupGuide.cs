@@ -102,114 +102,74 @@ public sealed record ClaudeCodeSetupGuide
             _ => FilePillTone,
         };
 
-    public ClaudeCodeSetupStepState CopyStep
+    public ClaudeCodeSetupStage Stage
     {
         get
         {
             if (!Setup.IsAvailable)
             {
-                return ClaudeCodeSetupStepState.Pending;
+                return ClaudeCodeSetupStage.Waiting;
             }
 
-            if (IsConnected || SettingsState == ClaudeCodeSettingsState.CurrentCommand)
+            if (IsConnected)
             {
-                return ClaudeCodeSetupStepState.Done;
+                return ClaudeCodeSetupStage.Connected;
             }
 
-            if (HasLayoutChoice)
+            if (SettingsState == ClaudeCodeSettingsState.CurrentCommand)
             {
-                if (LayoutChoice is null)
-                {
-                    return Setup.HasSettingsFolder
-                        ? ClaudeCodeSetupStepState.Pending
-                        : ClaudeCodeSetupStepState.Current;
-                }
-
-                return IsCopied
-                    ? ClaudeCodeSetupStepState.Done
-                    : CanCopy
-                        ? ClaudeCodeSetupStepState.Current
-                        : ClaudeCodeSetupStepState.Pending;
+                return ClaudeCodeSetupStage.UseWindows;
             }
 
-            if (!CanCopy)
+            if (SettingsState is null && Setup.HasSettingsFolder)
             {
-                return ClaudeCodeSetupStepState.Pending;
+                return ClaudeCodeSetupStage.Waiting;
             }
 
-            return IsCopied ? ClaudeCodeSetupStepState.Done : ClaudeCodeSetupStepState.Current;
+            if (!Setup.HasSettingsFolder && LayoutChoice is null)
+            {
+                return ClaudeCodeSetupStage.ChooseLayout;
+            }
+
+            if (SettingsState == ClaudeCodeSettingsState.Invalid ||
+                (SettingsState == ClaudeCodeSettingsState.Unreadable &&
+                 Setup.HasSettingsFolder &&
+                 LayoutChoice is null))
+            {
+                return ClaudeCodeSetupStage.OpenFile;
+            }
+
+            var plan = PastePlan;
+            if (plan.CanCopy && !IsCopied)
+            {
+                return ClaudeCodeSetupStage.Copy;
+            }
+
+            if (plan.UsesStatusLineScript)
+            {
+                return ClaudeCodeSetupStage.PasteInScript;
+            }
+
+            return Setup.HasSettingsFolder && !IsOpened
+                ? ClaudeCodeSetupStage.OpenCopiedFile
+                : ClaudeCodeSetupStage.PasteInSettings;
         }
     }
+
+    public ClaudeCodeSetupGuidance Guidance => ClaudeCodeSetupGuidance.For(Stage);
+
+    public ClaudeCodeSetupStepState CopyStep => Guidance.Copy;
 
     /// <summary>Opening the file is not saving it, so only a receipt completes this step.</summary>
-    public ClaudeCodeSetupStepState PasteStep
-    {
-        get
-        {
-            if (!Setup.IsAvailable)
-            {
-                return ClaudeCodeSetupStepState.Pending;
-            }
-
-            if (IsConnected || SettingsState == ClaudeCodeSettingsState.CurrentCommand)
-            {
-                return ClaudeCodeSetupStepState.Done;
-            }
-
-            if (HasLayoutChoice)
-            {
-                if (LayoutChoice is null)
-                {
-                    return SettingsState == ClaudeCodeSettingsState.Unreadable
-                        ? ClaudeCodeSetupStepState.Current
-                        : ClaudeCodeSetupStepState.Pending;
-                }
-
-                return IsCopied ? ClaudeCodeSetupStepState.Current : ClaudeCodeSetupStepState.Pending;
-            }
-
-            if (SettingsState == ClaudeCodeSettingsState.Invalid)
-            {
-                return ClaudeCodeSetupStepState.Current;
-            }
-
-            return IsCopied ? ClaudeCodeSetupStepState.Current : ClaudeCodeSetupStepState.Pending;
-        }
-    }
+    public ClaudeCodeSetupStepState PasteStep => Guidance.Paste;
 
     /// <summary>
     /// A paste the app cannot see, such as into a script, must not hold this step back, so
     /// copying is enough to make it current when there is no file to open.
     /// </summary>
-    public ClaudeCodeSetupStepState UseStep
-    {
-        get
-        {
-            if (!Setup.IsAvailable)
-            {
-                return ClaudeCodeSetupStepState.Pending;
-            }
+    public ClaudeCodeSetupStepState UseStep => Guidance.Use;
 
-            if (IsConnected)
-            {
-                return ClaudeCodeSetupStepState.Done;
-            }
-
-            if (SettingsState == ClaudeCodeSettingsState.CurrentCommand)
-            {
-                return ClaudeCodeSetupStepState.Current;
-            }
-
-            if (!IsCopied)
-            {
-                return ClaudeCodeSetupStepState.Pending;
-            }
-
-            return IsOpened || UsesStatusLineScript || !Setup.HasSettingsFolder
-                ? ClaudeCodeSetupStepState.Current
-                : ClaudeCodeSetupStepState.Pending;
-        }
-    }
+    public bool ShowCopyButton => SettingsState != ClaudeCodeSettingsState.CurrentCommand;
 
     /// <summary>
     /// Applies a new look at the file. Text copied for another state no longer fits, so it

@@ -70,7 +70,8 @@ public sealed class EnrollmentPresentationTests
         AssertFacts(
             OpenCode,
             ("Key stored in", "Windows Credential Manager"),
-            ("Key sent to", "https://opencode.ai/inference/go/v1/usage"),
+            ("Key sent to", "opencode.ai/console/api/go/status"),
+            ("If that fails, to", "opencode.ai/inference/go/v1/usage"),
             ("Key scope", "Prefer restricted Usage: Read"),
             ("Revoke in", "OpenCode Console"));
         AssertFacts(
@@ -89,7 +90,7 @@ public sealed class EnrollmentPresentationTests
             Claude,
             "start claude.exe with this folder now, every 10 minutes, and on Refresh",
             "read its plan limits");
-        AssertConsent(OpenCode, "store this key in Windows Credential Manager", "send it to the OpenCode Go usage endpoint to read quota");
+        AssertConsent(OpenCode, "store this key in Windows Credential Manager", "send it to the OpenCode Console and usage endpoints to read quota");
         AssertConsent(Antigravity, "inspect this executable now", "run its fixed quota command once each time I select Refresh");
         Assert.DoesNotContain(
             "I confirm",

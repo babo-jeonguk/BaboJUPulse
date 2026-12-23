@@ -30,7 +30,7 @@ public sealed class OpenCodeGoEnrollmentTests
         var handlerCalls = new int[1];
         var composition = new OpenCodeGoProviderComposition(
             TimeProvider.System,
-            () => CreateCountingHandler(handlerCalls));
+            () => OpenCodeGoHttpTestSupport.CreateCountingHandler(handlerCalls));
 
         var result = await composition.EnrollAsync(
             CreateRequest(consentGranted: false),
@@ -66,12 +66,4 @@ public sealed class OpenCodeGoEnrollmentTests
             "OpenCode Go",
             consentGranted,
             new Dictionary<string, string>(StringComparer.Ordinal));
-
-    private static DelegatingHttpHandler CreateCountingHandler(int[] calls) =>
-        new((_, _) =>
-        {
-            calls[0]++;
-            return Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(
-                OpenCodeGoTestSupport.ValidUsageJson));
-        });
 }

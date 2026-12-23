@@ -6,10 +6,20 @@ namespace BaboJUPulse.Core.Tests;
 
 internal static class OpenCodeGoHttpTestSupport
 {
+    internal const string ConsoleRequest = "GET https://opencode.ai/console/api/go/status\n";
+    internal const string UsageRequest = "GET https://opencode.ai/inference/go/v1/usage\n";
+
+    internal static DelegatingHttpHandler CreateConsoleHandler(Func<HttpResponseMessage> console) =>
+        new((request, _) => Task.FromResult(
+            request.RequestUri == Core.Quotas.OpenCodeGo.OpenCodeGoProviderOptions.ConsoleStatusEndpoint
+                ? console()
+                : JsonResponse(OpenCodeGoTestSupport.ValidUsageJson)));
+
     internal static HttpMessageHandler CreateCountingHandler(int[] calls) =>
-        new DelegatingHttpHandler((_, _) =>
+        new DelegatingHttpHandler((request, _) =>
         {
-            calls[0]++;
+            // A read is one usage request; its Console attempt has no Go status here.
+            calls[0] += request.RequestUri == Core.Quotas.OpenCodeGo.OpenCodeGoProviderOptions.UsageEndpoint ? 1 : 0;
             return Task.FromResult(JsonResponse(OpenCodeGoTestSupport.ValidUsageJson));
         });
 
@@ -60,9 +70,8 @@ internal sealed class DelegatingHttpHandler : HttpMessageHandler
 
     internal int Calls => Volatile.Read(ref _calls);
 
-    internal HttpMethod? LastMethod { get; private set; }
-
-    internal Uri? LastUri { get; private set; }
+    /// <summary>One line per request, such as <c>GET https://example.invalid/</c>.</summary>
+    internal string Requests { get; private set; } = string.Empty;
 
     internal AuthenticationHeaderValue? LastAuthorization { get; private set; }
 
@@ -71,8 +80,7 @@ internal sealed class DelegatingHttpHandler : HttpMessageHandler
         CancellationToken cancellationToken)
     {
         _ = Interlocked.Increment(ref _calls);
-        LastMethod = request.Method;
-        LastUri = request.RequestUri;
+        Requests += $"{request.Method} {request.RequestUri}\n";
         LastAuthorization = request.Headers.Authorization;
         return _handler(request, cancellationToken);
     }

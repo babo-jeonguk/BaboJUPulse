@@ -1,6 +1,6 @@
 # Third-party notices
 
-BaboJUPulse contains code ported from the projects below. The ported code is C# under `src/BaboJUPulse.Core/Quotas/ClaudeCode/` and its tests; it was translated and changed for this application.
+BaboJUPulse contains code ported from the projects below. The ported code is C# under `src/BaboJUPulse.Core/Quotas/` and its tests; it was translated and changed for this application.
 
 | Project | Source files | Used for | Licence |
 | --- | --- | --- | --- |
@@ -9,6 +9,7 @@ BaboJUPulse contains code ported from the projects below. The ported code is C# 
 | [conduit](https://github.com/dibstern/conduit) | `src/lib/provider/claude/claude-sdk-env.ts`, `claude-usage-probe.ts` | Configuration folder rule, sign-in failure text | MIT |
 | [rex-pack](https://github.com/boundsj/rex-pack) | Claude usage reader | Empty working folder for one read | MIT |
 | [CodexBar](https://github.com/steipete/CodexBar) at `6c9236a` | `ClaudeCLISession.swift` | No self-update during a read | MIT |
+| [Paseo](https://github.com/getpaseo/paseo) at `d5ef1eb` | `plugins/opencode-go-usage-source/server/console.ts`, `usage.ts` | OpenCode Console status read and its fallback | Apache-2.0 |
 
 ## TasteCode notice
 
@@ -23,6 +24,12 @@ This product includes software developed by TasteCode contributors.
 
 ```text
 Copyright 2026 Pavel Leontyev
+```
+
+## Paseo copyright
+
+```text
+Copyright (c) 2025-present Mohamed Boudra
 ```
 
 ## MIT License

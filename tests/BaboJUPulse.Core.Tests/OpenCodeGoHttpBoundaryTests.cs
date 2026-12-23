@@ -7,8 +7,11 @@ namespace BaboJUPulse.Core.Tests;
 
 public sealed class OpenCodeGoHttpBoundaryTests
 {
+    private const string ConsoleThenUsage =
+        OpenCodeGoHttpTestSupport.ConsoleRequest + OpenCodeGoHttpTestSupport.UsageRequest;
+
     [Fact]
-    public async Task RequestUsesOnlyTheDocumentedGetWithBearerAuthorization()
+    public async Task RequestsUseOnlyTheFixedGetsWithBearerAuthorization()
     {
         using var handler = new DelegatingHttpHandler(
             (_, _) => Task.FromResult(OpenCodeGoHttpTestSupport.JsonResponse(
@@ -19,12 +22,10 @@ public sealed class OpenCodeGoHttpBoundaryTests
             handler);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(HttpMethod.Get, handler.LastMethod);
-        Assert.Equal(OpenCodeGoProviderOptions.UsageEndpoint, handler.LastUri);
+        Assert.Equal(ConsoleThenUsage, handler.Requests);
         Assert.Equal(
             new AuthenticationHeaderValue("Bearer", "oc_sk_request_key_0123456789"),
             handler.LastAuthorization);
-        Assert.Equal(1, handler.Calls);
     }
 
     [Fact]
@@ -42,7 +43,7 @@ public sealed class OpenCodeGoHttpBoundaryTests
             handler);
 
         Assert.Equal(QuotaFailureKind.Unsupported, result.Failure?.Kind);
-        Assert.Equal(1, handler.Calls);
+        Assert.Equal(ConsoleThenUsage, handler.Requests);
     }
 
     [Theory]

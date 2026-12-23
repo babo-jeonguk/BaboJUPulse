@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-01
 - **Deciders:** Maintainer
+- **Superseded in part by:** [ADR-0025](0025-opencode-go-exact-usage.md): a read asks the OpenCode Console first.
 
 ## Context
 

@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace BaboJUPulse.Core.Quotas.OpenCodeGo;
 
 /// <summary>
-/// Reads a bounded successful response and maps its usage document. Oversize bodies and
+/// Reads a bounded successful response and maps its document. Oversize bodies and
 /// invalid JSON fail closed without exposing the raw document.
 /// </summary>
 internal static class OpenCodeGoResponseReader
@@ -11,6 +11,7 @@ internal static class OpenCodeGoResponseReader
     internal static async Task<OpenCodeGoUsageFetch> ReadAsync(
         HttpResponseMessage response,
         int maximumBytes,
+        Func<JsonElement, IReadOnlyList<QuotaWindow>> map,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(response);
@@ -18,16 +19,17 @@ internal static class OpenCodeGoResponseReader
             response.Content,
             maximumBytes,
             cancellationToken).ConfigureAwait(false);
-        return Parse(body);
+        return Parse(body, map);
     }
 
-    private static OpenCodeGoUsageFetch Parse(byte[] body)
+    private static OpenCodeGoUsageFetch Parse(
+        byte[] body,
+        Func<JsonElement, IReadOnlyList<QuotaWindow>> map)
     {
         try
         {
             using var document = JsonDocument.Parse(body);
-            return OpenCodeGoUsageFetch.Success(
-                OpenCodeGoUsageMapper.Map(document.RootElement));
+            return OpenCodeGoUsageFetch.Success(map(document.RootElement));
         }
         catch (JsonException)
         {

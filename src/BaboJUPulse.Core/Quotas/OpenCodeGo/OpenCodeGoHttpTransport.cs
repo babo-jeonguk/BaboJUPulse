@@ -16,9 +16,11 @@ internal sealed record OpenCodeGoUsageFetch(
 }
 
 /// <summary>
-/// The OpenCode Go transport boundary. The fixed destination, GET method, bearer header,
-/// redirect/cookie/proxy policy, response bound, timeout, and status mapping stay here;
-/// the provider owns key binding and maps a successful usage document.
+/// The OpenCode Go transport boundary. The fixed destinations, GET method, bearer header,
+/// redirect/cookie/proxy policy, response bound, timeouts, and status mapping stay here;
+/// the provider owns key binding. The Console status is read first, because the usage
+/// endpoint rounds each percentage down. Any Console failure falls through to the usage
+/// endpoint, which decides what an error of the key means.
 /// </summary>
 internal sealed class OpenCodeGoHttpTransport : IDisposable
 {
@@ -47,16 +49,8 @@ internal sealed class OpenCodeGoHttpTransport : IDisposable
 
         try
         {
-            using var response = await SendAsync(providerSecret, timeout.Token).ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                return OpenCodeGoUsageFetch.Failed(
-                    OpenCodeGoFailureMapper.Map(response, _timeProvider));
-            }
-
-            return await OpenCodeGoResponseReader
-                .ReadAsync(response, _options.MaximumResponseBytes, timeout.Token)
-                .ConfigureAwait(false);
+            return await ReadConsoleAsync(providerSecret, timeout.Token).ConfigureAwait(false)
+                ?? await ReadUsageAsync(providerSecret, timeout.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -80,11 +74,80 @@ internal sealed class OpenCodeGoHttpTransport : IDisposable
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(
+    private async Task<OpenCodeGoUsageFetch?> ReadConsoleAsync(
         ReadOnlyMemory<byte> providerSecret,
         CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, OpenCodeGoProviderOptions.UsageEndpoint);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(OpenCodeGoProviderOptions.ConsoleTimeout);
+
+        try
+        {
+            using var response = await SendAsync(
+                OpenCodeGoProviderOptions.ConsoleStatusEndpoint,
+                providerSecret,
+                timeout.Token).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var fetch = await OpenCodeGoResponseReader
+                .ReadAsync(
+                    response,
+                    _options.MaximumResponseBytes,
+                    OpenCodeGoConsoleMapper.Map,
+                    timeout.Token)
+                .ConfigureAwait(false);
+            return fetch.Failure is null ? fetch : null;
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
+        catch (HttpRequestException)
+        {
+            return null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (OpenCodeGoProtocolException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<OpenCodeGoUsageFetch> ReadUsageAsync(
+        ReadOnlyMemory<byte> providerSecret,
+        CancellationToken cancellationToken)
+    {
+        using var response = await SendAsync(
+            OpenCodeGoProviderOptions.UsageEndpoint,
+            providerSecret,
+            cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return OpenCodeGoUsageFetch.Failed(
+                OpenCodeGoFailureMapper.Map(response, _timeProvider));
+        }
+
+        return await OpenCodeGoResponseReader
+            .ReadAsync(
+                response,
+                _options.MaximumResponseBytes,
+                OpenCodeGoUsageMapper.Map,
+                cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(
+        Uri endpoint,
+        ReadOnlyMemory<byte> providerSecret,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
         request.Headers.Authorization = new AuthenticationHeaderValue(
             "Bearer",
             Encoding.UTF8.GetString(providerSecret.Span));

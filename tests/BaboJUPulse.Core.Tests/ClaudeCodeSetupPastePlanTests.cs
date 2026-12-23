@@ -290,7 +290,7 @@ public sealed class ClaudeCodeSetupPastePlanTests
         Assert.NotNull(compatibleClick);
         Assert.Equal(
             ClaudeCodeSetupEffect.CopyShownText,
-            compatibleSession.FinishClick(compatibleClick, ClaudeCodeSettingsState.NoFile));
+            compatibleSession.FinishClick(compatibleSession.InspectForClick(compatibleClick, () => ClaudeCodeSettingsState.NoFile)));
         Assert.Equal(ClaudeCodeSettingsState.NoFile, compatibleSession.Guide.SettingsState);
 
         var changedSession = CreateSessionWithChoice(ClaudeCodeSetupLayout.HasSettings);
@@ -298,7 +298,7 @@ public sealed class ClaudeCodeSetupPastePlanTests
         Assert.NotNull(changedClick);
         Assert.Equal(
             ClaudeCodeSetupEffect.ShowChangedText,
-            changedSession.FinishClick(changedClick, ClaudeCodeSettingsState.OldCommand));
+            changedSession.FinishClick(changedSession.InspectForClick(changedClick, () => ClaudeCodeSettingsState.OldCommand)));
         Assert.Equal(ClaudeCodeSettingsState.OldCommand, changedSession.Guide.SettingsState);
     }
 
@@ -393,7 +393,7 @@ public sealed class ClaudeCodeSetupPastePlanTests
     private static ClaudeCodeSetupSession CreateSessionWithChoice(ClaudeCodeSetupLayout choice)
     {
         var session = new ClaudeCodeSetupSession(CreateSetup());
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.Unreadable);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
         _ = session.ChooseLayout(choice);
         return session;
     }

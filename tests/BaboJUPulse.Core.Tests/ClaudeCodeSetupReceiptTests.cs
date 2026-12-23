@@ -374,7 +374,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         Assert.NotNull(click);
         Assert.Equal(
             ClaudeCodeSetupEffect.ShowChangedText,
-            session.FinishClick(click, ClaudeCodeSettingsState.NoStatusLine));
+            session.FinishClick(session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine)));
         Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
 
         await run.AdvanceAsync();
@@ -422,6 +422,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
 
         var click = session.BeginClick(ClaudeCodeSetupButton.OpenFile);
         Assert.NotNull(click);
+        var clickRead = session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine);
         await run.AdvanceAsync();
         Assert.True(secondSettingsStarted.Wait(Timeout));
         await WatchRun.WaitUntilAsync(() => session.Guide.Receipt == receiptProblem);
@@ -430,7 +431,7 @@ public sealed class ClaudeCodeSetupReceiptTests : ClaudeCodeCaptureTestBase
         await run.WaitForTimerAsync(() => settingsReads >= 2);
         Assert.Equal(ClaudeCodeSettingsState.EmptyObject, session.Guide.SettingsState);
 
-        var effect = session.FinishClick(click, ClaudeCodeSettingsState.NoStatusLine);
+        var effect = session.FinishClick(clickRead);
 
         Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, effect);
         Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);

@@ -139,37 +139,18 @@ public sealed class ClaudeCodeSetupWatch
         }
 
         var observation = await Task.Run(
-            () => ReadSettingsObservation(session, inspectSettings, cancellationToken),
+            () => session.ReadSettings(() => TryReadSettings(inspectSettings, cancellationToken)),
             cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
-        if (observation.Start == 0)
+        if (observation is null)
         {
             return;
         }
 
         await DeliverAsync(
             onOwner,
-            () => session.ObserveWatchSettings(tick, observation.Start, observation.State),
+            () => session.ObserveWatchSettings(tick, observation),
             cancellationToken).ConfigureAwait(false);
-    }
-
-    private static (long Start, ClaudeCodeSettingsState State) ReadSettingsObservation(
-        ClaudeCodeSetupSession session,
-        Func<ClaudeCodeSettingsState> inspectSettings,
-        CancellationToken cancellationToken)
-    {
-        if (cancellationToken.IsCancellationRequested || session.IsClosed)
-        {
-            return (0L, ClaudeCodeSettingsState.Unreadable);
-        }
-
-        var start = session.BeginSettingsRead();
-        if (start == 0)
-        {
-            return (0L, ClaudeCodeSettingsState.Unreadable);
-        }
-
-        return (start, TryReadSettings(inspectSettings, cancellationToken));
     }
 
     private static async Task DeliverAsync(

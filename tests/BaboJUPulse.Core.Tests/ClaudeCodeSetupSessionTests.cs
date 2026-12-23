@@ -16,10 +16,10 @@ public sealed class ClaudeCodeSetupSessionTests
         var session = CreateSession();
         var click = session.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(click);
-        var watchStart = session.BeginSettingsRead();
+        var clickRead = session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine);
 
-        session.ObserveWatchSettings(1, watchStart, ClaudeCodeSettingsState.OldCommand);
-        var effect = session.FinishClick(click, ClaudeCodeSettingsState.NoStatusLine);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.OldCommand));
+        var effect = session.FinishClick(clickRead);
 
         Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, effect);
         Assert.Equal(ClaudeCodeSettingsState.OldCommand, session.Guide.SettingsState);
@@ -29,13 +29,13 @@ public sealed class ClaudeCodeSetupSessionTests
     public void ReceiptOnlyCannotAdvanceSettingsOrderAndReceivedCannotBeCleared()
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.OldCommand);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.OldCommand));
         var clickGuide = session.Guide;
         var click = session.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(click);
 
         session.ObserveReceipt(2, PassiveReceiptStatus.Received);
-        var effect = session.FinishClick(click, ClaudeCodeSettingsState.NoStatusLine);
+        var effect = session.FinishClick(session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine));
 
         Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, effect);
         Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
@@ -46,13 +46,11 @@ public sealed class ClaudeCodeSetupSessionTests
         Assert.Equal("Connected", session.Guide.ReceiptText);
 
         var unchanged = CreateSession();
-        unchanged.ObserveWatchSettings(1, unchanged.BeginSettingsRead(), ClaudeCodeSettingsState.OldCommand);
+        unchanged.ObserveWatchSettings(1, unchanged.ReadSettings(() => ClaudeCodeSettingsState.OldCommand));
         var unchangedClick = unchanged.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(unchangedClick);
         unchanged.ObserveReceipt(2, PassiveReceiptStatus.Received);
-        var unchangedEffect = unchanged.FinishClick(
-            unchangedClick,
-            ClaudeCodeSettingsState.OldCommand);
+        var unchangedEffect = unchanged.FinishClick(unchanged.InspectForClick(unchangedClick, () => ClaudeCodeSettingsState.OldCommand));
         Assert.Equal(ClaudeCodeSetupEffect.CopyShownText, unchangedEffect);
         Assert.Equal(clickGuide.CopyText, unchanged.Guide.CopyText);
     }
@@ -61,12 +59,12 @@ public sealed class ClaudeCodeSetupSessionTests
     public void OlderClickAfterNewerSampleContinuesWithProceedOutcome()
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.NoStatusLine);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.NoStatusLine));
         var click = session.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(click);
         session.ObserveReceipt(2, PassiveReceiptStatus.Received);
 
-        var effect = session.FinishClick(click, ClaudeCodeSettingsState.NoStatusLine);
+        var effect = session.FinishClick(session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine));
 
         Assert.Equal(ClaudeCodeSetupEffect.CopyShownText, effect);
         Assert.True(session.Guide.IsConnected);
@@ -78,10 +76,10 @@ public sealed class ClaudeCodeSetupSessionTests
         var session = CreateSession();
         var click = session.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(click);
-        var watchStart = session.BeginSettingsRead();
-        session.ObserveWatchSettings(1, watchStart, ClaudeCodeSettingsState.Invalid);
+        var clickRead = session.InspectForClick(click, () => ClaudeCodeSettingsState.Unreadable);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
 
-        var effect = session.FinishClick(click, ClaudeCodeSettingsState.Unreadable);
+        var effect = session.FinishClick(clickRead);
 
         Assert.Equal(ClaudeCodeSetupEffect.NoAction, effect);
         Assert.Equal(ClaudeCodeSettingsState.Invalid, session.Guide.SettingsState);
@@ -95,7 +93,7 @@ public sealed class ClaudeCodeSetupSessionTests
         Assert.NotNull(click);
         Assert.Equal(
             ClaudeCodeSetupEffect.ShowChangedText,
-            session.FinishClick(click, ClaudeCodeSettingsState.NoStatusLine));
+            session.FinishClick(session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine)));
 
         session.ObserveReceipt(1, PassiveReceiptStatus.Received);
 
@@ -110,7 +108,7 @@ public sealed class ClaudeCodeSetupSessionTests
         var session = CreateSession();
         var click = session.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(click);
-        _ = session.FinishClick(click, ClaudeCodeSettingsState.NoStatusLine);
+        _ = session.FinishClick(session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine));
 
         session.ObserveReceipt(1, PassiveReceiptStatus.Conflict);
 
@@ -124,7 +122,7 @@ public sealed class ClaudeCodeSetupSessionTests
     public void OlderWatchReceiptDoesNotReplaceANewerWatchReceipt()
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.NoStatusLine);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.NoStatusLine));
         session.ObserveReceipt(2, PassiveReceiptStatus.Conflict);
 
         session.ObserveReceipt(1, PassiveReceiptStatus.Unavailable);
@@ -160,8 +158,10 @@ public sealed class ClaudeCodeSetupSessionTests
         Assert.NotNull(first);
         Assert.NotNull(second);
 
-        var secondEffect = session.FinishClick(second, ClaudeCodeSettingsState.OldCommand);
-        var firstEffect = session.FinishClick(first, ClaudeCodeSettingsState.Unreadable);
+        var firstRead = session.InspectForClick(first, () => ClaudeCodeSettingsState.Unreadable);
+        var secondRead = session.InspectForClick(second, () => ClaudeCodeSettingsState.OldCommand);
+        var secondEffect = session.FinishClick(secondRead);
+        var firstEffect = session.FinishClick(firstRead);
 
         Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, secondEffect);
         Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, firstEffect);
@@ -172,20 +172,22 @@ public sealed class ClaudeCodeSetupSessionTests
     public void ClosedSessionDropsResultsStartsNothingAndIgnoresMutations()
     {
         var session = CreateSession();
-        var start = session.BeginSettingsRead();
+        var posted = session.ReadSettings(() => ClaudeCodeSettingsState.OldCommand);
         var click = session.BeginClick(ClaudeCodeSetupButton.OpenFile);
         Assert.NotNull(click);
+        var inspectedClick = session.InspectForClick(click, () => ClaudeCodeSettingsState.Invalid);
         var before = session.Guide;
         session.Close();
 
         session.ObserveReceipt(1, PassiveReceiptStatus.Received);
-        session.ObserveWatchSettings(1, start, ClaudeCodeSettingsState.OldCommand);
+        session.ObserveWatchSettings(1, posted);
 
-        Assert.Equal(0, session.BeginSettingsRead());
+        Assert.Null(session.ReadSettings(
+            () => throw new InvalidOperationException("A closed session must not read.")));
         Assert.Null(session.BeginClick(ClaudeCodeSetupButton.Copy));
         Assert.Equal(
             ClaudeCodeSetupEffect.NoAction,
-            session.FinishClick(click, ClaudeCodeSettingsState.Invalid));
+            session.FinishClick(inspectedClick));
         Assert.Same(before, session.MarkCopied());
         Assert.Same(before, session.MarkOpened());
         Assert.Same(before, session.ChooseLayout(ClaudeCodeSetupLayout.EmptyFile));
@@ -199,21 +201,22 @@ public sealed class ClaudeCodeSetupSessionTests
         foreach (var reopenedSetup in new[] { setup, CreateSetup(commandSuffix: "other") })
         {
             var oldSession = new ClaudeCodeSetupSession(setup);
-            var oldStart = oldSession.BeginSettingsRead();
+            var posted = oldSession.ReadSettings(() => ClaudeCodeSettingsState.OldCommand);
             var oldClick = oldSession.BeginClick(ClaudeCodeSetupButton.OpenFile);
             Assert.NotNull(oldClick);
+            var inspectedClick = oldSession.InspectForClick(oldClick, () => ClaudeCodeSettingsState.NoStatusLine);
             oldSession.Close();
             var newSession = new ClaudeCodeSetupSession(reopenedSetup);
 
             oldSession.ObserveReceipt(1, PassiveReceiptStatus.Received);
-            oldSession.ObserveWatchSettings(1, oldStart, ClaudeCodeSettingsState.OldCommand);
+            oldSession.ObserveWatchSettings(1, posted);
             Assert.Equal(
                 ClaudeCodeSetupEffect.NoAction,
-                oldSession.FinishClick(oldClick, ClaudeCodeSettingsState.NoStatusLine));
+                oldSession.FinishClick(inspectedClick));
             Assert.Equal(
                 ClaudeCodeSetupEffect.NoAction,
-                newSession.FinishClick(oldClick, ClaudeCodeSettingsState.NoStatusLine));
-            newSession.ObserveWatchSettings(1, newSession.BeginSettingsRead(), ClaudeCodeSettingsState.NoStatusLine);
+                newSession.FinishClick(inspectedClick));
+            newSession.ObserveWatchSettings(1, newSession.ReadSettings(() => ClaudeCodeSettingsState.NoStatusLine));
 
             Assert.Null(oldSession.Guide.SettingsState);
             Assert.False(oldSession.Guide.IsConnected);
@@ -228,31 +231,165 @@ public sealed class ClaudeCodeSetupSessionTests
         var session = CreateSession();
         var click = session.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(click);
-        var watchStart = session.BeginSettingsRead();
-        session.ObserveWatchSettings(1, watchStart, ClaudeCodeSettingsState.OldCommand);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.OldCommand));
 
-        var effect = session.FinishClick(click, ClaudeCodeSettingsState.OldCommand);
+        var effect = session.FinishClick(session.InspectForClick(click, () => ClaudeCodeSettingsState.OldCommand));
 
         Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, effect);
         Assert.Equal(ClaudeCodeSettingsState.OldCommand, session.Guide.SettingsState);
     }
 
-    [Fact]
-    public void RepeatedEqualValidStateCommitsOrderWithoutChangingTheGuide()
+    [Theory]
+    [InlineData(ClaudeCodeSetupButton.Copy, ClaudeCodeSetupEffect.CopyShownText)]
+    [InlineData(ClaudeCodeSetupButton.OpenFile, ClaudeCodeSetupEffect.OpenDeclaredFile)]
+    public void AnUnchangedLaterWatchReadWinsOverAnEarlierClickReadThatFinishesLate(
+        ClaudeCodeSetupButton button,
+        ClaudeCodeSetupEffect expected)
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.NoStatusLine);
-        var click = session.BeginClick(ClaudeCodeSetupButton.Copy);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.EmptyObject));
+        var click = session.BeginClick(button);
         Assert.NotNull(click);
         var before = session.Guide;
-        var watchStart = session.BeginSettingsRead();
-
-        session.ObserveWatchSettings(2, watchStart, ClaudeCodeSettingsState.NoStatusLine);
+        var clickRead = session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine);
+        session.ObserveWatchSettings(2, session.ReadSettings(() => ClaudeCodeSettingsState.EmptyObject));
 
         Assert.Equal(before, session.Guide);
-        var effect = session.FinishClick(click, ClaudeCodeSettingsState.OldCommand);
-        Assert.Equal(ClaudeCodeSetupEffect.CopyShownText, effect);
+        Assert.Equal(expected, session.FinishClick(clickRead));
+        Assert.Equal(ClaudeCodeSettingsState.EmptyObject, session.Guide.SettingsState);
+    }
+
+    [Theory]
+    [InlineData(ClaudeCodeSetupButton.Copy)]
+    [InlineData(ClaudeCodeSetupButton.OpenFile)]
+    public void AClickReadThatRunsAfterAWatchReadStopsTheStaleTextHoweverEarlyTheClickWas(
+        ClaudeCodeSetupButton button)
+    {
+        var session = CreateSession();
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.EmptyObject));
+        var click = session.BeginClick(button);
+        Assert.NotNull(click);
+        session.ObserveWatchSettings(2, session.ReadSettings(() => ClaudeCodeSettingsState.EmptyObject));
+
+        var effect = session.FinishClick(session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine));
+
+        Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, effect);
         Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
+        Assert.False(session.Guide.IsCopied);
+        Assert.False(session.Guide.IsOpened);
+    }
+
+    [Theory]
+    [InlineData(ClaudeCodeSetupButton.Copy)]
+    [InlineData(ClaudeCodeSetupButton.OpenFile)]
+    public async Task OverlappingWatchAndClickReadsAreOrderedAsTheyRun(ClaudeCodeSetupButton button)
+    {
+        var limit = TimeSpan.FromSeconds(30);
+        using var watchReading = new ManualResetEventSlim();
+        using var releaseWatch = new ManualResetEventSlim();
+        using var clickRequested = new ManualResetEventSlim();
+        var session = CreateSession();
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.EmptyObject));
+        var click = session.BeginClick(button);
+        Assert.NotNull(click);
+        var saved = ClaudeCodeSettingsState.EmptyObject;
+        var watch = Task.Run(() => session.ReadSettings(() =>
+        {
+            watchReading.Set();
+            Assert.True(releaseWatch.Wait(limit), "The watch read was never released.");
+            return saved;
+        }));
+        Assert.True(watchReading.Wait(limit), "The watch read never started.");
+        var clickRead = Task.Run(() =>
+        {
+            clickRequested.Set();
+            return session.InspectForClick(click, () =>
+            {
+                Assert.True(releaseWatch.IsSet, "The click read overlapped the watch read.");
+                return ClaudeCodeSettingsState.NoStatusLine;
+            });
+        });
+        Assert.True(clickRequested.Wait(limit), "The click read was never requested.");
+        releaseWatch.Set();
+        var watchObservation = await watch.WaitAsync(limit);
+        var inspectedClick = await clickRead.WaitAsync(limit);
+
+        // The click finishes before the watch result is delivered to the owner.
+        Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, session.FinishClick(inspectedClick));
+        session.ObserveWatchSettings(2, watchObservation);
+
+        Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
+    }
+
+    [Fact]
+    public async Task AReadWaitingBehindAnotherDoesNotRunAfterTheSessionCloses()
+    {
+        var limit = TimeSpan.FromSeconds(30);
+        using var firstReading = new ManualResetEventSlim();
+        using var releaseFirst = new ManualResetEventSlim();
+        using var secondRequested = new ManualResetEventSlim();
+        var session = CreateSession();
+        var secondRan = false;
+        var first = Task.Run(() => session.ReadSettings(() =>
+        {
+            firstReading.Set();
+            Assert.True(releaseFirst.Wait(limit), "The first read was never released.");
+            return ClaudeCodeSettingsState.EmptyObject;
+        }));
+        Assert.True(firstReading.Wait(limit), "The first read never started.");
+        var second = Task.Run(() =>
+        {
+            secondRequested.Set();
+            return session.ReadSettings(() =>
+            {
+                secondRan = true;
+                return ClaudeCodeSettingsState.NoStatusLine;
+            });
+        });
+        Assert.True(secondRequested.Wait(limit), "The second read was never requested.");
+
+        session.Close();
+        releaseFirst.Set();
+
+        _ = await first.WaitAsync(limit);
+        Assert.Null(await second.WaitAsync(limit));
+        Assert.False(secondRan);
+    }
+
+    [Fact]
+    public void AClickWithoutNewTextNeverSaysThatTheFileChanged()
+    {
+        foreach (var button in Enum.GetValues<ClaudeCodeSetupButton>())
+        {
+            var expected = button == ClaudeCodeSetupButton.Copy
+                ? ClaudeCodeSetupEffect.NoAction
+                : ClaudeCodeSetupEffect.OpenDeclaredFile;
+
+            var unreadable = CreateSession();
+            unreadable.ObserveWatchSettings(1, unreadable.ReadSettings(() => ClaudeCodeSettingsState.NoStatusLine));
+            var unreadableClick = unreadable.BeginClick(button);
+            Assert.NotNull(unreadableClick);
+            Assert.Equal(
+                expected,
+                unreadable.FinishClick(unreadable.InspectForClick(unreadableClick, () => ClaudeCodeSettingsState.Unreadable)));
+            Assert.Equal(ClaudeCodeSetupStage.OpenFile, unreadable.Guide.Stage);
+
+            var received = CreateManualChoiceSession();
+            var receivedClick = received.BeginClick(button);
+            Assert.NotNull(receivedClick);
+            received.ObserveReceipt(2, PassiveReceiptStatus.Received);
+            Assert.Equal(
+                expected,
+                received.FinishClick(received.InspectForClick(receivedClick, () => ClaudeCodeSettingsState.Unreadable)));
+
+            var rechosen = CreateManualChoiceSession();
+            var rechosenClick = rechosen.BeginClick(button);
+            Assert.NotNull(rechosenClick);
+            _ = rechosen.ChooseLayout(ClaudeCodeSetupLayout.EmptyFile);
+            Assert.Equal(
+                expected,
+                rechosen.FinishClick(rechosen.InspectForClick(rechosenClick, () => ClaudeCodeSettingsState.Unreadable)));
+        }
     }
 
     [Theory]
@@ -264,12 +401,12 @@ public sealed class ClaudeCodeSetupSessionTests
         ClaudeCodeSettingsState second)
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.CurrentCommand);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.CurrentCommand));
 
-        session.ObserveWatchSettings(2, session.BeginSettingsRead(), first);
+        session.ObserveWatchSettings(2, session.ReadSettings(() => first));
         Assert.Equal(ClaudeCodeSettingsState.CurrentCommand, session.Guide.SettingsState);
 
-        session.ObserveWatchSettings(3, session.BeginSettingsRead(), second);
+        session.ObserveWatchSettings(3, session.ReadSettings(() => second));
         Assert.Equal(second, session.Guide.SettingsState);
     }
 
@@ -277,20 +414,20 @@ public sealed class ClaudeCodeSetupSessionTests
     public void ReceiptReadGapAndValidRecoveryBreakTheFailureStreak()
     {
         var gapSession = CreateSession();
-        gapSession.ObserveWatchSettings(1, gapSession.BeginSettingsRead(), ClaudeCodeSettingsState.CurrentCommand);
-        gapSession.ObserveWatchSettings(2, gapSession.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
-        gapSession.ObserveWatchSettings(4, gapSession.BeginSettingsRead(), ClaudeCodeSettingsState.Unreadable);
+        gapSession.ObserveWatchSettings(1, gapSession.ReadSettings(() => ClaudeCodeSettingsState.CurrentCommand));
+        gapSession.ObserveWatchSettings(2, gapSession.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
+        gapSession.ObserveWatchSettings(4, gapSession.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
         Assert.Equal(ClaudeCodeSettingsState.CurrentCommand, gapSession.Guide.SettingsState);
-        gapSession.ObserveWatchSettings(5, gapSession.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
+        gapSession.ObserveWatchSettings(5, gapSession.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
         Assert.Equal(ClaudeCodeSettingsState.Invalid, gapSession.Guide.SettingsState);
 
         var recoverySession = CreateSession();
-        recoverySession.ObserveWatchSettings(1, recoverySession.BeginSettingsRead(), ClaudeCodeSettingsState.CurrentCommand);
-        recoverySession.ObserveWatchSettings(2, recoverySession.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
-        recoverySession.ObserveWatchSettings(3, recoverySession.BeginSettingsRead(), ClaudeCodeSettingsState.OldCommand);
-        recoverySession.ObserveWatchSettings(4, recoverySession.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
+        recoverySession.ObserveWatchSettings(1, recoverySession.ReadSettings(() => ClaudeCodeSettingsState.CurrentCommand));
+        recoverySession.ObserveWatchSettings(2, recoverySession.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
+        recoverySession.ObserveWatchSettings(3, recoverySession.ReadSettings(() => ClaudeCodeSettingsState.OldCommand));
+        recoverySession.ObserveWatchSettings(4, recoverySession.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
         Assert.Equal(ClaudeCodeSettingsState.OldCommand, recoverySession.Guide.SettingsState);
-        recoverySession.ObserveWatchSettings(5, recoverySession.BeginSettingsRead(), ClaudeCodeSettingsState.Unreadable);
+        recoverySession.ObserveWatchSettings(5, recoverySession.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
         Assert.Equal(ClaudeCodeSettingsState.Unreadable, recoverySession.Guide.SettingsState);
     }
 
@@ -299,20 +436,20 @@ public sealed class ClaudeCodeSetupSessionTests
     {
         var waiting = CreateSession();
         waiting.ObserveReceipt(1, PassiveReceiptStatus.Waiting);
-        waiting.ObserveWatchSettings(1, waiting.BeginSettingsRead(), ClaudeCodeSettingsState.Unreadable);
+        waiting.ObserveWatchSettings(1, waiting.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
         Assert.Equal(ClaudeCodeSettingsState.Unreadable, waiting.Guide.SettingsState);
 
         var problem = CreateSession();
         problem.ObserveReceipt(1, PassiveReceiptStatus.Conflict);
-        problem.ObserveWatchSettings(1, problem.BeginSettingsRead(), ClaudeCodeSettingsState.Unreadable);
+        problem.ObserveWatchSettings(1, problem.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
         Assert.Null(problem.Guide.SettingsState);
         Assert.Equal(PassiveReceiptStatus.Conflict, problem.Guide.Receipt);
-        problem.ObserveWatchSettings(2, problem.BeginSettingsRead(), ClaudeCodeSettingsState.NoFile);
+        problem.ObserveWatchSettings(2, problem.ReadSettings(() => ClaudeCodeSettingsState.NoFile));
         Assert.Equal(ClaudeCodeSettingsState.NoFile, problem.Guide.SettingsState);
 
         var healthy = CreateSession();
         healthy.ObserveReceipt(1, PassiveReceiptStatus.Unavailable);
-        healthy.ObserveWatchSettings(1, healthy.BeginSettingsRead(), ClaudeCodeSettingsState.CurrentCommand);
+        healthy.ObserveWatchSettings(1, healthy.ReadSettings(() => ClaudeCodeSettingsState.CurrentCommand));
         Assert.Equal(ClaudeCodeSettingsState.CurrentCommand, healthy.Guide.SettingsState);
         Assert.Equal(PassiveReceiptStatus.Unavailable, healthy.Guide.Receipt);
     }
@@ -326,12 +463,12 @@ public sealed class ClaudeCodeSetupSessionTests
         ClaudeCodeSetupEffect expected)
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.CurrentCommand);
-        session.ObserveWatchSettings(2, session.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.CurrentCommand));
+        session.ObserveWatchSettings(2, session.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
         var click = session.BeginClick(ClaudeCodeSetupButton.OpenFile);
         Assert.NotNull(click);
 
-        var effect = session.FinishClick(click, clicked);
+        var effect = session.FinishClick(session.InspectForClick(click, () => clicked));
 
         Assert.Equal(expected, effect);
         Assert.Equal(clicked, session.Guide.SettingsState);
@@ -341,18 +478,18 @@ public sealed class ClaudeCodeSetupSessionTests
     public void ClickValidBreaksOlderPendingAndNextFailureNeedsConfirmationAgain()
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.CurrentCommand);
-        session.ObserveWatchSettings(2, session.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.CurrentCommand));
+        session.ObserveWatchSettings(2, session.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
         var click = session.BeginClick(ClaudeCodeSetupButton.OpenFile);
         Assert.NotNull(click);
         Assert.Equal(
             ClaudeCodeSetupEffect.ShowChangedText,
-            session.FinishClick(click, ClaudeCodeSettingsState.NoStatusLine));
+            session.FinishClick(session.InspectForClick(click, () => ClaudeCodeSettingsState.NoStatusLine)));
         Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
 
-        session.ObserveWatchSettings(3, session.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
+        session.ObserveWatchSettings(3, session.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
         Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, session.Guide.SettingsState);
-        session.ObserveWatchSettings(4, session.BeginSettingsRead(), ClaudeCodeSettingsState.Unreadable);
+        session.ObserveWatchSettings(4, session.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
         Assert.Equal(ClaudeCodeSettingsState.Unreadable, session.Guide.SettingsState);
     }
 
@@ -360,25 +497,27 @@ public sealed class ClaudeCodeSetupSessionTests
     public void EarlierClickUnderNewerPendingRetainsLaterCandidateAndCannotRevertConfirmedNewerState()
     {
         var pending = CreateSession();
-        pending.ObserveWatchSettings(1, pending.BeginSettingsRead(), ClaudeCodeSettingsState.EmptyObject);
+        pending.ObserveWatchSettings(1, pending.ReadSettings(() => ClaudeCodeSettingsState.EmptyObject));
         var pendingClick = pending.BeginClick(ClaudeCodeSetupButton.OpenFile);
         Assert.NotNull(pendingClick);
-        pending.ObserveWatchSettings(2, pending.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
+        var pendingClickRead = pending.InspectForClick(pendingClick, () => ClaudeCodeSettingsState.NoStatusLine);
+        pending.ObserveWatchSettings(2, pending.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
         Assert.Equal(
             ClaudeCodeSetupEffect.ShowChangedText,
-            pending.FinishClick(pendingClick, ClaudeCodeSettingsState.NoStatusLine));
+            pending.FinishClick(pendingClickRead));
         Assert.Equal(ClaudeCodeSettingsState.NoStatusLine, pending.Guide.SettingsState);
-        pending.ObserveWatchSettings(3, pending.BeginSettingsRead(), ClaudeCodeSettingsState.Unreadable);
+        pending.ObserveWatchSettings(3, pending.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
         Assert.Equal(ClaudeCodeSettingsState.Unreadable, pending.Guide.SettingsState);
 
         var confirmed = CreateSession();
-        confirmed.ObserveWatchSettings(1, confirmed.BeginSettingsRead(), ClaudeCodeSettingsState.EmptyObject);
+        confirmed.ObserveWatchSettings(1, confirmed.ReadSettings(() => ClaudeCodeSettingsState.EmptyObject));
         var oldClick = confirmed.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(oldClick);
-        confirmed.ObserveWatchSettings(2, confirmed.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
-        confirmed.ObserveWatchSettings(3, confirmed.BeginSettingsRead(), ClaudeCodeSettingsState.Unreadable);
-        var effect = confirmed.FinishClick(oldClick, ClaudeCodeSettingsState.NoStatusLine);
-        Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, effect);
+        var oldClickRead = confirmed.InspectForClick(oldClick, () => ClaudeCodeSettingsState.NoStatusLine);
+        confirmed.ObserveWatchSettings(2, confirmed.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
+        confirmed.ObserveWatchSettings(3, confirmed.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
+        var effect = confirmed.FinishClick(oldClickRead);
+        Assert.Equal(ClaudeCodeSetupEffect.NoAction, effect);
         Assert.Equal(ClaudeCodeSettingsState.Unreadable, confirmed.Guide.SettingsState);
     }
 
@@ -386,15 +525,16 @@ public sealed class ClaudeCodeSetupSessionTests
     public void TwoClicksResolvedInReverseUseCurrentTextAndTheirOwnOriginalPlans()
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.OldCommand);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.OldCommand));
         var first = session.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(first);
-        session.ObserveWatchSettings(2, session.BeginSettingsRead(), ClaudeCodeSettingsState.NoStatusLine);
+        var firstRead = session.InspectForClick(first, () => ClaudeCodeSettingsState.OldCommand);
+        session.ObserveWatchSettings(2, session.ReadSettings(() => ClaudeCodeSettingsState.NoStatusLine));
         var second = session.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(second);
 
-        var secondEffect = session.FinishClick(second, ClaudeCodeSettingsState.NoStatusLine);
-        var firstEffect = session.FinishClick(first, ClaudeCodeSettingsState.OldCommand);
+        var secondEffect = session.FinishClick(session.InspectForClick(second, () => ClaudeCodeSettingsState.NoStatusLine));
+        var firstEffect = session.FinishClick(firstRead);
 
         Assert.Equal(ClaudeCodeSetupEffect.CopyShownText, secondEffect);
         Assert.Equal(ClaudeCodeSetupEffect.ShowChangedText, firstEffect);
@@ -411,7 +551,9 @@ public sealed class ClaudeCodeSetupSessionTests
         _ = session.ChooseLayout(ClaudeCodeSetupLayout.HasSettings);
         var click = session.BeginClick(ClaudeCodeSetupButton.Copy);
         Assert.NotNull(click);
-        Assert.Equal(ClaudeCodeSetupEffect.CopyShownText, session.FinishManualClick(click));
+        Assert.Equal(ClaudeCodeSetupEffect.CopyShownText, session.FinishClick(session.InspectForClick(
+            click,
+            () => throw new InvalidOperationException("No declared file may be read."))));
         Assert.Null(session.Guide.SettingsState);
     }
 
@@ -419,30 +561,30 @@ public sealed class ClaudeCodeSetupSessionTests
     public void ExplicitSecondaryOpenOnlyTargetsDeclaredSettings()
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
         session.ObserveReceipt(2, PassiveReceiptStatus.Received);
         var open = session.BeginClick(ClaudeCodeSetupButton.OpenFile);
         Assert.NotNull(open);
         Assert.Equal(
             ClaudeCodeSetupEffect.OpenDeclaredFile,
-            session.FinishClick(open, ClaudeCodeSettingsState.Invalid));
+            session.FinishClick(session.InspectForClick(open, () => ClaudeCodeSettingsState.Invalid)));
 
         var connected = CreateSession();
-        connected.ObserveWatchSettings(1, connected.BeginSettingsRead(), ClaudeCodeSettingsState.OldCommand);
+        connected.ObserveWatchSettings(1, connected.ReadSettings(() => ClaudeCodeSettingsState.OldCommand));
         connected.ObserveReceipt(2, PassiveReceiptStatus.Received);
         var connectedOpen = connected.BeginClick(ClaudeCodeSetupButton.OpenFile);
         Assert.NotNull(connectedOpen);
         Assert.Equal(
             ClaudeCodeSetupEffect.OpenDeclaredFile,
-            connected.FinishClick(connectedOpen, ClaudeCodeSettingsState.OldCommand));
+            connected.FinishClick(connected.InspectForClick(connectedOpen, () => ClaudeCodeSettingsState.OldCommand)));
 
         var script = CreateSession();
-        script.ObserveWatchSettings(1, script.BeginSettingsRead(), ClaudeCodeSettingsState.OtherStatusLine);
+        script.ObserveWatchSettings(1, script.ReadSettings(() => ClaudeCodeSettingsState.OtherStatusLine));
         var scriptOpen = script.BeginClick(ClaudeCodeSetupButton.OpenFile);
         Assert.NotNull(scriptOpen);
         Assert.Equal(
             ClaudeCodeSetupEffect.OpenDeclaredFile,
-            script.FinishClick(scriptOpen, ClaudeCodeSettingsState.OtherStatusLine));
+            script.FinishClick(script.InspectForClick(scriptOpen, () => ClaudeCodeSettingsState.OtherStatusLine)));
 
         var noFolder = new ClaudeCodeSetupSession(CreateSetup(hasSettingsFolder: false));
         Assert.Null(noFolder.BeginClick(ClaudeCodeSetupButton.OpenFile));
@@ -452,9 +594,9 @@ public sealed class ClaudeCodeSetupSessionTests
     public void ReceiptRecoveryToWaitingIsShownWhileFailureIsHeld()
     {
         var session = CreateSession();
-        session.ObserveWatchSettings(1, session.BeginSettingsRead(), ClaudeCodeSettingsState.EmptyObject);
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.EmptyObject));
         session.ObserveReceipt(2, PassiveReceiptStatus.Conflict);
-        session.ObserveWatchSettings(2, session.BeginSettingsRead(), ClaudeCodeSettingsState.Invalid);
+        session.ObserveWatchSettings(2, session.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
         Assert.Equal(ClaudeCodeSettingsState.EmptyObject, session.Guide.SettingsState);
 
         session.ObserveReceipt(3, PassiveReceiptStatus.Waiting);
@@ -465,6 +607,14 @@ public sealed class ClaudeCodeSetupSessionTests
     }
 
     private static ClaudeCodeSetupSession CreateSession() => new(CreateSetup());
+
+    private static ClaudeCodeSetupSession CreateManualChoiceSession()
+    {
+        var session = CreateSession();
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
+        _ = session.ChooseLayout(ClaudeCodeSetupLayout.HasSettings);
+        return session;
+    }
 
     private static ClaudeCodeSetupPresentation CreateSetup(
         bool hasSettingsFolder = true,

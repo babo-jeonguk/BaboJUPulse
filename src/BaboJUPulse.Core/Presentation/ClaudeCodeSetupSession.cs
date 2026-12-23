@@ -17,39 +17,59 @@ public enum ClaudeCodeSetupEffect
 }
 
 /// <summary>
+/// One settings read, numbered by its session in the order in which the reads ran.
+/// </summary>
+public sealed class ClaudeCodeSettingsObservation
+{
+    internal ClaudeCodeSettingsObservation(long start, ClaudeCodeSettingsState state)
+    {
+        Start = start;
+        State = state;
+    }
+
+    internal long Start { get; }
+
+    internal ClaudeCodeSettingsState State { get; }
+}
+
+/// <summary>
 /// Opaque session-issued token for one click: the session that issued it, the button, the
-/// settings read start reserved at the gesture, and the guide shown when it was clicked.
+/// guide shown when it was clicked, and the settings read made for it, if any. The guide
+/// says what the user meant to paste; only the read says when the file was looked at.
 /// </summary>
 public sealed class ClaudeCodeSetupClick
 {
     internal ClaudeCodeSetupClick(
         ClaudeCodeSetupSession owner,
         ClaudeCodeSetupButton button,
-        long start,
-        ClaudeCodeSetupGuide atClick)
+        ClaudeCodeSetupGuide atClick,
+        ClaudeCodeSettingsObservation? observation = null)
     {
         Owner = owner;
         Button = button;
-        Start = start;
         AtClick = atClick;
+        Observation = observation;
     }
 
     internal ClaudeCodeSetupSession Owner { get; }
 
     internal ClaudeCodeSetupButton Button { get; }
 
-    internal long Start { get; }
-
     internal ClaudeCodeSetupGuide AtClick { get; }
+
+    internal ClaudeCodeSettingsObservation? Observation { get; }
 }
 
 /// <summary>
 /// Owns one setup screen's guide, independent receipt and settings order, one pending file
-/// failure, and the closed state. Watch observations and click reads share increasing
-/// settings start numbers; only the session mutates the published facts.
+/// failure, and the closed state. Watch and click reads run one at a time and are numbered
+/// as they run, so a higher number always read the file later; only the session mutates the
+/// published facts.
 /// </summary>
 public sealed class ClaudeCodeSetupSession
 {
+    // Held across one settings read on a worker; never taken by the owner thread or under _gate.
+    private readonly Lock _readGate = new();
     private readonly Lock _gate = new();
     private ClaudeCodeSetupGuide _guide;
     private long _nextSettingsStart;
@@ -86,12 +106,27 @@ public sealed class ClaudeCodeSetupSession
         }
     }
 
-    /// <summary>Reserves a settings read start for the watch worker; 0 when closed.</summary>
-    public long BeginSettingsRead()
+    /// <summary>
+    /// Runs one settings read on the calling worker after any earlier read has finished.
+    /// Returns null without reading when the session is closed.
+    /// </summary>
+    public ClaudeCodeSettingsObservation? ReadSettings(Func<ClaudeCodeSettingsState> inspect)
     {
-        lock (_gate)
+        ArgumentNullException.ThrowIfNull(inspect);
+        lock (_readGate)
         {
-            return _closed ? 0 : ++_nextSettingsStart;
+            long start;
+            lock (_gate)
+            {
+                if (_closed)
+                {
+                    return null;
+                }
+
+                start = ++_nextSettingsStart;
+            }
+
+            return new ClaudeCodeSettingsObservation(start, inspect());
         }
     }
 
@@ -126,13 +161,15 @@ public sealed class ClaudeCodeSetupSession
         }
     }
 
-    public void ObserveWatchSettings(long tick, long start, ClaudeCodeSettingsState state)
+    public void ObserveWatchSettings(long tick, ClaudeCodeSettingsObservation? observation)
     {
-        if (tick <= 0 || start <= 0)
+        if (tick <= 0 || observation is null)
         {
             return;
         }
 
+        var start = observation.Start;
+        var state = observation.State;
         lock (_gate)
         {
             if (_closed || start <= _lastSettingsStart)
@@ -160,55 +197,45 @@ public sealed class ClaudeCodeSetupSession
                 return null;
             }
 
-            var hasSettingsFolder = _guide.Setup.HasSettingsFolder;
-            if (button == ClaudeCodeSetupButton.OpenFile && !hasSettingsFolder)
+            if (button == ClaudeCodeSetupButton.OpenFile && !_guide.Setup.HasSettingsFolder)
             {
                 return null;
             }
 
-            var start = hasSettingsFolder ? ++_nextSettingsStart : 0;
-            return new ClaudeCodeSetupClick(this, button, start, _guide);
+            return new ClaudeCodeSetupClick(this, button, _guide);
         }
     }
 
-    public ClaudeCodeSetupEffect FinishClick(
+    /// <summary>
+    /// Reads the settings again for a click on the calling worker. An Account without a
+    /// declared folder has no file to read, so its click is returned unchanged.
+    /// </summary>
+    public ClaudeCodeSetupClick InspectForClick(
         ClaudeCodeSetupClick click,
-        ClaudeCodeSettingsState state)
+        Func<ClaudeCodeSettingsState> inspect)
+    {
+        ArgumentNullException.ThrowIfNull(click);
+        ArgumentNullException.ThrowIfNull(inspect);
+        return click.AtClick.Setup.HasSettingsFolder && ReferenceEquals(click.Owner, this)
+            ? new ClaudeCodeSetupClick(this, click.Button, click.AtClick, ReadSettings(inspect))
+            : click;
+    }
+
+    public ClaudeCodeSetupEffect FinishClick(ClaudeCodeSetupClick click)
     {
         ArgumentNullException.ThrowIfNull(click);
         lock (_gate)
         {
-            if (_closed ||
-                !ReferenceEquals(click.Owner, this) ||
-                click.Start <= 0 ||
-                !click.AtClick.Setup.HasSettingsFolder)
+            if (_closed || !ReferenceEquals(click.Owner, this))
             {
                 return ClaudeCodeSetupEffect.NoAction;
             }
 
-            if (click.Start > _lastSettingsStart)
+            if (click.Observation is { } observation)
             {
-                CommitSettingsLocked(click.Start, state);
-                if (_pendingFailure is { } pending && click.Start > pending.Start)
-                {
-                    _pendingFailure = null;
-                }
+                CommitClickReadLocked(observation);
             }
-
-            return ClassifyClick(click.Button, click.AtClick, _guide);
-        }
-    }
-
-    public ClaudeCodeSetupEffect FinishManualClick(ClaudeCodeSetupClick click)
-    {
-        ArgumentNullException.ThrowIfNull(click);
-        lock (_gate)
-        {
-            if (_closed ||
-                !ReferenceEquals(click.Owner, this) ||
-                click.Start != 0 ||
-                click.Button != ClaudeCodeSetupButton.Copy ||
-                click.AtClick.Setup.HasSettingsFolder)
+            else if (click.AtClick.Setup.HasSettingsFolder)
             {
                 return ClaudeCodeSetupEffect.NoAction;
             }
@@ -301,6 +328,20 @@ public sealed class ClaudeCodeSetupSession
             _guide.Receipt is PassiveReceiptStatus.Conflict or PassiveReceiptStatus.Unavailable;
     }
 
+    private void CommitClickReadLocked(ClaudeCodeSettingsObservation observation)
+    {
+        if (observation.Start <= _lastSettingsStart)
+        {
+            return;
+        }
+
+        CommitSettingsLocked(observation.Start, observation.State);
+        if (_pendingFailure is { } pending && observation.Start > pending.Start)
+        {
+            _pendingFailure = null;
+        }
+    }
+
     private void CommitSettingsLocked(long start, ClaudeCodeSettingsState state)
     {
         _guide = _guide.WithSettingsState(state);
@@ -312,22 +353,20 @@ public sealed class ClaudeCodeSetupSession
         ClaudeCodeSetupGuide atClick,
         ClaudeCodeSetupGuide current)
     {
-        if (current.SettingsState is ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.CurrentCommand)
-        {
-            return button == ClaudeCodeSetupButton.OpenFile &&
-                current.Setup.HasSettingsFolder
-                ? ClaudeCodeSetupEffect.OpenDeclaredFile
-                : ClaudeCodeSetupEffect.NoAction;
-        }
+        var sameText = current.PastePlan.IsCompatibleWith(atClick.PastePlan);
 
-        if (!current.PastePlan.IsCompatibleWith(atClick.PastePlan))
+        // Without new text the shown stage already says what to do, and a receipt or a layout
+        // choice is not a changed file.
+        if (!sameText &&
+            current.PastePlan.CanCopy &&
+            current.SettingsState != atClick.SettingsState)
         {
             return ClaudeCodeSetupEffect.ShowChangedText;
         }
 
         if (button == ClaudeCodeSetupButton.Copy)
         {
-            return current.PastePlan.CanCopy
+            return sameText && current.PastePlan.CanCopy
                 ? ClaudeCodeSetupEffect.CopyShownText
                 : ClaudeCodeSetupEffect.NoAction;
         }

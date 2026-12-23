@@ -124,10 +124,13 @@ public sealed class ClaudeCodeCommandMatcherTests
     [Fact]
     public void TheSamePathWithAnotherGuidCaseIsCurrent()
     {
-        var expected = CreateCommand(@"C:\App\BaboJUPulse.ClaudeCode.StatusLine.exe");
+        const string helper = "C:/App/BaboJUPulse.ClaudeCode.StatusLine.exe";
+        const string generation = "abcdefab-1111-4111-8111-abcdefabcdef";
+        const string context = "fedcbafe-2222-4222-8222-fedcbafedcba";
+        var expected = $"{helper} --capture {generation} --context {context}";
         var saved =
-            "C:/App/BaboJUPulse.ClaudeCode.StatusLine.exe " +
-            $"--capture {Generation.ToUpperInvariant()} --context {Context.ToUpperInvariant()}";
+            $"{helper} --capture {generation.ToUpperInvariant()} --context {context.ToUpperInvariant()}";
+        Assert.NotEqual(expected, saved);
 
         Assert.Equal(
             ClaudeCodeSettingsState.CurrentCommand,

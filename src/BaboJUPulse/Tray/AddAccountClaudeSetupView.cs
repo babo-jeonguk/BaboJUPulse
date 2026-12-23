@@ -234,19 +234,13 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
-        ClaudeCodeSettingsState? state = null;
-        if (clickGuide.Setup.HasSettingsFolder)
+        var inspected = await InspectAsync(clickGuide.Setup, session, click);
+        if (!ReferenceEquals(session, _session))
         {
-            state = await InspectAsync(clickGuide.Setup, session);
-            if (state is null || !ReferenceEquals(session, _session))
-            {
-                return;
-            }
+            return;
         }
 
-        var effect = state is { } settingsState
-            ? session.FinishClick(click, settingsState)
-            : session.FinishManualClick(click);
+        var effect = session.FinishClick(inspected);
         if (!ReferenceEquals(session, _session))
         {
             return;
@@ -270,13 +264,13 @@ internal sealed class AddAccountClaudeSetupView
             return;
         }
 
-        var state = await InspectAsync(clickGuide.Setup, session);
-        if (state is not { } settingsState || !ReferenceEquals(session, _session))
+        var inspected = await InspectAsync(clickGuide.Setup, session, click);
+        if (!ReferenceEquals(session, _session))
         {
             return;
         }
 
-        var effect = session.FinishClick(click, settingsState);
+        var effect = session.FinishClick(inspected);
         if (!ReferenceEquals(session, _session))
         {
             return;
@@ -374,12 +368,13 @@ internal sealed class AddAccountClaudeSetupView
         }
     }
 
-    private static Task<ClaudeCodeSettingsState?> InspectAsync(
+    private static Task<ClaudeCodeSetupClick> InspectAsync(
         ClaudeCodeSetupPresentation setup,
-        ClaudeCodeSetupSession session)
+        ClaudeCodeSetupSession session,
+        ClaudeCodeSetupClick click)
     {
-        return Task.Run(() => session.IsClosed
-            ? (ClaudeCodeSettingsState?)null
-            : ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command));
+        return Task.Run(() => session.InspectForClick(
+            click,
+            () => ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)));
     }
 }

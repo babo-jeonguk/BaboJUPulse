@@ -997,8 +997,8 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("OwnerDelivery(session)", setupView, StringComparison.Ordinal);
         Assert.Contains("StartAsync(", setupView, StringComparison.Ordinal);
 
-        var inspect = MethodBody(setupView, "Task<ClaudeCodeSettingsState?> InspectAsync(");
-        Assert.Contains("session.IsClosed", inspect, StringComparison.Ordinal);
+        var inspect = MethodBody(setupView, "Task<ClaudeCodeSetupClick> InspectAsync(");
+        Assert.Contains("session.InspectForClick(", inspect, StringComparison.Ordinal);
         Assert.Contains("ClaudeCodeSettingsInspector.Inspect(setup.SettingsPath, setup.Command)", inspect, StringComparison.Ordinal);
         Assert.DoesNotContain("Dispatcher", inspect, StringComparison.Ordinal);
 
@@ -1011,13 +1011,11 @@ public sealed class EnrollmentVisualContractTests
 
         var copy = MethodBody(setupView, "void OnCopyClick");
         Assert.Contains("session.BeginClick(ClaudeCodeSetupButton.Copy)", copy, StringComparison.Ordinal);
-        Assert.Contains("session.FinishClick(click, settingsState)", copy, StringComparison.Ordinal);
-        Assert.Contains("session.FinishManualClick(click)", copy, StringComparison.Ordinal);
+        Assert.Contains("session.FinishClick(inspected)", copy, StringComparison.Ordinal);
         Assert.Contains("ApplyCopyEffect(session, effect)", copy, StringComparison.Ordinal);
         Assert.DoesNotContain("Clipboard.", copy, StringComparison.Ordinal);
         Assert.DoesNotContain("ClaudeSettingsEditor.TryOpen(", copy, StringComparison.Ordinal);
         Assert.DoesNotContain("await", After(copy, "session.FinishClick"), StringComparison.Ordinal);
-        Assert.DoesNotContain("await", After(copy, "session.FinishManualClick"), StringComparison.Ordinal);
 
         var copyEffect = MethodBody(setupView, "void ApplyCopyEffect(");
         Assert.Contains("Clipboard.SetText(session.Guide.CopyText)", copyEffect, StringComparison.Ordinal);
@@ -1028,7 +1026,7 @@ public sealed class EnrollmentVisualContractTests
 
         var open = MethodBody(setupView, "void OnOpenSettingsClick");
         Assert.Contains("session.BeginClick(ClaudeCodeSetupButton.OpenFile)", open, StringComparison.Ordinal);
-        Assert.Contains("session.FinishClick(click, settingsState)", open, StringComparison.Ordinal);
+        Assert.Contains("session.FinishClick(inspected)", open, StringComparison.Ordinal);
         Assert.Contains("ApplyOpenEffect(session, effect)", open, StringComparison.Ordinal);
         Assert.DoesNotContain("Clipboard.", open, StringComparison.Ordinal);
         Assert.DoesNotContain("ClaudeSettingsEditor.TryOpen(", open, StringComparison.Ordinal);

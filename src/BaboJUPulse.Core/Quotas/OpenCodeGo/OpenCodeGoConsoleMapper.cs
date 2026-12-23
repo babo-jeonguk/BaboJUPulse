@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace BaboJUPulse.Core.Quotas.OpenCodeGo;
 
@@ -8,7 +9,7 @@ namespace BaboJUPulse.Core.Quotas.OpenCodeGo;
 /// ports Paseo's <c>readConsoleGo</c>: an ended subscription keeps its product and sends no
 /// access, and a meter that cannot be read is left out.
 /// </summary>
-internal static class OpenCodeGoConsoleMapper
+internal static partial class OpenCodeGoConsoleMapper
 {
     internal static IReadOnlyList<QuotaWindow> Map(JsonElement root)
     {
@@ -25,12 +26,30 @@ internal static class OpenCodeGoConsoleMapper
         }
 
         var windows = new List<QuotaWindow>(3);
-        MapMeter(meters, windows, "fiveHour", "rolling", "5-hour", TimeSpan.FromHours(5));
-        MapMeter(meters, windows, "week", "weekly", "Weekly", TimeSpan.FromDays(7));
-        MapMeter(meters, windows, "month", "monthly", "Monthly", duration: null);
+        TryMapMeter(meters, windows, "fiveHour", "rolling", "5-hour", TimeSpan.FromHours(5));
+        TryMapMeter(meters, windows, "week", "weekly", "Weekly", TimeSpan.FromDays(7));
+        TryMapMeter(meters, windows, "month", "monthly", "Monthly", duration: null);
         return windows.Count > 0
             ? windows
             : throw Malformed("The OpenCode Console status had no readable meter.");
+    }
+
+    private static void TryMapMeter(
+        JsonElement meters,
+        List<QuotaWindow> windows,
+        string meterName,
+        string key,
+        string label,
+        TimeSpan? duration)
+    {
+        try
+        {
+            MapMeter(meters, windows, meterName, key, label, duration);
+        }
+        catch (InvalidOperationException)
+        {
+            // JSON text that cannot be decoded makes only this meter unreadable.
+        }
     }
 
     private static void MapMeter(
@@ -49,9 +68,10 @@ internal static class OpenCodeGoConsoleMapper
             used < 0m ||
             !meter.TryGetProperty("resetsAt", out var resetsElement) ||
             resetsElement.ValueKind != JsonValueKind.String ||
-            !DateTimeOffset.TryParseExact(
-                resetsElement.GetString(),
-                "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'",
+            resetsElement.GetString() is not { } resetsText ||
+            !IsoDateTime().IsMatch(resetsText) ||
+            !DateTimeOffset.TryParse(
+                resetsText,
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeUniversal,
                 out var resetsAt))
@@ -88,6 +108,12 @@ internal static class OpenCodeGoConsoleMapper
             _ => null,
         };
     }
+
+    /// <summary>The form of zod's <c>iso.datetime()</c>; the parser checks the calendar.</summary>
+    [GeneratedRegex(
+        @"^[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?Z\z",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex IsoDateTime();
 
     private static OpenCodeGoProtocolException Malformed(string message) =>
         new(QuotaFailureKind.Malformed, message);

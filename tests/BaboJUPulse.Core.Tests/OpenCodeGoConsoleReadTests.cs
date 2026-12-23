@@ -46,6 +46,8 @@ public sealed class OpenCodeGoConsoleReadTests
     [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1"}""")]
     [InlineData("""{"limitMicroCents":"many","usedMicroCents":"1","resetsAt":"2026-11-23T00:00:00.000Z"}""")]
     [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1","resetsAt":"2026-11-23"}""")]
+    [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1","resetsAt":"2026-02-30T00:00:00Z"}""")]
+    [InlineData("""{"limitMicroCents":"10","usedMicroCents":"1","resetsAt":"\ud800"}""")]
     [InlineData("null")]
     public async Task UnreadableConsoleMeterIsLeftOut(string week)
     {
@@ -55,6 +57,24 @@ public sealed class OpenCodeGoConsoleReadTests
 
         Assert.Equal(OpenCodeGoHttpTestSupport.ConsoleRequest, requests);
         Assert.Equal("rolling", Assert.Single(windows).Key);
+    }
+
+    [Theory]
+    [InlineData("2026-11-23T00:00Z")]
+    [InlineData("2026-11-23T00:00:00Z")]
+    [InlineData("2026-11-23T00:00:00.123456789Z")]
+    public async Task EveryIsoResetTimeKeepsTheMeter(string resetsAt)
+    {
+        var (windows, requests) = await ReadAsync(
+            HttpStatusCode.OK,
+            Status("go", $$"""
+                "week":{"limitMicroCents":200,"usedMicroCents":5,"resetsAt":"{{resetsAt}}"}
+                """));
+
+        Assert.Equal(OpenCodeGoHttpTestSupport.ConsoleRequest, requests);
+        var window = Assert.Single(windows);
+        Assert.Equal(2.5m, window.Value);
+        Assert.Equal("2026-11-23T00:00:00Z", $"{window.ResetsAt?.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}");
     }
 
     [Theory]

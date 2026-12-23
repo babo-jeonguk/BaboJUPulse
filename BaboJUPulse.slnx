@@ -9,6 +9,7 @@
     <Project Path="tests/BaboJUPulse.ArchitectureTests/BaboJUPulse.ArchitectureTests.csproj" />
     <Project Path="tests/BaboJUPulse.Antigravity.NativeTests/BaboJUPulse.Antigravity.NativeTests.csproj" />
     <Project Path="tests/BaboJUPulse.Antigravity.TestChild/BaboJUPulse.Antigravity.TestChild.csproj" />
+    <Project Path="tests/BaboJUPulse.ClaudeCode.TestChild/BaboJUPulse.ClaudeCode.TestChild.csproj" />
     <Project Path="tests/BaboJUPulse.Codex.TestChild/BaboJUPulse.Codex.TestChild.csproj" />
     <Project Path="tests/BaboJUPulse.Core.Tests/BaboJUPulse.Core.Tests.csproj" />
   </Folder>

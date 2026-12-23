@@ -162,6 +162,19 @@ write_doc "docs/broken-fragment.md" \
     "See [next](other.md#missing-section)."
 assert_reject "broken fragment" "fragment" "docs/broken-fragment.md" "3"
 
+write_doc "docs/repeated-defects.md" \
+    "# Repeated defects" \
+    "" \
+    "See [missing](missing.md) and [next](other.md#missing-section)." \
+    "" \
+    "See [missing](missing.md) and [next](other.md#missing-section)."
+assert_reject "first broken link of two" "relative-link" "docs/repeated-defects.md" "3"
+assert_reject "second broken link of two" "relative-link" "docs/repeated-defects.md" "5"
+if [ "$(grep -Fc "rule=relative-link" "$output")" -ne 2 ] \
+    || [ "$(grep -Fc "rule=fragment" "$output")" -ne 2 ]; then
+    fail "expected every occurrence of a repeated defect"
+fi
+
 write_doc "docs/ignored-target.md" \
     "# Ignored target" \
     "" \

@@ -59,6 +59,14 @@ internal sealed class QuotaRefreshStateStore
         }
     }
 
+    internal QuotaObservation? ReadRetainedObservation()
+    {
+        lock (_gate)
+        {
+            return _observation;
+        }
+    }
+
     internal void SetInitialStatus(QuotaRefreshStatus status)
     {
         lock (_gate)

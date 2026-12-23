@@ -218,7 +218,8 @@ internal sealed class AccountUiController : IDisposable
     {
         if (AccountFor(e) is { } account)
         {
-            e.Admitted = _actions.Refresh(account.AccountId);
+            e.Admitted = _actions.Refresh(account.AccountId, out var explicitAdmission);
+            e.ExplicitAdmission = explicitAdmission;
         }
     }
 
@@ -356,8 +357,8 @@ internal sealed class AccountActionHost
             () => _accountManager.RemoveAsync(accountId, cancellationToken)).ConfigureAwait(true);
     }
 
-    internal bool Refresh(QuotaAccountId accountId)
+    internal bool Refresh(QuotaAccountId accountId, out QuotaAccountState? explicitAdmission)
     {
-        return _accountManager.Refresh.TryRequestRowRefresh(accountId);
+        return _accountManager.Refresh.TryRequestRowRefresh(accountId, out explicitAdmission);
     }
 }

@@ -16,13 +16,13 @@ public sealed class AccountRuntimeManualAdmissionTests
         Assert.Equal(QuotaRefreshStatus.NotChecked, state.Status);
         Assert.True(state.IsExplicitManual);
         Assert.False(state.IsNotificationEligible);
-        await fixture.AssertNoCallsAsync();
+        await RuntimeManualWaits.AssertNoCallsAsync(fixture.Provider);
 
         Assert.False(fixture.Runtime.TryRequestRefresh(QuotaRefreshTrigger.Startup));
         Assert.False(fixture.Runtime.TryRequestRefresh(QuotaRefreshTrigger.Scheduled));
         Assert.False(fixture.Runtime.TryRequestRefresh(QuotaRefreshTrigger.PopupOpen));
         Assert.False(fixture.Runtime.TryRequestRefresh(QuotaRefreshTrigger.Manual));
-        await fixture.AssertNoCallsAsync();
+        await RuntimeManualWaits.AssertNoCallsAsync(fixture.Provider);
     }
 
     [Fact]
@@ -31,14 +31,18 @@ public sealed class AccountRuntimeManualAdmissionTests
         using var fixture = new RuntimeManualFixture();
         await fixture.ActivateAsync();
 
-        var coordinator = fixture.Runtime.ActiveCoordinator;
-        Assert.NotNull(coordinator);
-        Assert.True(coordinator.Manual.TryRequest());
+        Assert.True(fixture.RequestRowRefresh(out var admission));
+        Assert.NotNull(admission);
+        Assert.Equal(QuotaRefreshStatus.Refreshing, admission.Status);
+        Assert.False(admission.CanRequestManualRefresh);
+        Assert.True(admission.IsEnabled);
+        Assert.True(admission.LifecycleVersion > 0);
+        Assert.True(admission.RuntimeGeneration is not null);
         await fixture.Provider.WaitForCallsAsync(1);
 
-        var state = await fixture.WaitForObservationAsync();
+        var state = await RuntimeManualWaits.WaitForObservationAsync(fixture.Runtime);
         Assert.NotNull(state.Observation);
-        await fixture.AssertNoAdditionalCallsAsync();
+        await RuntimeManualWaits.AssertNoAdditionalCallsAsync(fixture.Provider);
         Assert.Equal(1, fixture.Provider.Calls);
     }
 
@@ -49,16 +53,17 @@ public sealed class AccountRuntimeManualAdmissionTests
         fixture.Provider.Blocks();
         await fixture.ActivateAsync();
 
-        var coordinator = fixture.Runtime.ActiveCoordinator;
-        Assert.NotNull(coordinator);
-        Assert.True(coordinator.Manual.TryRequest());
-        Assert.False(coordinator.Manual.TryRequest());
+        Assert.True(fixture.RequestRowRefresh(out var firstAdmission));
+        Assert.NotNull(firstAdmission);
+        Assert.False(fixture.RequestRowRefresh(out var rejectedAdmission));
+        Assert.Null(rejectedAdmission);
         await fixture.Provider.WaitForCallsAsync(1);
-        Assert.False(coordinator.Manual.TryRequest());
+        Assert.False(fixture.RequestRowRefresh(out var activeAdmission));
+        Assert.Null(activeAdmission);
 
         fixture.Provider.ReleaseSuccess();
-        await fixture.WaitForObservationAsync();
-        await fixture.AssertNoAdditionalCallsAsync();
+        await RuntimeManualWaits.WaitForObservationAsync(fixture.Runtime);
+        await RuntimeManualWaits.AssertNoAdditionalCallsAsync(fixture.Provider);
         Assert.Equal(1, fixture.Provider.Calls);
     }
 
@@ -67,90 +72,446 @@ public sealed class AccountRuntimeManualAdmissionTests
     {
         using var fixture = new RuntimeManualFixture();
         await fixture.ActivateAsync();
-        var coordinator = fixture.Runtime.ActiveCoordinator;
-        Assert.NotNull(coordinator);
 
         _ = await fixture.Runtime.StopAsync();
 
-        Assert.Null(fixture.Runtime.ActiveCoordinator);
-        Assert.False(coordinator.Manual.TryRequest());
-        await fixture.AssertNoCallsAsync();
+        Assert.False(fixture.Runtime.TryRequestRowRefresh(out var admission));
+        Assert.Null(admission);
+        await RuntimeManualWaits.AssertNoCallsAsync(fixture.Provider);
+        var state = fixture.Runtime.GetCurrentState();
+        Assert.NotNull(state);
+        Assert.False(state.IsEnabled);
+        Assert.NotEqual(QuotaRefreshStatus.Refreshing, state.Status);
+        Assert.False(state.CanRequestManualRefresh);
     }
 
     [Fact]
     public async Task AReplacedCoordinatorStartsNothingAndTheReplacementStartsOneRead()
     {
+        var account = TestAccount.Create("antigravity", "Manual");
+        var firstProvider = RuntimeManualSupport.CreateProvider(account.Configuration);
+        var secondProvider = RuntimeManualSupport.CreateProvider(account.Configuration);
+        using var fixture = new RuntimeManualFixture(
+            account,
+            [firstProvider, secondProvider]);
+        await fixture.ActivateAsync();
+        await fixture.ActivateAsync();
+
+        Assert.True(fixture.RequestRowRefresh(out var admission));
+        Assert.NotNull(admission);
+        await secondProvider.WaitForCallsAsync(1);
+        await RuntimeManualWaits.WaitForObservationAsync(fixture.Runtime);
+        Assert.Equal(0, firstProvider.Calls);
+        Assert.Equal(1, secondProvider.Calls);
+    }
+
+    [Fact]
+    public async Task DisableOrPrepareBetweenSelectionAndReservationRejectsOldLifecycle()
+    {
         using var fixture = new RuntimeManualFixture();
         await fixture.ActivateAsync();
-        var oldCoordinator = fixture.Runtime.ActiveCoordinator;
-        Assert.NotNull(oldCoordinator);
+        fixture.Time.BlockNextGetUtcNow();
+        var requestTask = Task.Run(() =>
+            fixture.Runtime.TryRequestRowRefresh(out var admission) ? admission : null);
+        await fixture.Time.WaitForBlockedGetUtcNowAsync();
+        fixture.Runtime.PublishDisabled();
+        fixture.Time.ReleaseBlockedGetUtcNow();
 
+        Assert.Null(await requestTask.WaitAsync(TimeSpan.FromSeconds(5)));
+        await RuntimeManualWaits.AssertNoCallsAsync(fixture.Provider);
+        var state = fixture.Runtime.GetCurrentState();
+        Assert.NotNull(state);
+        Assert.False(state.IsEnabled);
+        Assert.NotEqual(QuotaRefreshStatus.Refreshing, state.Status);
+    }
+
+    [Fact]
+    public async Task PrepareBetweenSelectionAndReservationRejectsOldLifecycle()
+    {
+        using var fixture = new RuntimeManualFixture();
         await fixture.ActivateAsync();
-        var coordinator = fixture.Runtime.ActiveCoordinator;
-        Assert.NotNull(coordinator);
-        Assert.NotSame(oldCoordinator, coordinator);
+        fixture.Time.BlockNextGetUtcNow();
+        var requestTask = Task.Run(() =>
+            fixture.Runtime.TryRequestRowRefresh(out var admission) ? admission : null);
+        await fixture.Time.WaitForBlockedGetUtcNowAsync();
+        var prepareTask = Task.Run(() =>
+            fixture.Runtime.PrepareForEnrollmentAsync(CancellationToken.None));
+        await RuntimeManualWaits.WaitForDisabledAsync(fixture.Runtime);
+        fixture.Time.ReleaseBlockedGetUtcNow();
 
-        Assert.False(oldCoordinator.Manual.TryRequest());
-        await fixture.AssertNoCallsAsync();
-        Assert.True(coordinator.Manual.TryRequest());
-        await fixture.Provider.WaitForCallsAsync(1);
+        Assert.Null(await requestTask.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.True(await prepareTask.WaitAsync(TimeSpan.FromSeconds(5)));
+        await RuntimeManualWaits.AssertNoCallsAsync(fixture.Provider);
+        var state = fixture.Runtime.GetCurrentState();
+        Assert.NotNull(state);
+        Assert.False(state.IsEnabled);
+        Assert.NotEqual(QuotaRefreshStatus.Refreshing, state.Status);
+    }
 
-        var state = await fixture.WaitForObservationAsync();
-        Assert.NotNull(state.Observation);
-        await fixture.AssertNoAdditionalCallsAsync();
-        Assert.Equal(1, fixture.Provider.Calls);
+    [Fact]
+    public async Task ReplacementAtFirstAdmissionDoesNotTransferItsSnapshot()
+    {
+        var result = await RuntimeManualScenarios.RunFirstAdmissionReplacementAsync();
+
+        Assert.False(result.RequestAdmitted);
+        Assert.Equal(QuotaActivationOutcome.Activated, result.Replacement);
+        Assert.Equal(0, result.FirstCalls);
+        Assert.Equal(0, result.SecondCalls);
+        Assert.NotNull(result.State);
+        Assert.Equal(QuotaRefreshStatus.NotChecked, result.State.Status);
+        Assert.True(result.State.CanRequestManualRefresh);
+        Assert.Null(result.State.LastAttemptAt);
+        Assert.False(result.State.IsSuspended);
+    }
+
+    [Fact]
+    public async Task DisabledRuntimeWithoutLocalStateNeverReportsBusy()
+    {
+        var account = TestAccount.Create("antigravity", "Manual");
+        var firstProvider = RuntimeManualSupport.CreateProvider(account.Configuration);
+        firstProvider.Blocks();
+        var secondProvider = RuntimeManualSupport.CreateProvider(account.Configuration);
+        using var fixture = new RuntimeManualFixture(
+            account,
+            [firstProvider, secondProvider],
+            new QuotaRefreshPolicy(
+                minimumManualRefreshAge: TimeSpan.Zero,
+                cleanupGrace: TimeSpan.FromMilliseconds(50),
+                activationCompletionGrace: TimeSpan.FromSeconds(1)));
+        await fixture.ActivateAsync();
+        Assert.True(fixture.RequestRowRefresh(out _));
+        await firstProvider.WaitForCallsAsync(1);
+        await RuntimeManualWaits.WaitForStatusAsync(fixture.Runtime, QuotaRefreshStatus.Refreshing);
+
+        var replacement = fixture.Runtime.ActivateAsync(
+            account.Configuration,
+            account.Key,
+            CancellationToken.None);
+        await RuntimeManualWaits.WaitForTimerAsync(fixture.Time, TimeSpan.FromSeconds(2));
+        var state = fixture.Runtime.GetCurrentState();
+        Assert.NotNull(state);
+        Assert.False(state.IsEnabled);
+        Assert.True(state.IsSuspended);
+        Assert.False(state.CanRequestManualRefresh);
+        Assert.NotEqual(QuotaRefreshStatus.Refreshing, state.Status);
+
+        firstProvider.ReleaseSuccess();
+        Assert.Equal(
+            QuotaActivationOutcome.Activated,
+            await replacement.WaitAsync(TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public async Task RetiredCompletionCannotPublishAfterNewActivation()
+    {
+        var result = await RuntimeManualScenarios.RunRetiredCompletionAsync();
+
+        Assert.True(result.RemovalTimedOut);
+        Assert.Equal(result.PublicationCountAfterOldCompletion, result.PublicationCountAfterNewActivation);
+        Assert.Equal(0, result.SecondCalls);
+    }
+
+    [Fact]
+    public async Task LocalInvalidationDoesNotDeadlockWithPublicationOrFreshnessRead()
+    {
+        var result = await LocalInvalidationScenario.RunAsync();
+
+        Assert.True(result.InvalidationCompleted);
+        Assert.False(result.RequestAdmitted);
+        Assert.NotNull(result.State);
+        Assert.False(result.State.IsEnabled);
+        Assert.NotEqual(QuotaRefreshStatus.Refreshing, result.State.Status);
+    }
+}
+
+internal sealed record LocalInvalidationResult(
+    bool InvalidationCompleted,
+    bool RequestAdmitted,
+    QuotaAccountState? State);
+
+internal static class LocalInvalidationScenario
+{
+    internal static async Task<LocalInvalidationResult> RunAsync()
+    {
+        using var fixture = LocalInvalidationFixture.Create();
+        await fixture.ActivateAsync();
+        fixture.Time.BlockNextGetUtcNow();
+        var requestTask = Task.Run(() => fixture.Runtime.TryRequestRowRefresh(out _));
+        await fixture.Time.WaitForBlockedGetUtcNowAsync();
+        var invalidation = Task.Run(fixture.Runtime.PublishDisabled);
+        var freshness = Task.Run(() => fixture.Runtime.GetCurrentState());
+        var completed = await Task.WhenAny(invalidation, Task.Delay(TimeSpan.FromSeconds(2)));
+        fixture.Time.ReleaseBlockedGetUtcNow();
+        var invalidationCompleted = ReferenceEquals(completed, invalidation);
+        await invalidation.WaitAsync(TimeSpan.FromSeconds(5));
+        var requestAdmitted = await requestTask.WaitAsync(TimeSpan.FromSeconds(5));
+        var state = await freshness.WaitAsync(TimeSpan.FromSeconds(5));
+        return new LocalInvalidationResult(invalidationCompleted, requestAdmitted, state);
+    }
+}
+
+internal sealed class LocalInvalidationFixture : IDisposable
+{
+    private readonly AccountRuntime _runtime;
+
+    private LocalInvalidationFixture(
+        TestAccount account,
+        GatedTimeProvider time,
+        AccountRuntime runtime)
+    {
+        Account = account;
+        Time = time;
+        _runtime = runtime;
+    }
+
+    internal TestAccount Account { get; }
+
+    internal GatedTimeProvider Time { get; }
+
+    internal AccountRuntime Runtime => _runtime;
+
+    internal static LocalInvalidationFixture Create()
+    {
+        var account = TestAccount.Create("antigravity", "Manual");
+        var time = new GatedTimeProvider(
+            new ManualTimeProvider(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero)));
+        var runtime = CreateRuntime(account, time);
+        return new LocalInvalidationFixture(account, time, runtime);
+    }
+
+    internal Task ActivateAsync() =>
+        _runtime.ActivateAsync(Account.Configuration, Account.Key, CancellationToken.None);
+
+    public void Dispose() => _runtime.Dispose();
+
+    private static AccountRuntime CreateRuntime(TestAccount account, GatedTimeProvider time)
+    {
+        var provider = RuntimeManualSupport.CreateProvider(account.Configuration);
+        return AccountRuntimeFactory.Create(
+            time,
+            new QuotaRefreshPolicy(minimumManualRefreshAge: TimeSpan.Zero),
+            new ManualComposition(
+                account.Configuration.ProviderId,
+                () => provider),
+            static (_, _) => { });
+    }
+}
+
+internal sealed record ReplacementAdmissionResult(
+    bool RequestAdmitted,
+    QuotaActivationOutcome Replacement,
+    int FirstCalls,
+    int SecondCalls,
+    QuotaAccountState? State);
+
+internal sealed record RetiredCompletionResult(
+    bool RemovalTimedOut,
+    int PublicationCountAfterNewActivation,
+    int PublicationCountAfterOldCompletion,
+    int SecondCalls);
+
+internal static class RuntimeManualScenarios
+{
+    internal static async Task<ReplacementAdmissionResult> RunFirstAdmissionReplacementAsync()
+    {
+        using var fixture = CreateTwoProviderFixture();
+        await fixture.ActivateAsync();
+        fixture.Time.BlockNextGetUtcNow();
+        var requestTask = Task.Run(() => fixture.Runtime.TryRequestRowRefresh(out _));
+        await fixture.Time.WaitForBlockedGetUtcNowAsync();
+        var replacement = Task.Run(() => fixture.ActivateReplacementAsync());
+        await RuntimeManualWaits.WaitForDisabledAsync(fixture.Runtime);
+        fixture.Time.ReleaseBlockedGetUtcNow();
+        var requestAdmitted = await requestTask.WaitAsync(TimeSpan.FromSeconds(5));
+        var outcome = await replacement.WaitAsync(TimeSpan.FromSeconds(5));
+        return new ReplacementAdmissionResult(
+            requestAdmitted,
+            outcome,
+            fixture.Providers[0].Calls,
+            fixture.Providers[1].Calls,
+            fixture.Runtime.GetCurrentState());
+    }
+
+    internal static async Task<RetiredCompletionResult> RunRetiredCompletionAsync()
+    {
+        using var fixture = CreateTwoProviderFixture("Replacement");
+        fixture.Providers[0].Blocks();
+        await fixture.ActivateAsync();
+        var oldRuntime = fixture.Runtime;
+        Assert.True(oldRuntime.TryRequestRowRefresh(out _));
+        await fixture.Providers[0].WaitForCallsAsync(1);
+        var accountId = new QuotaAccountId(fixture.Account.Configuration.AccountId);
+        var removeTask = fixture.Set.RemoveAsync(accountId);
+        var removalTimedOut = await CompleteRemovalTimeoutAsync(fixture.Time, removeTask);
+        await fixture.ActivateReplacementRuntimeAsync();
+        var before = fixture.PublicationCount;
+        fixture.Providers[0].ReleaseSuccess();
+        await oldRuntime.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+        return new RetiredCompletionResult(
+            removalTimedOut,
+            before,
+            fixture.PublicationCount,
+            fixture.Providers[1].Calls);
+    }
+
+    private static async Task<bool> CompleteRemovalTimeoutAsync(
+        GatedTimeProvider time,
+        Task<bool> removeTask)
+    {
+        for (var attempt = 0; attempt < 1000 && !removeTask.IsCompleted; attempt++)
+        {
+            if (time.HasPendingTimer(TimeSpan.FromSeconds(2)))
+            {
+                time.Advance(TimeSpan.FromSeconds(2));
+            }
+
+            await Task.Delay(1);
+        }
+
+        return await removeTask.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    private static RuntimeManualFixture CreateTwoProviderFixture(string? secondAlias = null)
+    {
+        var account = TestAccount.Create("antigravity", "Manual");
+        var firstProvider = RuntimeManualSupport.CreateProvider(account.Configuration);
+        var secondProvider = RuntimeManualSupport.CreateProvider(account.Configuration, secondAlias);
+        return new RuntimeManualFixture(account, [firstProvider, secondProvider]);
     }
 }
 
 internal sealed class RuntimeManualFixture : IDisposable
 {
-    private readonly ManualTimeProvider _time =
-        new(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero));
+    private readonly List<(QuotaAccountState? State, bool Enabled)> _publications = [];
+    private readonly object _publicationGate = new();
+    private readonly GatedTimeProvider _time =
+        new(new ManualTimeProvider(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero)));
     private readonly AccountRuntimeSet _set;
-    private readonly TestAccount _account;
 
-    internal RuntimeManualFixture()
+    internal RuntimeManualFixture(
+        TestAccount? account = null,
+        IReadOnlyList<QuotaRefreshFakeProvider>? providers = null,
+        QuotaRefreshPolicy? policy = null)
     {
-        _account = TestAccount.Create("antigravity", "Manual");
-        Provider = CreateProvider(_account);
-        _set = CreateSet(Provider, _time);
-        Runtime = _set.GetOrCreate(_account.Configuration);
+        Account = account ?? TestAccount.Create("antigravity", "Manual");
+        var list = providers ?? [RuntimeManualSupport.CreateProvider(Account.Configuration)];
+        if (list.Count == 0)
+        {
+            throw new ArgumentException("At least one test provider is required.", nameof(providers));
+        }
+
+        Providers = list;
+        Provider = list[0];
+        _set = CreateSet(list, policy);
+        Runtime = _set.GetOrCreate(Account.Configuration);
     }
 
-    private static QuotaRefreshFakeProvider CreateProvider(TestAccount account)
-    {
-        var quotaAccount = account.Configuration.CreateQuotaAccount();
-        return new QuotaRefreshFakeProvider(
-            quotaAccount.ProviderId,
-            ProviderAgnosticActivationData.CreateObservation(quotaAccount));
-    }
-
-    private static AccountRuntimeSet CreateSet(
-        QuotaRefreshFakeProvider provider,
-        TimeProvider time) =>
-        new(
-            time,
-            new QuotaRefreshPolicy(minimumManualRefreshAge: TimeSpan.Zero),
-            new QuotaProviderCompositionResolver([new ManualComposition(provider)]),
-            static (_, _, _) => { });
+    internal TestAccount Account { get; }
 
     internal AccountRuntime Runtime { get; }
 
+    internal AccountRuntimeSet Set => _set;
+
     internal QuotaRefreshFakeProvider Provider { get; }
 
-    internal async Task ActivateAsync()
+    internal IReadOnlyList<QuotaRefreshFakeProvider> Providers { get; }
+
+    internal GatedTimeProvider Time => _time;
+
+    internal int PublicationCount
     {
-        _ = await Runtime.ActivateAsync(
-            _account.Configuration,
-            _account.Key,
+        get
+        {
+            lock (_publicationGate)
+            {
+                return _publications.Count;
+            }
+        }
+    }
+
+    internal async Task ActivateAsync() =>
+        Assert.Equal(
+            QuotaActivationOutcome.Activated,
+            await Runtime.ActivateAsync(
+                Account.Configuration,
+                Account.Key,
+                CancellationToken.None));
+
+    internal Task<QuotaActivationOutcome> ActivateReplacementAsync() =>
+        Runtime.ActivateAsync(Account.Configuration, Account.Key, CancellationToken.None);
+
+    internal Task<QuotaActivationOutcome> ActivateReplacementRuntimeAsync()
+    {
+        var replacementConfiguration = Account.Configuration with { Alias = "Replacement" };
+        var replacementRuntime = _set.GetOrCreate(replacementConfiguration);
+        return replacementRuntime.ActivateAsync(
+            replacementConfiguration,
+            Account.Key,
             CancellationToken.None);
     }
 
-    internal async Task<QuotaAccountState> WaitForObservationAsync()
+    internal bool RequestRowRefresh(out QuotaAccountState? admission) =>
+        Runtime.TryRequestRowRefresh(out admission);
+
+    public void Dispose() => _set.Dispose();
+
+    private AccountRuntimeSet CreateSet(
+        IReadOnlyList<QuotaRefreshFakeProvider> list,
+        QuotaRefreshPolicy? policy) =>
+        new(
+            _time,
+            policy ?? new QuotaRefreshPolicy(minimumManualRefreshAge: TimeSpan.Zero),
+            CreateComposition(list),
+            Publish);
+
+    private QuotaProviderCompositionResolver CreateComposition(
+        IReadOnlyList<QuotaRefreshFakeProvider> list)
+    {
+        var providerIndex = 0;
+        return new QuotaProviderCompositionResolver(
+        [
+            new ManualComposition(
+                Account.Configuration.ProviderId,
+                () => list[Math.Min(providerIndex++, list.Count - 1)]),
+        ]);
+    }
+
+    private void Publish(QuotaAccountId _, QuotaAccountState? state, bool enabled)
+    {
+        lock (_publicationGate)
+        {
+            _publications.Add((state, enabled));
+        }
+    }
+}
+
+internal static class RuntimeManualSupport
+{
+    internal static QuotaRefreshFakeProvider CreateProvider(
+        AccountConfiguration configuration,
+        string? alias = null)
+    {
+        var configured = configuration.CreateQuotaAccount();
+        var account = alias is null
+            ? configured
+            : new QuotaAccount(
+                configured.AccountId,
+                configured.ProviderId,
+                alias,
+                configured.AuthorizationKind);
+        return new QuotaRefreshFakeProvider(
+            account.ProviderId,
+            ProviderAgnosticActivationData.CreateObservation(account));
+    }
+}
+
+internal static class RuntimeManualWaits
+{
+    internal static async Task<QuotaAccountState> WaitForObservationAsync(AccountRuntime runtime)
     {
         for (var attempt = 0; attempt < 500; attempt++)
         {
-            var state = Runtime.GetCurrentState();
+            var state = runtime.GetCurrentState();
             if (state?.Observation is not null)
             {
                 return state;
@@ -162,30 +523,76 @@ internal sealed class RuntimeManualFixture : IDisposable
         throw new TimeoutException("The manual read did not publish an observation.");
     }
 
-    internal async Task AssertNoCallsAsync()
+    internal static async Task<QuotaAccountState> WaitForStatusAsync(
+        AccountRuntime runtime,
+        QuotaRefreshStatus status)
     {
-        await Task.Delay(100).ConfigureAwait(false);
-        Assert.Equal(0, Provider.Calls);
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            var state = runtime.GetCurrentState();
+            if (state?.Status == status)
+            {
+                return state;
+            }
+
+            await Task.Delay(10).ConfigureAwait(false);
+        }
+
+        throw new TimeoutException($"The quota state did not become {status}.");
     }
 
-    internal async Task AssertNoAdditionalCallsAsync()
+    internal static async Task WaitForTimerAsync(GatedTimeProvider time, TimeSpan dueIn)
     {
-        var before = Provider.Calls;
-        await Task.Delay(100).ConfigureAwait(false);
-        Assert.Equal(before, Provider.Calls);
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            if (time.HasPendingTimer(dueIn))
+            {
+                return;
+            }
+
+            await Task.Delay(1).ConfigureAwait(false);
+        }
+
+        throw new TimeoutException("The expected account timer was not scheduled.");
     }
 
-    public void Dispose() => _set.Dispose();
+    internal static async Task WaitForDisabledAsync(AccountRuntime runtime)
+    {
+        for (var attempt = 0; attempt < 500; attempt++)
+        {
+            if (!runtime.IsEnabled)
+            {
+                return;
+            }
+
+            await Task.Delay(1).ConfigureAwait(false);
+        }
+
+        throw new TimeoutException("The account did not enter its disabled transition.");
+    }
+
+    internal static async Task AssertNoCallsAsync(QuotaRefreshFakeProvider provider)
+    {
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.Equal(0, provider.Calls);
+    }
+
+    internal static async Task AssertNoAdditionalCallsAsync(QuotaRefreshFakeProvider provider)
+    {
+        var before = provider.Calls;
+        await Task.Delay(100).ConfigureAwait(false);
+        Assert.Equal(before, provider.Calls);
+    }
 }
 
 internal sealed class ManualComposition : IQuotaProviderComposition, IProviderRefreshPolicy
 {
-    private readonly QuotaRefreshFakeProvider _provider;
+    private readonly Func<IQuotaProvider> _providerFactory;
 
-    internal ManualComposition(QuotaRefreshFakeProvider provider)
+    internal ManualComposition(string providerId, Func<IQuotaProvider> providerFactory)
     {
-        _provider = provider;
-        ProviderId = provider.ProviderId;
+        ProviderId = new ProviderId(providerId);
+        _providerFactory = providerFactory;
     }
 
     public ProviderId ProviderId { get; }
@@ -212,6 +619,96 @@ internal sealed class ManualComposition : IQuotaProviderComposition, IProviderRe
     {
         _ = configuration;
         _ = bindingVerifier;
-        return _provider;
+        return _providerFactory();
     }
+}
+
+internal sealed class GatedTimeProvider : TimeProvider
+{
+    private readonly ManualTimeProvider _inner;
+    private readonly object _gate = new();
+    private TaskCompletionSource? _entered;
+    private bool _blockNext;
+    private bool _released;
+
+    internal GatedTimeProvider(ManualTimeProvider inner)
+    {
+        _inner = inner;
+    }
+
+    internal bool HasPendingTimer(TimeSpan dueIn) => _inner.HasPendingTimer(dueIn);
+
+    internal void Advance(TimeSpan duration) => _inner.Advance(duration);
+
+    internal void BlockNextGetUtcNow()
+    {
+        lock (_gate)
+        {
+            _entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _released = false;
+            _blockNext = true;
+        }
+    }
+
+    internal Task WaitForBlockedGetUtcNowAsync()
+    {
+        TaskCompletionSource entered;
+        lock (_gate)
+        {
+            entered = _entered ??
+                throw new InvalidOperationException("No GetUtcNow block is armed.");
+        }
+
+        return entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    internal void ReleaseBlockedGetUtcNow()
+    {
+        lock (_gate)
+        {
+            _released = true;
+            Monitor.PulseAll(_gate);
+        }
+    }
+
+    public override long TimestampFrequency => _inner.TimestampFrequency;
+
+    public override DateTimeOffset GetUtcNow()
+    {
+        TaskCompletionSource? entered = null;
+        var block = false;
+        lock (_gate)
+        {
+            if (_blockNext)
+            {
+                _blockNext = false;
+                block = true;
+                entered = _entered;
+                _entered = null;
+            }
+        }
+
+        if (block)
+        {
+            entered?.TrySetResult();
+            lock (_gate)
+            {
+                while (!_released)
+                {
+                    _ = Monitor.Wait(_gate);
+                }
+            }
+        }
+
+        return _inner.GetUtcNow();
+    }
+
+    public override long GetTimestamp() => _inner.GetTimestamp();
+
+    public override ITimer CreateTimer(
+        TimerCallback callback,
+        object? state,
+        TimeSpan dueTime,
+        TimeSpan period) =>
+        _inner.CreateTimer(callback, state, dueTime, period);
 }

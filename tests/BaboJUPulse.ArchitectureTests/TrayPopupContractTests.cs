@@ -893,8 +893,11 @@ public sealed class TrayPopupContractTests
         Assert.DoesNotContain("QuotaManualRefreshConfirmation", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("ManualRefreshAdmission", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("asyncvoidOnRefreshQuotaRequested", compact, StringComparison.Ordinal);
-        Assert.Contains("e.Admitted=_actions.Refresh(account.AccountId);", compact, StringComparison.Ordinal);
-        Assert.Contains("TryRequestRowRefresh(accountId)", compact, StringComparison.Ordinal);
+        Assert.Contains(
+            "e.Admitted=_actions.Refresh(account.AccountId,outvarexplicitAdmission);e.ExplicitAdmission=explicitAdmission;",
+            compact,
+            StringComparison.Ordinal);
+        Assert.Contains("TryRequestRowRefresh(accountId,outexplicitAdmission)", compact, StringComparison.Ordinal);
 
         foreach (var handler in new[]
                  {

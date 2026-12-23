@@ -31,6 +31,7 @@ public sealed class EnrollmentVisualContractTests
 
     private static readonly string[] RowRefreshCallerPaths =
     [
+        "src/BaboJUPulse.Core/Accounts/AccountRuntime.cs",
         "src/BaboJUPulse/Accounts/AccountRefreshControl.cs",
         "src/BaboJUPulse/Tray/AccountUiController.cs",
     ];
@@ -945,11 +946,14 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("CreateManualRefreshConfirmation", accountUi, StringComparison.Ordinal);
         Assert.DoesNotContain("TryRequestManualRefresh", accountUi, StringComparison.Ordinal);
         Assert.DoesNotContain("Refresh is not available yet.", accountUi, StringComparison.Ordinal);
-        Assert.Contains("TryRequestRowRefresh(accountId)", MethodBody(accountUi, "bool Refresh"), StringComparison.Ordinal);
+        Assert.Contains(
+            "TryRequestRowRefresh(accountId, out explicitAdmission)",
+            MethodBody(accountUi, "bool Refresh"),
+            StringComparison.Ordinal);
         Assert.DoesNotContain("ShowDialog()", MethodBody(accountUi, "bool Refresh"), StringComparison.Ordinal);
 
         var refreshControl = TrackedFiles.ReadText("src/BaboJUPulse/Accounts/AccountRefreshControl.cs");
-        Assert.Equal(1, CountOccurrences(refreshControl, "TryRequestRowRefresh("));
+        Assert.Equal(1, CountOccurrences(refreshControl, ".TryRequestRowRefresh("));
         var callers = TrackedFiles.All()
             .Where(path =>
                 path.StartsWith("src/", StringComparison.Ordinal) &&

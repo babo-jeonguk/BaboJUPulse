@@ -73,64 +73,104 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         }
     }
 
-    /// <summary>
-    /// Reads the current state, enablement, and lifecycle version as one coherent immutable
-    /// snapshot. A caller must not pair a state from one read with an enablement flag from a
-    /// separate read while a provider publication or local invalidation may be running.
-    /// The coordinator state is read outside <see cref="_stateGate"/> so a coordinator
-    /// publication cannot hold its own gate while waiting for this gate; the captured
-    /// lifecycle value is verified after the read and retried if a transition raced it.
-    /// </summary>
-    public QuotaAccountState? GetCurrentState()
+    internal bool TryReadCurrentState(out QuotaAccountState? state)
     {
         for (var attempt = 0; attempt < 8; attempt++)
         {
             long lifecycle;
             QuotaRefreshCoordinator? coordinator;
             QuotaAccountState? localState;
+            QuotaAccount? account;
+            bool notificationEligible;
+            bool explicitManual;
             lock (_stateGate)
             {
                 lifecycle = _lifecycle;
                 coordinator = _coordinator;
                 localState = _localState;
+                account = _account;
+                notificationEligible = IsNotificationEligibleLocked();
+                explicitManual = IsExplicitManualLocked();
             }
 
             var enabled = IsLifecycleEnabled(lifecycle);
             var version = LifecycleVersionOf(lifecycle);
-            var state = !enabled && localState is not null
-                ? localState
-                : coordinator?.GetState() ?? localState;
-            var annotated = _publicationGate.Annotate(state);
+            var candidate = ReadStateCandidate(
+                enabled,
+                coordinator,
+                localState,
+                account,
+                notificationEligible,
+                explicitManual);
+            if (candidate is null)
+            {
+                state = null;
+                return false;
+            }
 
+            var annotated = _publicationGate.Annotate(candidate);
             lock (_stateGate)
             {
                 if (lifecycle == _lifecycle &&
                     ReferenceEquals(coordinator, _coordinator) &&
                     ReferenceEquals(localState, _localState))
                 {
-                    return annotated is null
+                    state = annotated is null
                         ? null
                         : annotated with
                         {
                             IsEnabled = enabled,
                             LifecycleVersion = version,
                         };
+                    return annotated is not null;
                 }
             }
         }
 
-        lock (_stateGate)
+        state = null;
+        return false;
+    }
+
+    /// <summary>
+    /// Reads the current state, enablement, and lifecycle version as one coherent immutable
+    /// snapshot. A caller must not pair a state from one read with an enablement flag from a
+    /// separate read while a provider publication or local invalidation may be running.
+    /// </summary>
+    public QuotaAccountState? GetCurrentState() =>
+        TryReadCurrentState(out var state) ? state : null;
+
+    private static QuotaAccountState? ReadStateCandidate(
+        bool enabled,
+        QuotaRefreshCoordinator? coordinator,
+        QuotaAccountState? localState,
+        QuotaAccount? account,
+        bool notificationEligible,
+        bool explicitManual)
+    {
+        if (!enabled)
         {
-            var lifecycle = _lifecycle;
-            var annotated = _publicationGate.Annotate(_localState);
-            return annotated is null
-                ? null
-                : annotated with
-                {
-                    IsEnabled = IsLifecycleEnabled(lifecycle),
-                    LifecycleVersion = LifecycleVersionOf(lifecycle),
-                };
+            if (localState is not null)
+            {
+                return localState;
+            }
+
+            if (account is null)
+            {
+                return null;
+            }
+
+            return CreateLocalState(
+                account,
+                QuotaRefreshStatus.Waiting,
+                suspended: true,
+                notificationEligible,
+                explicitManual) with
+            {
+                Observation = coordinator?.ReadRetainedObservation(),
+            };
         }
+
+        return coordinator?.GetState() ?? localState;
     }
 
     public bool TryRequestRefresh(QuotaRefreshTrigger trigger) =>
@@ -139,19 +179,78 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         !_providerFactory.IsExplicitManual(_configuration) &&
         _coordinator?.RequestRefresh(trigger) == true;
 
-    /// <summary>
-    /// The active coordinator when this Account is enabled. The host uses its explicit
-    /// manual boundary for one direct request; this runtime holds no consent state.
-    /// </summary>
-    public QuotaRefreshCoordinator? ActiveCoordinator
+    public bool TryRequestRowRefresh(out QuotaAccountState? explicitAdmission)
     {
-        get
+        explicitAdmission = null;
+        long lifecycle;
+        QuotaRefreshCoordinator? coordinator;
+        QuotaAccountState? localState;
+        lock (_stateGate)
         {
-            lock (_stateGate)
+            if (_disposed || !_enabled || _configuration is null || _coordinator is null)
             {
-                return _enabled ? _coordinator : null;
+                return false;
+            }
+
+            lifecycle = _lifecycle;
+            coordinator = _coordinator;
+            localState = _localState;
+        }
+
+        if (!IsLifecycleEnabled(lifecycle))
+        {
+            return false;
+        }
+
+        if (!coordinator.IsExplicitManual)
+        {
+            return coordinator.RequestRefresh(QuotaRefreshTrigger.Manual);
+        }
+
+        if (!coordinator.TryRequestExplicitManual(
+                () => Volatile.Read(ref _lifecycle) == lifecycle,
+                out var frame))
+        {
+            return false;
+        }
+
+        explicitAdmission = StampAdmission(coordinator, lifecycle, localState, frame);
+        return true;
+    }
+
+    private QuotaAccountState? StampAdmission(
+        QuotaRefreshCoordinator coordinator,
+        long lifecycle,
+        QuotaAccountState? localState,
+        QuotaAccountState? frame)
+    {
+        if (frame is null)
+        {
+            return null;
+        }
+
+        var annotated = _publicationGate.Annotate(frame);
+        if (annotated is null)
+        {
+            return null;
+        }
+
+        lock (_stateGate)
+        {
+            if (lifecycle == _lifecycle &&
+                ReferenceEquals(coordinator, _coordinator) &&
+                ReferenceEquals(localState, _localState) &&
+                IsLifecycleEnabled(lifecycle))
+            {
+                return annotated with
+                {
+                    IsEnabled = true,
+                    LifecycleVersion = LifecycleVersionOf(lifecycle),
+                };
             }
         }
+
+        return null;
     }
 
     public void SetLocalAccount(AccountConfiguration configuration)
@@ -350,24 +449,29 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             if (!_enabled && _localState is { } local)
             {
                 _localState = local with { Account = account };
-                localSnapshot = _publicationGate.Annotate(_localState);
+                localSnapshot = _localState;
             }
             else if (_coordinator is null && _localState is { } state)
             {
                 _localState = state with { Account = account };
-                localSnapshot = _publicationGate.Annotate(_localState);
+                localSnapshot = _localState;
             }
         }
 
         if (localSnapshot is not null)
         {
-            _publish(
-                localSnapshot with
-                {
-                    IsEnabled = localEnabled,
-                    LifecycleVersion = localVersion,
-                },
-                localEnabled);
+            var annotated = _publicationGate.Annotate(localSnapshot);
+            if (annotated is not null)
+            {
+                _publish(
+                    annotated with
+                    {
+                        IsEnabled = localEnabled,
+                        LifecycleVersion = localVersion,
+                    },
+                    localEnabled);
+            }
+
             return;
         }
 
@@ -405,6 +509,8 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     {
         QuotaRefreshCoordinator? coordinator;
         Task<QuotaRefreshShutdownResult>? existing;
+        QuotaAccountState? localState = null;
+        long version = 0;
         lock (_stateGate)
         {
             existing = _stopTask;
@@ -415,13 +521,30 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                     return false;
                 }
 
-                _publicationGate.Invalidate();
                 coordinator = _coordinator;
                 SetLifecycleLocked(enabled: false);
+                version = LifecycleVersionOf(_lifecycle);
+                localState = CreateLocalStateLocked(QuotaRefreshStatus.Waiting, suspended: true);
             }
             else
             {
                 coordinator = null;
+            }
+        }
+
+        _publicationGate.Invalidate();
+        if (localState is not null)
+        {
+            var annotated = _publicationGate.Annotate(localState);
+            if (annotated is not null)
+            {
+                _publish(
+                    annotated with
+                    {
+                        IsEnabled = false,
+                        LifecycleVersion = version,
+                    },
+                    false);
             }
         }
 
@@ -456,7 +579,6 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 return false;
             }
 
-            _publicationGate.Invalidate();
             coordinator = _coordinator;
             _coordinator = null;
             SetLifecycleLocked(enabled: false);
@@ -465,6 +587,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             _localState = null;
         }
 
+        _publicationGate.Invalidate();
         var timedOut = false;
         if (coordinator is not null)
         {
@@ -582,16 +705,21 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         state =>
         {
             var lifecycle = Volatile.Read(ref _lifecycle);
+            if (!IsLifecycleEnabled(lifecycle))
+            {
+                return;
+            }
+
             _publicationGate.TryPublishState(
                 generation,
                 state,
                 published => _publish(
                     published with
                     {
-                        IsEnabled = IsLifecycleEnabled(lifecycle),
+                        IsEnabled = true,
                         LifecycleVersion = LifecycleVersionOf(lifecycle),
                     },
-                    IsLifecycleEnabled(lifecycle)));
+                    true));
         };
 
     private Func<CancellationToken, Task<IDisposable>>? AcquireOperationLease =>
@@ -609,30 +737,13 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         bool suspended,
         bool enabled)
     {
-        QuotaAccountState? localState = null;
+        QuotaAccountState? localState;
         long version;
         lock (_stateGate)
         {
             SetLifecycleLocked(enabled);
             version = LifecycleVersionOf(_lifecycle);
-            if (_account is { } account)
-            {
-                var observation = _coordinator?.GetState().Observation ?? _localState?.Observation;
-                _localState = CreateLocalState(
-                    account,
-                    status,
-                    suspended,
-                    IsNotificationEligibleLocked(),
-                    IsExplicitManualLocked()) with
-                {
-                    Observation = observation,
-                };
-                localState = _publicationGate.Annotate(_localState);
-            }
-            else
-            {
-                _localState = null;
-            }
+            localState = CreateLocalStateLocked(status, suspended);
         }
 
         if (localState is null)
@@ -641,13 +752,40 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
             return;
         }
 
+        var annotated = _publicationGate.Annotate(localState);
+        if (annotated is null)
+        {
+            return;
+        }
+
         _publish(
-            localState with
+            annotated with
             {
                 IsEnabled = enabled,
                 LifecycleVersion = version,
             },
             enabled);
+    }
+
+    private QuotaAccountState? CreateLocalStateLocked(QuotaRefreshStatus status, bool suspended)
+    {
+        if (_account is not { } account)
+        {
+            _localState = null;
+            return null;
+        }
+
+        var observation = _coordinator?.ReadRetainedObservation() ?? _localState?.Observation;
+        _localState = CreateLocalState(
+            account,
+            status,
+            suspended,
+            IsNotificationEligibleLocked(),
+            IsExplicitManualLocked()) with
+        {
+            Observation = observation,
+        };
+        return _localState;
     }
 
     private void SetLifecycleLocked(bool enabled)

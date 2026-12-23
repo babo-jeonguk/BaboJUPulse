@@ -253,6 +253,8 @@ public sealed class AccountActionEventArgs(QuotaAccountId accountId) : EventArgs
     public QuotaAccountId AccountId { get; } = accountId;
 
     public bool Admitted { get; internal set; }
+
+    public QuotaAccountState? ExplicitAdmission { get; internal set; }
 }
 
 internal sealed class TrayPopupWindowController

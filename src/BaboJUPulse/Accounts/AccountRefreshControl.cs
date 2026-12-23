@@ -22,16 +22,10 @@ internal sealed class AccountRefreshControl
     internal bool TryRequestRefresh(QuotaAccountId accountId, QuotaRefreshTrigger trigger) =>
         _runtimes.TryGet(accountId, out var runtime) && runtime.TryRequestRefresh(trigger);
 
-    internal bool TryRequestRowRefresh(QuotaAccountId accountId)
+    internal bool TryRequestRowRefresh(QuotaAccountId accountId, out QuotaAccountState? explicitAdmission)
     {
-        if (!_runtimes.TryGet(accountId, out var runtime) ||
-            runtime.ActiveCoordinator is not { } coordinator)
-        {
-            return false;
-        }
-
-        return coordinator.IsExplicitManual
-            ? coordinator.Manual.TryRequest()
-            : coordinator.RequestRefresh(QuotaRefreshTrigger.Manual);
+        explicitAdmission = null;
+        return _runtimes.TryGet(accountId, out var runtime) &&
+            runtime.TryRequestRowRefresh(out explicitAdmission);
     }
 }

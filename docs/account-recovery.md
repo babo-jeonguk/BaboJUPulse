@@ -13,7 +13,7 @@ BaboJUPulse reports that the saved account collection needs recovery when the fi
 - two records that name the same provider-local **Capture Generation**; or
 - more than 32 configured or recoverable records.
 
-A valid Claude Code record whose declared configuration directory is missing, unreadable, or resolves to the same directory as a sibling is not **Read-Only Recovery**. It is an Account-local context failure: the collection stays readable, that Account is not activated, and the retained record can be removed or corrected. Distinct declared directories are local routing declarations, not proof of distinct subscriptions.
+A valid Claude Code record whose declared configuration directory is missing, unreadable, or resolves to the same directory as a sibling is not **Read-Only Recovery**. It is an Account-local context failure: the collection stays readable, that Account is not activated, and the retained record can be removed or corrected. Distinct declared directories are not proof of distinct subscriptions. A Claude Code record from a build before [ADR-0023](adr/0023-claude-code-direct-usage-read.md) is also an Account-local case: it stays readable, is never started, and asks to be removed and added again.
 
 In this state BaboJUPulse does not start a provider read, delete a credential or capture target, rewrite the file, or accept a new enrollment. System metrics continue to work.
 
@@ -33,7 +33,7 @@ If a record was intentionally discarded, protected entries that it named may rem
 
 ## Downgrading after multiple Accounts
 
-A build before [ADR-0012](adr/0012-staged-same-provider-accounts.md) reads a collection with repeated Codex or OpenCode Go records, or more than four configured Accounts, as **Read-Only Recovery**. A build before [ADR-0013](adr/0013-claude-code-independent-capture-contexts.md) also treats a second Claude Code record as a single-account violation. Reverting the application is therefore not a transparent downgrade, even though the version-3 envelope is unchanged.
+A build before [ADR-0012](adr/0012-staged-same-provider-accounts.md) reads a collection with repeated Codex or OpenCode Go records, or more than four configured Accounts, as **Read-Only Recovery**. A build before [ADR-0013](adr/0013-claude-code-independent-capture-contexts.md) also treats a second Claude Code record as a single-account violation. A build before [ADR-0023](adr/0023-claude-code-direct-usage-read.md) cannot read a Claude Code Account that a later build added. Reverting the application is therefore not a transparent downgrade, even though the version-3 envelope is unchanged.
 
 Before downgrading, use the current build to remove Accounts you do not need and keep a copy of the collection. If a downgraded build already reports Read-Only Recovery, follow the recovery steps above on a copy; do not assume that reinstalling the newer build restores deleted protected entries.
 

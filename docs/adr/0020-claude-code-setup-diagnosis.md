@@ -1,6 +1,6 @@
 # ADR-0020: Claude Code setup diagnosis
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0023](0023-claude-code-direct-usage-read.md)
 - **Date:** 2026-12-23
 - **Deciders:** Maintainer
 - **Amends:** [ADR-0018](0018-bundled-claude-code-helper-and-setup-receipt.md) in part: the app may read the user-level `statusLine` while setup is open.
@@ -94,4 +94,4 @@ Only the closed state leaves the inspector. File content, the found command, its
 
 - [Issue #113](https://github.com/babo-jeonguk/BaboJUPulse/issues/113)
 - [ADR-0009](0009-claude-code-passive-capture.md), [ADR-0013](0013-claude-code-independent-capture-contexts.md), and [ADR-0018](0018-bundled-claude-code-helper-and-setup-receipt.md)
-- [Claude Code status line](../claude-code-statusline.md) and [Architecture](../architecture.md)
+- [Claude Code limits](../claude-code.md), which replaced the status line guide, and [Architecture](../architecture.md)

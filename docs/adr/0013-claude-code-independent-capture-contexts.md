@@ -1,6 +1,6 @@
 # ADR-0013: Independent Claude Code passive capture contexts
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR-0023](0023-claude-code-direct-usage-read.md) for everything about capture. One Account per distinct configuration directory and the single Antigravity Account stay.
 - **Date:** 2026-12-04
 - **Deciders:** Maintainer
 - **Amends:** [ADR-0009](0009-claude-code-passive-capture.md) single-context scope and [ADR-0012](0012-staged-same-provider-accounts.md) stage policy

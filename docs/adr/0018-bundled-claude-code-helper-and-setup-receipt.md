@@ -1,6 +1,6 @@
 # ADR-0018: Bundled Claude Code helper and setup receipt
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0023](0023-claude-code-direct-usage-read.md)
 - **Date:** 2026-12-22
 - **Deciders:** Maintainer
 - **Amends:** [ADR-0009](0009-claude-code-passive-capture.md) in part: how the helper is distributed, and what setup shows. The user still installs the forwarding command.

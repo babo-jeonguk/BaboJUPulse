@@ -269,18 +269,11 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         }
     }
 
-    public void Update(QuotaAccountState state, bool isEnabled, bool isRefreshPending = false)
+    public void Update(QuotaAccountState state, bool isEnabled)
     {
         ArgumentNullException.ThrowIfNull(state);
-        var presentedState = isRefreshPending
-            ? state with
-            {
-                Status = QuotaRefreshStatus.Refreshing,
-                CanRequestManualRefresh = false,
-            }
-            : state;
         var projection = AccountQuotaRowProjector.Project(
-            presentedState,
+            state,
             isEnabled,
             _timeProvider.GetUtcNow());
         Alias = state.Account.Alias;

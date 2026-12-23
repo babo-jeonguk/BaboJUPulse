@@ -17,7 +17,7 @@ if (args.Contains("--nested-short"))
 
 const string Json =
     "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[" +
-    "{\"name\":\"Gemini\",\"buckets\":[{\"id\":\"primary\",\"name\":\"Remaining\",\"window\":\"5h\",\"," +
+    "{\"name\":\"Gemini\",\"buckets\":[{\"id\":\"primary\",\"name\":\"Remaining\",\"window\":\"5h\"," +
     "\"remaining_fraction\":0.5}]}]}}}";
 
 switch (mode)

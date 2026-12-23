@@ -81,7 +81,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         _pendingExplicitManualAttempts[key] = item.LastAttemptAt?.UtcTicks;
         if (_states.TryGetValue(key, out var state) && _enabled.TryGetValue(key, out var isEnabled))
         {
-            item.Update(state, isEnabled, isRefreshPending: true);
+            item.Update(PresentState(state, refreshPending: true), isEnabled);
         }
 
         if (!wasRunning)
@@ -198,7 +198,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
             refreshPending = false;
         }
 
-        item.Update(state, isEnabled, isRefreshPending: refreshPending);
+        item.Update(PresentState(state, refreshPending), isEnabled);
         RefreshDisambiguators();
         if (SelectedAccount is null)
         {
@@ -227,7 +227,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
                 refreshPending = false;
             }
 
-            item.Update(state, isEnabled, isRefreshPending: refreshPending);
+            item.Update(PresentState(state, refreshPending), isEnabled);
         }
 
         RefreshDisambiguators();

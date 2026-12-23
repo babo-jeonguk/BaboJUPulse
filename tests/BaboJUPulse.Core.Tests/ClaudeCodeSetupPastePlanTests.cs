@@ -209,7 +209,7 @@ public sealed class ClaudeCodeSetupPastePlanTests
             connected: true);
         Assert.Equal(ClaudeCodeSetupEdit.None, unknown.Edit);
         Assert.Equal(string.Empty, unknown.Text);
-        Assert.Equal(string.Empty, unknown.Title);
+        Assert.Equal("Paste and save", unknown.Title);
 
         var known = CreatePlan(
             ClaudeCodeSettingsState.OldCommand,
@@ -218,6 +218,19 @@ public sealed class ClaudeCodeSetupPastePlanTests
         Assert.Equal(ClaudeCodeSetupEdit.ReplaceCommandValue, known.Edit);
         Assert.True(known.ShowsCommandKey);
         Assert.True(known.CanCopy);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(ClaudeCodeSettingsState.Invalid)]
+    [InlineData(ClaudeCodeSettingsState.Unreadable)]
+    public void ConnectedNeverLeavesAnUnfinishedFileTitleBesideTheDoneStep(ClaudeCodeSettingsState? state)
+    {
+        // The first receipt ends the watch, so this title is never replaced by a later check.
+        var plan = CreatePlan(state, connected: true);
+
+        Assert.Equal("Paste and save", plan.Title);
+        Assert.False(plan.CanCopy);
     }
 
     [Fact]

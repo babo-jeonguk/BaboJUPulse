@@ -69,6 +69,13 @@ public sealed record ClaudeCodeSetupPastePlan
             return CreateForChoice(setup, choice);
         }
 
+        if (connected &&
+            (state is null or ClaudeCodeSettingsState.Invalid or ClaudeCodeSettingsState.Unreadable))
+        {
+            // The first receipt ends the watch, so no later check would replace a pending title.
+            return None("Paste and save");
+        }
+
         return CreateForState(setup, state);
     }
 

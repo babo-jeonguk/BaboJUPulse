@@ -407,7 +407,8 @@
                   <Grid MinHeight="36"
                         Background="Transparent"
                         ToolTip="{Binding TooltipText}"
-                        AutomationProperties.Name="{Binding AccessibleName}">
+                        AutomationProperties.Name="{Binding AccessibleName}"
+                        MouseEnter="OnAccountRowMouseEnter">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="102" />
                       <ColumnDefinition Width="*" />
@@ -513,6 +514,9 @@
                                 </MultiDataTrigger.Conditions>
                                 <Setter Property="Visibility" Value="Hidden" />
                               </MultiDataTrigger>
+                              <DataTrigger Binding="{Binding IsOutcomePinned}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                              </DataTrigger>
                             </Style.Triggers>
                           </Style>
                         </Grid.Style>
@@ -905,14 +909,18 @@
                               <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType={x:Type ListBoxItem}}}" Value="True">
                                 <Setter Property="Visibility" Value="Visible" />
                               </DataTrigger>
+                              <DataTrigger Binding="{Binding IsOutcomePinned}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                              </DataTrigger>
                             </Style.Triggers>
                           </Style>
                         </StackPanel.Style>
                         <Button Style="{StaticResource PulseRowActionButton}"
                                 Tag="{Binding}"
                                 IsEnabled="{Binding CanRefresh}"
+                                ToolTip="{Binding RefreshTooltip}"
+                                ToolTipService.ShowOnDisabled="True"
                                 Click="OnRefreshQuotaClick"
-                                ToolTip="Refresh quota"
                                 AutomationProperties.Name="Refresh quota">
                           <Path Data="{StaticResource Icon.Refresh}"
                                 Style="{StaticResource PulseIconPath}"

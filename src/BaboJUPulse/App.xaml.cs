@@ -128,12 +128,15 @@ public partial class App : System.Windows.Application, IDisposable
 
         _trayIcon = new TrayIconHost(OpenPopup, ExitApplication, NotifySystemThemeChanged);
         _notificationFeed = TrayNotificationFeed.Create(_trayIcon, _timeProvider);
+        var accountUiController = _accountUiController;
         _uiUpdater = new TrayUiUpdater(
             _viewModel,
             _trayIcon,
             Dispatcher,
             FreshnessTickInterval,
-            accountId => _accountUiController?.GetCurrentState(accountId),
+            accountUiController is not null
+                ? accountUiController.TryReadQuotaState
+                : TrayUiUpdater.NotReadyQuotaSource,
             _notificationFeed);
         if (_accountUiController is null)
         {
@@ -171,7 +174,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void OpenPopup()
     {
-        if (_popupOpenInProgress || _popup is not { } popup)
+        if (_isShuttingDown || _popupOpenInProgress || _popup is not { } popup)
         {
             return;
         }
@@ -182,14 +185,7 @@ public partial class App : System.Windows.Application, IDisposable
             _uiUpdater?.RefreshNow();
             _accountUiController?.RequestPopupOpenRefresh();
 
-            if (popup.IsVisible)
-            {
-                popup.Activate();
-            }
-            else
-            {
-                popup.ShowNearCursor();
-            }
+            popup.ShowNearCursor();
         }
         finally
         {
@@ -255,6 +251,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     private async Task<bool> StopSamplingAsync()
     {
+        _popup?.BeginExit();
         _uiUpdater?.Stop();
         var quotaTimedOut = _accountUiController is not null && await _accountUiController.StopAsync();
         var metricsTimedOut = _metricsHost is not null && await _metricsHost.StopAsync(ShutdownGrace);

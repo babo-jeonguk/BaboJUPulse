@@ -83,6 +83,8 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
     public bool HasFeedbackNotices => _feedbackNotices.Count > 0;
 
+    public bool IsExplicitManualReadRunning => AccountList.IsExplicitManualReadRunning;
+
     public MetricPresentationViewModel Metrics { get; } = new();
 
     public string CpuValue
@@ -354,7 +356,17 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         {
             RenderSelectedQuota();
         }
+        else if (string.Equals(
+                     e.PropertyName,
+                     nameof(AccountListViewModel.IsExplicitManualReadRunning),
+                     StringComparison.Ordinal))
+        {
+            RaisePropertyChanged(nameof(IsExplicitManualReadRunning));
+        }
     }
+
+    private void RaisePropertyChanged(string? propertyName) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
     private void RenderSelectedQuota()
     {

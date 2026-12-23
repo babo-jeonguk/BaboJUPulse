@@ -82,6 +82,38 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         return false;
     }
 
+    internal bool TryReadCurrentState(QuotaAccountId accountId, out QuotaAccountState? state)
+    {
+        AccountRuntime runtime;
+        lock (_gate)
+        {
+            if (!_runtimes.TryGetValue(accountId.Value, out var found))
+            {
+                state = null;
+                return true;
+            }
+
+            runtime = found;
+        }
+
+        if (!runtime.TryReadCurrentState(out state))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            if (!_runtimes.TryGetValue(accountId.Value, out var current) ||
+                !ReferenceEquals(current, runtime))
+            {
+                state = null;
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// Returns the lifecycle gate for one Account. A gate is created with the runtime
     /// and released only when the whole set is disposed, so an in-flight removal cannot

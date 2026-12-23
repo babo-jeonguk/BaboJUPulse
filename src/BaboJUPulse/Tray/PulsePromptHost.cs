@@ -623,6 +623,11 @@ internal sealed class PulsePromptHost
 
     private void RestoreOwnerFocus(Window owner)
     {
+        if (owner is TrayPopup)
+        {
+            return;
+        }
+
         if (IsStopping() ||
             !CanUseOwner(owner) ||
             !owner.IsVisible ||

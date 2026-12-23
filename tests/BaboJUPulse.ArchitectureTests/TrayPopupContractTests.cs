@@ -176,6 +176,68 @@ public sealed class TrayPopupContractTests
         AssertMonthlyQuotaRetainsHeightForActions(readout, "IsKeyboardFocusWithin");
     }
 
+    [Fact]
+    public void PinnedOutcomeOverridesRowHoverFocusAndOnlyAdmittedRefreshPins()
+    {
+        var document = LoadXaml();
+        var accountList = Assert.Single(document.Descendants(), element => element.Name.LocalName == "ListBox");
+        var accountTemplate = accountList.Descendants().First(element => element.Name.LocalName == "DataTemplate");
+        var row = accountTemplate.Elements().First();
+        Assert.Equal("OnAccountRowMouseEnter", row.Attribute("MouseEnter")?.Value);
+
+        var readout = FindQuotaReadout(document);
+        var readoutStyle = Assert.Single(
+            Assert.Single(readout.Elements(), element => element.Name.LocalName == "Grid.Style").Elements(),
+            element => element.Name.LocalName == "Style");
+        var readoutTriggers = Assert.Single(readoutStyle.Elements(), element => element.Name.LocalName == "Style.Triggers").Elements().ToList();
+        var readoutPin = readoutTriggers[^1];
+        Assert.Equal("DataTrigger", readoutPin.Name.LocalName);
+        Assert.Equal("{Binding IsOutcomePinned}", readoutPin.Attribute("Binding")?.Value);
+        Assert.Equal("True", readoutPin.Attribute("Value")?.Value);
+        var readoutSetter = Assert.Single(readoutPin.Elements());
+        Assert.Equal("Visibility", readoutSetter.Attribute("Property")?.Value);
+        Assert.Equal("Visible", readoutSetter.Attribute("Value")?.Value);
+
+        var refreshButton = document.Descendants().Single(element =>
+            element.Name.LocalName == "Button"
+            && element.Attribute("AutomationProperties.Name")?.Value == "Refresh quota");
+        var actionStrip = Assert.IsType<XElement>(refreshButton.Parent);
+        Assert.Equal("StackPanel", actionStrip.Name.LocalName);
+        var actionStyle = Assert.Single(
+            Assert.Single(actionStrip.Elements(), element => element.Name.LocalName == "StackPanel.Style").Elements(),
+            element => element.Name.LocalName == "Style");
+        var actionTriggers = Assert.Single(actionStyle.Elements(), element => element.Name.LocalName == "Style.Triggers").Elements().ToList();
+        var actionPin = actionTriggers[^1];
+        Assert.Equal("DataTrigger", actionPin.Name.LocalName);
+        Assert.Equal("{Binding IsOutcomePinned}", actionPin.Attribute("Binding")?.Value);
+        Assert.Equal("True", actionPin.Attribute("Value")?.Value);
+        var actionSetter = Assert.Single(actionPin.Elements());
+        Assert.Equal("Visibility", actionSetter.Attribute("Property")?.Value);
+        Assert.Equal("Collapsed", actionSetter.Attribute("Value")?.Value);
+
+        var code = Compact(TrackedFiles.ReadText(CodePath));
+        var refreshClick = MethodBody(code, "OnRefreshQuotaClick");
+        Assert.Contains("varowner=TrayPopupWindowController.FindRowOwner(sender);", refreshClick, StringComparison.Ordinal);
+        Assert.Contains("RaiseAccountAction(sender,RefreshQuotaRequested,args);", refreshClick, StringComparison.Ordinal);
+        Assert.Contains("if(args.Admitted)", refreshClick, StringComparison.Ordinal);
+        Assert.Contains("_windowController.PinRow(row,owner);", refreshClick, StringComparison.Ordinal);
+        Assert.DoesNotContain("MarkRefreshAdmitted", refreshClick, StringComparison.Ordinal);
+        Assert.Contains(
+            "_windowController.ClearEnteredRowPin(sender);",
+            MethodBody(code, "OnAccountRowMouseEnter"),
+            StringComparison.Ordinal);
+        var keyDown = MethodBody(code, "OnPreviewKeyDown");
+        Assert.Contains("if(!e.IsRepeat){_windowController.ClearFocusedRowPin();}", keyDown, StringComparison.Ordinal);
+        Assert.Contains("_windowController.Dismiss();", MethodBody(code, "HidePopup"), StringComparison.Ordinal);
+        Assert.Contains("_windowController.ClearRowPins();", MethodBody(code, "OnClosed"), StringComparison.Ordinal);
+        Assert.Contains("ClearRowPins();", MethodBody(code, "Hide"), StringComparison.Ordinal);
+        Assert.Contains("PinOutcome(row.AccountId);", MethodBody(code, "PinRow"), StringComparison.Ordinal);
+        Assert.Contains("owner?.Focus();", MethodBody(code, "PinRow"), StringComparison.Ordinal);
+        Assert.Contains("ClearOutcomePin(row.AccountId);", MethodBody(code, "ClearFocusedRowPin"), StringComparison.Ordinal);
+        Assert.Contains("ClearOutcomePin(row.AccountId);", MethodBody(code, "ClearEnteredRowPin"), StringComparison.Ordinal);
+        Assert.Contains("ClearOutcomePins();", MethodBody(code, "ClearRowPins"), StringComparison.Ordinal);
+    }
+
     private static XElement FindQuotaReadout(XDocument document)
     {
         var status = Assert.Single(document.Descendants(), element =>
@@ -469,7 +531,6 @@ public sealed class TrayPopupContractTests
                  {
                      "Settings",
                      "Close",
-                     "Refresh quota",
                      "Rename account",
                      "Disable monitoring",
                      "Enable monitoring",
@@ -480,6 +541,12 @@ public sealed class TrayPopupContractTests
         {
             Assert.Contains(expected, toolTips);
         }
+
+        var refreshButton = elements.Single(element =>
+            element.Name.LocalName == "Button"
+            && element.Attribute("AutomationProperties.Name")?.Value == "Refresh quota");
+        Assert.Equal("{Binding RefreshTooltip}", refreshButton.Attribute("ToolTip")?.Value);
+        Assert.Equal("True", refreshButton.Attribute("ToolTipService.ShowOnDisabled")?.Value);
 
         Assert.DoesNotContain("Display and account settings", toolTips);
         Assert.DoesNotContain("Notification settings", toolTips);
@@ -508,6 +575,58 @@ public sealed class TrayPopupContractTests
             element => element.Name.LocalName == "Button"
                 && element.Attribute("Style")?.Value == "{StaticResource PulseRowDangerActionButton}"
                 && element.Attribute("AutomationProperties.Name")?.Value == "Remove account");
+    }
+
+    [Fact]
+    public void PopupWindowForwardsEveryFactAndDetachesItsHandlers()
+    {
+        var source = TrackedFiles.ReadText(CodePath);
+        var compact = Compact(source);
+
+        Assert.DoesNotContain("Topmost", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Topmost", TrackedFiles.ReadText(XamlPath), StringComparison.Ordinal);
+        foreach (var forbidden in new[]
+                 {
+                     "SetWindowsHookEx",
+                     "GetForegroundWindow",
+                     "WH_MOUSE_LL",
+                     "WH_KEYBOARD_LL",
+                     "LowLevelMouse",
+                     "LowLevelKeyboard",
+                 })
+        {
+            Assert.DoesNotContain(forbidden, compact, StringComparison.Ordinal);
+        }
+
+        Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.LeaveThreadModal+="));
+        Assert.Equal(1, Occurrences(compact, "ComponentDispatcher.LeaveThreadModal-="));
+        foreach (var popupEvent in new[] { "Deactivated", "Closing", "Closed" })
+        {
+            Assert.Equal(1, Occurrences(compact, $"popup.{popupEvent}+="));
+            Assert.Equal(1, Occurrences(compact, $"popup.{popupEvent}-="));
+        }
+
+        Assert.Equal(1, Occurrences(compact, "_guardTimer.Tick+="));
+        Assert.Equal(1, Occurrences(compact, "_guardTimer.Tick-="));
+        // A dialog deactivates the popup before WPF reports the modal loop, but WPF disables the
+        // popup first, so the disabled window is what identifies an own dialog at that moment.
+        Assert.Contains(
+            "ComponentDispatcher.IsThreadModal||(handle!=IntPtr.Zero&&!NativeMethods.IsWindowEnabled(handle))",
+            compact,
+            StringComparison.Ordinal);
+        // Every way an own dialog can end asks for a new decision, also when it closed before
+        // its modal loop started.
+        Assert.Contains(
+            "if(message==NativeMethods.WindowMessageEnable){_dismissal.RequestSettle();}",
+            compact,
+            StringComparison.Ordinal);
+        Assert.Contains("_windowController.WatchOwnDialogs();", MethodBody(compact, "OnSourceInitialized"), StringComparison.Ordinal);
+        Assert.Contains("_dismissal.RequestSettle();", MethodBody(compact, "OnLeaveThreadModal"), StringComparison.Ordinal);
+        Assert.Contains("_dismissal.RequestSettle();", MethodBody(compact, "OnViewModelPropertyChanged"), StringComparison.Ordinal);
+        Assert.Contains("_pendingSettle=null;_dismissal.Settle();", MethodBody(compact, "RunSettle"), StringComparison.Ordinal);
+        Assert.Contains("_dismissal.OnDeactivated(IsPointerButtonDown());", compact, StringComparison.Ordinal);
+        Assert.Contains("NativeMethods.GetAsyncKeyState(virtualKey)", compact, StringComparison.Ordinal);
+        Assert.Contains("(NativeMethods.GetAsyncKeyState(virtualKey)&0x8000)!=0", compact, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -634,11 +753,11 @@ public sealed class TrayPopupContractTests
         Assert.Contains("ActualHeight>0", positionBody, StringComparison.Ordinal);
         Assert.Contains("Measure(newSize(maxBounds.Width,maxBounds.Height));", positionBody, StringComparison.Ordinal);
         Assert.Contains(
-            "Math.Min(maxBounds.Height,Math.Max(220,DesiredSize.Height))",
+            "TrayPopupPositioner.ClampPopupHeight(DesiredSize.Height,maxBounds.Height)",
             positionBody,
             StringComparison.Ordinal);
         Assert.Contains(
-            "Math.Min(maxBounds.Height,Math.Max(220,effectiveHeight))",
+            "TrayPopupPositioner.ClampPopupHeight(effectiveHeight,maxBounds.Height)",
             positionBody,
             StringComparison.Ordinal);
         Assert.Contains(
@@ -649,7 +768,7 @@ public sealed class TrayPopupContractTests
         Assert.Contains("Left=bounds.Left;", positionBody, StringComparison.Ordinal);
         Assert.Contains("Top=bounds.Top;", positionBody, StringComparison.Ordinal);
 
-        var showBody = MethodBody(compact, "ShowNearCursor");
+        var showBody = MethodBody(compact, "ShowAtCursor");
         var firstPosition = showBody.IndexOf("PositionNearCursor();", StringComparison.Ordinal);
         var showIndex = showBody.IndexOf("Show();", StringComparison.Ordinal);
         var updateLayout = showBody.IndexOf("UpdateLayout();", StringComparison.Ordinal);
@@ -657,17 +776,17 @@ public sealed class TrayPopupContractTests
             "PositionNearCursor();",
             firstPosition + "PositionNearCursor();".Length,
             StringComparison.Ordinal);
-        Assert.True(firstPosition >= 0, "ShowNearCursor must position before showing.");
-        Assert.True(showIndex > firstPosition, "ShowNearCursor must show after initial positioning.");
-        Assert.True(updateLayout > showIndex, "ShowNearCursor must update layout after showing.");
-        Assert.True(secondPosition > updateLayout, "ShowNearCursor must reposition after the first layout pass.");
+        Assert.True(firstPosition >= 0, "ShowAtCursor must position before showing.");
+        Assert.True(showIndex > firstPosition, "ShowAtCursor must show after initial positioning.");
+        Assert.True(updateLayout > showIndex, "ShowAtCursor must update layout after showing.");
+        Assert.True(secondPosition > updateLayout, "ShowAtCursor must reposition after the first layout pass.");
 
         var keyHandler = MethodBody(compact, "OnPreviewKeyDown");
         Assert.Contains("HidePopup();", keyHandler, StringComparison.Ordinal);
         Assert.Contains("e.Handled=true;", keyHandler, StringComparison.Ordinal);
 
         var hideBody = MethodBody(compact, "HidePopup");
-        Assert.Contains("Hide();", hideBody, StringComparison.Ordinal);
+        Assert.Contains("_windowController.Dismiss();", hideBody, StringComparison.Ordinal);
 
         foreach (var eventName in new[]
                  {
@@ -718,7 +837,7 @@ public sealed class TrayPopupContractTests
 
         var baseIndex = initialization.IndexOf("base.OnSourceInitialized(e);", StringComparison.Ordinal);
         var styleIndex = initialization.IndexOf(
-            "TrayPopupWindowStyle.ApplyToolWindow(this);",
+            "TrayPopupWindowController.ApplyToolWindow(this);",
             StringComparison.Ordinal);
         var themeIndex = initialization.IndexOf(
             "ThemeHelper?.Attach(this,isFlyout:true);",
@@ -748,7 +867,7 @@ public sealed class TrayPopupContractTests
         var body = MethodBody(compact, "OpenPopup");
 
         var guardIndex = body.IndexOf(
-            "if(_popupOpenInProgress||_popupisnot{}popup){return;}",
+            "if(_isShuttingDown||_popupOpenInProgress||_popupisnot{}popup){return;}",
             StringComparison.Ordinal);
         var setIndex = body.IndexOf("_popupOpenInProgress=true;", StringComparison.Ordinal);
         var tryIndex = body.IndexOf("try{", StringComparison.Ordinal);
@@ -756,8 +875,6 @@ public sealed class TrayPopupContractTests
         var requestIndex = body.IndexOf(
             "_accountUiController?.RequestPopupOpenRefresh();",
             StringComparison.Ordinal);
-        var visibleIndex = body.IndexOf("if(popup.IsVisible)", StringComparison.Ordinal);
-        var activateIndex = body.IndexOf("popup.Activate();", StringComparison.Ordinal);
         var showIndex = body.IndexOf("popup.ShowNearCursor();", StringComparison.Ordinal);
         var finallyIndex = body.IndexOf("finally{", StringComparison.Ordinal);
         var clearIndex = body.IndexOf("_popupOpenInProgress=false;", StringComparison.Ordinal);
@@ -767,14 +884,31 @@ public sealed class TrayPopupContractTests
         Assert.True(tryIndex > setIndex, "Popup opening work must run inside the guarded try block.");
         Assert.True(refreshIndex > tryIndex, "UI refresh must run inside the guarded try block.");
         Assert.True(requestIndex > refreshIndex, "Account refresh must follow the UI refresh.");
-        Assert.True(visibleIndex > requestIndex, "Visibility selection must follow both refresh calls.");
-        Assert.True(activateIndex > visibleIndex, "An already-visible popup must activate inside the try block.");
-        Assert.True(showIndex > activateIndex, "A hidden popup must show near the cursor inside the try block.");
+        Assert.True(showIndex > requestIndex, "The popup must open after both refresh calls.");
+        Assert.DoesNotContain("popup.Activate();", body, StringComparison.Ordinal);
         Assert.True(finallyIndex > showIndex, "The open guard must be released from finally.");
         Assert.True(clearIndex > finallyIndex, "The finally block must clear the open guard.");
         Assert.DoesNotContain("catch", body, StringComparison.Ordinal);
         Assert.Contains("privatebool_popupOpenInProgress;", compact, StringComparison.Ordinal);
         Assert.Equal(4, compact.Split("_popupOpenInProgress", StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
+    public void ShutdownEndsThePopupSessionBeforeDialogsCloseOrAnythingIsAwaited()
+    {
+        var compact = Compact(TrackedFiles.ReadText(AppCodePath));
+        var start = compact.IndexOf("Task<bool>StopSamplingAsync(){", StringComparison.Ordinal);
+        Assert.True(start >= 0, "StopSamplingAsync was not found.");
+        var body = compact[start..];
+
+        var exitIndex = body.IndexOf("_popup?.BeginExit();", StringComparison.Ordinal);
+        Assert.True(exitIndex >= 0, "Shutdown must tell the popup that exit started.");
+        Assert.True(body.IndexOf("_accountUiController.StopAsync()", StringComparison.Ordinal) > exitIndex);
+        Assert.True(body.IndexOf("await", StringComparison.Ordinal) > exitIndex);
+        Assert.Contains(
+            "internalvoidBeginExit()=>_dismissal.BeginExit();",
+            Compact(TrackedFiles.ReadText(CodePath)),
+            StringComparison.Ordinal);
     }
 
     [Fact]
@@ -788,7 +922,15 @@ public sealed class TrayPopupContractTests
             compact,
             StringComparison.Ordinal);
         Assert.DoesNotContain("SelectedAccount()", compact, StringComparison.Ordinal);
-        Assert.Contains("AntigravityManualRefreshDialog", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("AntigravityManualRefreshDialog", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("QuotaManualRefreshConfirmation", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("ManualRefreshAdmission", compact, StringComparison.Ordinal);
+        Assert.DoesNotContain("asyncvoidOnRefreshQuotaRequested", compact, StringComparison.Ordinal);
+        Assert.Contains(
+            "e.Admitted=_actions.Refresh(account.AccountId,outvarexplicitAdmission);",
+            compact,
+            StringComparison.Ordinal);
+        Assert.Contains("TryRequestRowRefresh(accountId,outexplicitAdmission)", compact, StringComparison.Ordinal);
 
         foreach (var handler in new[]
                  {
@@ -811,6 +953,9 @@ public sealed class TrayPopupContractTests
 
     private static string? Named(XElement element) =>
         element.Attribute(XName.Get("Name", XamlNamespace))?.Value;
+
+    private static int Occurrences(string text, string value) =>
+        text.Split(value, StringSplitOptions.None).Length - 1;
 
     private static string Compact(string text) =>
         string.Concat(text.Where(character => !char.IsWhiteSpace(character)));

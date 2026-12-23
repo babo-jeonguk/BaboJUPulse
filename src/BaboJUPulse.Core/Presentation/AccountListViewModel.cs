@@ -62,6 +62,15 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 
     public bool HasAccountOrderPreview => _previewOrder is not null;
 
+    public bool IsExplicitManualReadRunning =>
+        Items.Any(item =>
+            _enabled.TryGetValue(item.AccountId.Value, out var isEnabled) &&
+            isEnabled &&
+            _states.TryGetValue(item.AccountId.Value, out var state) &&
+            state.IsExplicitManual &&
+            !state.IsSuspended &&
+            state.Status == QuotaRefreshStatus.Refreshing);
+
     /// <summary>
     /// Applies a committed local-ID order. Existing item instances move without changing
     /// the selected <see cref="QuotaAccountId"/>; identifiers absent from the order
@@ -130,6 +139,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
 
     public void Update(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
     {
+        var wasRunning = IsExplicitManualReadRunning;
         var key = accountId.Value;
         var item = Items.FirstOrDefault(candidate => candidate.AccountId.Value == key);
         if (state is null)
@@ -147,6 +157,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
             }
 
             RefreshDisambiguators();
+            RaiseExplicitManualRunningIfChanged(wasRunning);
             return;
         }
 
@@ -164,19 +175,36 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         {
             SelectedAccount = item;
         }
+
+        RaiseExplicitManualRunningIfChanged(wasRunning);
     }
 
     public void Refresh()
     {
+        var wasRunning = IsExplicitManualReadRunning;
         foreach (var item in Items)
         {
-            if (_states.TryGetValue(item.AccountId.Value, out var state))
+            var key = item.AccountId.Value;
+            if (!_states.TryGetValue(key, out var state))
             {
-                item.Update(state, _enabled[item.AccountId.Value]);
+                continue;
             }
+
+            item.Update(state, _enabled[key]);
         }
 
         RefreshDisambiguators();
+        RaiseExplicitManualRunningIfChanged(wasRunning);
+    }
+
+    private void RaiseExplicitManualRunningIfChanged(bool wasRunning)
+    {
+        if (wasRunning != IsExplicitManualReadRunning)
+        {
+            PropertyChanged?.Invoke(
+                this,
+                new PropertyChangedEventArgs(nameof(IsExplicitManualReadRunning)));
+        }
     }
 
     private int FindInsertIndex(Guid accountId)
@@ -308,5 +336,29 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         }
     }
 
+    public void PinOutcome(QuotaAccountId accountId) => SetOutcomePinned(accountId, pinned: true);
+
+    public void ClearOutcomePin(QuotaAccountId accountId) => SetOutcomePinned(accountId, pinned: false);
+
+    public void ClearOutcomePins()
+    {
+        foreach (var item in Items)
+        {
+            item.IsOutcomePinned = false;
+        }
+    }
+
     public void ClearSelection() => SelectedAccount = null;
+
+    private void SetOutcomePinned(QuotaAccountId accountId, bool pinned)
+    {
+        foreach (var item in Items)
+        {
+            if (item.AccountId == accountId)
+            {
+                item.IsOutcomePinned = pinned;
+                return;
+            }
+        }
+    }
 }

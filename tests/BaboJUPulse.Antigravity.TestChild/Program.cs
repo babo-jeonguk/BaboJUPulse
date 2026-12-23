@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Text;
 
 var mode = Environment.GetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE") ?? "success";
 if (args.Contains("--nested"))
@@ -42,6 +44,14 @@ switch (mode)
         }
 
         return 0;
+    case "environment":
+        if (Environment.GetEnvironmentVariable("AGY_CLI_DISABLE_AUTO_UPDATE") != "true" ||
+            Environment.GetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_SENTINEL_Ü") != "sentinel=값")
+        {
+            return 6;
+        }
+
+        return ChildEnvironment.Read("=Q:") == "Q:\\bju-synthetic" ? 0 : 7;
     case "nested":
         var processPath = Environment.ProcessPath;
         if (processPath is null)
@@ -72,4 +82,60 @@ switch (mode)
         return 0;
     default:
         return 4;
+}
+
+internal static class ChildEnvironment
+{
+    [DllImport("kernel32.dll", EntryPoint = "GetEnvironmentStringsW", SetLastError = true)]
+    private static extern IntPtr GetEnvironmentStrings();
+
+    [DllImport("kernel32.dll", EntryPoint = "FreeEnvironmentStringsW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool FreeEnvironmentStrings(IntPtr block);
+
+    internal static string? Read(string name)
+    {
+        var block = GetEnvironmentStrings();
+        if (block == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        try
+        {
+            var offset = 0;
+            while (true)
+            {
+                var entry = new StringBuilder();
+                while (true)
+                {
+                    var value = (char)Marshal.ReadInt16(block, offset);
+                    offset += 2;
+                    if (value == '\0')
+                    {
+                        break;
+                    }
+
+                    entry.Append(value);
+                }
+
+                if (entry.Length == 0)
+                {
+                    return null;
+                }
+
+                var text = entry.ToString();
+                var separatorAfterFirst = text.Length > 1 ? text.IndexOf('=', 1) : -1;
+                if (separatorAfterFirst > 0 &&
+                    string.Equals(text[..separatorAfterFirst], name, StringComparison.OrdinalIgnoreCase))
+                {
+                    return text[(separatorAfterFirst + 1)..];
+                }
+            }
+        }
+        finally
+        {
+            _ = FreeEnvironmentStrings(block);
+        }
+    }
 }

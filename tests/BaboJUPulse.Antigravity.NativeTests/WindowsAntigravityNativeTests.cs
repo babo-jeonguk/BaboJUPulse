@@ -247,6 +247,7 @@ public sealed class WindowsAntigravityNativeTests
         string mode,
         CancellationToken cancellationToken)
     {
+        var previousMode = Environment.GetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE");
         Environment.SetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE", mode);
         try
         {
@@ -254,7 +255,7 @@ public sealed class WindowsAntigravityNativeTests
         }
         finally
         {
-            Environment.SetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE", null);
+            Environment.SetEnvironmentVariable("BJU_ANTIGRAVITY_FAKE_MODE", previousMode);
         }
     }
 

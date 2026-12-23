@@ -49,10 +49,12 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
         _release = new TaskCompletionSource<QuotaReadResult>(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    internal void ReleaseSuccess()
+    internal void ReleaseSuccess() => ReleaseSuccess(_observation);
+
+    internal void ReleaseSuccess(QuotaObservation observation)
     {
         _blocked = false;
-        _release?.TrySetResult(QuotaReadResult.Success(_observation));
+        _release?.TrySetResult(QuotaReadResult.Success(observation));
     }
 
     internal async Task WaitForCallsAsync(int count)
@@ -69,7 +71,15 @@ internal sealed class QuotaRefreshFakeProvider : IQuotaProvider
             _callWaiters.Add((count, completion));
         }
 
-        await completion.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        try
+        {
+            await completion.Task.WaitAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            throw new TimeoutException($"The provider did not reach {count} calls within 30 seconds.");
+        }
+
         Assert.True(Calls >= count);
     }
 

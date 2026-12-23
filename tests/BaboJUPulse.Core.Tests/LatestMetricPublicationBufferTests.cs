@@ -98,31 +98,36 @@ public sealed class LatestMetricPublicationBufferTests
     }
 
     [Fact]
-    public void QuotaPublicationsCoalescePerAccountAndCarryExplicitRemoval()
+    public void MultipleQuotaInvalidationsDrainOncePerIdAndResolveCurrentMembership()
     {
         var buffer = new LatestMetricPublicationBuffer();
-        var first = QuotaState();
-        var second = QuotaState();
+        var first = QuotaAccountId.New();
+        var second = QuotaAccountId.New();
 
-        Assert.True(buffer.PublishQuota(first.Account.AccountId, first, isEnabled: true));
-        Assert.False(buffer.PublishQuota(first.Account.AccountId, first, isEnabled: true));
-        Assert.False(buffer.PublishQuota(second.Account.AccountId, second, isEnabled: true));
+        Assert.True(buffer.InvalidateQuota(first));
+        Assert.False(buffer.InvalidateQuota(first));
+        Assert.False(buffer.InvalidateQuota(second));
+        Assert.Equal(2, buffer.DirtyQuotaAccounts.Count);
+        Assert.Contains(first, buffer.DirtyQuotaAccounts);
+        Assert.Contains(second, buffer.DirtyQuotaAccounts);
         var batch = buffer.Drain();
         Assert.True(batch.HasQuotaUpdate);
-        Assert.Equal(2, batch.QuotaPublications.Count);
-        Assert.Contains(
-            batch.QuotaPublications,
-            publication => publication.AccountId == first.Account.AccountId &&
-                ReferenceEquals(publication.State, first) &&
-                publication.Enabled);
+        Assert.Equal(2, batch.DirtyQuotaAccounts.Count);
+        Assert.Contains(first, batch.DirtyQuotaAccounts);
+        Assert.Contains(second, batch.DirtyQuotaAccounts);
+        Assert.Empty(buffer.DirtyQuotaAccounts);
 
-        Assert.True(buffer.PublishQuota(first.Account.AccountId, null, isEnabled: false));
-        var cleared = buffer.Drain();
-        Assert.True(cleared.HasQuotaUpdate);
-        Assert.Single(cleared.QuotaPublications);
-        Assert.Equal(first.Account.AccountId, cleared.QuotaPublications[0].AccountId);
-        Assert.Null(cleared.QuotaPublications[0].State);
-        Assert.False(cleared.QuotaPublications[0].Enabled);
+        Assert.True(buffer.InvalidateQuota(first));
+        Assert.False(buffer.InvalidateQuota(first));
+        var next = buffer.Drain();
+        Assert.Equal(first, Assert.Single(next.DirtyQuotaAccounts));
+        Assert.True(next.HasQuotaUpdate);
+
+        Assert.True(buffer.InvalidateQuota(second));
+        buffer.Stop();
+        Assert.False(buffer.InvalidateQuota(first));
+        Assert.Empty(buffer.DirtyQuotaAccounts);
+        Assert.Empty(buffer.Drain().DirtyQuotaAccounts);
     }
 
     [Fact]
@@ -150,17 +155,6 @@ public sealed class LatestMetricPublicationBufferTests
             Start));
 
     private static GpuMetricsReading Gpu(double percent) => GpuTestSupport.GpuAvailable(percent);
-
-    private static QuotaAccountState QuotaState() =>
-        new()
-        {
-            Account = new QuotaAccount(
-                QuotaAccountId.New(),
-                new ProviderId("fake"),
-                "Fake",
-                QuotaAuthorizationKind.DelegatedProviderLogin),
-            Status = QuotaRefreshStatus.Ready,
-        };
 
     private static double? Percent(LatestMetricPublications publications) =>
         publications.Cpu?.Current?.Percent;

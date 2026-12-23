@@ -29,6 +29,13 @@ public sealed class EnrollmentVisualContractTests
         "SetupUseStep",
     ];
 
+    private static readonly string[] RowRefreshCallerPaths =
+    [
+        "src/BaboJUPulse.Core/Accounts/AccountRuntime.cs",
+        "src/BaboJUPulse/Accounts/AccountRefreshControl.cs",
+        "src/BaboJUPulse/Tray/AccountUiController.cs",
+    ];
+
     [Fact]
     public void AddAccountUsesOneCompactWindowAndRetiredChooserPathsAreGone()
     {
@@ -931,14 +938,30 @@ public sealed class EnrollmentVisualContractTests
     }
 
     [Fact]
-    public void AntigravityRefreshApprovalAndStandaloneRowsRemainPerAttempt()
+    public void AntigravityRefreshUsesOneClickAndOnlyTheRowRefreshHandlerRequestsIt()
     {
         var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
-        Assert.Contains("new AntigravityManualRefreshDialog", accountUi, StringComparison.Ordinal);
-        Assert.Contains("CreateManualRefreshConfirmation(accountId)", accountUi, StringComparison.Ordinal);
-        Assert.Contains("TryRequestManualRefresh(accountId, confirmation)", accountUi, StringComparison.Ordinal);
-        Assert.Contains("Refresh is not available yet.", accountUi, StringComparison.Ordinal);
-        Assert.Contains("ShowDialog()", accountUi, StringComparison.Ordinal);
+        Assert.DoesNotContain("AntigravityManualRefreshDialog", accountUi, StringComparison.Ordinal);
+        Assert.DoesNotContain("QuotaManualRefreshConfirmation", accountUi, StringComparison.Ordinal);
+        Assert.DoesNotContain("CreateManualRefreshConfirmation", accountUi, StringComparison.Ordinal);
+        Assert.DoesNotContain("TryRequestManualRefresh", accountUi, StringComparison.Ordinal);
+        Assert.DoesNotContain("Refresh is not available yet.", accountUi, StringComparison.Ordinal);
+        Assert.Contains(
+            "TryRequestRowRefresh(accountId, out explicitAdmission)",
+            MethodBody(accountUi, "bool Refresh"),
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowDialog()", MethodBody(accountUi, "bool Refresh"), StringComparison.Ordinal);
+
+        var refreshControl = TrackedFiles.ReadText("src/BaboJUPulse/Accounts/AccountRefreshControl.cs");
+        Assert.Equal(1, CountOccurrences(refreshControl, ".TryRequestRowRefresh("));
+        var callers = TrackedFiles.All()
+            .Where(path =>
+                path.StartsWith("src/", StringComparison.Ordinal) &&
+                path.EndsWith(".cs", StringComparison.Ordinal) &&
+                TrackedFiles.ReadText(path).Contains("TryRequestRowRefresh", StringComparison.Ordinal))
+            .OrderBy(path => path, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(RowRefreshCallerPaths, callers);
 
         var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlowHost.cs");
         Assert.Contains("if (!_activeInvocation)", host, StringComparison.Ordinal);

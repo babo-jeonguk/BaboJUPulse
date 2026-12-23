@@ -15,9 +15,12 @@ internal sealed record AccountQuotaRowProjection(
     string StatusText,
     PresentationTone StatusTone,
     bool HasUnverifiedContext,
+    bool IsExplicitManual,
+    bool IsRefreshing,
     bool IsEnabled,
     bool IsDisabled,
     bool CanRefresh,
+    string RefreshTooltip,
     bool CanRebind,
     bool CanReplaceKey,
     bool ShowTwinMeters,
@@ -49,7 +52,11 @@ internal static class AccountQuotaRowProjector
         ArgumentNullException.ThrowIfNull(state);
 
         var authorizationKind = state.Account.AuthorizationKind;
-        var isManual = state.RequiresManualRefreshConfirmation;
+        var isManual = state.IsExplicitManual;
+        var canRefresh = isEnabled && state.CanRequestManualRefresh;
+        var refreshTooltip = canRefresh || !isEnabled || state.IsSuspended
+            ? "Refresh quota"
+            : "Try again later";
         var observation = state.Observation;
         var allowMeters = QuotaPresentationPolicy.CanShowCurrentMeters(state, isEnabled);
         var windows = observation?.Windows ?? [];
@@ -63,9 +70,12 @@ internal static class AccountQuotaRowProjector
             QuotaPresentationPolicy.FormatCompactAccountStatus(state, isEnabled),
             QuotaPresentationPolicy.GetAccountStatusTone(state, isEnabled),
             QuotaPresentationPolicy.HasUnverifiedContext(state),
+            IsExplicitManual: isManual,
+            IsRefreshing: state.Status == QuotaRefreshStatus.Refreshing,
             IsEnabled: isEnabled,
             IsDisabled: !isEnabled,
-            CanRefresh: isEnabled && state.CanRequestManualRefresh,
+            CanRefresh: canRefresh,
+            RefreshTooltip: refreshTooltip,
             CanRebind: authorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin && !isManual,
             CanReplaceKey: authorizationKind == QuotaAuthorizationKind.UserSuppliedKey,
             meters.ShowTwinMeters,

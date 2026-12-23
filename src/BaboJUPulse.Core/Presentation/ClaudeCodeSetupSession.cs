@@ -299,7 +299,11 @@ public sealed class ClaudeCodeSetupSession
         long start,
         ClaudeCodeSettingsState state)
     {
-        if (_pendingFailure is { } pending && tick == pending.Tick + 1)
+        // A click read between two watch failures may not be delivered yet, so the reads must be
+        // consecutive as well as the ticks.
+        if (_pendingFailure is { } pending &&
+            tick == pending.Tick + 1 &&
+            start == pending.Start + 1)
         {
             CommitSettingsLocked(start, state);
             _pendingFailure = null;

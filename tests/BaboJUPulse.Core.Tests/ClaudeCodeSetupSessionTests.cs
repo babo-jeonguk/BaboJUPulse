@@ -493,6 +493,31 @@ public sealed class ClaudeCodeSetupSessionTests
         Assert.Equal(ClaudeCodeSettingsState.Unreadable, session.Guide.SettingsState);
     }
 
+    [Theory]
+    [InlineData(ClaudeCodeSetupButton.Copy)]
+    [InlineData(ClaudeCodeSetupButton.OpenFile)]
+    public void AnUndeliveredValidClickReadBetweenTwoWatchFailuresBreaksTheStreak(ClaudeCodeSetupButton button)
+    {
+        var session = CreateSession();
+        session.ObserveWatchSettings(1, session.ReadSettings(() => ClaudeCodeSettingsState.EmptyObject));
+        session.ObserveWatchSettings(2, session.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
+        var click = session.BeginClick(button);
+        Assert.NotNull(click);
+        var clickRead = session.InspectForClick(click, () => ClaudeCodeSettingsState.EmptyObject);
+        session.ObserveWatchSettings(3, session.ReadSettings(() => ClaudeCodeSettingsState.Unreadable));
+
+        Assert.Equal(ClaudeCodeSettingsState.EmptyObject, session.Guide.SettingsState);
+        Assert.Equal(
+            button == ClaudeCodeSetupButton.Copy
+                ? ClaudeCodeSetupEffect.CopyShownText
+                : ClaudeCodeSetupEffect.OpenDeclaredFile,
+            session.FinishClick(clickRead));
+        Assert.Equal(ClaudeCodeSettingsState.EmptyObject, session.Guide.SettingsState);
+
+        session.ObserveWatchSettings(4, session.ReadSettings(() => ClaudeCodeSettingsState.Invalid));
+        Assert.Equal(ClaudeCodeSettingsState.Invalid, session.Guide.SettingsState);
+    }
+
     [Fact]
     public void EarlierClickUnderNewerPendingRetainsLaterCandidateAndCannotRevertConfirmedNewerState()
     {

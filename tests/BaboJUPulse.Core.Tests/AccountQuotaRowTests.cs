@@ -186,129 +186,64 @@ public sealed class AccountQuotaRowTests
         Assert.True(item.CanReplaceKey);
     }
 
-    [Fact]
-    public void NeverReceivedClaudeCaptureIsNotConnectedAndOffersFinishSetup()
-    {
-        var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
-
-        item.Update(
-            CreateState(
-                authorizationKind: QuotaAuthorizationKind.LocalCapture,
-                providerId: "claude-code",
-                status: QuotaRefreshStatus.WaitingForData,
-                hasObservation: false,
-                failureKind: QuotaFailureKind.NotAvailable),
-            isEnabled: true);
-
-        Assert.Equal("Not connected", item.StatusText);
-        Assert.True(item.CanFinishSetup);
-
-        item.Update(
-            CreateState(
-                authorizationKind: QuotaAuthorizationKind.LocalCapture,
-                providerId: "claude-code",
-                status: QuotaRefreshStatus.Refreshing,
-                hasObservation: false,
-                failureKind: QuotaFailureKind.NotAvailable),
-            isEnabled: true);
-
-        Assert.Equal("Not connected", item.StatusText);
-        Assert.True(item.CanFinishSetup);
-    }
-
     [Theory]
-    [InlineData(QuotaRefreshStatus.WaitingForData)]
-    [InlineData(QuotaRefreshStatus.Refreshing)]
-    public void NeverReceivedClaudeCaptureLooksLikeAnyOtherAccountWhenDisabled(QuotaRefreshStatus status)
+    [InlineData(QuotaRefreshStatus.AuthRequired, QuotaFailureKind.AuthRequired, "Sign-in required", "Sign in to Claude Code with this folder. Then disable and enable monitoring.")]
+    [InlineData(QuotaRefreshStatus.Unsupported, QuotaFailureKind.Unsupported, "Claude Code not found", "Install claude.exe for Windows. Then disable and enable monitoring.")]
+    [InlineData(QuotaRefreshStatus.NoSubscriptionQuota, QuotaFailureKind.NoSubscriptionQuota, "No subscription quota", "Claude Code reports no plan limits.")]
+    [InlineData(QuotaRefreshStatus.TransientFailure, QuotaFailureKind.Transient, "Retrying", "Couldn't read limits from Claude Code.")]
+    [InlineData(QuotaRefreshStatus.Malformed, QuotaFailureKind.Malformed, "Malformed", "Couldn't read limits from Claude Code.")]
+    [InlineData(QuotaRefreshStatus.AccountMismatch, QuotaFailureKind.AccountMismatch, "Account mismatch", "Remove this account and add it again")]
+    public void ClaudeCodeFailureSaysWhatToDo(
+        QuotaRefreshStatus status,
+        QuotaFailureKind failureKind,
+        string expectedStatus,
+        string expectedHelp)
     {
         var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
 
         item.Update(
             CreateState(
-                authorizationKind: QuotaAuthorizationKind.LocalCapture,
+                authorizationKind: QuotaAuthorizationKind.DelegatedProviderLogin,
                 providerId: "claude-code",
                 status: status,
+                suspended: status is QuotaRefreshStatus.AuthRequired or QuotaRefreshStatus.Unsupported,
                 hasObservation: false,
-                failureKind: QuotaFailureKind.NotAvailable),
-            isEnabled: false);
-
-        Assert.Equal("Disabled", item.StatusText);
-        Assert.Equal(PresentationTone.Stale, item.StatusTone);
-        Assert.False(item.CanFinishSetup);
-    }
-
-    [Fact]
-    public void BeforeTheFirstReadAndReceiptWithoutWindowsDoNotShowNotConnected()
-    {
-        var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
-
-        item.Update(
-            CreateState(
-                authorizationKind: QuotaAuthorizationKind.LocalCapture,
-                providerId: "claude-code",
-                status: QuotaRefreshStatus.Waiting,
-                hasObservation: false),
+                failureKind: failureKind),
             isEnabled: true);
-        Assert.Equal("Waiting", item.StatusText);
-        Assert.False(item.CanFinishSetup);
 
-        item.Update(
-            CreateState(
-                authorizationKind: QuotaAuthorizationKind.LocalCapture,
-                providerId: "claude-code",
-                status: QuotaRefreshStatus.Ready,
-                windows: []),
-            isEnabled: true);
-        Assert.Equal("Current", item.StatusText);
-        Assert.False(item.CanFinishSetup);
+        Assert.Equal(expectedStatus, item.StatusText);
+        Assert.Contains(expectedHelp, item.TooltipText, StringComparison.Ordinal);
+        Assert.False(item.CanRebind);
     }
 
     [Theory]
-    [InlineData(false, QuotaFailureKind.NotAvailable, QuotaRefreshStatus.WaitingForData, "Disabled")]
-    [InlineData(true, null, QuotaRefreshStatus.Ready, "Stale")]
-    [InlineData(false, QuotaFailureKind.Conflict, QuotaRefreshStatus.Conflict, "Conflict")]
-    [InlineData(false, QuotaFailureKind.ContextUnavailable, QuotaRefreshStatus.ContextUnavailable, "Context unavailable")]
-    [InlineData(false, QuotaFailureKind.BindingUnavailable, QuotaRefreshStatus.BindingUnavailable, "Binding unavailable")]
-    [InlineData(false, QuotaFailureKind.AuthRequired, QuotaRefreshStatus.AuthRequired, "Sign-in required")]
-    [InlineData(false, QuotaFailureKind.Transient, QuotaRefreshStatus.TransientFailure, "Retrying")]
-    [InlineData(false, QuotaFailureKind.Malformed, QuotaRefreshStatus.Malformed, "Malformed")]
-    public void DisabledStaleAndOtherFailuresKeepPriorityOverNotConnected(
-        bool withObservation,
-        QuotaFailureKind? failureKind,
-        QuotaRefreshStatus status,
-        string expected)
+    [InlineData(QuotaAuthorizationKind.LocalCapture, "Re-add account", "Remove this account and add it again")]
+    [InlineData(QuotaAuthorizationKind.DelegatedProviderLogin, "Context unavailable", "This folder is not available. Then enable monitoring.")]
+    public void OnlyAnAccountFromAnEarlierReleaseMustBeAddedAgain(
+        QuotaAuthorizationKind authorizationKind,
+        string expectedStatus,
+        string expectedHelp)
     {
-        var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
-        var windows = withObservation
-            ? new[]
-            {
-                Window("5h", "5h", QuotaWindowDirection.Consumed, 40m, TimeSpan.FromHours(5), Start.AddHours(3)),
-            }
-            : null;
+        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
 
         item.Update(
             CreateState(
-                authorizationKind: QuotaAuthorizationKind.LocalCapture,
+                authorizationKind: authorizationKind,
                 providerId: "claude-code",
-                status: status,
-                isStale: expected == "Stale",
-                hasObservation: withObservation,
-                failureKind: failureKind,
-                windows: windows),
-            isEnabled: expected != "Disabled");
+                status: QuotaRefreshStatus.ContextUnavailable,
+                suspended: true,
+                hasObservation: false),
+            isEnabled: false);
 
-        Assert.Equal(expected, item.StatusText);
-        Assert.False(item.CanFinishSetup);
+        Assert.Equal(expectedStatus, item.StatusText);
+        Assert.Contains(expectedHelp, item.TooltipText, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("codex", QuotaAuthorizationKind.LocalCapture)]
     [InlineData("opencode-go", QuotaAuthorizationKind.UserSuppliedKey)]
     [InlineData("antigravity", QuotaAuthorizationKind.LocalCapture)]
-    public void OtherProvidersKeepTheirExistingWaitingTextAndNoFinishSetupAction(
+    public void ProvidersWithoutDataShowWaiting(
         string providerId,
         QuotaAuthorizationKind authorizationKind)
     {
@@ -325,7 +260,6 @@ public sealed class AccountQuotaRowTests
             isEnabled: true);
 
         Assert.Equal("Waiting", item.StatusText);
-        Assert.False(item.CanFinishSetup);
     }
 
     [Fact]

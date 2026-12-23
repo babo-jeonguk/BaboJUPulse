@@ -17,7 +17,7 @@ public sealed class AccountFeedbackContractTests
         Assert.Contains("_promptHost.ShowNotice(", source, StringComparison.Ordinal);
         Assert.Contains("new PulsePromptMessage(", source, StringComparison.Ordinal);
         Assert.Contains("\"Account operation\"", source, StringComparison.Ordinal);
-        Assert.Contains("Describe(result)", source, StringComparison.Ordinal);
+        Assert.Contains("Describe(result, providerId)", source, StringComparison.Ordinal);
         Assert.Contains("PulsePromptTone.Information", source, StringComparison.Ordinal);
         Assert.Contains("PulsePromptTone.Caution", source, StringComparison.Ordinal);
         Assert.DoesNotContain("promptHost.Confirm", source, StringComparison.Ordinal);

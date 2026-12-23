@@ -476,7 +476,6 @@ public sealed class TrayPopupContractTests
                      "Add account",
                      "Configured accounts",
                      "Refresh quota",
-                     "Finish setup",
                      "Rename account alias",
                      "Disable quota monitoring",
                      "Enable quota monitoring",
@@ -503,7 +502,6 @@ public sealed class TrayPopupContractTests
                      "OnCloseClick",
                      "OnAddAccountClick",
                      "OnRefreshQuotaClick",
-                     "OnFinishSetupClick",
                      "OnRenameAccountClick",
                      "OnDisableAccountClick",
                      "OnEnableAccountClick",
@@ -533,7 +531,6 @@ public sealed class TrayPopupContractTests
                  {
                      "Settings",
                      "Close",
-                     "Finish setup",
                      "Rename account",
                      "Disable monitoring",
                      "Enable monitoring",
@@ -558,7 +555,6 @@ public sealed class TrayPopupContractTests
         var actionNames = new[]
         {
             "Refresh quota",
-            "Finish setup",
             "Rename account alias",
             "Disable quota monitoring",
             "Enable quota monitoring",
@@ -573,14 +569,6 @@ public sealed class TrayPopupContractTests
                 && element.Attribute("AutomationProperties.Name")?.Value == actionName);
             Assert.Equal("{Binding}", button.Attribute("Tag")?.Value);
         }
-
-        var finishSetup = elements.Single(element =>
-            element.Name.LocalName == "Button"
-            && element.Attribute("AutomationProperties.Name")?.Value == "Finish setup");
-        Assert.Equal(
-            "{Binding CanFinishSetup, Converter={StaticResource BooleanToVisibilityConverter}}",
-            finishSetup.Attribute("Visibility")?.Value);
-        Assert.Equal("{StaticResource PulseRowActionButton}", finishSetup.Attribute("Style")?.Value);
 
         Assert.Contains(
             elements,
@@ -803,7 +791,6 @@ public sealed class TrayPopupContractTests
         foreach (var eventName in new[]
                  {
                      "RefreshQuotaRequested",
-                     "FinishSetupRequested",
                      "DisableAccountRequested",
                      "EnableAccountRequested",
                      "RebindAccountRequested",
@@ -948,7 +935,6 @@ public sealed class TrayPopupContractTests
         foreach (var handler in new[]
                  {
                      "OnRefreshQuotaRequested",
-                     "OnFinishSetupRequested",
                      "OnDisableAccountRequested",
                      "OnEnableAccountRequested",
                      "OnRebindAccountRequested",

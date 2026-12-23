@@ -96,18 +96,6 @@ internal static class EnrollmentShellPresenter
         shell.ConfirmButton.IsEnabled = readiness.CanConfirm && canSubmit;
     }
 
-    internal static void SetActions(
-        EnrollmentShell shell,
-        bool cancelVisible,
-        bool confirmVisible,
-        bool doneVisible)
-    {
-        ArgumentNullException.ThrowIfNull(shell);
-        shell.CancelButton.Visibility = cancelVisible ? Visibility.Visible : Visibility.Collapsed;
-        shell.ConfirmButton.Visibility = confirmVisible ? Visibility.Visible : Visibility.Collapsed;
-        shell.DoneButton.Visibility = doneVisible ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     internal static void SetCancelEnabled(EnrollmentShell shell, bool enabled)
     {
         ArgumentNullException.ThrowIfNull(shell);
@@ -118,11 +106,5 @@ internal static class EnrollmentShellPresenter
     {
         ArgumentNullException.ThrowIfNull(shell);
         shell.ConfirmButton.IsEnabled = enabled;
-    }
-
-    internal static void SetDoneEnabled(EnrollmentShell shell, bool enabled)
-    {
-        ArgumentNullException.ThrowIfNull(shell);
-        shell.DoneButton.IsEnabled = enabled;
     }
 }

@@ -102,31 +102,6 @@ internal sealed class AddAccountEditorHost
         return remounted && focusWasInEditor;
     }
 
-    internal void UpdateClaudeDetails(AddAccountFlowState state)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        var presentation = state.Availability.FindOption(new ProviderId("claude-code"))?.Presentation ??
-            ClaudePresentation();
-        UpdateDetails(new AddAccountProviderOption(
-            new ProviderId("claude-code"),
-            presentation,
-            CanSelect: false,
-            Reason: string.Empty));
-    }
-
-    internal void UpdateClaudeDetails() =>
-        UpdateDetails(new AddAccountProviderOption(
-            new ProviderId("claude-code"),
-            ClaudePresentation(),
-            CanSelect: false,
-            Reason: string.Empty));
-
-    private static ProviderEnrollmentPresentation ClaudePresentation() =>
-        EnrollmentPresentation.Describe(
-            new ProviderId("claude-code"),
-            "Claude Code",
-            "Subscription not verified");
-
     private void UpdateDetails(AddAccountProviderOption option)
     {
         if (_detailsProvider != option.ProviderId)

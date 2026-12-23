@@ -232,13 +232,6 @@
                          Content="Add account" />
               </Button.ToolTip>
             </Button>
-            <Button x:Name="DoneButton"
-                    Style="{StaticResource SettingsStandardButton}"
-                    Content="Done"
-                    Visibility="Collapsed"
-                    Click="OnDoneClick"
-                    AutomationProperties.Name="Done"
-                    AutomationProperties.HelpText="Close setup. The Account stays added." />
           </StackPanel>
         </Grid>
       </Border>

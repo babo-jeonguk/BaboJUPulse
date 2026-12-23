@@ -3,39 +3,18 @@ using BaboJUPulse.Core.Accounts;
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 
 /// <summary>
-/// The provider-local Claude Code context policy. It treats the selected configuration
-/// directory as a user-declared local routing and collision boundary. Enrollment and
-/// refresh read only directory identity, never its contents, settings, credentials, or
-/// authentication state, and never perform a provider request. The setup view separately
-/// checks only `statusLine` in its settings file while setup is open.
+/// Keeps one account per Claude Code configuration folder. It compares directory
+/// identities only and never reads a folder's contents. Accounts saved by an earlier
+/// release read a status line capture; they must be added again and never block a folder.
 /// </summary>
 internal static class ClaudeCodeContextPolicy
 {
-    private static readonly ProviderId ClaudeCodeProviderId =
-        ClaudeCodeQuotaProvider.ClaudeCodeProviderId;
-
-    internal static bool TryResolveEnrollmentDirectory(
-        IReadOnlyDictionary<string, string> settings,
-        out string configDirectory,
-        [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out QuotaReadFailure? failure)
-    {
-        configDirectory = string.Empty;
-        failure = null;
-        if (!ClaudeCodeConfigDirectory.TryReadStoredDirectory(settings, out var declared))
-        {
-            failure = new QuotaReadFailure(QuotaFailureKind.ContextRequired);
-            return false;
-        }
-
-        if (!ClaudeCodeConfigDirectory.TryGetIdentity(declared, out _, out _))
-        {
-            failure = new QuotaReadFailure(QuotaFailureKind.ContextUnavailable);
-            return false;
-        }
-
-        configDirectory = declared;
-        return true;
-    }
+    internal static bool IsDirectRead(AccountConfiguration configuration) =>
+        string.Equals(
+            configuration.ProviderId,
+            ClaudeCodeQuotaProvider.ClaudeCodeProviderId.Value,
+            StringComparison.Ordinal) &&
+        configuration.AuthorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin;
 
     internal static QuotaReadFailure? ValidateEnrollment(
         AccountEnrollmentRequest request,
@@ -45,37 +24,24 @@ internal static class ClaudeCodeContextPolicy
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(existingAccounts);
 
-        if (!TryResolveEnrollmentDirectory(
-            request.ProviderSettings,
-            out _,
-            out var declaredFailure))
+        if (!TryGetIdentity(request.ProviderSettings, out var requested, out var failure))
         {
-            return declaredFailure;
+            return failure;
         }
-
-        _ = ClaudeCodeConfigDirectory.TryGetIdentity(
-            request.ProviderSettings[ClaudeCodeConfigDirectory.SettingKey],
-            out var requestedIdentity,
-            out _);
 
         foreach (var existing in existingAccounts)
         {
-            if (rebindAccountId is { } excluded && existing.AccountId == excluded.Value)
+            if (existing.AccountId == rebindAccountId?.Value || !IsDirectRead(existing))
             {
                 continue;
             }
 
-            if (!IsClaudeCode(existing))
-            {
-                continue;
-            }
-
-            if (!TryResolveExistingIdentity(existing, out var existingIdentity, out var existingFailure))
+            if (!TryGetIdentity(existing.ProviderSettings, out var identity, out var existingFailure))
             {
                 return existingFailure;
             }
 
-            if (string.Equals(requestedIdentity, existingIdentity, StringComparison.Ordinal))
+            if (string.Equals(requested, identity, StringComparison.Ordinal))
             {
                 return new QuotaReadFailure(QuotaFailureKind.DuplicateContext);
             }
@@ -84,6 +50,11 @@ internal static class ClaudeCodeContextPolicy
         return null;
     }
 
+    /// <summary>
+    /// Rechecks a saved account before it starts. A folder that disappeared or that another
+    /// account also names is this account's own failure; the record stays, so the folder can
+    /// be restored or the account removed.
+    /// </summary>
     internal static QuotaReadFailure? ValidateActivation(
         AccountConfiguration configuration,
         IReadOnlyList<AccountConfiguration> accounts)
@@ -91,70 +62,34 @@ internal static class ClaudeCodeContextPolicy
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(accounts);
 
-        if (!IsClaudeCode(configuration))
+        if (!IsDirectRead(configuration))
         {
-            return new QuotaReadFailure(QuotaFailureKind.Unsupported);
+            return new QuotaReadFailure(QuotaFailureKind.ContextRequired);
         }
 
-        if (!ClaudeCodeConfigDirectory.TryReadStoredDirectory(
-            configuration.ProviderSettings,
-            out var directory))
+        if (!TryGetIdentity(configuration.ProviderSettings, out var identity, out var failure))
         {
-            return HasOtherClaudeCodeAccount(configuration, accounts)
-                ? new QuotaReadFailure(QuotaFailureKind.ContextRequired)
-                : null;
+            return failure;
         }
 
-        if (!ClaudeCodeConfigDirectory.TryGetIdentity(directory, out var identity, out _))
-        {
-            return new QuotaReadFailure(QuotaFailureKind.ContextUnavailable);
-        }
-
-        foreach (var existing in accounts)
-        {
-            if (existing.AccountId == configuration.AccountId || !IsClaudeCode(existing))
-            {
-                continue;
-            }
-
-            if (!ClaudeCodeConfigDirectory.TryReadStoredDirectory(
-                existing.ProviderSettings,
-                out var existingDirectory))
-            {
-                // A legacy sibling has no declared context, so the intended routing cannot
-                // be established for either record until it is removed and re-enrolled.
-                return new QuotaReadFailure(QuotaFailureKind.ContextRequired);
-            }
-
-            if (!ClaudeCodeConfigDirectory.TryGetIdentity(
-                existingDirectory,
-                out var existingIdentity,
-                out _))
-            {
-                // A missing sibling directory is that Account's own failure. It must not
-                // block this healthy Account from activating.
-                continue;
-            }
-
-            if (string.Equals(identity, existingIdentity, StringComparison.Ordinal))
-            {
-                return new QuotaReadFailure(QuotaFailureKind.DuplicateContext);
-            }
-        }
-
-        return null;
+        // A sibling whose folder is unavailable reports that itself; it must not block this
+        // healthy account.
+        var isShared = accounts.Any(existing =>
+            existing.AccountId != configuration.AccountId &&
+            IsDirectRead(existing) &&
+            TryGetIdentity(existing.ProviderSettings, out var sibling, out _) &&
+            string.Equals(identity, sibling, StringComparison.Ordinal));
+        return isShared ? new QuotaReadFailure(QuotaFailureKind.DuplicateContext) : null;
     }
 
-    private static bool TryResolveExistingIdentity(
-        AccountConfiguration configuration,
+    private static bool TryGetIdentity(
+        IReadOnlyDictionary<string, string> settings,
         out string identity,
         out QuotaReadFailure? failure)
     {
         identity = string.Empty;
         failure = null;
-        if (!ClaudeCodeConfigDirectory.TryReadStoredDirectory(
-            configuration.ProviderSettings,
-            out var directory))
+        if (!ClaudeCodeConfigDirectory.TryReadStoredDirectory(settings, out var directory))
         {
             failure = new QuotaReadFailure(QuotaFailureKind.ContextRequired);
             return false;
@@ -168,14 +103,4 @@ internal static class ClaudeCodeContextPolicy
 
         return true;
     }
-
-    private static bool IsClaudeCode(AccountConfiguration configuration) =>
-        string.Equals(configuration.ProviderId, ClaudeCodeProviderId.Value, StringComparison.Ordinal) &&
-        configuration.AuthorizationKind == QuotaAuthorizationKind.LocalCapture;
-
-    private static bool HasOtherClaudeCodeAccount(
-        AccountConfiguration configuration,
-        IReadOnlyList<AccountConfiguration> accounts) =>
-        accounts.Any(existing =>
-            existing.AccountId != configuration.AccountId && IsClaudeCode(existing));
 }

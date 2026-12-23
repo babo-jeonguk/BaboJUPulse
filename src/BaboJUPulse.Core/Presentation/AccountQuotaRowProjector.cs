@@ -23,7 +23,6 @@ internal sealed record AccountQuotaRowProjection(
     string RefreshTooltip,
     bool CanRebind,
     bool CanReplaceKey,
-    bool CanFinishSetup,
     bool ShowTwinMeters,
     AccountQuotaMeterSlot Primary,
     AccountQuotaMeterSlot Secondary,
@@ -77,15 +76,14 @@ internal static class AccountQuotaRowProjector
             IsDisabled: !isEnabled,
             CanRefresh: canRefresh,
             RefreshTooltip: refreshTooltip,
-            CanRebind: authorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin && !isManual,
+            CanRebind: QuotaPresentationPolicy.CanRebind(state),
             CanReplaceKey: authorizationKind == QuotaAuthorizationKind.UserSuppliedKey,
-            CanFinishSetup: QuotaPresentationPolicy.CanFinishSetup(state, isEnabled),
             meters.ShowTwinMeters,
             meters.Primary,
             meters.Secondary,
             meters.MonthlyQuota,
             observation?.PlanLabel ?? string.Empty,
-            ProjectContextNote(authorizationKind, isManual),
+            ProjectContextNote(state, isEnabled),
             ProjectWindowsText(windows, meters.MonthlyQuota, allowMeters, now),
             ProjectLastSyncText(observation));
     }
@@ -312,14 +310,19 @@ internal static class AccountQuotaRowProjector
         return string.IsNullOrWhiteSpace(window.Key) ? fallback : window.Key;
     }
 
-    private static string ProjectContextNote(QuotaAuthorizationKind authorizationKind, bool isManual)
+    private static string ProjectContextNote(QuotaAccountState state, bool isEnabled)
     {
-        if (isManual)
+        if (ClaudeCodeFailureText.DescribeState(state, isEnabled) is { } failure)
+        {
+            return failure;
+        }
+
+        if (state.IsExplicitManual)
         {
             return "Unverified current CLI sign-in context; subscription identity is not verified.";
         }
 
-        return authorizationKind == QuotaAuthorizationKind.LocalCapture
+        return state.Account.AuthorizationKind == QuotaAuthorizationKind.LocalCapture
             ? "Unverified local capture context; subscription identity is not verified."
             : string.Empty;
     }

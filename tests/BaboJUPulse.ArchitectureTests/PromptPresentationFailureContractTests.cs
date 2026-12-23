@@ -149,7 +149,7 @@ public sealed class PromptPresentationFailureContractTests
 
         var feedback = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOperationFeedback.cs");
         Assert.Contains("_promptHost.ShowNotice(", feedback, StringComparison.Ordinal);
-        Assert.Contains("Describe(result)", feedback, StringComparison.Ordinal);
+        Assert.Contains("Describe(result, providerId)", feedback, StringComparison.Ordinal);
 
         var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
         Assert.Contains("_viewModel.ShowQuotaNotice(message)", controller, StringComparison.Ordinal);

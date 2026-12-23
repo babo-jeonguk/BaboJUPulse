@@ -929,17 +929,6 @@
                         <Button Style="{StaticResource PulseRowActionButton}"
                                 Margin="2,0,0,0"
                                 Tag="{Binding}"
-                                Visibility="{Binding CanFinishSetup, Converter={StaticResource BooleanToVisibilityConverter}}"
-                                Click="OnFinishSetupClick"
-                                ToolTip="Finish setup"
-                                AutomationProperties.Name="Finish setup">
-                          <Path Data="{StaticResource Icon.Settings}"
-                                Style="{StaticResource PulseIconPath}"
-                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType={x:Type Button}}}" />
-                        </Button>
-                        <Button Style="{StaticResource PulseRowActionButton}"
-                                Margin="2,0,0,0"
-                                Tag="{Binding}"
                                 Click="OnRenameAccountClick"
                                 ToolTip="Rename account"
                                 AutomationProperties.Name="Rename account alias">

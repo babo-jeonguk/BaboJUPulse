@@ -38,7 +38,7 @@ internal static class AccountActivationContextGuard
             QuotaFailureKind.DuplicateContext =>
                 "Two saved accounts name the same local context directory. Remove one account and enroll again with a distinct existing directory.",
             QuotaFailureKind.ContextRequired =>
-                "A saved account has no declared local context directory. Remove and re-enroll that account before adding or enabling another account of the same provider.",
+                "An account saved by an earlier version cannot be read any more. Remove it and add it again.",
             _ =>
                 "The saved local context directory is unavailable or could not be resolved safely. Restore it, or remove the affected account and enroll again.",
         };

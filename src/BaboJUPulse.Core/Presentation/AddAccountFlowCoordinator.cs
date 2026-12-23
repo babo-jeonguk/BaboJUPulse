@@ -9,7 +9,6 @@ public enum AddAccountFlowPhase
     Unavailable,
     Checking,
     Committing,
-    ClaudeSetup,
     Closed,
 }
 
@@ -25,7 +24,6 @@ public sealed record AddAccountFlowState(
     ProviderId? SelectedProviderId,
     long EditorEpoch,
     string? Feedback,
-    ClaudeCodeSetupPresentation? ClaudeSetup,
     QuotaAccountId? CommittedAccountId)
 {
     public bool IsBusy => Phase is AddAccountFlowPhase.Checking or AddAccountFlowPhase.Committing;
@@ -59,25 +57,14 @@ public sealed record AddAccountSubmissionConfirmation(
 public sealed record AddAccountSubmissionResult(
     AddAccountSubmissionOutcome Outcome,
     QuotaAccountId? AccountId = null,
-    string? FailureMessage = null,
-    ClaudeCodeSetupPresentation? ClaudeCodeSetup = null)
+    string? FailureMessage = null)
 {
     public static AddAccountSubmissionResult Committed(
-        QuotaAccountId accountId,
-        ClaudeCodeSetupPresentation? claudeCodeSetup = null) =>
-        new(
-            AddAccountSubmissionOutcome.Committed,
-            accountId,
-            FailureMessage: null,
-            claudeCodeSetup);
+        QuotaAccountId accountId) =>
+        new(AddAccountSubmissionOutcome.Committed, accountId);
 
-    public static AddAccountSubmissionResult CommittedWithoutAccountId(
-        ClaudeCodeSetupPresentation? claudeCodeSetup = null) =>
-        new(
-            AddAccountSubmissionOutcome.Committed,
-            AccountId: null,
-            FailureMessage: null,
-            claudeCodeSetup);
+    public static AddAccountSubmissionResult CommittedWithoutAccountId() =>
+        new(AddAccountSubmissionOutcome.Committed);
 
     public static AddAccountSubmissionResult Failed(string? message = null) =>
         new(AddAccountSubmissionOutcome.Failed, FailureMessage: message);
@@ -124,15 +111,12 @@ public sealed class AddAccountFlowCoordinator
     public const string NoProvidersMessage = "No provider can be added right now.";
     public const string UnavailableProviderMessage = "This provider is no longer available.";
 
-    private static readonly ProviderId ClaudeCodeProviderId = new("claude-code");
-
     private readonly IAddAccountFlowHost _host;
     private AddAccountAvailability _availability = AddAccountAvailability.Loading;
     private AddAccountFlowPhase _phase = AddAccountFlowPhase.Loading;
     private ProviderId? _selected;
     private long _editorEpoch;
     private string? _feedback;
-    private ClaudeCodeSetupPresentation? _claudeSetup;
     private QuotaAccountId? _committedAccountId;
     private int _availabilityRevision;
 
@@ -324,7 +308,7 @@ public sealed class AddAccountFlowCoordinator
             result = AddAccountSubmissionResult.Cancelled();
         }
 
-        return await HandleSubmissionResultAsync(confirmation, result, cancellationToken)
+        return await HandleSubmissionResultAsync(result, cancellationToken)
             .ConfigureAwait(true);
     }
 
@@ -347,7 +331,6 @@ public sealed class AddAccountFlowCoordinator
     }
 
     private async Task<AddAccountSubmissionOutcome> HandleSubmissionResultAsync(
-        AddAccountSubmissionConfirmation confirmation,
         AddAccountSubmissionResult result,
         CancellationToken cancellationToken)
     {
@@ -358,17 +341,7 @@ public sealed class AddAccountFlowCoordinator
             _selected = null;
             _editorEpoch++;
             _feedback = null;
-            if (confirmation.ProviderId == ClaudeCodeProviderId)
-            {
-                _claudeSetup = result.ClaudeCodeSetup ?? ClaudeCodeSetupPresentation.Unavailable;
-                _phase = AddAccountFlowPhase.ClaudeSetup;
-            }
-            else
-            {
-                _claudeSetup = null;
-                _phase = AddAccountFlowPhase.Closed;
-            }
-
+            _phase = AddAccountFlowPhase.Closed;
             Emit();
             return AddAccountSubmissionOutcome.Committed;
         }
@@ -399,7 +372,6 @@ public sealed class AddAccountFlowCoordinator
             _availability = refreshed;
             _selected = null;
             _editorEpoch++;
-            _claudeSetup = null;
             _phase = AddAccountFlowPhase.Unavailable;
             _feedback = CombineFeedback(feedback, refreshed.StatusMessage);
             Emit();
@@ -582,7 +554,6 @@ public sealed class AddAccountFlowCoordinator
         _selected = null;
         _phase = AddAccountFlowPhase.Closed;
         _feedback = null;
-        _claudeSetup = null;
         Emit();
     }
 
@@ -599,6 +570,5 @@ public sealed class AddAccountFlowCoordinator
             _selected,
             _editorEpoch,
             _feedback,
-            _claudeSetup,
             _committedAccountId);
 }

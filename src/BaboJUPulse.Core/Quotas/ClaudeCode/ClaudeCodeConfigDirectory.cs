@@ -6,9 +6,8 @@ namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 /// <summary>
 /// Resolves the user-declared Claude Code configuration directory to a comparable local
 /// directory identity. The directory is a routing and collision declaration only:
-/// enrollment and refresh do not read its contents, settings, credentials, or
-/// authentication state; the setup view checks only `statusLine` in its `settings.json`
-/// while setup is open. On Windows the identity uses the shared directory-handle and final
+/// the app does not read its contents, settings, credentials, or authentication state;
+/// only the started Claude Code does. On Windows the identity uses the shared directory-handle and final
 /// volume-GUID primitive, so a junction, symbolic link, drive substitution, short name,
 /// case difference, or trailing separator that resolves to the same physical directory is
 /// rejected as the same context or fails closed when it cannot be resolved.

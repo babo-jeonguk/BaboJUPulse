@@ -16,9 +16,7 @@
   <Geometry x:Key="EnrollmentIcon.Executable">M2.5,3.5 H13.5 V12.5 H2.5 Z M5,6.5 L6.8,8 L5,9.5 M8.3,9.8 H11</Geometry>
   <Geometry x:Key="EnrollmentIcon.Server">M2.5,3.5 H13.5 V10.5 H2.5 Z M6,13 H10 M8,10.5 V13 M4.5,6 H6 M4.5,8 H8</Geometry>
   <Geometry x:Key="EnrollmentIcon.Account">M10.4,5.2 A2.4,2.4 0 1 1 5.6,5.2 A2.4,2.4 0 1 1 10.4,5.2 Z M3,13.5 C3.5,11 5.5,9.5 8,9.5 C10.5,9.5 12.5,11 13,13.5</Geometry>
-  <Geometry x:Key="EnrollmentIcon.Home">M2,4.5 C2,4 2.4,3.5 3,3.5 H6 L7.4,5 H13 C13.6,5 14,5.4 14,6 V12 C14,12.6 13.6,13 13,13 H3 C2.4,13 2,12.6 2,12 Z</Geometry>
   <Geometry x:Key="EnrollmentIcon.Helper">M4,2 H9 L12,5 V14 H4 Z M9,2 V5 H12</Geometry>
-  <Geometry x:Key="EnrollmentIcon.Snapshot">M2.5,11.5 A5.5,5.5 0 1 1 13.5,11.5 M8,11.5 L10.6,8.1</Geometry>
   <Geometry x:Key="EnrollmentIcon.NoLaunch">M14,8 A6,6 0 1 1 2,8 A6,6 0 1 1 14,8 Z M4.2,4.2 L11.8,11.8</Geometry>
   <Geometry x:Key="EnrollmentIcon.CredentialManager">M8,1.8 L13,3.7 V7.7 C13,10.7 10.9,12.9 8,14.2 C5.1,12.9 3,10.7 3,7.7 V3.7 Z</Geometry>
   <Geometry x:Key="EnrollmentIcon.Endpoint">M14,8 A6,6 0 1 1 2,8 A6,6 0 1 1 14,8 Z M2,8 H14 M8,2 C9.8,3.7 10.7,5.7 10.7,8 C10.7,10.3 9.8,12.3 8,14 C6.2,12.3 5.3,10.3 5.3,8 C5.3,5.7 6.2,3.7 8,2 Z</Geometry>
@@ -69,13 +67,6 @@
     <Setter Property="Padding" Value="0" />
   </Style>
 
-  <Style x:Key="EnrollmentSectionTitle" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseSectionText}">
-    <Setter Property="FontSize" Value="15" />
-    <Setter Property="FontWeight" Value="Bold" />
-    <Setter Property="Margin" Value="7,0,0,0" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-  </Style>
-
   <Style x:Key="EnrollmentFieldLabel" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseLabelText}">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="VerticalAlignment" Value="Center" />
@@ -123,14 +114,8 @@
       <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Account">
         <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Account}" />
       </DataTrigger>
-      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Home">
-        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Home}" />
-      </DataTrigger>
       <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Helper">
         <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Helper}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.Snapshot">
-        <Setter Property="Data" Value="{StaticResource EnrollmentIcon.Snapshot}" />
       </DataTrigger>
       <DataTrigger Binding="{Binding IconKey}" Value="EnrollmentIcon.NoLaunch">
         <Setter Property="Data" Value="{StaticResource EnrollmentIcon.NoLaunch}" />
@@ -493,216 +478,4 @@
     </Grid>
   </DataTemplate>
 
-  <Style x:Key="EnrollmentStepBadge" TargetType="{x:Type ContentControl}">
-    <Setter Property="Width" Value="24" />
-    <Setter Property="Height" Value="24" />
-    <Setter Property="Margin" Value="0,0,10,0" />
-    <Setter Property="VerticalAlignment" Value="Top" />
-    <Setter Property="Focusable" Value="False" />
-    <Setter Property="IsTabStop" Value="False" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="{x:Type ContentControl}">
-          <Border x:Name="Badge"
-                  CornerRadius="12"
-                  Background="{DynamicResource Brush.Surface.Layer}"
-                  BorderBrush="{DynamicResource Brush.Border.Control}"
-                  BorderThickness="1"
-                  SnapsToDevicePixels="True">
-            <Grid>
-              <TextBlock x:Name="Number"
-                         Text="{TemplateBinding Content}"
-                         FontSize="12"
-                         FontWeight="Bold"
-                         Foreground="{DynamicResource Brush.Text.Secondary}"
-                         HorizontalAlignment="Center"
-                         VerticalAlignment="Center" />
-              <Path x:Name="Check"
-                    Data="M 1.5,5.5 L 4.5,8.5 L 10.5,2.5"
-                    Width="12"
-                    Height="11"
-                    Stroke="{DynamicResource Brush.Status.Healthy.Foreground}"
-                    StrokeThickness="1.8"
-                    StrokeStartLineCap="Round"
-                    StrokeEndLineCap="Round"
-                    StrokeLineJoin="Round"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    Visibility="Collapsed" />
-            </Grid>
-          </Border>
-          <ControlTemplate.Triggers>
-            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Current">
-              <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Brush.Action.Primary}" />
-              <Setter TargetName="Badge" Property="BorderBrush" Value="{DynamicResource Brush.Action.Primary}" />
-              <Setter TargetName="Number" Property="Foreground" Value="{DynamicResource Brush.Text.OnAccent}" />
-            </DataTrigger>
-            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="Done">
-              <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
-              <Setter TargetName="Badge" Property="BorderBrush" Value="{DynamicResource Brush.Status.Healthy.Fill}" />
-              <Setter TargetName="Number" Property="Visibility" Value="Collapsed" />
-              <Setter TargetName="Check" Property="Visibility" Value="Visible" />
-            </DataTrigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
-
-  <Style x:Key="EnrollmentStepTitle" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseLabelText}">
-    <Setter Property="FontSize" Value="13.5" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Margin" Value="0,3,0,6" />
-    <Setter Property="TextWrapping" Value="Wrap" />
-  </Style>
-
-  <Style x:Key="EnrollmentCodeTextBox" TargetType="{x:Type TextBox}" BasedOn="{StaticResource PulseTextBox}">
-    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
-    <Setter Property="FontSize" Value="11.5" />
-    <Setter Property="IsReadOnly" Value="True" />
-    <Setter Property="IsReadOnlyCaretVisible" Value="False" />
-  </Style>
-
-  <Style x:Key="EnrollmentCodeBrace" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseCaptionText}">
-    <Setter Property="FontFamily" Value="Cascadia Mono, Consolas" />
-    <Setter Property="FontSize" Value="11.5" />
-    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
-    <Setter Property="Margin" Value="2,1" />
-  </Style>
-
-  <Style x:Key="EnrollmentReceiptPill" TargetType="{x:Type Border}">
-    <Setter Property="HorizontalAlignment" Value="Left" />
-    <Setter Property="Padding" Value="10,5" />
-    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
-    <Setter Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
-    <Style.Triggers>
-      <DataTrigger Binding="{Binding PillTone}" Value="Caution">
-        <Setter Property="Background" Value="{DynamicResource Brush.Status.Caution.Background}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding PillTone}" Value="Critical">
-        <Setter Property="Background" Value="{DynamicResource Brush.Status.Critical.Background}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding PillTone}" Value="Accent">
-        <Setter Property="Background" Value="{DynamicResource Brush.Status.Normal.Background}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding PillTone}" Value="Healthy">
-        <Setter Property="Background" Value="{DynamicResource Brush.Status.Healthy.Background}" />
-      </DataTrigger>
-    </Style.Triggers>
-  </Style>
-
-  <Style x:Key="EnrollmentReceiptDot" TargetType="{x:Type Ellipse}">
-    <Setter Property="Width" Value="8" />
-    <Setter Property="Height" Value="8" />
-    <Setter Property="Margin" Value="0,0,8,0" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Fill" Value="{DynamicResource Brush.Text.Tertiary}" />
-    <Style.Triggers>
-      <DataTrigger Binding="{Binding PillTone}" Value="Caution">
-        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding PillTone}" Value="Critical">
-        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding PillTone}" Value="Accent">
-        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding PillTone}" Value="Healthy">
-        <Setter Property="Fill" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
-      </DataTrigger>
-    </Style.Triggers>
-  </Style>
-
-  <Style x:Key="EnrollmentReceiptText" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseLabelText}">
-    <Setter Property="TextWrapping" Value="Wrap" />
-    <Setter Property="VerticalAlignment" Value="Center" />
-    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
-    <Style.Triggers>
-      <DataTrigger Binding="{Binding PillTone}" Value="Caution">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Caution.Foreground}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding PillTone}" Value="Critical">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Critical.Foreground}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding PillTone}" Value="Accent">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Normal.Foreground}" />
-      </DataTrigger>
-      <DataTrigger Binding="{Binding PillTone}" Value="Healthy">
-        <Setter Property="Foreground" Value="{DynamicResource Brush.Status.Healthy.Foreground}" />
-      </DataTrigger>
-    </Style.Triggers>
-  </Style>
-
-  <Style x:Key="EnrollmentRadioButton" TargetType="{x:Type RadioButton}">
-    <Setter Property="FontFamily" Value="{StaticResource Font.UI}" />
-    <Setter Property="FontSize" Value="{StaticResource FontSize.Body}" />
-    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
-    <Setter Property="MinHeight" Value="24" />
-    <Setter Property="Padding" Value="8,0,0,0" />
-    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
-    <Setter Property="Template">
-      <Setter.Value>
-        <ControlTemplate TargetType="{x:Type RadioButton}">
-          <Grid>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <Border x:Name="FocusRing"
-                    Grid.Column="0"
-                    Margin="-3"
-                    BorderBrush="{DynamicResource Brush.Border.Focus}"
-                    BorderThickness="2"
-                    CornerRadius="{StaticResource Radius.Card}"
-                    Visibility="Collapsed" />
-            <Border x:Name="Circle"
-                    Grid.Column="0"
-                    Width="18"
-                    Height="18"
-                    Background="{DynamicResource Brush.Surface.Card}"
-                    BorderBrush="{DynamicResource Brush.Border.Control}"
-                    BorderThickness="1"
-                    CornerRadius="9"
-                    VerticalAlignment="Center">
-              <Ellipse x:Name="Dot"
-                       Width="6"
-                       Height="6"
-                       Fill="{DynamicResource Brush.Text.OnAccent}"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       Visibility="Collapsed" />
-            </Border>
-            <ContentPresenter Grid.Column="1"
-                              Margin="{TemplateBinding Padding}"
-                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
-                              RecognizesAccessKey="True"
-                              Focusable="False" />
-          </Grid>
-          <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-              <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource Brush.Border.Focus}" />
-            </Trigger>
-            <MultiDataTrigger>
-              <MultiDataTrigger.Conditions>
-                <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
-                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
-              </MultiDataTrigger.Conditions>
-              <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
-            </MultiDataTrigger>
-            <Trigger Property="IsChecked" Value="True">
-              <Setter TargetName="Circle" Property="Background" Value="{DynamicResource Brush.Action.Primary}" />
-              <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource Brush.Action.Primary}" />
-              <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
-            </Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-              <Setter TargetName="Circle" Property="Background" Value="{DynamicResource Brush.Surface.SubtleFill}" />
-              <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource Brush.Border.Hairline}" />
-              <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}" />
-            </Trigger>
-          </ControlTemplate.Triggers>
-        </ControlTemplate>
-      </Setter.Value>
-    </Setter>
-  </Style>
 </ResourceDictionary>

@@ -21,6 +21,9 @@
     <Resource Include="Assets\BaboJUPulse.ico" />
   </ItemGroup>
 
-  <Import Project="ClaudeHelperBundle.targets" />
+  <!-- The licences of the ported code must travel with the app. -->
+  <ItemGroup>
+    <None Include="../../THIRD_PARTY_NOTICES.md" Link="THIRD_PARTY_NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 
 </Project>

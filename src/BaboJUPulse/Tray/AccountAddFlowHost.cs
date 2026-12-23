@@ -75,43 +75,6 @@ internal sealed class AccountAddFlowHost : IAddAccountFlowHost
         }
     }
 
-    internal async Task RunSetupAsync(
-        ClaudeCodeSetupReopen reopen,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(reopen);
-        if (_activeInvocation)
-        {
-            return;
-        }
-
-        _activeInvocation = true;
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var window = new AddAccountWindow(this, _enrollmentFlow, linked.Token, reopen)
-            {
-                Owner = _owner,
-            };
-            try
-            {
-                _attachDialogTheme(window);
-                window.ShowDialog();
-            }
-            finally
-            {
-                window.DisposeWindow();
-            }
-        }
-        finally
-        {
-            await linked.CancelAsync().ConfigureAwait(true);
-            _activeWindow = null;
-            _activeInvocation = false;
-        }
-    }
-
     internal void AttachWindow(AddAccountWindow window)
     {
         ArgumentNullException.ThrowIfNull(window);

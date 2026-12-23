@@ -281,7 +281,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         IsStale = state.IsStale;
         IsSuspended = state.IsSuspended;
         CanRefresh = isEnabled && state.CanRequestManualRefresh;
-        CanRebind = state.Account.AuthorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin && !isManual;
+        CanRebind = QuotaPresentationPolicy.CanRebind(state);
         CanReplaceKey = state.Account.AuthorizationKind == QuotaAuthorizationKind.UserSuppliedKey;
         Alias = state.Account.Alias;
         ProviderName = ProviderDisplayName.Format(state.Account.ProviderId);
@@ -436,7 +436,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                     : "Quota monitoring is paused; the last verified snapshot is retained.";
         }
 
-        var status = state.Status switch
+        var status = ClaudeCodeFailureText.DescribeState(state, isEnabled) ?? state.Status switch
         {
             QuotaRefreshStatus.NotChecked => "Not checked.",
             QuotaRefreshStatus.Waiting => localCapture
@@ -479,9 +479,8 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                     : "The local account binding is unavailable. Rebind or remove the account.",
             QuotaRefreshStatus.ActivationDeferred => "A previous quota read is still finishing. Quota monitoring is deferred; try again after it completes.",
             QuotaRefreshStatus.Deferred => "The provider asked to wait longer than the supported retry window. Quota monitoring is paused; re-enable it later to retry.",
-            QuotaRefreshStatus.ContextUnavailable => localCapture
-                ? "The declared Claude Code configuration directory is unavailable or conflicts with another account. Restore it, or remove this account and enroll again with an existing context."
-                : "The declared local context directory is unavailable or conflicts with another account. Restore it, or remove this account and enroll again with an existing context.",
+            QuotaRefreshStatus.ContextUnavailable =>
+                "The declared local context directory is unavailable or conflicts with another account. Restore it, or remove this account and enroll again with an existing context.",
             QuotaRefreshStatus.NoSubscriptionQuota => "The provider reports no subscription quota for this account.",
             QuotaRefreshStatus.ProviderError => "The provider returned an explicit error. No quota value was adopted.",
             QuotaRefreshStatus.PreflightRejected => "The provider preflight rejected this attempt.",
@@ -543,7 +542,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         }
 
         return expired == windows.Count
-            ? "All reported quota windows have passed their reset time. Waiting for a new status line update."
+            ? "All reported quota windows have passed their reset time. Waiting for a new reading."
             : expired == 1
                 ? "1 reported quota window has passed its reset time."
                 : string.Create(CultureInfo.CurrentCulture, $"{expired} reported quota windows have passed their reset time.");

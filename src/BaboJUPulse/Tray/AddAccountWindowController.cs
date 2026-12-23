@@ -16,7 +16,6 @@ internal sealed class AddAccountWindowController
     private readonly CancellationToken _lifetimeToken;
     private readonly AddAccountFlowCoordinator _coordinator;
     private readonly AddAccountWindowView _view;
-    private readonly ClaudeCodeSetupReopen? _reopen;
     private bool _loadedInitialized;
     private bool _closeDeferred;
     private bool _inClosing;
@@ -28,8 +27,7 @@ internal sealed class AddAccountWindowController
         AddAccountWindow window,
         AccountAddFlowHost host,
         ProviderEnrollmentFlow enrollmentFlow,
-        CancellationToken lifetimeToken,
-        ClaudeCodeSetupReopen? reopen = null)
+        CancellationToken lifetimeToken)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(host);
@@ -38,22 +36,12 @@ internal sealed class AddAccountWindowController
         _host = host;
         _enrollmentFlow = enrollmentFlow;
         _lifetimeToken = lifetimeToken;
-        _reopen = reopen;
         _coordinator = new AddAccountFlowCoordinator(host);
         _view = new AddAccountWindowView(window, _coordinator);
         _view.ConfirmRequested += OnConfirmRequested;
         _view.CancelOrCloseRequested += OnCancelOrCloseRequested;
-        _view.DoneRequested += OnDoneRequested;
         _host.AttachWindow(window);
-        if (_reopen is not null)
-        {
-            _view.RenderSetupOnly(_reopen);
-        }
-        else
-        {
-            _view.RenderState(_coordinator.State);
-        }
-
+        _view.RenderState(_coordinator.State);
         _window.Loaded += OnLoaded;
         _window.Closing += OnClosing;
         _window.Closed += OnClosed;
@@ -122,7 +110,6 @@ internal sealed class AddAccountWindowController
         _window.Closed -= OnClosed;
         _view.ConfirmRequested -= OnConfirmRequested;
         _view.CancelOrCloseRequested -= OnCancelOrCloseRequested;
-        _view.DoneRequested -= OnDoneRequested;
         _view.Detach();
         _host.DetachWindow(_window);
     }
@@ -135,15 +122,12 @@ internal sealed class AddAccountWindowController
         }
 
         _loadedInitialized = true;
-        if (_reopen is null)
+        try
         {
-            try
-            {
-                await _coordinator.InitializeAsync(_lifetimeToken).ConfigureAwait(true);
-            }
-            catch (OperationCanceledException)
-            {
-            }
+            await _coordinator.InitializeAsync(_lifetimeToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
         }
 
         if (!_disposed)
@@ -159,18 +143,7 @@ internal sealed class AddAccountWindowController
             return;
         }
 
-        if (_reopen is not null)
-        {
-            return;
-        }
-
         var state = _coordinator.State;
-        if (state.Phase == AddAccountFlowPhase.ClaudeSetup)
-        {
-            RequestDismiss();
-            return;
-        }
-
         if (state.Phase != AddAccountFlowPhase.Editing || _view.ActiveEditor is null)
         {
             return;
@@ -204,8 +177,6 @@ internal sealed class AddAccountWindowController
         }
     }
 
-    private void OnDoneRequested(object? sender, EventArgs e) => RequestDismiss();
-
     private void OnCancelOrCloseRequested(object? sender, EventArgs e) => RequestDismiss();
 
     private void RequestDismiss()
@@ -223,11 +194,6 @@ internal sealed class AddAccountWindowController
 
     private bool TryDismissOrDefer()
     {
-        if (_reopen is not null)
-        {
-            return true;
-        }
-
         if (_coordinator.State.Phase != AddAccountFlowPhase.Committing &&
             _coordinator.Dismiss())
         {

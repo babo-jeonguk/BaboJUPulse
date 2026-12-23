@@ -26,8 +26,6 @@ internal sealed partial class EnrollmentShell : UserControl, IEnrollmentFeedback
 
     internal event EventHandler? ConfirmRequested;
 
-    internal event EventHandler? DoneRequested;
-
     internal bool HasError => _hasError;
 
     internal EnrollmentDialogChrome? Chrome => _chrome;
@@ -112,7 +110,4 @@ internal sealed partial class EnrollmentShell : UserControl, IEnrollmentFeedback
 
     private void OnConfirmClick(object sender, RoutedEventArgs e) =>
         ConfirmRequested?.Invoke(this, EventArgs.Empty);
-
-    private void OnDoneClick(object sender, RoutedEventArgs e) =>
-        DoneRequested?.Invoke(this, EventArgs.Empty);
 }

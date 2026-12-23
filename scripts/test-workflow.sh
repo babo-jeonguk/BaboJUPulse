@@ -212,6 +212,9 @@ case "$*" in
     "pr view"*"json state"*)
         printf '%s\n' "${STUB_PR_STATE:-MERGED}"
         ;;
+    "pr view"*"--json headRefOid --jq"*)
+        printf '%s\n' "${STUB_PR_HEAD_AFTER:-$(cut -d $'\x1f' -f 5 <<< "$STUB_PR_RECORD")}"
+        ;;
     "pr view"*)
         printf '%s\n' "$STUB_PR_RECORD"
         ;;
@@ -302,6 +305,9 @@ if [ -n "${STUB_GIT_FAIL_STATUS:-}" ] && [[ " $* " == *" status "* ]]; then
             exit 1
         fi
     fi
+fi
+if [ "${STUB_GIT_FAIL_RECORD:-0}" = "1" ] && [[ " $* " == *" update-ref refs/worktree/"* ]]; then
+    exit 128
 fi
 if [ -n "${STUB_RACE_ORIGIN:-}" ] && [[ " $* " == *"--force-with-lease"* && " $* " == *"--delete"* ]]; then
     "$real_git" -C "$STUB_RACE_ORIGIN" update-ref "$STUB_RACE_REF" "$STUB_RACE_SHA"
@@ -598,7 +604,8 @@ dotnet_log="$fixture/dotnet.log"
 cat > "$dotnet_stub" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
-printf '%s\n' "$*" >> "${STUB_DOTNET_LOG:-/dev/null}"
+# Quoted, so that the log keeps the argument boundaries.
+{ printf '%q ' "$@"; printf '\n'; } >> "${STUB_DOTNET_LOG:-/dev/null}"
 command=${1:-}
 if [ "${STUB_DOTNET_FAIL:-}" = "$command" ]; then
     exit 1
@@ -616,6 +623,9 @@ fi
 if [ -n "${STUB_DOTNET_COMMIT_ON:-}" ] && [ "$command" = "$STUB_DOTNET_COMMIT_ON" ]; then
     "${REAL_GIT:?}" -C "${STUB_DOTNET_REPO:?}" commit -q --allow-empty -m "chore: concurrent"
 fi
+if [ -n "${STUB_DOTNET_CHMOD_ON:-}" ] && [ "$command" = "$STUB_DOTNET_CHMOD_ON" ]; then
+    chmod +x "${STUB_DOTNET_CHMOD_PATH:?}"
+fi
 exit 0
 STUB
 chmod +x "$dotnet_stub"
@@ -628,20 +638,99 @@ write_passing_script() {
     chmod +x "$path"
 }
 
-slice_fixture="$fixture/slice"
-mkdir -p "$slice_fixture/scripts"
-git init -q "$slice_fixture"
-configure_repo "$slice_fixture"
+validate="$root/scripts/workflow/validate.sh"
+changed_fixture="$fixture/changed"
+verified_ref=refs/worktree/babojupulse/verified
+mkdir -p "$changed_fixture/scripts/workflow" "$changed_fixture/docs"
+git init -q "$changed_fixture"
+configure_repo "$changed_fixture"
+shell_log="$fixture/shell.log"
+export STUB_SHELL_LOG="$shell_log"
 for script in test-check-documentation.sh check-documentation.sh \
     test-public-content.sh check-public-content.sh \
     check-workflow-shell.sh test-workflow.sh; do
-    write_passing_script "$slice_fixture/scripts/$script"
+    cat > "$changed_fixture/scripts/$script" <<'STUB'
+#!/usr/bin/env bash
+printf '%s\n' "${0##*/}" >> "$STUB_SHELL_LOG"
+STUB
 done
-printf 'slice fixture\n' > "$slice_fixture/file.txt"
-git -C "$slice_fixture" add .
-git -C "$slice_fixture" commit -q -m "chore: slice validation fixture"
-printf 'staged slice\n' >> "$slice_fixture/file.txt"
-git -C "$slice_fixture" add file.txt
+printf 'rules\n' > "$changed_fixture/scripts/workflow/validate.sh"
+printf 'class App { }\n' > "$changed_fixture/App.cs"
+printf '# Guide\n' > "$changed_fixture/docs/guide.md"
+git -C "$changed_fixture" add .
+git -C "$changed_fixture" commit -q -m "chore: validation fixture"
+git -C "$changed_fixture" update-ref refs/remotes/origin/main HEAD
+main_sha=$(git -C "$changed_fixture" rev-parse HEAD)
+
+changed() {
+    : > "$dotnet_log"
+    : > "$shell_log"
+    run_at "$changed_fixture" "$validate" changed "$@"
+}
+
+output_value() {
+    sed -n "s/^validate: $1=//p" "$output" | tail -n 1
+}
+
+verified_commit() {
+    git -C "$1" for-each-ref --format='%(objectname)' "$verified_ref"
+}
+
+assert_output_value() {
+    local actual
+    actual=$(output_value "$1")
+    assert_equals "$2" "$actual" "$3"
+}
+
+# assert_verified <repository> <expected commit> <label>
+assert_verified() {
+    local actual
+    actual=$(verified_commit "$1")
+    assert_equals "$2" "$actual" "$3"
+}
+
+assert_nothing_started() {
+    if [ -s "$dotnet_log" ] || [ -s "$shell_log" ]; then
+        fail "$1: a gate started"
+    else
+        ok
+    fi
+}
+
+# assert_test_command <label> <project> [<filter argument>...]
+assert_test_command() {
+    local label=$1
+    local project=$2
+    local command
+    shift 2
+    printf -v command '%q ' test "tests/$project/$project.csproj" -c Release \
+        --no-build --no-restore "$@" -- RunConfiguration.TreatNoTestsAsError=true
+    if grep -Fxq -- "$command" "$dotnet_log"; then
+        ok
+    else
+        fail "$label: missing '$command'"
+    fi
+}
+
+assert_dotnet_commands() {
+    local actual
+    actual=$(dotnet_commands)
+    assert_equals "$1" "$actual" "$2"
+}
+
+commit_file() {
+    printf '%s\n' "$2" >> "$changed_fixture/$1"
+    git -C "$changed_fixture" add -- "$1"
+    git -C "$changed_fixture" commit -q -m "chore: change $1"
+}
+
+restore_fixture() {
+    git -C "$changed_fixture" reset -q --hard "$1"
+}
+
+forget_verified_commit() {
+    git -C "$changed_fixture" update-ref -d "$verified_ref"
+}
 
 assert_check_order() {
     local expected=$1
@@ -659,234 +748,302 @@ dotnet_commands() {
     awk 'NF { if (seen++) printf " "; printf "%s", $1 } END { if (seen) printf "\n" }' "$dotnet_log"
 }
 
-output_value() {
-    sed -n "s/^validate: $1=//p" "$output" | tail -n 1
+ci_only="documentation-tests native-tests helper-publish"
+dotnet_gates="restore format build core-tests architecture-tests repository-policy"
+application="restore format build core-tests architecture-tests public-content"
+application_deferred="docs workflow $ci_only"
+configuration="restore format build repository-policy public-content"
+configuration_deferred="core-tests architecture-tests docs workflow $ci_only"
+everything="restore format build core-tests architecture-tests docs public-content workflow"
+
+# assert_plan <label> <selected> <deferred>
+assert_plan() {
+    assert_exit 0 "$1"
+    assert_output_value selected "$2" "$1 selected"
+    assert_output_value deferred_to_ci "$3" "$1 deferred"
+    assert_output_value result "plan" "$1 result"
+    assert_nothing_started "$1"
 }
 
-restage_slice_change() {
-    git -C "$slice_fixture" checkout -q HEAD -- file.txt
-    printf 'staged slice\n' >> "$slice_fixture/file.txt"
-    git -C "$slice_fixture" add file.txt
+# assert_path_plan <new path> <selected> <deferred>
+assert_path_plan() {
+    local path=$1
+    local directory
+    directory=$(dirname -- "$path")
+    mkdir -p "$changed_fixture/$directory"
+    printf 'new\n' > "$changed_fixture/$path"
+    changed --dry-run
+    assert_plan "validate changed path $path" "$2" "$3"
+    rm -f -- "${changed_fixture:?}/${path:?}"
 }
 
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice
-assert_exit 2 "validate slice without profile"
-assert_contains "slice requires at least one profile" "validate slice without profile"
+changed --dry-run
+assert_plan "validate changed without changes" "public-content" \
+    "$dotnet_gates docs workflow $ci_only"
 
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --unknown
-assert_exit 2 "validate slice unknown argument"
-assert_contains "unknown argument: --unknown" "validate slice unknown argument"
+for path in src/New.cs src/View.xaml src/app.manifest tests/Native/NewTests.cs; do
+    assert_path_plan "$path" "$application" "$application_deferred"
+done
+# Staged without a file, because not every file system can store this name.
+odd_path=$'src/odd "name"\nline.cs'
+odd_blob=$(git -C "$changed_fixture" rev-parse HEAD:App.cs)
+git -C "$changed_fixture" -c core.protectNTFS=false update-index --add \
+    --cacheinfo "100644,$odd_blob,$odd_path"
+changed --dry-run
+assert_plan "validate changed unusual path" "$application" "$application_deferred"
+restore_fixture "$main_sha"
+for path in global.json src/App.csproj src/.editorconfig .github/workflows/new.yml \
+    .github/workflows/new.yaml .github/dependabot.yml App.sln src/packages.lock.json; do
+    assert_path_plan "$path" "$configuration" "$configuration_deferred"
+done
+for path in "docs/new guide.md" tests/README.md LICENSE .github/ISSUE_TEMPLATE/new.yml \
+    .github/ISSUE_TEMPLATE/new.yaml scripts/new.md docs/new.markdown; do
+    assert_path_plan "$path" "docs public-content" "$dotnet_gates workflow $ci_only"
+done
+assert_path_plan scripts/workflow/new.sh "public-content workflow" "$dotnet_gates docs $ci_only"
+assert_path_plan .gitignore "restore format build repository-policy docs public-content" \
+    "core-tests architecture-tests workflow $ci_only"
+for path in unknown.bin .github/new.yml scripts/setup-dev.sh .githooks/new .gitattributes; do
+    assert_path_plan "$path" "$everything" "$ci_only"
+done
 
-printf 'class Staged { }\n' > "$slice_fixture/Program.cs"
-git -C "$slice_fixture" add Program.cs
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 2 "validate slice missing csharp profile"
-assert_contains "staged changes require missing profile(s): --csharp" \
-    "validate slice missing csharp profile"
-assert_not_contains "validate: check=docs result=running" \
-    "validate slice missing csharp profile"
+git -C "$changed_fixture" mv docs/guide.md docs/guide.cs
+changed --dry-run
+assert_plan "validate changed rename" \
+    "restore format build core-tests architecture-tests docs public-content" "workflow $ci_only"
+restore_fixture "$main_sha"
 
-: > "$dotnet_log"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs --csharp
-assert_exit 0 "validate slice additional profile"
-assert_check_order "restore format build test docs public-content " \
-    "validate slice additional profile"
-git -C "$slice_fixture" reset -q -- Program.cs
-rm -f "$slice_fixture/Program.cs"
+git -C "$changed_fixture" rm -q App.cs
+changed --dry-run
+assert_plan "validate changed deletion" "$application" "$application_deferred"
+restore_fixture "$main_sha"
 
-printf '# staged workflow change\n' >> "$slice_fixture/scripts/test-workflow.sh"
-git -C "$slice_fixture" add scripts/test-workflow.sh
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 2 "validate slice missing workflow profile"
-assert_contains "staged changes require missing profile(s): --workflow" \
-    "validate slice missing workflow profile"
-git -C "$slice_fixture" checkout -q HEAD -- scripts/test-workflow.sh
+printf 'staged\n' >> "$changed_fixture/App.cs"
+git -C "$changed_fixture" add App.cs
+git -C "$changed_fixture" show HEAD:App.cs > "$changed_fixture/App.cs"
+changed --dry-run
+assert_plan "validate changed staged then reverted" "$application" "$application_deferred"
+restore_fixture "$main_sha"
 
-printf '{}\n' > "$slice_fixture/global.json"
-git -C "$slice_fixture" add global.json
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 2 "validate slice missing config profile"
-assert_contains "staged changes require missing profile(s): --config" \
-    "validate slice missing config profile"
-git -C "$slice_fixture" reset -q -- global.json
-rm -f "$slice_fixture/global.json"
+for removed_mode in slice checkpoint; do
+    run_at "$changed_fixture" "$validate" "$removed_mode"
+    assert_exit 2 "validate removed mode $removed_mode"
+done
+changed --csharp
+assert_exit 2 "validate changed unknown argument"
+changed --base
+assert_exit 2 "validate changed base without value"
+changed --base missing-ref
+assert_exit 1 "validate changed unknown base"
+assert_contains "--base does not name a commit" "validate changed unknown base"
 
-printf 'is_global = true\n' > "$slice_fixture/.globalconfig"
-git -C "$slice_fixture" add .globalconfig
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 2 "validate slice missing globalconfig profile"
-assert_contains "staged changes require missing profile(s): --config" \
-    "validate slice missing globalconfig profile"
-git -C "$slice_fixture" reset -q -- .globalconfig
-rm -f "$slice_fixture/.globalconfig"
+# A new test project must be selected locally or named as left to CI.
+for project in "$root"/tests/*/*Tests.csproj; do
+    project=$(basename "$project" .csproj)
+    case "$project" in
+        BaboJUPulse.Core.Tests|BaboJUPulse.ArchitectureTests|BaboJUPulse.Antigravity.NativeTests)
+            ok
+            ;;
+        *) fail "validate changed does not classify $project" ;;
+    esac
+done
 
-: > "$dotnet_log"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 0 "validate slice docs"
-assert_check_order "docs public-content " "validate slice docs"
-assert_contains "validate: mode=slice" "validate slice docs"
+# --- Verified commit record --------------------------------------------------
 
-: > "$dotnet_log"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice \
-    --workflow --csharp --docs --config --csharp
-assert_exit 0 "validate slice mixed union"
-assert_check_order "restore format build test policy docs public-content workflow " \
-    "validate slice mixed union"
-build_count=$(dotnet_command_count build)
-format_count=$(dotnet_command_count format)
-assert_equals "1" "$build_count" "validate slice mixed deduplicates build"
-assert_equals "1" "$format_count" "validate slice mixed deduplicates format"
+commit_file App.cs 'class Second { }'
+commit_file global.json '{}'
+changed
+assert_exit 0 "validate changed first pass"
+assert_check_order "$application " "validate changed first pass"
+assert_contains "validate: base_source=merge-base" "validate changed first pass"
+assert_contains "validate: record=advanced" "validate changed first pass"
+assert_contains "validate: result=pass" "validate changed first pass"
+assert_not_contains "check=native-tests" "validate changed first pass"
+shell_gates=$(tr '\n' ' ' < "$shell_log")
+assert_equals "test-public-content.sh check-public-content.sh " "$shell_gates" \
+    "validate changed first pass shell gates"
+assert_dotnet_commands "restore format build test test" \
+    "validate changed runs each gate once"
+assert_test_command "validate changed Core tests" BaboJUPulse.Core.Tests
+assert_test_command "validate changed Architecture tests" BaboJUPulse.ArchitectureTests \
+    --filter 'FullyQualifiedName!~.DocumentationValidationTests.'
+first_verified=$(git -C "$changed_fixture" rev-parse HEAD)
+assert_verified "$changed_fixture" "$first_verified" \
+    "validate changed records HEAD"
 
-: > "$dotnet_log"
+commit_file docs/guide.md 'more'
+second_head=$(git -C "$changed_fixture" rev-parse HEAD)
+changed --dry-run
+assert_plan "validate changed since the record" "docs public-content" \
+    "$dotnet_gates workflow $ci_only"
+assert_contains "validate: base_sha=$first_verified" "validate changed since the record"
+assert_contains "validate: base_source=verified" "validate changed since the record"
+assert_contains "validate: record=held reason=dry-run" "validate changed since the record"
+
+side_sha=$(git -C "$changed_fixture" commit-tree -p "$main_sha" -m "chore: side" "$main_sha^{tree}")
+changed --base "$side_sha"
+assert_exit 0 "validate changed explicit base"
+assert_contains "validate: base_sha=$main_sha" "validate changed explicit base"
+assert_contains "validate: record=held reason=explicit-base" "validate changed explicit base"
+
+printf 'dirty\n' >> "$changed_fixture/docs/guide.md"
+changed
+assert_exit 0 "validate changed dirty"
+assert_contains "validate: record=held reason=dirty" "validate changed dirty"
+restore_fixture "$second_head"
+
+printf '#!/usr/bin/env bash\nexit 1\n' > "$changed_fixture/scripts/check-documentation.sh"
+git -C "$changed_fixture" commit -q -am "chore: fail documentation"
+changed
+assert_exit 1 "validate changed failed gate"
+assert_contains "validate: check=docs result=fail" "validate changed failed gate"
+assert_not_contains "validate: result=pass" "validate changed failed gate"
+restore_fixture "$second_head"
+assert_verified "$changed_fixture" "$first_verified" \
+    "validate changed holds the record"
+
+linked_fixture="$fixture/changed-linked"
+git -C "$changed_fixture" worktree add -q --detach "$linked_fixture" HEAD
+assert_verified "$linked_fixture" "" "validate changed record is per worktree"
+run_at "$linked_fixture" "$validate" changed
+assert_exit 0 "validate changed linked worktree"
+assert_verified "$linked_fixture" "$second_head" "validate changed linked record"
+assert_verified "$changed_fixture" "$first_verified" \
+    "validate changed other worktree record"
+
+restore_fixture "$main_sha"
+commit_file docs/guide.md 'diverged'
+changed --dry-run
+assert_plan "validate changed diverged record" "docs public-content" \
+    "$dotnet_gates workflow $ci_only"
+assert_contains "validate: base_sha=$main_sha" "validate changed diverged record"
+
+git -C "$changed_fixture" update-ref -d refs/remotes/origin/main
+changed
+assert_exit 1 "validate changed missing origin main"
+assert_contains "origin/main is not available" "validate changed missing origin main"
+unrelated=$(git -C "$changed_fixture" commit-tree "HEAD^{tree}" -m "chore: unrelated")
+git -C "$changed_fixture" update-ref refs/remotes/origin/main "$unrelated"
+changed
+assert_exit 1 "validate changed unrelated history"
+assert_contains "no merge base" "validate changed unrelated history"
+git -C "$changed_fixture" update-ref refs/remotes/origin/main "$main_sha"
+restore_fixture "$main_sha"
+forget_verified_commit
+
+# --- Failed prerequisites and concurrent changes ----------------------------
+
+commit_file App.cs 'class Third { }'
+app_head=$(git -C "$changed_fixture" rev-parse HEAD)
+
 export STUB_DOTNET_FAIL=build
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --config
-unset STUB_DOTNET_FAIL
-assert_exit 1 "validate slice failed build"
-assert_contains "validate: check=build result=fail" "validate slice failed build"
-assert_contains "validate: check=test result=skipped reason=prerequisite-build-failed" \
-    "validate slice failed build"
-assert_contains "validate: check=policy result=skipped reason=prerequisite-build-failed" \
-    "validate slice failed build"
-assert_contains "validate: check=public-content result=pass" "validate slice failed build"
-assert_not_contains "validate: check=test result=running" "validate slice failed build"
-assert_not_contains "validate: check=policy result=running" "validate slice failed build"
-test_count=$(dotnet_command_count test)
-assert_equals "0" "$test_count" "validate slice failed build does not run tests"
-dotnet_sequence=$(dotnet_commands)
-assert_equals "restore format build" "$dotnet_sequence" \
-    "validate slice failed build stops dependent commands"
+changed
+assert_exit 1 "validate changed failed build"
+assert_contains "validate: check=build result=fail" "validate changed failed build"
+for gate in core-tests architecture-tests; do
+    assert_contains "validate: check=$gate result=skipped reason=prerequisite-build-failed" \
+        "validate changed failed build"
+done
+assert_contains "validate: check=public-content result=pass" "validate changed failed build"
+assert_output_value deferred_to_ci "$application_deferred" "validate changed failed build deferred"
+for gate in $application_deferred; do
+    assert_not_contains "validate: check=$gate " "validate changed failed build deferred"
+done
+assert_dotnet_commands "restore format build" \
+    "validate changed failed build stops the tests"
 
-: > "$dotnet_log"
 export STUB_DOTNET_FAIL=restore
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --csharp
+changed
 unset STUB_DOTNET_FAIL
-assert_exit 1 "validate slice failed restore"
-assert_contains "validate: check=restore result=fail" "validate slice failed restore"
+assert_exit 1 "validate changed failed restore"
 assert_contains "validate: check=build result=skipped reason=prerequisite-restore-failed" \
-    "validate slice failed restore"
-assert_contains "validate: check=test result=skipped reason=prerequisite-build-skipped" \
-    "validate slice failed restore"
-assert_not_contains "validate: check=build result=running" "validate slice failed restore"
-assert_not_contains "validate: check=test result=running" "validate slice failed restore"
-dotnet_sequence=$(dotnet_commands)
-assert_equals "restore" "$dotnet_sequence" \
-    "validate slice failed restore does not run dependent commands"
+    "validate changed failed restore"
+assert_contains "validate: check=core-tests result=skipped reason=prerequisite-build-skipped" \
+    "validate changed failed restore"
+assert_dotnet_commands "restore" "validate changed failed restore stops the gates"
 
-# --- Slice snapshot binding and checkpoint verification --------------------
+assert_concurrent_change() {
+    assert_exit 3 "$1"
+    assert_contains "validate: concurrent change detected" "$1"
+    assert_not_contains "validate: result=pass" "$1"
+    assert_verified "$changed_fixture" "" "$1 leaves no record"
+}
 
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 0 "validate slice snapshot"
-assert_contains "validate: snapshot=staged" "validate slice snapshot"
-snapshot_head=$(output_value commit)
-snapshot_tree=$(output_value index_tree)
-current_head=$(git -C "$slice_fixture" rev-parse HEAD)
-expected_tree=$(git -C "$slice_fixture" write-tree)
-assert_equals "$current_head" "$snapshot_head" "validate slice snapshot starting HEAD"
-assert_equals "$expected_tree" "$snapshot_tree" "validate slice snapshot tree"
+export STUB_DOTNET_REPO="$changed_fixture"
+export STUB_DOTNET_COMMIT_ON=build
+changed
+unset STUB_DOTNET_COMMIT_ON
+assert_concurrent_change "validate changed moved HEAD"
+restore_fixture "$app_head"
 
-printf 'unstaged\n' >> "$slice_fixture/file.txt"
-: > "$dotnet_log"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 1 "validate slice unstaged change"
-assert_contains "worktree to match the index" "validate slice unstaged change"
-assert_not_contains "validate: check=docs result=running" "validate slice unstaged change"
-git -C "$slice_fixture" checkout -q -- file.txt
-
-printf 'untracked\n' > "$slice_fixture/untracked.txt"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 1 "validate slice untracked file"
-assert_contains "no non-ignored untracked files" "validate slice untracked file"
-assert_not_contains "validate: check=docs result=running" "validate slice untracked file"
-rm -f "$slice_fixture/untracked.txt"
-
-printf 'bin/\n' >> "$slice_fixture/.git/info/exclude"
-mkdir -p "$slice_fixture/bin"
-printf 'generated\n' > "$slice_fixture/bin/generated.dll"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 0 "validate slice ignored output"
-assert_contains "validate: snapshot=staged" "validate slice ignored output"
-rm -rf "${slice_fixture:?}/bin"
-
+printf 'dirty\n' >> "$changed_fixture/App.cs"
 export STUB_DOTNET_APPEND_ON=build
-export STUB_DOTNET_APPEND_PATH="$slice_fixture/file.txt"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --csharp
-unset STUB_DOTNET_APPEND_ON STUB_DOTNET_APPEND_PATH
-assert_exit 3 "validate slice dirty-to-dirty unstaged change"
-assert_contains "validate: concurrent change detected" "validate slice dirty-to-dirty unstaged change"
-assert_contains "unstaged=yes" "validate slice dirty-to-dirty unstaged change"
-git -C "$slice_fixture" checkout -q -- file.txt
+export STUB_DOTNET_APPEND_PATH="$changed_fixture/App.cs"
+changed
+unset STUB_DOTNET_APPEND_ON
+assert_concurrent_change "validate changed edited dirty file"
 
 export STUB_DOTNET_STAGE_ON=build
-export STUB_DOTNET_APPEND_PATH="$slice_fixture/file.txt"
-export STUB_DOTNET_STAGE_PATH=file.txt
-export STUB_DOTNET_REPO="$slice_fixture"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --csharp
-unset STUB_DOTNET_STAGE_ON STUB_DOTNET_APPEND_PATH STUB_DOTNET_STAGE_PATH STUB_DOTNET_REPO
-assert_exit 3 "validate slice staged change during run"
-assert_contains "validate: concurrent change detected" "validate slice staged change during run"
-restage_slice_change
+export STUB_DOTNET_STAGE_PATH=App.cs
+changed
+unset STUB_DOTNET_STAGE_ON STUB_DOTNET_STAGE_PATH STUB_DOTNET_APPEND_PATH
+assert_concurrent_change "validate changed staged file"
+restore_fixture "$app_head"
 
-slice_before=$(git -C "$slice_fixture" rev-parse HEAD)
-export STUB_DOTNET_COMMIT_ON=test
-export STUB_DOTNET_REPO="$slice_fixture"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --csharp
-unset STUB_DOTNET_COMMIT_ON STUB_DOTNET_REPO
-assert_exit 3 "validate slice HEAD change during run"
-assert_contains "validate: concurrent change detected" "validate slice HEAD change during run"
-git -C "$slice_fixture" reset -q --hard "$slice_before"
-restage_slice_change
+printf 'before\n' > "$changed_fixture/untracked.txt"
+printf 'probe\n' > "$fixture/mode-probe"
+chmod +x "$fixture/mode-probe"
+if [ -x "$fixture/mode-probe" ] && [ ! -x "$changed_fixture/untracked.txt" ]; then
+    export STUB_DOTNET_CHMOD_ON=build
+    export STUB_DOTNET_CHMOD_PATH="$changed_fixture/untracked.txt"
+    changed
+    unset STUB_DOTNET_CHMOD_ON STUB_DOTNET_CHMOD_PATH
+    assert_concurrent_change "validate changed untracked file mode"
+else
+    printf 'SKIP: validate changed untracked file mode: the file system has no executable bit\n'
+fi
 
-export STUB_DOTNET_DIRTY_ON=test
-export STUB_DOTNET_DIRTY_PATH="$slice_fixture/concurrent.txt"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --csharp
+export STUB_DOTNET_DIRTY_ON=build
+export STUB_DOTNET_DIRTY_PATH="$changed_fixture/untracked.txt"
+changed
+assert_concurrent_change "validate changed edited untracked file"
+
+printf 'untracked.txt\n' >> "$changed_fixture/.git/info/exclude"
+changed
 unset STUB_DOTNET_DIRTY_ON STUB_DOTNET_DIRTY_PATH
-assert_exit 3 "validate slice new untracked file during run"
-assert_contains "untracked=yes" "validate slice new untracked file during run"
-rm -f "$slice_fixture/concurrent.txt"
+assert_exit 0 "validate changed ignored output"
+assert_verified "$changed_fixture" "$app_head" \
+    "validate changed ignored output record"
+forget_verified_commit
 
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" slice --docs
-assert_exit 0 "validate slice checkpoint source"
-checkpoint_head=$(output_value commit)
-checkpoint_tree=$(output_value index_tree)
-git -C "$slice_fixture" commit -q -m "chore: complete slice fixture"
+unset STUB_DOTNET_REPO
 
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" checkpoint \
-    --head "$checkpoint_head" --tree "$checkpoint_tree"
-assert_exit 0 "validate checkpoint"
-assert_contains "validate: checkpoint=verified" "validate checkpoint"
-assert_contains "validate: dirty=no" "validate checkpoint"
+export STUB_GIT_FAIL_RECORD=1
+changed
+unset STUB_GIT_FAIL_RECORD
+assert_exit 1 "validate changed unwritable record"
+assert_contains "could not write the verified commit" "validate changed unwritable record"
+assert_not_contains "validate: result=pass" "validate changed unwritable record"
 
-parent_tree=$(git -C "$slice_fixture" rev-parse "$checkpoint_head^{tree}")
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" checkpoint \
-    --head "$checkpoint_head" --tree "$parent_tree"
-assert_exit 1 "validate checkpoint tree mismatch"
-assert_contains "does not match the validated snapshot" "validate checkpoint tree mismatch"
+DOTNET_BIN="$fixture/missing-dotnet"
+changed
+DOTNET_BIN="$dotnet_stub"
+assert_exit 2 "validate changed missing dotnet"
+assert_contains "required executable is unavailable" "validate changed missing dotnet"
+assert_nothing_started "validate changed missing dotnet"
 
-dangling_head=$(git -C "$slice_fixture" commit-tree "$checkpoint_tree" -m "chore: dangling")
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" checkpoint \
-    --head "$dangling_head" --tree "$checkpoint_tree"
-assert_exit 1 "validate checkpoint lineage"
-assert_contains "not an ancestor of the checkpoint commit" "validate checkpoint lineage"
+restore_fixture "$main_sha"
+commit_file global.json '{}'
+changed
+assert_exit 0 "validate changed configuration"
+assert_check_order "$configuration " "validate changed configuration"
+assert_test_command "validate changed configuration" BaboJUPulse.ArchitectureTests \
+    --filter 'Category=RepositoryPolicy&FullyQualifiedName!~.DocumentationValidationTests.'
 
-printf 'checkpoint dirty\n' >> "$slice_fixture/file.txt"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" checkpoint \
-    --head "$checkpoint_head" --tree "$checkpoint_tree"
-assert_exit 1 "validate checkpoint dirty worktree"
-assert_contains "working tree is not clean" "validate checkpoint dirty worktree"
-git -C "$slice_fixture" checkout -q -- file.txt
-
-previous_commit=$(git -C "$slice_fixture" rev-parse HEAD~1)
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" checkpoint \
-    --head "$checkpoint_head" --tree "$checkpoint_tree" --commit "$previous_commit"
-assert_exit 1 "validate checkpoint non-head commit"
-assert_contains "must be the current HEAD" "validate checkpoint non-head commit"
-
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" checkpoint \
-    --tree "$checkpoint_tree"
-assert_exit 2 "validate checkpoint missing head"
+# --- Targeted and full validation --------------------------------------------
 
 : > "$dotnet_log"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" targeted --test --build --build
+run_at "$changed_fixture" "$validate" targeted --test --build --build
 assert_exit 0 "validate targeted reversed duplicated flags"
 assert_check_order "restore build test " "validate targeted reversed duplicated flags"
 targeted_build_count=$(dotnet_command_count build)
@@ -897,41 +1054,41 @@ assert_equals "1" "$targeted_test_count" \
     "validate targeted runs one test"
 
 : > "$dotnet_log"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" targeted --docs --docs
+run_at "$changed_fixture" "$validate" targeted --docs --docs
 assert_exit 0 "validate targeted duplicate docs"
 assert_check_order "docs " "validate targeted duplicate docs"
 
-printf 'dirty\n' >> "$slice_fixture/file.txt"
+printf 'dirty\n' >> "$changed_fixture/App.cs"
 : > "$dotnet_log"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" full
+run_at "$changed_fixture" "$validate" full
 assert_exit 1 "validate full dirty tree"
 assert_contains "full validation requires a clean committed working tree" "validate full dirty tree"
 assert_not_contains "validate: check=restore result=running" "validate full dirty tree"
-git -C "$slice_fixture" checkout -q -- file.txt
+git -C "$changed_fixture" checkout -q -- App.cs
 
 : > "$dotnet_log"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" full
+run_at "$changed_fixture" "$validate" full
 assert_exit 0 "validate full clean sequence"
 assert_check_order "restore format build test policy docs public-content workflow " \
     "validate full clean sequence"
 assert_contains "validate: dirty=no" "validate full clean sequence"
 
 export STUB_DOTNET_DIRTY_ON=test
-export STUB_DOTNET_DIRTY_PATH="$slice_fixture/concurrent.txt"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" full
+export STUB_DOTNET_DIRTY_PATH="$changed_fixture/concurrent.txt"
+run_at "$changed_fixture" "$validate" full
 unset STUB_DOTNET_DIRTY_ON STUB_DOTNET_DIRTY_PATH
 assert_exit 3 "validate full concurrent dirty change"
 assert_contains "validate: concurrent change detected" "validate full concurrent dirty change"
-rm -f "$slice_fixture/concurrent.txt"
+rm -f "$changed_fixture/concurrent.txt"
 
-full_base=$(git -C "$slice_fixture" rev-parse HEAD)
+full_base=$(git -C "$changed_fixture" rev-parse HEAD)
 export STUB_DOTNET_COMMIT_ON=test
-export STUB_DOTNET_REPO="$slice_fixture"
-run_at "$slice_fixture" "$root/scripts/workflow/validate.sh" full
+export STUB_DOTNET_REPO="$changed_fixture"
+run_at "$changed_fixture" "$validate" full
 unset STUB_DOTNET_COMMIT_ON STUB_DOTNET_REPO
 assert_exit 3 "validate full concurrent HEAD change"
 assert_contains "validate: concurrent change detected" "validate full concurrent HEAD change"
-git -C "$slice_fixture" reset -q --hard "$full_base"
+git -C "$changed_fixture" reset -q --hard "$full_base"
 
 # --- Merge readiness ---------------------------------------------------------
 
@@ -960,13 +1117,7 @@ assert_contains "merge: check=documentation result=missing" "merge inspect defau
 
 run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
     --pr 7 --verified-sha "$merge_head" --allow-missing-check documentation
-assert_exit 0 "merge inspect allowed missing"
-assert_contains "merge: check=documentation result=allowed-missing" "merge inspect allowed missing"
-assert_contains "merge: result=ready" "merge inspect allowed missing"
-
-run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
-    --pr 7 --verified-sha "$merge_head" --allow-missing-check build
-assert_exit 2 "merge inspect cannot waive build"
+assert_exit 2 "merge inspect cannot waive a check"
 
 export STUB_CHECKS=$'build\x1fSUCCESS\x1fpass\ndocumentation\x1fSUCCESS\x1fpass\n'
 
@@ -980,6 +1131,14 @@ run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
     --pr 7 --verified-sha
 assert_exit 2 "merge inspect missing value"
 
+export STUB_PR_HEAD_AFTER="$merge_other"
+run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
+    --pr 7 --verified-sha "$merge_head"
+unset STUB_PR_HEAD_AFTER
+assert_exit 1 "merge inspect head moved during checks"
+assert_contains "merge: condition=head_stable result=fail" "merge inspect head moved during checks"
+assert_not_contains "merge: result=ready" "merge inspect head moved during checks"
+
 export STUB_CHECKS=$'build\x1fPENDING\x1fpending\ndocumentation\x1fSUCCESS\x1fpass\n'
 export STUB_CHECKS_EXIT=8
 run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
@@ -990,10 +1149,9 @@ assert_contains "merge: check=build state=PENDING bucket=pending result=fail" "m
 export STUB_CHECKS=$'build\x1fSUCCESS\x1fpass\ndocumentation\x1fFAILURE\x1ffail\n'
 export STUB_CHECKS_EXIT=1
 run_at "$fixture" "$root/scripts/workflow/merge.sh" inspect \
-    --pr 7 --verified-sha "$merge_head" --allow-missing-check documentation
+    --pr 7 --verified-sha "$merge_head"
 assert_exit 1 "merge inspect unreadable checks"
 assert_contains "merge: check=documentation result=unverified" "merge inspect unreadable checks"
-assert_not_contains "merge: check=documentation result=allowed-missing" "merge inspect unreadable checks"
 
 export STUB_CHECKS=$'build\x1fSUCCESS\x1fpass\ndocumentation\x1fSUCCESS\x1fpass\n'
 export STUB_CHECKS_EXIT=0

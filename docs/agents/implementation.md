@@ -28,8 +28,8 @@ Split the issue into small, coherent slices. Each slice states:
 
 - Its purpose and observable outcome.
 - The files or boundaries it may touch.
-- The tests or checks that prove it, including the `validate.sh slice` profiles selected under the [gate-selection matrix](quality-gates.md#slice-completion-validation).
-- Its dependencies on earlier slices and the clean checkpoint it starts from.
+- The focused tests or checks that prove it.
+- Its dependencies on earlier slices.
 - The domain terms it uses and any ambiguity that must be resolved first.
 
 Keep the slices in the issue or a working note. Do not create an elaborate plan document when the issue can carry the contract.
@@ -51,66 +51,33 @@ Read only the documents routed by [AGENTS.md](../../AGENTS.md). For code changes
 
 Test-driven development is optional. Apply the testability and regression-test rules in [Coding standards](../../CODING_STANDARDS.md) and run the commands in [Development](../development.md#tests).
 
-### 4. Verify each slice and confirm its checkpoint
+### 4. Verify and commit each slice
 
-A slice starts from the previous verified, clean checkpoint. Select gates by the change type and affected behavior; the authoritative [gate-selection matrix and snapshot contract](quality-gates.md#slice-completion-validation) define the profiles. In summary:
+Run the focused tests for the behavior the slice changes. Inspect the actual diff, stage only the intended slice, and commit it before starting the next one. `validate.sh targeted` runs a single gate when that is useful during the work.
 
-- C# production or test changes use `--csharp`.
-- Dependency, build, or configuration changes use `--config`.
-- Workflow shell changes use `--workflow`.
-- Documentation changes use `--docs`.
-- Mixed changes combine the applicable profiles.
-
-Public-content checking is always included. Slice validation rejects an omitted profile when the staged paths are an obvious C# (`.cs`), workflow shell, documentation (`.md`), or build/configuration file type. That guard is not a complete change-impact analysis: add another affected check when the profile is insufficient, and do not substitute an arbitrary minimal set for the gates the change needs.
-
-Stage only the intended slice, inspect the actual diff, then run the slice completion gate:
-
-```bash
-git add <intended paths>
-scripts/workflow/validate.sh slice --csharp --workflow
-```
-
-The script reuses the existing gates, runs them in a fixed order, deduplicates them, and requires a clean staged snapshot: the worktree must match the index and no non-ignored untracked files may remain. It records the starting HEAD and index tree and checks them again after the gates. It reports the selected checks and their results. It fails nonzero when a required check fails; dependent tests or policy checks are skipped when restore or build fails rather than run against stale binaries. Exit status 3 means the snapshot changed during validation, so the result is invalid even if the individual checks passed.
-
-`validate.sh targeted` is still available for faster iteration and applies the same build prerequisites, but it is not completion evidence.
+Commit each slice as one or more coherent commits using the convention in [GitHub operations](github-operations.md). Keep formatting-only changes separate from behavior changes when practical. Do not commit build output, credentials, private logs, or local-only artifacts. Run the publication checker on the commit message if the local hook is not configured.
 
 If a check fails or is unavailable, fix the cause and rerun. Do not add a suppression, weaken a severity, exclude a file, or change a gate independently. Stop and request maintainer approval with reproducible evidence, following [Quality gates](quality-gates.md).
 
-Inspect the actual diff before committing. Keep ignored generated build output outside the checkpoint.
+### 5. Validate before the push
 
-### 5. Commit the verified slice and confirm the checkpoint
-
-Commit the verified snapshot as one or more coherent commits using the convention in [GitHub operations](github-operations.md). Keep formatting-only changes separate from behavior changes when practical. Do not commit build output, credentials, private logs, or local-only artifacts.
-
-Confirm that the commit contains the validated snapshot:
+From the clean worktree, run:
 
 ```bash
-scripts/workflow/validate.sh checkpoint \
-  --head <validated-head> \
-  --tree <validated-tree>
+scripts/workflow/validate.sh changed
 ```
 
-The checkpoint command requires a clean worktree, the current HEAD to be the checkpoint commit, the commit tree to equal the validated tree, and the validated starting HEAD to be an ancestor. Only a verified checkpoint completes the slice. If the tree, lineage, or state does not match, revalidate the intended change before starting another slice.
+It selects the gates and names the ones left to CI. The selection rules and the verified-commit record are in [Quality gates](quality-gates.md#local-validation-before-a-push). A local full run is not required.
 
-Do not accumulate completed slices into a later commit or start the next slice with unresolved changes. One or more coherent commits are acceptable. Run the publication checker on the commit message if the local hook is not configured.
-
-### 6. Complete the full required suite on the final clean commit
-
-After all slices are committed, run the complete required validation on the final commit:
-
-```bash
-scripts/workflow/validate.sh full
-```
-
-Full mode requires a clean committed worktree and the same HEAD before and after the run, and it runs every existing gate in that invocation. A dirty tree, changed HEAD, unavailable state query, or missing dependency fails; do not present pre-commit slice results as full validation of the final commit. Repeat full validation whenever the final implementation commit changes.
-
-Record the exact command, checkpoint, and result. Distinguish:
+Record the command, the commit, the selected gates, and the deferred gates. Distinguish:
 
 - A successful build from verified Windows runtime behavior.
 - A test that ran from a test that could not run on this platform.
-- A check that is not applicable from a check that was skipped or failed.
+- A check that is not applicable from a check that was skipped, failed, or left to CI.
 
-The individual commands remain authoritative in [Development](../development.md#quality-gates) and [Development tests](../development.md#tests). The script fails closed with status 3 if HEAD or the working tree changes while the checks run, because the evidence may no longer describe the inspected commit.
+### 6. Open the draft pull request
+
+Push the branch and open a draft pull request under [Pull request](pull-request.md#1-open-the-draft-before-the-review), so that CI starts before the review.
 
 ### 7. Hand off to review
 
@@ -119,7 +86,8 @@ Provide the reviewer with:
 - The issue number, acceptance criteria, and relevant domain terms.
 - The base and head commit SHAs.
 - The diff or a command to reproduce it.
-- The verification evidence and any unverified behavior.
+- The draft pull request, the local validation result, and the gates left to CI. The review does not wait for CI.
+- Any unverified behavior.
 - Known limitations and risks.
 
 Use the agent session output for the handoff. Do not create a separate implementation report or a fixed set of per-stage files. Keep any genuinely necessary handoff artifact minimal and local, and move durable conclusions into the issue, PR, commit, test, glossary, or ADR before cleanup. See [GitHub operations](github-operations.md#artifact-ownership).
@@ -145,22 +113,21 @@ Give the worker:
 - The GitHub issue and its authoritative specification.
 - The specific slice objective and observable outcome.
 - The relevant acceptance criteria and domain terms.
-- The current verified, clean checkpoint SHA.
+- The current clean commit SHA.
 - The files or boundaries it may touch and its dependencies.
 - Applicable architecture decisions, coding standards, and quality-gate requirements.
-- The `validate.sh slice` profiles selected for the slice and any additional affected checks.
+- The focused tests that prove the slice.
 - Explicit scope restrictions and prohibited actions.
 
-Ask the worker to follow the same completion contract as direct implementation: stage only the intended slice, run its slice validation, inspect the diff, commit the verified snapshot, confirm the checkpoint, and return a concise result containing:
+Ask the worker to follow the same completion contract as direct implementation: run the focused tests, inspect the diff, commit only the intended slice, and return a concise result containing:
 
 - The implemented behavior.
 - The changed files or components.
-- The validated starting HEAD and validated tree.
-- The checkpoint commit SHA and confirmation that the worktree is clean.
-- The actual gate results.
+- The commit SHA and confirmation that the worktree is clean.
+- The actual test results.
 - Remaining limitations or blockers.
 
-If the worker cannot commit, it must return clearly identified uncommitted changes. The lead then finishes validation and commits before any later slice starts. Use the session output as the default handoff. Do not require an artifact file for each worker or slice.
+If the worker cannot commit, it must return clearly identified uncommitted changes. The lead then verifies and commits them before any later slice starts. Use the session output as the default handoff. Do not require an artifact file for each worker or slice.
 
 ### Lead responsibilities
 
@@ -169,19 +136,18 @@ After a delegated slice:
 - Inspect the actual changes rather than accepting the completion claim.
 - Confirm the slice satisfies its contract.
 - Confirm unrelated files and requirements were not changed.
-- Confirm the applicable validation results apply to the returned snapshot.
-- Verify the checkpoint commit tree, starting-HEAD ancestry, and clean worktree; if the work was returned uncommitted, complete the slice validation and commit it.
+- Confirm the reported test results apply to the returned commit and that the worktree is clean.
 - Resolve integration issues before starting a dependent slice.
 
-After all slices, the lead remains responsible for integration correctness, complete acceptance-criteria coverage, domain and architecture consistency, the full required validation on the final clean commit, and the handoff to independent review. Delegated implementation does not replace the fresh-context review stage.
+After all slices, the lead remains responsible for integration correctness, complete acceptance-criteria coverage, domain and architecture consistency, the local validation before the push, and the handoff to independent review. Delegated implementation does not replace the fresh-context review stage.
 
 ## Required outputs
 
 - Commits on the issue branch.
 - Tests covering the changed behavior.
-- A verified checkpoint SHA and validated tree for each slice.
 - Verification evidence for each acceptance criterion and the commit it applies to.
-- Full validation on the final clean commit.
+- A passing `validate.sh changed` result for the pushed commit, with the gates left to CI.
+- A draft pull request with CI started.
 - A list of unverified behavior, if any.
 - A clean or explicitly explained working tree.
 - Canonical domain terminology in code, tests, and handoff.
@@ -190,8 +156,8 @@ After all slices, the lead remains responsible for integration correctness, comp
 ## Exit criteria
 
 - Every acceptance criterion is implemented or explicitly reported as blocked.
-- Each slice has a verified commit checkpoint and a clean worktree before the next slice starts.
-- The required checks pass on the final clean commit, including full validation.
+- Each slice is committed and the worktree is clean.
+- `validate.sh changed` passed on the pushed commit.
 - No unauthorized suppression or gate change is present.
 - The change contains no unrelated scope.
 - Domain terminology and relationships match the issue and glossary, or the conflict is recorded.
@@ -201,8 +167,8 @@ After all slices, the lead remains responsible for integration correctness, comp
 
 - Implementing behavior that the issue does not request.
 - Treating the absence of mandatory test-driven development as permission to omit tests.
-- Treating targeted checks or an uncommitted validation result as slice-completion evidence.
-- Starting the next slice before the verified changes are committed at a confirmed checkpoint.
+- Pushing without a passing `validate.sh changed` run on the pushed commit.
+- Reporting a gate that was left to CI as passed.
 - Suppressing a diagnostic, weakening a gate, or changing analyzer configuration independently.
 - Using a null-forgiving operator or a self-written comment to silence nullability analysis.
 - Adding a package, service, UI framework, or abstraction without the justification required by the coding standards.

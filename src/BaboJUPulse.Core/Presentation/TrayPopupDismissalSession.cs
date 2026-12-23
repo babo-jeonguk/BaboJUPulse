@@ -14,6 +14,7 @@ public enum PopupSignal
     ReadChanged,
     DismissRequested,
     Hidden,
+    ExitStarted,
     ExitRequested,
     Closed,
 }
@@ -67,6 +68,7 @@ public sealed class TrayPopupDismissalSession
     }
 
     private DismissalPhase _phase = DismissalPhase.Hidden;
+    private bool _closeRequested;
     private bool _closed;
     private long _nextTicket;
     private long _openingTicket;
@@ -102,6 +104,11 @@ public sealed class TrayPopupDismissalSession
             return OnClosed();
         }
 
+        if (signal == PopupSignal.ExitRequested)
+        {
+            return OnExitRequested();
+        }
+
         if (_closed || _phase == DismissalPhase.Exiting)
         {
             return default;
@@ -121,7 +128,7 @@ public sealed class TrayPopupDismissalSession
             PopupSignal.ReadChanged => OnReadChanged(facts),
             PopupSignal.DismissRequested => OnDismissRequested(),
             PopupSignal.Hidden => OnHidden(),
-            PopupSignal.ExitRequested => OnExitRequested(),
+            PopupSignal.ExitStarted => OnExitStarted(),
             _ => default,
         };
     }
@@ -429,8 +436,22 @@ public sealed class TrayPopupDismissalSession
         return default;
     }
 
+    private PopupEffect OnExitStarted()
+    {
+        var wasVisible = IsVisiblePhase;
+        _phase = DismissalPhase.Exiting;
+        ClearTransientState();
+        return wasVisible ? new PopupEffect(PopupEffectKind.Hide, 0) : default;
+    }
+
     private PopupEffect OnExitRequested()
     {
+        if (_closed || _closeRequested)
+        {
+            return default;
+        }
+
+        _closeRequested = true;
         _phase = DismissalPhase.Exiting;
         ClearTransientState();
         return new PopupEffect(PopupEffectKind.CloseForExit, 0);

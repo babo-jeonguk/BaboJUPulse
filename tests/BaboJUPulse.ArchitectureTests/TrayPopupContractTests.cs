@@ -872,7 +872,7 @@ public sealed class TrayPopupContractTests
         var body = MethodBody(compact, "OpenPopup");
 
         var guardIndex = body.IndexOf(
-            "if(_popupOpenInProgress||_popupisnot{}popup){return;}",
+            "if(_isShuttingDown||_popupOpenInProgress||_popupisnot{}popup){return;}",
             StringComparison.Ordinal);
         var setIndex = body.IndexOf("_popupOpenInProgress=true;", StringComparison.Ordinal);
         var tryIndex = body.IndexOf("try{", StringComparison.Ordinal);
@@ -899,6 +899,24 @@ public sealed class TrayPopupContractTests
     }
 
     [Fact]
+    public void ShutdownEndsThePopupSessionBeforeDialogsCloseOrAnythingIsAwaited()
+    {
+        var compact = Compact(TrackedFiles.ReadText(AppCodePath));
+        var start = compact.IndexOf("Task<bool>StopSamplingAsync(){", StringComparison.Ordinal);
+        Assert.True(start >= 0, "StopSamplingAsync was not found.");
+        var body = compact[start..];
+
+        var exitIndex = body.IndexOf("_popup?.BeginExit();", StringComparison.Ordinal);
+        Assert.True(exitIndex >= 0, "Shutdown must tell the popup that exit started.");
+        Assert.True(body.IndexOf("_accountUiController.StopAsync()", StringComparison.Ordinal) > exitIndex);
+        Assert.True(body.IndexOf("await", StringComparison.Ordinal) > exitIndex);
+        Assert.Contains(
+            "Dispatch(PopupSignal.ExitStarted)",
+            Compact(TrackedFiles.ReadText(CodePath)),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AccountControllerRoutesEveryAccountActionByEventQuotaAccountId()
     {
         var source = TrackedFiles.ReadText(ControllerPath);
@@ -914,7 +932,7 @@ public sealed class TrayPopupContractTests
         Assert.DoesNotContain("ManualRefreshAdmission", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("asyncvoidOnRefreshQuotaRequested", compact, StringComparison.Ordinal);
         Assert.Contains(
-            "e.Admitted=_actions.Refresh(account.AccountId,outvarexplicitAdmission);e.ExplicitAdmission=explicitAdmission;",
+            "e.Admitted=_actions.Refresh(account.AccountId,outvarexplicitAdmission);",
             compact,
             StringComparison.Ordinal);
         Assert.Contains("TryRequestRowRefresh(accountId,outexplicitAdmission)", compact, StringComparison.Ordinal);

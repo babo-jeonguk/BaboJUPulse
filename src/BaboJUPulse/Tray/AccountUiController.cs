@@ -222,7 +222,6 @@ internal sealed class AccountUiController : IDisposable
         }
 
         e.Admitted = _actions.Refresh(account.AccountId, out var explicitAdmission);
-        e.ExplicitAdmission = explicitAdmission;
         if (e.Admitted && account.IsExplicitManual)
         {
             ApplyAdmittedExplicitRefresh(account.AccountId, explicitAdmission);

@@ -174,7 +174,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     private void OpenPopup()
     {
-        if (_popupOpenInProgress || _popup is not { } popup)
+        if (_isShuttingDown || _popupOpenInProgress || _popup is not { } popup)
         {
             return;
         }
@@ -251,6 +251,7 @@ public partial class App : System.Windows.Application, IDisposable
 
     private async Task<bool> StopSamplingAsync()
     {
+        _popup?.BeginExit();
         _uiUpdater?.Stop();
         var quotaTimedOut = _accountUiController is not null && await _accountUiController.StopAsync();
         var metricsTimedOut = _metricsHost is not null && await _metricsHost.StopAsync(ShutdownGrace);

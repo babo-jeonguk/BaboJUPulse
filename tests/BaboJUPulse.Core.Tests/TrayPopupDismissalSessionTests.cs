@@ -352,6 +352,60 @@ public sealed class TrayPopupDismissalSessionTests
     }
 
     [Fact]
+    public void ExitWithAnOpenDialogNeverRestoresOrReopensThePopupWhileShutdownWaits()
+    {
+        var popup = new PopupSessionHarness();
+        popup.Send(PopupSignal.OpenRequested);
+        _ = popup.Send(PopupSignal.GuardElapsed, popup.Session.PendingWork.Ticket);
+        popup.IsActive = false;
+        popup.IsThreadModal = true;
+        _ = popup.Send(PopupSignal.ModalEntered);
+
+        var start = popup.Send(PopupSignal.ExitStarted);
+        Assert.Equal(PopupEffectKind.Hide, start.Kind);
+        Assert.True(popup.Session.IsExiting);
+        var effects = popup.Effects.Count;
+
+        // The dialog closes and every later callback runs before the shutdown drain ends.
+        popup.IsThreadModal = false;
+        _ = popup.Send(PopupSignal.ModalLeft);
+        Assert.Equal(PopupWorkKind.None, popup.Session.PendingWork.Kind);
+        _ = popup.Send(PopupSignal.OpenRequested);
+        _ = popup.Send(PopupSignal.ReadChanged);
+        _ = popup.Send(PopupSignal.ExitStarted);
+        Assert.Equal(effects, popup.Effects.Count);
+        Assert.False(popup.IsVisible);
+
+        Assert.Equal(PopupEffectKind.CloseForExit, popup.Send(PopupSignal.ExitRequested).Kind);
+        Assert.Equal(PopupEffectKind.None, popup.Send(PopupSignal.ExitRequested).Kind);
+    }
+
+    [Fact]
+    public void ExitInvalidatesARestoreThatWasAlreadyQueued()
+    {
+        var popup = QueuedRestoreAfterDialog();
+        var restore = popup.Session.PendingWork;
+        popup.IsActive = false;
+
+        _ = popup.Send(PopupSignal.ExitStarted);
+        _ = popup.Send(PopupSignal.RestoreDue, restore.Ticket);
+
+        Assert.Equal(PopupWorkKind.None, popup.Session.PendingWork.Kind);
+        Assert.Equal(0, popup.Count(PopupEffectKind.ActivateRestore));
+        Assert.False(popup.IsVisible);
+    }
+
+    [Fact]
+    public void ExitWhileHiddenHasNoEffectUntilTheFinalClose()
+    {
+        var popup = new PopupSessionHarness();
+
+        Assert.Equal(PopupEffectKind.None, popup.Send(PopupSignal.ExitStarted).Kind);
+        Assert.Equal(PopupEffectKind.None, popup.Send(PopupSignal.OpenRequested).Kind);
+        Assert.Equal(PopupEffectKind.CloseForExit, popup.Send(PopupSignal.ExitRequested).Kind);
+    }
+
+    [Fact]
     public void HiddenDialogAndOldCallbacksCannotOpenNewSession()
     {
         var popup = new PopupSessionHarness();

@@ -61,6 +61,12 @@ public partial class TrayPopup : Window
         });
     }
 
+    /// <summary>
+    /// Hides the popup and ends its session when exit starts, so nothing can restore, activate,
+    /// or reopen it while shutdown waits. <see cref="CloseForExit"/> still closes the window.
+    /// </summary>
+    public void BeginExit() => _windowController.BeginExit();
+
     public void CloseForExit() => _windowController.Exit();
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -241,8 +247,6 @@ public sealed class AccountActionEventArgs(QuotaAccountId accountId) : EventArgs
     public QuotaAccountId AccountId { get; } = accountId;
 
     public bool Admitted { get; internal set; }
-
-    public QuotaAccountState? ExplicitAdmission { get; internal set; }
 }
 
 internal sealed class TrayPopupWindowController
@@ -277,6 +281,8 @@ internal sealed class TrayPopupWindowController
         ArgumentNullException.ThrowIfNull(showWindow);
         _ = Dispatch(PopupSignal.OpenRequested, showWindow: showWindow);
     }
+
+    internal void BeginExit() => _ = Dispatch(PopupSignal.ExitStarted);
 
     internal void Exit() => _ = Dispatch(PopupSignal.ExitRequested);
 

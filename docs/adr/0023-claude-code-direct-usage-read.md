@@ -42,6 +42,9 @@ The maintainer approved these:
 
 - Only a native `claude.exe` is started. TasteCode starts an npm `claude.cmd` through `cmd.exe`. Current npm packages contain `claude.exe`, so the app starts that file, found with TasteCode's own shim lookup. When the first `claude` command has no native program, Claude Code counts as not found.
 - The variables that select another sign-in are removed for the default folder too. codex-minibar removes them only for a chosen folder.
+- In one folder, `claude.exe` goes before `claude.cmd`. TasteCode follows the order in `PATHEXT`, which is the same unless someone changed it.
+- A reset time must be ISO 8601. JavaScript's `Date.parse` also takes other forms and reads a date without a time as UTC. Claude Code sends full ISO 8601 times.
+- The letter case of a model name changes by .NET's rules. They differ from JavaScript's for a few letters, such as `ß` and `İ`.
 
 ### Accounts
 

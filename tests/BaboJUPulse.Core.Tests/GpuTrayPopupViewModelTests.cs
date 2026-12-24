@@ -1,4 +1,5 @@
 using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation;
 
 namespace BaboJUPulse.Core.Tests;
@@ -10,7 +11,7 @@ public sealed class GpuTrayPopupViewModelTests
     private static readonly TimeSpan GpuExpiry = TimeSpan.FromSeconds(6);
 
     [Fact]
-    public void FreshGpuValuesAreShownWithLabelAndSeparateMemoryDetail()
+    public void FreshGpuValuesAreShownWithLabelAndDedicatedDetail()
     {
         var viewModel = CreateViewModel();
 
@@ -20,13 +21,12 @@ public sealed class GpuTrayPopupViewModelTests
             dedicatedCapacity: 128 * GpuTestSupport.Mebibyte,
             sharedUsed: 512 * GpuTestSupport.Mebibyte));
 
-        Assert.Equal("Intel UHD Graphics", viewModel.GpuLabel);
-        Assert.Equal("38.2%", viewModel.GpuValue);
-        Assert.Contains("Dedicated 0 B / 128.0 MiB (0.0%)", viewModel.GpuDetail, StringComparison.Ordinal);
-        Assert.Contains("Shared 512.0 MiB", viewModel.GpuDetail, StringComparison.Ordinal);
-        Assert.Contains("Utilization observed", viewModel.GpuStatus, StringComparison.Ordinal);
+        Assert.Equal("Intel UHD Graphics", Row(viewModel, DisplayMetricId.GpuUtilization).Detail);
+        Assert.Equal("38.2%", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
+        Assert.Contains("Dedicated 0 B / 128.0 MiB (0.0%)", Row(viewModel, DisplayMetricId.GpuDedicatedMemory).Detail, StringComparison.Ordinal);
+        Assert.Contains("Utilization observed", Row(viewModel, DisplayMetricId.GpuUtilization).Status, StringComparison.Ordinal);
         Assert.Contains("GPU 38.2%", viewModel.TrayText, StringComparison.Ordinal);
-        Assert.Contains("GPU utilization 38.2%", viewModel.GpuAccessibleName, StringComparison.Ordinal);
+        Assert.Contains("GPU utilization. 38.2%", Row(viewModel, DisplayMetricId.GpuUtilization).AccessibleName, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -36,9 +36,9 @@ public sealed class GpuTrayPopupViewModelTests
 
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(101.83));
 
-        Assert.Equal("101.8% (sat.)", viewModel.GpuValue);
-        Assert.Contains("saturated", viewModel.GpuStatus, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("saturated", viewModel.GpuAccessibleName, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("101.8% (sat.)", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
+        Assert.Contains("saturated", Row(viewModel, DisplayMetricId.GpuUtilization).Status, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("saturated", Row(viewModel, DisplayMetricId.GpuUtilization).AccessibleName, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -48,8 +48,8 @@ public sealed class GpuTrayPopupViewModelTests
 
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(100));
 
-        Assert.Equal("100.0%", viewModel.GpuValue);
-        Assert.DoesNotContain("(sat.)", viewModel.GpuValue, StringComparison.Ordinal);
+        Assert.Equal("100.0%", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
+        Assert.DoesNotContain("(sat.)", Row(viewModel, DisplayMetricId.GpuUtilization).Value, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -64,19 +64,20 @@ public sealed class GpuTrayPopupViewModelTests
         time.Advance(TimeSpan.FromSeconds(4));
         viewModel.RefreshFreshness();
 
-        Assert.Equal("Stale", viewModel.CpuValue);
-        Assert.Equal("Stale", viewModel.RamValue);
-        Assert.Equal("38.2%", viewModel.GpuValue);
+        Assert.Equal("Stale", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Equal("Stale", Row(viewModel, DisplayMetricId.RamUsage).Value);
+        Assert.Equal("38.2%", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
 
         time.Advance(TimeSpan.FromSeconds(2));
         viewModel.RefreshFreshness();
 
-        Assert.Equal("38.2% (stale)", viewModel.GpuValue);
+        Assert.Equal("38.2% (stale)", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
+        Assert.Empty(Row(viewModel, DisplayMetricId.GpuUtilization).Retained);
         Assert.Contains("GPU Stale", viewModel.TrayText, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void DedicatedFailureKeepsSharedMemoryAndUtilizationVisible()
+    public void DedicatedFailureKeepsUtilizationCurrent()
     {
         var viewModel = CreateViewModel();
 
@@ -84,10 +85,9 @@ public sealed class GpuTrayPopupViewModelTests
             38.2,
             sharedUsed: 512 * GpuTestSupport.Mebibyte));
 
-        Assert.Equal("38.2%", viewModel.GpuValue);
-        Assert.Contains("Dedicated unavailable", viewModel.GpuDetail, StringComparison.Ordinal);
-        Assert.Contains("Shared 512.0 MiB", viewModel.GpuDetail, StringComparison.Ordinal);
-        Assert.Contains("Dedicated unavailable", viewModel.GpuStatus, StringComparison.Ordinal);
+        Assert.Equal("38.2%", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
+        Assert.Contains("Dedicated unavailable", Row(viewModel, DisplayMetricId.GpuDedicatedMemory).Detail, StringComparison.Ordinal);
+        Assert.Contains("Dedicated unavailable", Row(viewModel, DisplayMetricId.GpuDedicatedMemory).Status, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,11 +99,11 @@ public sealed class GpuTrayPopupViewModelTests
 
         viewModel.UpdateGpu(GpuTestSupport.GpuUnsupported(GpuUnavailableReason.MultipleHardwareAdapters));
 
-        Assert.Equal("Multiple GPUs", viewModel.GpuLabel);
-        Assert.Equal("Unsupported", viewModel.GpuValue);
-        Assert.Contains("Multiple hardware GPUs", viewModel.GpuStatus, StringComparison.Ordinal);
-        Assert.Equal("7.5%", viewModel.CpuValue);
-        Assert.Equal("25.0%", viewModel.RamValue);
+        Assert.Equal("Multiple GPUs", Row(viewModel, DisplayMetricId.GpuUtilization).Detail);
+        Assert.Equal("Unsupported", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
+        Assert.Contains("Multiple hardware GPUs", Row(viewModel, DisplayMetricId.GpuUtilization).Status, StringComparison.Ordinal);
+        Assert.Equal("7.5%", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Equal("25.0%", Row(viewModel, DisplayMetricId.RamUsage).Value);
         Assert.Contains("CPU 7.5%", viewModel.TrayText, StringComparison.Ordinal);
         Assert.Contains("RAM 25.0%", viewModel.TrayText, StringComparison.Ordinal);
         Assert.Contains("GPU n/a", viewModel.TrayText, StringComparison.Ordinal);
@@ -116,9 +116,9 @@ public sealed class GpuTrayPopupViewModelTests
 
         viewModel.UpdateGpu(GpuTestSupport.GpuUnsupported(GpuUnavailableReason.NoHardwareAdapter));
 
-        Assert.Equal("No GPU", viewModel.GpuLabel);
-        Assert.Equal("Unsupported", viewModel.GpuValue);
-        Assert.Contains("No hardware GPU adapter", viewModel.GpuStatus, StringComparison.Ordinal);
+        Assert.Equal("No GPU", Row(viewModel, DisplayMetricId.GpuUtilization).Detail);
+        Assert.Equal("Unsupported", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
+        Assert.Contains("No hardware GPU adapter", Row(viewModel, DisplayMetricId.GpuUtilization).Status, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -134,10 +134,9 @@ public sealed class GpuTrayPopupViewModelTests
 
         viewModel.UpdateGpu(failed);
 
-        Assert.Equal("Unavailable", viewModel.GpuValue);
-        Assert.Contains("Last utilization 42.0%", viewModel.GpuRetained, StringComparison.Ordinal);
-        Assert.Contains("Dedicated 10 B / 128.0 MiB (0.0%) (stale)", viewModel.GpuDetail, StringComparison.Ordinal);
-        Assert.Contains("Shared 20 B (stale)", viewModel.GpuDetail, StringComparison.Ordinal);
+        Assert.Equal("Unavailable", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
+        Assert.Contains("Last sample 42.0%", Row(viewModel, DisplayMetricId.GpuUtilization).Retained, StringComparison.Ordinal);
+        Assert.Contains("Dedicated 10 B / 128.0 MiB (0.0%) (stale)", Row(viewModel, DisplayMetricId.GpuDedicatedMemory).Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -151,9 +150,70 @@ public sealed class GpuTrayPopupViewModelTests
             dedicatedCapacity: 0,
             sharedUsed: 0));
 
-        Assert.Contains("Dedicated 0 B (capacity unknown)", viewModel.GpuDetail, StringComparison.Ordinal);
-        Assert.DoesNotContain("Dedicated 0 B (capacity unknown) (", viewModel.GpuDetail, StringComparison.Ordinal);
+        Assert.Contains("Dedicated 0 B (capacity unknown)", Row(viewModel, DisplayMetricId.GpuDedicatedMemory).Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dedicated 0 B (capacity unknown) (", Row(viewModel, DisplayMetricId.GpuDedicatedMemory).Detail, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("current", "expired", "expired", "GPU 38.2%")]
+    [InlineData("current", "retained", "retained", "GPU 38.2%")]
+    [InlineData("retained", "clean", "clean", "GPU Stale")]
+    [InlineData("clean", "expired", "clean", "GPU Stale")]
+    [InlineData("clean", "retained", "clean", "GPU Stale")]
+    [InlineData("clean", "clean", "expired", "GPU Stale")]
+    [InlineData("clean", "clean", "retained", "GPU Stale")]
+    [InlineData("clean", "current", "current", "GPU n/a")]
+    [InlineData("clean", "clean", "clean", "GPU n/a")]
+    public void MemoryAgeOnlyDecidesAHeadlineWithoutCurrentUtilization(
+        string utilization,
+        string dedicated,
+        string shared,
+        string expected)
+    {
+        var viewModel = CreateViewModel();
+
+        viewModel.UpdateGpu(new GpuMetricsReading(
+            "Intel UHD Graphics",
+            Utilization(utilization),
+            Dedicated(dedicated),
+            Shared(shared)));
+
+        Assert.EndsWith(expected, viewModel.TrayText, StringComparison.Ordinal);
+    }
+
+    private static GpuUtilizationReading Utilization(string state) => state switch
+    {
+        "current" => GpuUtilizationReading.Available(new GpuUtilizationSample(38.2, Start)),
+        "retained" => GpuUtilizationReading.Unavailable(
+            GpuUnavailableReason.QueryFailed,
+            new GpuUtilizationSample(38.2, Start)),
+        _ => GpuUtilizationReading.Unavailable(GpuUnavailableReason.QueryFailed, null),
+    };
+
+    private static GpuDedicatedMemoryReading Dedicated(string state)
+    {
+        var sample = new GpuDedicatedMemorySample(1, 2, state == "expired" ? Start - GpuExpiry : Start);
+        return state switch
+        {
+            "current" or "expired" => GpuDedicatedMemoryReading.Available(sample),
+            "retained" => GpuDedicatedMemoryReading.Unavailable(GpuUnavailableReason.QueryFailed, sample),
+            _ => GpuDedicatedMemoryReading.Unavailable(GpuUnavailableReason.QueryFailed, null),
+        };
+    }
+
+    private static GpuSharedMemoryReading Shared(string state)
+    {
+        var sample = new GpuSharedMemorySample(1, state == "expired" ? Start - GpuExpiry : Start);
+        return state switch
+        {
+            "current" or "expired" => GpuSharedMemoryReading.Available(sample),
+            "retained" => GpuSharedMemoryReading.Unavailable(GpuUnavailableReason.QueryFailed, sample),
+            _ => GpuSharedMemoryReading.Unavailable(GpuUnavailableReason.QueryFailed, null),
+        };
+    }
+
+    private static MetricRowViewModel Row(TrayPopupViewModel viewModel, DisplayMetricId id) =>
+        viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == id);
 
     private static TrayPopupViewModel CreateViewModel() =>
         new(new ManualTimeProvider(Start), CpuRamExpiry, GpuExpiry);

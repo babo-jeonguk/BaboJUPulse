@@ -168,7 +168,7 @@ public sealed class GpuMetricVisualStateTests
     }
 
     [Fact]
-    public void LegacyGpuStringsRemainUnchanged()
+    public void GpuRowsAndHeadlineKeepTheirDisplayStrings()
     {
         var time = new ManualTimeProvider(Start);
         var viewModel = CreateViewModel(time);
@@ -179,13 +179,6 @@ public sealed class GpuMetricVisualStateTests
             sharedUsed: 512 * GpuTestSupport.Mebibyte));
 
         var clock = Start.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture);
-        Assert.Equal("38.2%", viewModel.GpuValue);
-        Assert.Equal(
-            "Dedicated 128.0 MiB / 1.0 GiB (12.5%)\nShared 512.0 MiB",
-            viewModel.GpuDetail);
-        Assert.Equal(
-            $"Utilization observed {clock} · Dedicated observed {clock} · Shared observed {clock}",
-            viewModel.GpuStatus);
         Assert.Equal("BaboJUPulse  CPU n/a  RAM n/a  GPU 38.2%", viewModel.TrayText);
 
         var utilization = Row(viewModel, DisplayMetricId.GpuUtilization);
@@ -209,7 +202,6 @@ public sealed class GpuMetricVisualStateTests
         Assert.Equal(
             $"Intel UHD Graphics. Dedicated GPU memory. Dedicated 128.0 MiB / 1.0 GiB (12.5%). Dedicated observed {clock}",
             dedicated.AccessibleName);
-        Assert.Contains("Shared 512.0 MiB", viewModel.GpuDetail, StringComparison.Ordinal);
     }
 
     private static TrayPopupViewModel CreateViewModel(ManualTimeProvider time) =>

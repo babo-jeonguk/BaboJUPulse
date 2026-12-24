@@ -88,6 +88,8 @@ public sealed class DisplayPreferencesPresentationTests
     public void UnavailableReadingsKeepAllFourFixedRows()
     {
         var viewModel = CreateViewModel();
+        Assert.Equal("BaboJUPulse", viewModel.TrayText);
+
         viewModel.RefreshFreshness();
 
         Assert.Equal(4, viewModel.Metrics.VisibleMetrics.Count);
@@ -137,6 +139,9 @@ public sealed class DisplayPreferencesPresentationTests
         viewModel.UpdateCpu(Cpu(7.5));
         viewModel.UpdateRam(Ram(4, 16));
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(38.2));
+
+        viewModel.AccountList.ApplyAccountOrder([Guid.NewGuid()]);
+        viewModel.RefreshFreshness();
 
         Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU 38.2%", viewModel.TrayText);
     }

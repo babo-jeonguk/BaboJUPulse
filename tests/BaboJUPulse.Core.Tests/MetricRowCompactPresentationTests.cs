@@ -32,13 +32,12 @@ public sealed class MetricRowCompactPresentationTests
     [InlineData(DisplayMetricId.CpuUtilization, "CPU")]
     [InlineData(DisplayMetricId.RamUsage, "RAM")]
     [InlineData(DisplayMetricId.GpuUtilization, "GPU")]
-    [InlineData(DisplayMetricId.GpuDedicatedMemory, "GPU DED")]
-    public void ShortLabelsUseCompactGlossaryNames(DisplayMetricId id, string expected)
+    [InlineData(DisplayMetricId.GpuDedicatedMemory, "VRAM")]
+    public void ShortLabelsAreCompact(DisplayMetricId id, string expected)
     {
         var row = new MetricRowViewModel(id);
 
         Assert.Equal(expected, row.ShortLabel);
-        Assert.DoesNotContain("VRAM", row.ShortLabel, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

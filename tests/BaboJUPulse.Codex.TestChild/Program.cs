@@ -28,7 +28,6 @@ internal static class Program
 
     public static async Task<int> Main(string[] args)
     {
-        _ = args;
         var codexHome = Environment.GetEnvironmentVariable("CODEX_HOME");
         if (string.IsNullOrWhiteSpace(codexHome))
         {
@@ -39,6 +38,9 @@ internal static class Program
         await File.WriteAllTextAsync(
             Path.Combine(codexHome, "pid.txt"),
             Environment.ProcessId.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        await File.WriteAllLinesAsync(
+            Path.Combine(codexHome, "arguments.txt"),
+            args).ConfigureAwait(false);
 
         if (string.Equals(mode, "stderrflood", StringComparison.Ordinal))
         {

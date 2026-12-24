@@ -218,8 +218,28 @@ public sealed class QuotaMeterTests
 
         Assert.False(view.HasMeter);
         Assert.Null(view.MeterPercent);
+        Assert.Equal("Used amount unavailable", view.ValueText);
+        Assert.DoesNotContain("23", view.AccessibleName.Split(". resets")[0], StringComparison.Ordinal);
         Assert.Equal(PresentationTone.Normal, view.Tone);
         Assert.Equal(string.Empty, view.MeterStatusText);
+    }
+
+    [Fact]
+    public void AnyRemainderIsNotExhausted()
+    {
+        var window = Window(
+            "weekly",
+            "Weekly",
+            QuotaWindowDirection.Remaining,
+            QuotaWindowValueKind.Percent,
+            0.000000000000001m,
+            unit: null,
+            Start.AddHours(1));
+
+        var view = QuotaWindowView.From(window, Start);
+
+        Assert.Equal(PresentationTone.Caution, view.Tone);
+        Assert.Equal("Almost used up", view.MeterStatusText);
     }
 
     [Theory]

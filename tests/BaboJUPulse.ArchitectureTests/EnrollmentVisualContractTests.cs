@@ -543,9 +543,14 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("MessageBox", editor, StringComparison.Ordinal);
 
         var submission = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountProviderSubmission.cs");
-        Assert.Contains("EnrollmentDialogInput.TryCopyOpenCodeKey(", submission, StringComparison.Ordinal);
-        Assert.Contains("CryptographicOperations.ZeroMemory(key);", submission, StringComparison.Ordinal);
-        Assert.Contains("finally", submission, StringComparison.Ordinal);
+        var submitKey = MethodBody(submission, "Task<AddAccountSubmissionResult> SubmitOpenCodeAsync");
+        var guarded = submitKey.IndexOf("try", StringComparison.Ordinal);
+        var copied = submitKey.IndexOf("openCode.TryCopyKey(out key)", StringComparison.Ordinal);
+        var enrolled = submitKey.IndexOf("return await SubmitCoreAsync(", StringComparison.Ordinal);
+        var released = submitKey.IndexOf("finally", StringComparison.Ordinal);
+        Assert.True(guarded >= 0 && guarded < copied && copied < enrolled && enrolled < released);
+        Assert.Contains("CryptographicOperations.ZeroMemory(key);", submitKey[released..], StringComparison.Ordinal);
+        Assert.Contains("new OpenCodeGoEnrollmentSubmission(Alias, TryCopyKey);", editor, StringComparison.Ordinal);
         Assert.Contains("editor.HandleSubmissionFailure();", submission, StringComparison.Ordinal);
         Assert.DoesNotContain("Password =", submission, StringComparison.Ordinal);
         Assert.DoesNotContain("Trace.", submission, StringComparison.Ordinal);
@@ -571,7 +576,6 @@ public sealed class EnrollmentVisualContractTests
     public void FlowOutcomesPreserveResultMappingAndFixedStandaloneFlows()
     {
         var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
-        Assert.Contains("_addSubmission.SubmitAsync(providerId, editor, cancellationToken)", flow, StringComparison.Ordinal);
         Assert.Contains("new CodexAccountDialog", flow, StringComparison.Ordinal);
         Assert.Contains("CodexAccountEnrollmentRequests.FromConfiguration(configuration)", flow, StringComparison.Ordinal);
         Assert.Contains("EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner)", flow, StringComparison.Ordinal);
@@ -840,7 +844,6 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("if (_activeInvocation)", host, StringComparison.Ordinal);
         Assert.Contains("_showAccountCollectionNotice(status);", host, StringComparison.Ordinal);
         Assert.Contains("GetAddAccountAvailabilityAsync(cancellationToken)", host, StringComparison.Ordinal);
-        Assert.Contains("SubmitActiveEditorAsync(", host, StringComparison.Ordinal);
 
         var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
         Assert.Contains("_attachDialogTheme(dialog);", flow, StringComparison.Ordinal);

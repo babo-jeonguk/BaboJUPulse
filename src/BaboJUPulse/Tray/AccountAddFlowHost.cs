@@ -14,9 +14,8 @@ internal sealed class AccountAddFlowHost : IAddAccountFlowHost
     private readonly AccountManager _accountManager;
     private readonly Window _owner;
     private readonly Action<string> _showAccountCollectionNotice;
-    private readonly ProviderEnrollmentFlow _enrollmentFlow;
     private readonly Action<Window> _attachDialogTheme;
-    private AddAccountWindow? _activeWindow;
+    private AddAccountWindowController? _activeController;
     private bool _activeInvocation;
     private string? _reportedReadOnlyMessage;
 
@@ -24,19 +23,16 @@ internal sealed class AccountAddFlowHost : IAddAccountFlowHost
         AccountManager accountManager,
         Window owner,
         Action<string> showAccountCollectionNotice,
-        ProviderEnrollmentFlow enrollmentFlow,
         Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(showAccountCollectionNotice);
-        ArgumentNullException.ThrowIfNull(enrollmentFlow);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _accountManager = accountManager;
         _owner = owner;
         _showAccountCollectionNotice = showAccountCollectionNotice;
-        _enrollmentFlow = enrollmentFlow;
         _attachDialogTheme = attachDialogTheme;
     }
 
@@ -53,7 +49,10 @@ internal sealed class AccountAddFlowHost : IAddAccountFlowHost
         {
             cancellationToken.ThrowIfCancellationRequested();
             _reportedReadOnlyMessage = null;
-            var window = new AddAccountWindow(this, _enrollmentFlow, linked.Token)
+            var window = new AddAccountWindow(
+                this,
+                new AddAccountProviderSubmission(_accountManager),
+                linked.Token)
             {
                 Owner = _owner,
             };
@@ -70,23 +69,23 @@ internal sealed class AccountAddFlowHost : IAddAccountFlowHost
         finally
         {
             await linked.CancelAsync().ConfigureAwait(true);
-            _activeWindow = null;
+            _activeController = null;
             _activeInvocation = false;
         }
     }
 
-    internal void AttachWindow(AddAccountWindow window)
+    internal void AttachController(AddAccountWindowController controller)
     {
-        ArgumentNullException.ThrowIfNull(window);
-        _activeWindow = window;
+        ArgumentNullException.ThrowIfNull(controller);
+        _activeController = controller;
     }
 
-    internal void DetachWindow(AddAccountWindow window)
+    internal void DetachController(AddAccountWindowController controller)
     {
-        ArgumentNullException.ThrowIfNull(window);
-        if (ReferenceEquals(_activeWindow, window))
+        ArgumentNullException.ThrowIfNull(controller);
+        if (ReferenceEquals(_activeController, controller))
         {
-            _activeWindow = null;
+            _activeController = null;
         }
     }
 
@@ -101,13 +100,13 @@ internal sealed class AccountAddFlowHost : IAddAccountFlowHost
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(confirmation);
-        if (_activeWindow is not { } window)
+        if (_activeController is not { } controller)
         {
             return AddAccountSubmissionResult.NoEligibleTarget(
                 "The Add account window is not active.");
         }
 
-        return await window
+        return await controller
             .SubmitActiveEditorAsync(confirmation, cancellationToken)
             .ConfigureAwait(true);
     }
@@ -129,6 +128,6 @@ internal sealed class AccountAddFlowHost : IAddAccountFlowHost
             _showAccountCollectionNotice(status);
         }
 
-        _activeWindow?.ApplyState(state);
+        _activeController?.ApplyState(state);
     }
 }

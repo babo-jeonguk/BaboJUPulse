@@ -78,7 +78,7 @@ internal sealed partial class OpenCodeGoEnrollmentEditor : UserControl, IEnrollm
     public FrameworkElement? FocusInitial() => AliasTextBox;
 
     public EnrollmentEditorSubmission CaptureSubmission() =>
-        new OpenCodeGoEnrollmentSubmission(Alias);
+        new OpenCodeGoEnrollmentSubmission(Alias, TryCopyKey);
 
     public void Dispose()
     {

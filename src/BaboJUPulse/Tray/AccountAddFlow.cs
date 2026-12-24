@@ -13,21 +13,18 @@ internal static class AccountAddFlow
         AccountManager accountManager,
         Window owner,
         Action<string> showAccountCollectionNotice,
-        ProviderEnrollmentFlow enrollmentFlow,
         Action<Window> attachDialogTheme,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(showAccountCollectionNotice);
-        ArgumentNullException.ThrowIfNull(enrollmentFlow);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         var host = new AccountAddFlowHost(
             accountManager,
             owner,
             showAccountCollectionNotice,
-            enrollmentFlow,
             attachDialogTheme);
         await host.RunAsync(cancellationToken).ConfigureAwait(true);
     }

@@ -6,6 +6,15 @@ namespace BaboJUPulse.Core.Tests;
 
 internal static class OpenCodeGoHttpTestSupport
 {
+    internal const string ConsoleRequest = "GET https://opencode.ai/console/api/go/status\n";
+    internal const string UsageRequest = "GET https://opencode.ai/inference/go/v1/usage\n";
+
+    internal static DelegatingHttpHandler CreateConsoleHandler(Func<HttpResponseMessage> console) =>
+        new((request, _) => Task.FromResult(
+            request.RequestUri == Core.Quotas.OpenCodeGo.OpenCodeGoProviderOptions.ConsoleStatusEndpoint
+                ? console()
+                : JsonResponse(OpenCodeGoTestSupport.ValidUsageJson)));
+
     internal static HttpMessageHandler CreateCountingHandler(int[] calls) =>
         new DelegatingHttpHandler((_, _) =>
         {
@@ -60,20 +69,18 @@ internal sealed class DelegatingHttpHandler : HttpMessageHandler
 
     internal int Calls => Volatile.Read(ref _calls);
 
-    internal HttpMethod? LastMethod { get; private set; }
+    /// <summary>One line per request, such as <c>GET https://example.invalid/</c>.</summary>
+    internal string Requests { get; private set; } = string.Empty;
 
-    internal Uri? LastUri { get; private set; }
-
-    internal AuthenticationHeaderValue? LastAuthorization { get; private set; }
+    internal List<string> Authorizations { get; } = [];
 
     protected override Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
         CancellationToken cancellationToken)
     {
         _ = Interlocked.Increment(ref _calls);
-        LastMethod = request.Method;
-        LastUri = request.RequestUri;
-        LastAuthorization = request.Headers.Authorization;
+        Requests += $"{request.Method} {request.RequestUri}\n";
+        Authorizations.Add($"{request.Headers.Authorization}");
         return _handler(request, cancellationToken);
     }
 }

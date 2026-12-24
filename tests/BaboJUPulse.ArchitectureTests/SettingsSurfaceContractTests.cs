@@ -959,7 +959,7 @@ public sealed class SettingsSurfaceContractTests
         var xaml = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml");
         Assert.DoesNotContain("SettingsThresholdUnit", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Text=\"%\"", xaml, StringComparison.Ordinal);
-        Assert.DoesNotContain("Text=\"% left\"", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Text=\"% used\"", xaml, StringComparison.Ordinal);
 
         Assert.Equal(4, document.Descendants().Count(element =>
             element.Name.LocalName == "TextBox"
@@ -1429,7 +1429,7 @@ public sealed class SettingsSurfaceContractTests
             Assert.Contains(
                 trigger.Elements().Where(element => element.Name.LocalName == "Setter"),
                 setter => setter.Attribute("Property")?.Value == "Text"
-                    && setter.Attribute("Value")?.Value == "% left");
+                    && setter.Attribute("Value")?.Value == "% used");
         }
 
         Assert.DoesNotContain(

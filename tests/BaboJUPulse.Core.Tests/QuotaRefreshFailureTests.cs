@@ -126,8 +126,8 @@ public sealed class QuotaRefreshFailureTests
 
         var viewModel = CreateQuotaViewModel(scenario.Start);
         viewModel.Update(state, isEnabled: true);
-        Assert.Contains("42 requests remaining", viewModel.Windows[0].ValueText, StringComparison.Ordinal);
-        Assert.Contains("75% remaining", viewModel.Windows[1].RemainingText, StringComparison.Ordinal);
+        Assert.Contains("Used amount unavailable", viewModel.Windows[0].ValueText, StringComparison.Ordinal);
+        Assert.Contains("25% used", viewModel.Windows[1].ValueText, StringComparison.Ordinal);
         Assert.Contains("Banked resets unavailable", viewModel.BankedResetsText, StringComparison.Ordinal);
         await scenario.StopAsync();
     }

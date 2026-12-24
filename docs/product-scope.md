@@ -41,7 +41,7 @@ Readings must carry their own freshness and availability. A metric that cannot b
 
 - Claude Code, Codex, Antigravity, and OpenCode Go. Codex, OpenCode Go, Claude Code, and both manual and legacy passive Antigravity modes are implemented providers. [ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) decides the manual source for new enrollment.
 - Multiple accounts per provider. The current stage monitors multiple Codex, OpenCode Go, and Claude Code accounts concurrently with distinct local contexts, and at most one Antigravity account across manual and legacy passive modes. Antigravity multi-account follows only if a documented independent context and stable identity exist.
-- Remaining quota.
+- Quota used.
 - Quota reset time.
 - Provider-specific quota windows.
 - Banked or manually available quota resets where the provider supports them.

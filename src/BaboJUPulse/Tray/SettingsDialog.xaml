@@ -697,7 +697,7 @@
                               Margin="0,0,5,0"
                              >
                           <Path.ToolTip>
-                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset." />
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="Alert once when a valid percentage quota window is at or above the used threshold. A fresh reading at or below clear reports observed recovery, never a guaranteed reset." />
                           </Path.ToolTip>
                           <Path.Style>
                             <Style TargetType="{x:Type Path}"
@@ -717,7 +717,7 @@
                                    VerticalAlignment="Center"
                                   >
                           <TextBlock.ToolTip>
-                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="Alert once when a valid percentage quota window is at or below the low-remaining threshold. A fresh reading at or above clear reports observed recovery, never a guaranteed reset." />
+                            <ToolTip Style="{StaticResource SettingsToolTip}" Content="Alert once when a valid percentage quota window is at or above the used threshold. A fresh reading at or below clear reports observed recovery, never a guaranteed reset." />
                           </TextBlock.ToolTip>
                           <TextBlock.Style>
                             <Style TargetType="{x:Type TextBlock}"
@@ -776,7 +776,7 @@
                             <ColumnDefinition Width="Auto" />
                           </Grid.ColumnDefinitions>
                           <TextBlock Grid.Column="0"
-                                     Text="Alert at or below"
+                                     Text="Alert at or above"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
                                      >
@@ -847,7 +847,7 @@
                             <ColumnDefinition Width="Auto" />
                           </Grid.ColumnDefinitions>
                           <TextBlock Grid.Column="0"
-                                     Text="Clear at or above"
+                                     Text="Clear at or below"
                                      Style="{StaticResource SettingsThresholdLabel}"
                                      VerticalAlignment="Center"
                                      >

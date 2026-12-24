@@ -169,7 +169,7 @@ public sealed class TrayPopupAccountListTests
         Assert.Same(second, Assert.Single(viewModel.AccountList.Items));
         Assert.Equal("same-alias", second.DisplayAlias);
         Assert.Equal(25d, second.MonthlyQuota?.UsedPercent);
-        Assert.Contains("75% left", second.AccessibleHelpText, StringComparison.Ordinal);
+        Assert.Contains("25% used", second.AccessibleHelpText, StringComparison.Ordinal);
         Assert.Same(second, viewModel.AccountList.SelectedAccount);
     }
 

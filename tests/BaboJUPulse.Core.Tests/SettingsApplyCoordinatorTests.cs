@@ -296,7 +296,7 @@ internal static class CoordinatorStaging
         Assert.True(draft.Notifications.SetResourceAlertsEnabled(true));
         Assert.True(draft.Notifications.SetQuotaAlertsEnabled(true));
         draft.Notifications.SetThresholdText(NotificationThresholdKind.ResourceHigh, "92");
-        draft.Notifications.SetThresholdText(NotificationThresholdKind.QuotaLow, "5");
+        draft.Notifications.SetThresholdText(NotificationThresholdKind.QuotaLow, "95");
     }
 
     private static DisplayPreferences ReversedDisplayPreferences() =>

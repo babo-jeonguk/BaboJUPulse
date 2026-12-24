@@ -42,6 +42,8 @@ public sealed class AccountQuotaRowTests
         Assert.Equal(90d, item.SecondaryUsedPercent);
         Assert.Equal("90%", item.SecondaryPercentText);
         Assert.Equal(PresentationTone.Critical, item.SecondaryTone);
+        Assert.Contains("5h: 80% used", item.TooltipText, StringComparison.Ordinal);
+        Assert.Contains("7d: 90% used", item.TooltipText, StringComparison.Ordinal);
     }
 
     [Fact]

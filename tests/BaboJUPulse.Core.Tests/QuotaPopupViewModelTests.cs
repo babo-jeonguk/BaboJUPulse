@@ -32,7 +32,6 @@ public sealed class QuotaPopupViewModelTests
         Assert.Equal("Work account", viewModel.Alias);
         Assert.Equal("Plus", viewModel.Plan);
         Assert.Contains("25% used", viewModel.Windows[0].ValueText, StringComparison.Ordinal);
-        Assert.Contains("75% remaining", viewModel.Windows[0].RemainingText, StringComparison.Ordinal);
         Assert.Contains("2 banked resets", viewModel.BankedResetsText, StringComparison.Ordinal);
         Assert.Contains("Last receipt", viewModel.LastSyncText, StringComparison.Ordinal);
         Assert.Contains("Quota is current", viewModel.StatusText, StringComparison.Ordinal);
@@ -60,8 +59,7 @@ public sealed class QuotaPopupViewModelTests
         viewModel.Update(state, isEnabled: true);
 
         Assert.True(viewModel.IsStale);
-        Assert.Contains("42 requests remaining", viewModel.Windows[0].ValueText, StringComparison.Ordinal);
-        Assert.Empty(viewModel.Windows[0].RemainingText);
+        Assert.Contains("Used amount unavailable", viewModel.Windows[0].ValueText, StringComparison.Ordinal);
         Assert.Contains("Banked resets unavailable", viewModel.BankedResetsText, StringComparison.Ordinal);
         Assert.Contains("Source observed", viewModel.ObservationText, StringComparison.Ordinal);
         Assert.Contains("Last receipt", viewModel.LastSyncText, StringComparison.Ordinal);
@@ -231,7 +229,6 @@ public sealed class QuotaPopupViewModelTests
         viewModel.Update(State(observation, QuotaRefreshStatus.Ready, isStale: false), isEnabled: true);
 
         Assert.Contains("0% used", viewModel.Windows[0].ValueText, StringComparison.Ordinal);
-        Assert.Contains("100% remaining", viewModel.Windows[0].RemainingText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -266,7 +263,6 @@ public sealed class QuotaPopupViewModelTests
 
         Assert.True(viewModel.Windows[0].IsExpired);
         Assert.Equal("Expired", viewModel.Windows[0].ValueText);
-        Assert.Empty(viewModel.Windows[0].RemainingText);
         Assert.Contains("reset time", viewModel.Windows[0].ResetText, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("passed their reset time", viewModel.WindowsSummaryText, StringComparison.Ordinal);
     }

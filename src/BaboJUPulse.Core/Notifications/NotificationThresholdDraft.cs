@@ -14,7 +14,8 @@ public enum NotificationThresholdKind
 /// <summary>
 /// One editable notification threshold value. Text entry may temporarily be blank,
 /// out of range, or cross its partner while the owner coordinates validation and slider
-/// bounds. The raw text is kept invariant-culture and digits-only.
+/// bounds. The raw text is kept invariant-culture and digits-only. Quota thresholds are
+/// edited as used percentages; the saved preferences keep the remaining percentage.
 /// </summary>
 public sealed class NotificationThresholdDraft : INotifyPropertyChanged
 {
@@ -70,8 +71,8 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
     {
         NotificationThresholdKind.ResourceHigh => 1,
         NotificationThresholdKind.ResourceClear => 0,
-        NotificationThresholdKind.QuotaLow => 0,
-        NotificationThresholdKind.QuotaClear => 1,
+        NotificationThresholdKind.QuotaLow => 1,
+        NotificationThresholdKind.QuotaClear => 0,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -79,8 +80,8 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
     {
         NotificationThresholdKind.ResourceHigh => 100,
         NotificationThresholdKind.ResourceClear => 99,
-        NotificationThresholdKind.QuotaLow => 99,
-        NotificationThresholdKind.QuotaClear => 100,
+        NotificationThresholdKind.QuotaLow => 100,
+        NotificationThresholdKind.QuotaClear => 99,
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -88,8 +89,8 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
     {
         NotificationThresholdKind.ResourceHigh => NotificationPreferences.DefaultResourceHighPercent,
         NotificationThresholdKind.ResourceClear => NotificationPreferences.DefaultResourceClearPercent,
-        NotificationThresholdKind.QuotaLow => NotificationPreferences.DefaultQuotaLowRemainingPercent,
-        NotificationThresholdKind.QuotaClear => NotificationPreferences.DefaultQuotaClearRemainingPercent,
+        NotificationThresholdKind.QuotaLow => InvertPercent(NotificationPreferences.DefaultQuotaLowRemainingPercent),
+        NotificationThresholdKind.QuotaClear => InvertPercent(NotificationPreferences.DefaultQuotaClearRemainingPercent),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -107,6 +108,9 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
 
     internal static bool IsAlert(NotificationThresholdKind kind) =>
         kind is NotificationThresholdKind.ResourceHigh or NotificationThresholdKind.QuotaLow;
+
+    /// <summary>Converts a used percentage to a remaining percentage, or back.</summary>
+    internal static int InvertPercent(int percent) => 100 - percent;
 
     internal static string Format(int value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -167,9 +171,9 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
         NotificationThresholdKind.ResourceClear =>
             "Resource clear threshold must be a whole number from 0 to 99.",
         NotificationThresholdKind.QuotaLow =>
-            "Quota alert threshold must be a whole number from 0 to 99 percent remaining.",
+            "Quota alert threshold must be a whole number from 1 to 100 percent used.",
         NotificationThresholdKind.QuotaClear =>
-            "Quota clear threshold must be a whole number from 1 to 100 percent remaining.",
+            "Quota clear threshold must be a whole number from 0 to 99 percent used.",
         _ => "The notification threshold is not valid.",
     };
 
@@ -180,9 +184,9 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
         NotificationThresholdKind.ResourceClear =>
             "Resource clear threshold must be below the alert threshold.",
         NotificationThresholdKind.QuotaLow =>
-            "Quota alert threshold must be below the clear threshold.",
+            "Quota alert threshold must be above the clear threshold.",
         NotificationThresholdKind.QuotaClear =>
-            "Quota clear threshold must be above the alert threshold.",
+            "Quota clear threshold must be below the alert threshold.",
         _ => "The notification threshold is not valid.",
     };
 
@@ -253,9 +257,9 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
         NotificationThresholdKind.ResourceClear =>
             "Resource clear threshold, 0 to 99 percent. Must be below the alert threshold. A reading at or below re-arms the resource alert.",
         NotificationThresholdKind.QuotaLow =>
-            "Quota alert threshold, 0 to 99 percent remaining. Must be below the clear threshold. Alerts once per low quota window.",
+            "Quota alert threshold, 1 to 100 percent used. Must be above the clear threshold. Alerts once per window at or above.",
         NotificationThresholdKind.QuotaClear =>
-            "Quota clear threshold, 1 to 100 percent remaining. Must be above the alert threshold. A fresh reading at or above reports observed recovery, not a guaranteed reset.",
+            "Quota clear threshold, 0 to 99 percent used. Must be below the alert threshold. A fresh reading at or below reports observed recovery, not a guaranteed reset.",
         _ => "Notification threshold.",
     };
 
@@ -263,8 +267,8 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
     {
         NotificationThresholdKind.ResourceHigh => "Resource alert at or above, percent",
         NotificationThresholdKind.ResourceClear => "Resource clear at or below, percent",
-        NotificationThresholdKind.QuotaLow => "Quota alert at or below, percent remaining",
-        NotificationThresholdKind.QuotaClear => "Quota clear at or above, percent remaining",
+        NotificationThresholdKind.QuotaLow => "Quota alert at or above, percent used",
+        NotificationThresholdKind.QuotaClear => "Quota clear at or below, percent used",
         _ => "Notification threshold",
     };
 

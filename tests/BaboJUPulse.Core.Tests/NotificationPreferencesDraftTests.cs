@@ -23,14 +23,35 @@ public sealed class NotificationPreferencesDraftTests
         Assert.True(draft.QuotaAlertsEnabled);
         Assert.Equal("80", draft.ResourceHigh.RawText);
         Assert.Equal("70", draft.ResourceClear.RawText);
-        Assert.Equal("20", draft.QuotaLow.RawText);
-        Assert.Equal("30", draft.QuotaClear.RawText);
+        Assert.Equal("80", draft.QuotaLow.RawText);
+        Assert.Equal("70", draft.QuotaClear.RawText);
         Assert.True(draft.IsValid);
         Assert.False(draft.IsDirty);
         Assert.False(draft.HasInvalidThresholds);
         Assert.Contains("1 to 100", draft.ResourceHigh.TooltipText, StringComparison.Ordinal);
         Assert.Contains("below the alert", draft.ResourceClear.TooltipText, StringComparison.Ordinal);
         Assert.Contains("not a guaranteed reset", draft.QuotaClear.TooltipText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void QuotaThresholdsAreEditedAsUsedAndSavedAsRemaining()
+    {
+        var draft = new NotificationPreferencesDraft(Configured);
+
+        Assert.True(draft.TryBuild(out var unchanged, out _));
+        Assert.Equal(Configured, unchanged);
+
+        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "95");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "60");
+        Assert.True(draft.TryBuild(out var preferences, out _));
+        var built = Assert.IsType<NotificationPreferences>(preferences);
+        Assert.Equal(5, built.QuotaLowRemainingPercent);
+        Assert.Equal(40, built.QuotaClearRemainingPercent);
+
+        draft.AcceptApplied(built);
+        Assert.False(draft.IsDirty);
+        Assert.Equal("95", draft.QuotaLow.RawText);
+        Assert.Equal("60", draft.QuotaClear.RawText);
     }
 
     [Fact]
@@ -44,8 +65,8 @@ public sealed class NotificationPreferencesDraftTests
         Assert.Equal(NotificationThresholdKind.QuotaClear, draft.QuotaClear.Kind);
         Assert.EndsWith("percent", draft.ResourceHigh.AccessibleName, StringComparison.Ordinal);
         Assert.EndsWith("percent", draft.ResourceClear.AccessibleName, StringComparison.Ordinal);
-        Assert.EndsWith("percent remaining", draft.QuotaLow.AccessibleName, StringComparison.Ordinal);
-        Assert.EndsWith("percent remaining", draft.QuotaClear.AccessibleName, StringComparison.Ordinal);
+        Assert.EndsWith("percent used", draft.QuotaLow.AccessibleName, StringComparison.Ordinal);
+        Assert.EndsWith("percent used", draft.QuotaClear.AccessibleName, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -60,7 +81,7 @@ public sealed class NotificationPreferencesDraftTests
         draft.SetThresholdText(NotificationThresholdKind.ResourceClear, "150");
         Assert.Equal("99", draft.ResourceClear.RawText);
         draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "999");
-        Assert.Equal("99", draft.QuotaLow.RawText);
+        Assert.Equal("100", draft.QuotaLow.RawText);
         draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "-");
         Assert.Equal(string.Empty, draft.QuotaClear.RawText);
 
@@ -80,8 +101,8 @@ public sealed class NotificationPreferencesDraftTests
     [Theory]
     [InlineData(NotificationThresholdKind.ResourceHigh, NotificationThresholdKind.ResourceClear, "1 to 100")]
     [InlineData(NotificationThresholdKind.ResourceClear, NotificationThresholdKind.ResourceHigh, "0 to 99")]
-    [InlineData(NotificationThresholdKind.QuotaLow, NotificationThresholdKind.QuotaClear, "0 to 99")]
-    [InlineData(NotificationThresholdKind.QuotaClear, NotificationThresholdKind.QuotaLow, "1 to 100")]
+    [InlineData(NotificationThresholdKind.QuotaLow, NotificationThresholdKind.QuotaClear, "1 to 100")]
+    [InlineData(NotificationThresholdKind.QuotaClear, NotificationThresholdKind.QuotaLow, "0 to 99")]
     public void ValidationMessagePrioritizesAnUnparsablePartnerBoundsMessage(
         NotificationThresholdKind unparsable,
         NotificationThresholdKind partner,
@@ -129,15 +150,15 @@ public sealed class NotificationPreferencesDraftTests
         draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "30");
         draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "30");
         Assert.False(draft.IsValid);
-        Assert.Contains("above", draft.QuotaClear.ValidationMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("below", draft.QuotaClear.ValidationMessage, StringComparison.OrdinalIgnoreCase);
         Assert.False(draft.TryBuild(out _, out _));
 
-        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "31");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "29");
         Assert.True(draft.IsValid);
         Assert.True(draft.TryBuild(out var quotaPreferences, out _));
         var builtQuota = Assert.IsType<NotificationPreferences>(quotaPreferences);
-        Assert.Equal(30, builtQuota.QuotaLowRemainingPercent);
-        Assert.Equal(31, builtQuota.QuotaClearRemainingPercent);
+        Assert.Equal(70, builtQuota.QuotaLowRemainingPercent);
+        Assert.Equal(71, builtQuota.QuotaClearRemainingPercent);
     }
 
     [Fact]
@@ -184,15 +205,15 @@ public sealed class NotificationPreferencesDraftTests
         Assert.Equal("85", draft.ResourceClear.RawText);
         Assert.True(draft.IsValid);
 
-        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "10");
-        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "16");
-        Assert.Equal(15d, draft.QuotaLow.Maximum);
-        Assert.Equal(11d, draft.QuotaClear.Minimum);
-        Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.QuotaLow, 99));
-        Assert.Equal("15", draft.QuotaLow.RawText);
-        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "20");
-        Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.QuotaClear, 0));
-        Assert.Equal("16", draft.QuotaClear.RawText);
+        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "90");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "84");
+        Assert.Equal(85d, draft.QuotaLow.Minimum);
+        Assert.Equal(89d, draft.QuotaClear.Maximum);
+        Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.QuotaLow, 1));
+        Assert.Equal("85", draft.QuotaLow.RawText);
+        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "80");
+        Assert.True(draft.SetThresholdFromSlider(NotificationThresholdKind.QuotaClear, 100));
+        Assert.Equal("84", draft.QuotaClear.RawText);
         Assert.True(draft.IsValid);
     }
 
@@ -215,12 +236,12 @@ public sealed class NotificationPreferencesDraftTests
 
         draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "");
         Assert.True(draft.NormalizeThreshold(NotificationThresholdKind.QuotaLow));
-        Assert.Equal("29", draft.QuotaLow.RawText);
+        Assert.Equal("71", draft.QuotaLow.RawText);
         Assert.True(draft.IsValid);
 
         draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "");
         Assert.True(draft.NormalizeThreshold(NotificationThresholdKind.QuotaClear));
-        Assert.Equal("30", draft.QuotaClear.RawText);
+        Assert.Equal("70", draft.QuotaClear.RawText);
         Assert.True(draft.IsValid);
 
         draft.SetThresholdText(NotificationThresholdKind.ResourceClear, "71");
@@ -243,8 +264,8 @@ public sealed class NotificationPreferencesDraftTests
         var draft = new NotificationPreferencesDraft(Configured);
         draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "60");
         draft.SetThresholdText(NotificationThresholdKind.ResourceClear, "65");
-        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "35");
-        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "30");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "65");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "70");
         Assert.True(draft.ResourcePairInvalid);
         Assert.True(draft.QuotaPairInvalid);
 
@@ -256,8 +277,8 @@ public sealed class NotificationPreferencesDraftTests
         Assert.True(draft.QuotaAlertsEnabled);
         Assert.Equal("80", draft.ResourceHigh.RawText);
         Assert.Equal("70", draft.ResourceClear.RawText);
-        Assert.Equal("20", draft.QuotaLow.RawText);
-        Assert.Equal("30", draft.QuotaClear.RawText);
+        Assert.Equal("80", draft.QuotaLow.RawText);
+        Assert.Equal("70", draft.QuotaClear.RawText);
         Assert.True(draft.IsValid);
         Assert.False(draft.ResourceThresholdsEnabled);
         Assert.False(draft.QuotaThresholdsEnabled);
@@ -285,7 +306,7 @@ public sealed class NotificationPreferencesDraftTests
         var draft = new NotificationPreferencesDraft(Configured);
         draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "60");
         draft.SetThresholdText(NotificationThresholdKind.ResourceClear, "65");
-        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "25");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "75");
         Assert.True(draft.ResourcePairInvalid);
         Assert.False(draft.QuotaPairInvalid);
 
@@ -296,7 +317,7 @@ public sealed class NotificationPreferencesDraftTests
         Assert.True(draft.QuotaAlertsEnabled);
         Assert.Equal("80", draft.ResourceHigh.RawText);
         Assert.Equal("70", draft.ResourceClear.RawText);
-        Assert.Equal("25", draft.QuotaLow.RawText);
+        Assert.Equal("75", draft.QuotaLow.RawText);
         Assert.True(draft.IsValid);
         Assert.False(draft.ResourceThresholdsEnabled);
         Assert.True(draft.QuotaThresholdsEnabled);
@@ -325,8 +346,8 @@ public sealed class NotificationPreferencesDraftTests
         Assert.False(defaultsDraft.QuotaAlertsEnabled);
         Assert.Equal("90", defaultsDraft.ResourceHigh.RawText);
         Assert.Equal("85", defaultsDraft.ResourceClear.RawText);
-        Assert.Equal("10", defaultsDraft.QuotaLow.RawText);
-        Assert.Equal("15", defaultsDraft.QuotaClear.RawText);
+        Assert.Equal("90", defaultsDraft.QuotaLow.RawText);
+        Assert.Equal("85", defaultsDraft.QuotaClear.RawText);
         Assert.True(defaultsDraft.IsValid);
 
         Assert.True(defaultsDraft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "95"));
@@ -334,12 +355,12 @@ public sealed class NotificationPreferencesDraftTests
 
         var repaired = new NotificationPreferencesDraft(NotificationPreferences.Default);
         repaired.ResetToDefaults();
-        repaired.SetThresholdText(NotificationThresholdKind.QuotaLow, "9");
+        repaired.SetThresholdText(NotificationThresholdKind.QuotaLow, "91");
         Assert.False(repaired.ResetRequested);
         repaired.ResetToApplied(NotificationPreferences.Default);
         Assert.False(repaired.ResetRequested);
         Assert.False(repaired.IsDirty);
-        Assert.Equal("10", repaired.QuotaLow.RawText);
+        Assert.Equal("90", repaired.QuotaLow.RawText);
     }
 
     [Fact]
@@ -401,8 +422,8 @@ public sealed class NotificationPreferencesDraftTests
         var draft = new NotificationPreferencesDraft(Configured);
         AssertTrackScale(draft.ResourceHigh, 1, 100);
         AssertTrackScale(draft.ResourceClear, 0, 99);
-        AssertTrackScale(draft.QuotaLow, 0, 99);
-        AssertTrackScale(draft.QuotaClear, 1, 100);
+        AssertTrackScale(draft.QuotaLow, 1, 100);
+        AssertTrackScale(draft.QuotaClear, 0, 99);
 
         draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "75");
         Assert.Equal(75d, draft.ResourceHigh.SliderValue);
@@ -411,12 +432,12 @@ public sealed class NotificationPreferencesDraftTests
         AssertTrackScale(draft.ResourceHigh, 1, 100);
         AssertTrackScale(draft.ResourceClear, 0, 99);
 
-        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "10");
-        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "16");
-        Assert.Equal(15d, draft.QuotaLow.Maximum);
-        Assert.Equal(11d, draft.QuotaClear.Minimum);
-        AssertTrackScale(draft.QuotaLow, 0, 99);
-        AssertTrackScale(draft.QuotaClear, 1, 100);
+        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "90");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "84");
+        Assert.Equal(85d, draft.QuotaLow.Minimum);
+        Assert.Equal(89d, draft.QuotaClear.Maximum);
+        AssertTrackScale(draft.QuotaLow, 1, 100);
+        AssertTrackScale(draft.QuotaClear, 0, 99);
     }
 
     [Theory]
@@ -441,21 +462,21 @@ public sealed class NotificationPreferencesDraftTests
     [InlineData(
         NotificationThresholdKind.QuotaLow,
         NotificationThresholdKind.QuotaClear,
-        5d,
-        29d,
-        6d,
-        100d,
-        30d,
-        100d)]
+        95d,
+        71d,
+        0d,
+        94d,
+        0d,
+        70d)]
     [InlineData(
         NotificationThresholdKind.QuotaClear,
         NotificationThresholdKind.QuotaLow,
-        40d,
-        21d,
-        0d,
-        39d,
-        0d,
-        20d)]
+        60d,
+        79d,
+        61d,
+        100d,
+        80d,
+        100d)]
     public void PartnerSliderMotionKeepsUnchangedPartnerValueAndEmitsNoSliderValueChange(
         NotificationThresholdKind sourceKind,
         NotificationThresholdKind partnerKind,
@@ -536,14 +557,14 @@ public sealed class NotificationPreferencesDraftTests
         AssertTrackScale(draft.ResourceHigh, 1, 100);
         AssertTrackScale(draft.ResourceClear, 0, 99);
 
-        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "0");
-        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "1");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaLow, "100");
+        draft.SetThresholdText(NotificationThresholdKind.QuotaClear, "99");
         Assert.True(draft.IsValid);
-        Assert.Equal(0d, draft.QuotaLow.Minimum);
-        Assert.Equal(0d, draft.QuotaLow.Maximum);
-        Assert.Equal(0d, draft.QuotaLow.SliderValue);
-        AssertTrackScale(draft.QuotaLow, 0, 99);
-        AssertTrackScale(draft.QuotaClear, 1, 100);
+        Assert.Equal(100d, draft.QuotaLow.Minimum);
+        Assert.Equal(100d, draft.QuotaLow.Maximum);
+        Assert.Equal(100d, draft.QuotaLow.SliderValue);
+        AssertTrackScale(draft.QuotaLow, 1, 100);
+        AssertTrackScale(draft.QuotaClear, 0, 99);
     }
 
     [Fact]
@@ -567,9 +588,9 @@ public sealed class NotificationPreferencesDraftTests
         Assert.Equal(string.Empty, draft.QuotaLow.RawText);
         Assert.True(draft.NormalizeThreshold(NotificationThresholdKind.QuotaLow));
         Assert.True(draft.IsValid);
-        Assert.Equal("29", draft.QuotaLow.RawText);
-        Assert.Equal(29d, draft.QuotaLow.SliderValue);
-        AssertTrackScale(draft.QuotaLow, 0, 99);
+        Assert.Equal("71", draft.QuotaLow.RawText);
+        Assert.Equal(71d, draft.QuotaLow.SliderValue);
+        AssertTrackScale(draft.QuotaLow, 1, 100);
     }
 
     [Fact]
@@ -579,35 +600,35 @@ public sealed class NotificationPreferencesDraftTests
         draft.SetNotificationsEnabled(false);
         AssertTrackScale(draft.ResourceHigh, 1, 100);
         AssertTrackScale(draft.ResourceClear, 0, 99);
-        AssertTrackScale(draft.QuotaLow, 0, 99);
-        AssertTrackScale(draft.QuotaClear, 1, 100);
+        AssertTrackScale(draft.QuotaLow, 1, 100);
+        AssertTrackScale(draft.QuotaClear, 0, 99);
 
         draft.SetThresholdText(NotificationThresholdKind.ResourceHigh, "95");
         draft.ResetToDefaults();
         Assert.False(draft.IsEnabled);
         Assert.Equal("90", draft.ResourceHigh.RawText);
         Assert.Equal("85", draft.ResourceClear.RawText);
-        Assert.Equal("10", draft.QuotaLow.RawText);
-        Assert.Equal("15", draft.QuotaClear.RawText);
+        Assert.Equal("90", draft.QuotaLow.RawText);
+        Assert.Equal("85", draft.QuotaClear.RawText);
         Assert.Equal(90d, draft.ResourceHigh.SliderValue);
         Assert.Equal(85d, draft.ResourceClear.SliderValue);
-        Assert.Equal(10d, draft.QuotaLow.SliderValue);
-        Assert.Equal(15d, draft.QuotaClear.SliderValue);
+        Assert.Equal(90d, draft.QuotaLow.SliderValue);
+        Assert.Equal(85d, draft.QuotaClear.SliderValue);
         AssertTrackScale(draft.ResourceHigh, 1, 100);
         AssertTrackScale(draft.ResourceClear, 0, 99);
-        AssertTrackScale(draft.QuotaLow, 0, 99);
-        AssertTrackScale(draft.QuotaClear, 1, 100);
+        AssertTrackScale(draft.QuotaLow, 1, 100);
+        AssertTrackScale(draft.QuotaClear, 0, 99);
 
         draft.ResetToApplied(Configured);
         Assert.True(draft.IsEnabled);
         Assert.Equal("80", draft.ResourceHigh.RawText);
         Assert.Equal("70", draft.ResourceClear.RawText);
-        Assert.Equal("20", draft.QuotaLow.RawText);
-        Assert.Equal("30", draft.QuotaClear.RawText);
+        Assert.Equal("80", draft.QuotaLow.RawText);
+        Assert.Equal("70", draft.QuotaClear.RawText);
         AssertTrackScale(draft.ResourceHigh, 1, 100);
         AssertTrackScale(draft.ResourceClear, 0, 99);
-        AssertTrackScale(draft.QuotaLow, 0, 99);
-        AssertTrackScale(draft.QuotaClear, 1, 100);
+        AssertTrackScale(draft.QuotaLow, 1, 100);
+        AssertTrackScale(draft.QuotaClear, 0, 99);
     }
 
     private static void AssertTrackScale(

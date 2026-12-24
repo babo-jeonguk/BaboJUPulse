@@ -138,8 +138,8 @@ public sealed class SettingsDraftTests
         Assert.False(registered.Notifications.QuotaAlertsEnabled);
         Assert.Equal("90", registered.Notifications.ResourceHigh.RawText);
         Assert.Equal("85", registered.Notifications.ResourceClear.RawText);
-        Assert.Equal("10", registered.Notifications.QuotaLow.RawText);
-        Assert.Equal("15", registered.Notifications.QuotaClear.RawText);
+        Assert.Equal("90", registered.Notifications.QuotaLow.RawText);
+        Assert.Equal("85", registered.Notifications.QuotaClear.RawText);
         Assert.Equal(StartupDraftIntent.Disable, registered.Startup.Intent);
         Assert.False(registered.Startup.IsToggleOn);
         Assert.True(registered.IsDirty);
@@ -182,7 +182,7 @@ public sealed class SettingsDraftTests
         var draft = CreateDraft();
         draft.MoveAccountUp(Second);
         Assert.True(draft.Notifications.SetNotificationsEnabled(false));
-        draft.Notifications.SetThresholdText(NotificationThresholdKind.QuotaLow, "25");
+        draft.Notifications.SetThresholdText(NotificationThresholdKind.QuotaLow, "75");
         Assert.True(draft.Startup.SetEnabled(false));
         Assert.Equal(StartupDraftIntent.Disable, draft.Startup.Intent);
         draft.SetSectionError(SettingsSection.Account, "Account error.");
@@ -198,7 +198,7 @@ public sealed class SettingsDraftTests
         Assert.False(draft.AccountResetRequested);
         Assert.True(draft.Notifications.IsEnabled);
         Assert.False(draft.Notifications.ResetRequested);
-        Assert.Equal("20", draft.Notifications.QuotaLow.RawText);
+        Assert.Equal("80", draft.Notifications.QuotaLow.RawText);
         Assert.Equal(StartupDraftIntent.None, draft.Startup.Intent);
         Assert.True(draft.Startup.IsToggleOn);
         Assert.False(draft.HasAccountSectionError);

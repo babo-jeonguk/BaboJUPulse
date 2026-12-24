@@ -177,7 +177,9 @@ public sealed class NotificationPolicyTests
                 new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
                     QuotaWindowValueKind.Percent, 95m, null, Start.AddHours(1), TimeSpan.FromHours(5))),
             Start);
-        Assert.Equal(NotificationCandidateKind.QuotaLow, Assert.Single(consumedLow).Kind);
+        var consumed = Assert.Single(consumedLow);
+        Assert.Equal(NotificationCandidateKind.QuotaLow, consumed.Kind);
+        Assert.Contains("95% used", consumed.Body, StringComparison.Ordinal);
 
         policy = Policy(quotaAlerts: true);
         var remainingLow = Evaluate(
@@ -186,7 +188,7 @@ public sealed class NotificationPolicyTests
                 new QuotaWindow("weekly", "Weekly", QuotaWindowDirection.Remaining,
                     QuotaWindowValueKind.Percent, 10m, null, null, TimeSpan.FromDays(7))),
             Start);
-        Assert.Single(remainingLow);
+        Assert.Contains("90% used", Assert.Single(remainingLow).Body, StringComparison.Ordinal);
     }
 
     [Fact]

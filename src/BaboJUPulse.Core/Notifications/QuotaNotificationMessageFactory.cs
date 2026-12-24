@@ -25,7 +25,7 @@ internal static class QuotaNotificationMessageFactory
             exhausted ? "Quota exhausted" : "Quota low",
             string.Create(
                 CultureInfo.CurrentCulture,
-                $"{provider}, {windowLabel}: {remaining:0.#}% remaining. This is an observation, not a guaranteed provider reset or banked reset."),
+                $"{provider}, {windowLabel}: {QuotaWindow.MaximumPercent - remaining:0.#}% used. This is an observation, not a guaranteed provider reset or banked reset."),
             exhausted ? NotificationSeverity.Warning : NotificationSeverity.Info,
             observedAt);
     }
@@ -45,7 +45,7 @@ internal static class QuotaNotificationMessageFactory
             "Observed quota recovery",
             string.Create(
                 CultureInfo.CurrentCulture,
-                $"{provider}, {windowLabel}: {remaining:0.#}% remaining in a fresh observation. This is an observed recovery, not a guaranteed provider reset or new banked reset."),
+                $"{provider}, {windowLabel}: {QuotaWindow.MaximumPercent - remaining:0.#}% used in a fresh observation. This is an observed recovery, not a guaranteed provider reset or new banked reset."),
             NotificationSeverity.Info,
             observedAt);
     }

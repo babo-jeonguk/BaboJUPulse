@@ -5,8 +5,8 @@ namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
 /// Presentation fields for one provider-defined quota window. The key is retained for
-/// identity, while the label is only a display choice. A consumed percentage may show
-/// an explicitly derived remaining complement; an amount never becomes a percentage.
+/// identity, while the label is only a display choice. Every percentage is shown as used,
+/// whatever direction the provider reports; an amount never becomes a percentage.
 /// A window whose reset time has passed is shown as expired rather than current.
 /// </summary>
 public sealed record QuotaWindowView
@@ -19,9 +19,6 @@ public sealed record QuotaWindowView
         ValueKind = window.ValueKind;
         IsExpired = window.ResetsAt is { } reset && reset <= now;
         ValueText = IsExpired ? "Expired" : FormatValue(window);
-        RemainingText = !IsExpired && window.TryGetDerivedRemainingPercent(out var remaining)
-            ? string.Create(CultureInfo.CurrentCulture, $"{remaining:0.#}% remaining")
-            : string.Empty;
         ResetText = window.ResetsAt is { } resetsAt
             ? IsExpired
                 ? string.Create(CultureInfo.CurrentCulture, $"Reset time passed ({resetsAt.ToLocalTime():g})")
@@ -32,11 +29,12 @@ public sealed record QuotaWindowView
             : string.Empty;
         AccessibleName = BuildAccessibleName(window, IsExpired);
         IsHistorical = !allowCurrentMeter;
-        MeterPercent = ComputeMeterPercent(window, allowCurrentMeter, IsExpired);
-        Tone = ComputeTone(IsExpired, IsHistorical, MeterPercent);
-        MeterStatusText = ComputeMeterStatusText(IsExpired, IsHistorical, MeterPercent);
-        MeterAccessibleName = MeterPercent is double meterRemaining
-            ? string.Create(CultureInfo.CurrentCulture, $"{Label}, {meterRemaining:0.#}% remaining")
+        var usedPercent = UsedPercent(window);
+        MeterPercent = IsExpired || IsHistorical ? null : MetricPercentage.Normalize((double?)usedPercent);
+        Tone = ComputeTone(IsExpired, IsHistorical, usedPercent);
+        MeterStatusText = ComputeMeterStatusText(IsExpired, IsHistorical, usedPercent);
+        MeterAccessibleName = MeterPercent is double used
+            ? string.Create(CultureInfo.CurrentCulture, $"{Label}, {used:0.#}% used")
             : string.Empty;
     }
 
@@ -49,8 +47,6 @@ public sealed record QuotaWindowView
     public QuotaWindowValueKind ValueKind { get; }
 
     public string ValueText { get; }
-
-    public string RemainingText { get; }
 
     public string ResetText { get; }
 
@@ -83,38 +79,21 @@ public sealed record QuotaWindowView
         return new QuotaWindowView(window, now, allowCurrentMeter);
     }
 
-    private static double? ComputeMeterPercent(QuotaWindow window, bool allowCurrentMeter, bool isExpired)
-    {
-        if (!allowCurrentMeter || isExpired || window.ValueKind != QuotaWindowValueKind.Percent)
-        {
-            return null;
-        }
-
-        return window.Direction switch
-        {
-            QuotaWindowDirection.Consumed when window.TryGetDerivedRemainingPercent(out var derived) =>
-                MetricPercentage.Normalize((double)derived),
-            QuotaWindowDirection.Remaining =>
-                MetricPercentage.Normalize((double)window.Value),
-            _ => null,
-        };
-    }
-
-    private static PresentationTone ComputeTone(bool isExpired, bool isHistorical, double? meterPercent)
+    private static PresentationTone ComputeTone(bool isExpired, bool isHistorical, decimal? usedPercent)
     {
         if (isExpired || isHistorical)
         {
             return PresentationTone.Stale;
         }
 
-        if (meterPercent is double remaining)
+        if (usedPercent is decimal used)
         {
-            if (remaining <= 0d)
+            if (used >= QuotaWindow.MaximumPercent)
             {
                 return PresentationTone.Critical;
             }
 
-            if (remaining <= 10d)
+            if (used >= 90m)
             {
                 return PresentationTone.Caution;
             }
@@ -125,7 +104,7 @@ public sealed record QuotaWindowView
         return PresentationTone.Normal;
     }
 
-    private static string ComputeMeterStatusText(bool isExpired, bool isHistorical, double? meterPercent)
+    private static string ComputeMeterStatusText(bool isExpired, bool isHistorical, decimal? usedPercent)
     {
         if (isExpired)
         {
@@ -137,16 +116,16 @@ public sealed record QuotaWindowView
             return "Historical";
         }
 
-        if (meterPercent is double remaining)
+        if (usedPercent is decimal used)
         {
-            if (remaining <= 0d)
+            if (used >= QuotaWindow.MaximumPercent)
             {
                 return "Exhausted";
             }
 
-            if (remaining <= 10d)
+            if (used >= 90m)
             {
-                return "Low remaining";
+                return "Almost used up";
             }
         }
 
@@ -155,11 +134,23 @@ public sealed record QuotaWindowView
 
     private static string FormatValue(QuotaWindow window)
     {
-        var direction = window.Direction == QuotaWindowDirection.Consumed ? "used" : "remaining";
-        return window.ValueKind == QuotaWindowValueKind.Percent
-            ? string.Create(CultureInfo.CurrentCulture, $"{window.Value:0.#}% {direction}")
-            : string.Create(CultureInfo.CurrentCulture, $"{window.Value:0.##} {window.Unit} {direction}");
+        if (UsedPercent(window) is decimal used)
+        {
+            return string.Create(CultureInfo.CurrentCulture, $"{used:0.#}% used");
+        }
+
+        return window is { ValueKind: QuotaWindowValueKind.Amount, Direction: QuotaWindowDirection.Consumed }
+            ? string.Create(CultureInfo.CurrentCulture, $"{window.Value:0.##} {window.Unit} used")
+            : "Used amount unavailable";
     }
+
+    private static decimal? UsedPercent(QuotaWindow window) => window switch
+    {
+        { ValueKind: not QuotaWindowValueKind.Percent } => null,
+        { Direction: QuotaWindowDirection.Consumed } => window.Value,
+        { Direction: QuotaWindowDirection.Remaining } => QuotaWindow.MaximumPercent - window.Value,
+        _ => null,
+    };
 
     private static string FormatDuration(TimeSpan duration)
     {
@@ -190,10 +181,6 @@ public sealed record QuotaWindowView
         else
         {
             parts.Add(FormatValue(window));
-            if (window.TryGetDerivedRemainingPercent(out var remaining))
-            {
-                parts.Add(string.Create(CultureInfo.CurrentCulture, $"{remaining:0.#}% remaining"));
-            }
         }
 
         if (window.ResetsAt is { } resetsAt)

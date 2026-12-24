@@ -124,15 +124,15 @@ internal static class AccountQuotaRowProjector
         }
 
         var view = QuotaWindowView.From(window, now);
-        if (view.MeterPercent is not double remaining)
+        if (!view.HasMeter)
         {
             return new MonthlyQuotaMeter(
                 MonthlyLabel, null, "Expired", PresentationTone.Stale, $"Monthly quota expired. {view.ResetText}");
         }
 
-        var used = FormatSlot(window, MonthlyLabel, allowMeters: true, now);
-        var detail = string.Create(CultureInfo.CurrentCulture, $"Monthly quota: {remaining:0.#}% left · {view.ResetText}");
-        return new MonthlyQuotaMeter(used.Label, used.UsedPercent, used.PercentText, used.Tone, detail);
+        var slot = FormatSlot(window, MonthlyLabel, allowMeters: true, now);
+        return new MonthlyQuotaMeter(
+            slot.Label, slot.UsedPercent, slot.PercentText, slot.Tone, $"Monthly quota: {view.ValueText} · {view.ResetText}");
     }
 
     private static List<QuotaWindow> SelectPercentWindows(IReadOnlyList<QuotaWindow> windows)

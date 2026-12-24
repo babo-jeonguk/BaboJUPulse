@@ -49,7 +49,7 @@ public sealed class NotificationPolicyTests
 
         // Exactly the clear threshold rearms; one point above does not.
         Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(50), cpu: (86, Start.AddSeconds(50))), Start.AddSeconds(50)));
-        policy.ApplyPreferences(Policy(resourceAlerts: true).Preferences);
+        policy.ApplyPreferences(Preferences(resourceAlerts: true));
         var beforeClear = BurnInCpu(policy, value: 90);
         Accept(policy, Assert.Single(beforeClear), Start.AddSeconds(30));
         Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31), cpu: (86, Start.AddSeconds(31))), Start.AddSeconds(31)));
@@ -548,7 +548,7 @@ public sealed class NotificationPolicyTests
         Accept(policy, alert, Start.AddSeconds(30));
         Assert.True(policy.ConditionCount > 0);
 
-        policy.ApplyPreferences(policy.Preferences);
+        policy.ApplyPreferences(Preferences(resourceAlerts: true));
         Assert.Equal(0, policy.ConditionCount);
         Assert.Empty(Evaluate(policy, Snapshot(Start.AddSeconds(31), cpu: (95, Start.AddSeconds(31))), Start.AddSeconds(31)));
     }
@@ -989,14 +989,17 @@ public sealed class NotificationPolicyTests
     }
 
     private static NotificationPolicy Policy(bool resourceAlerts = false, bool quotaAlerts = false) =>
-        new(new NotificationPreferences(
+        new(Preferences(resourceAlerts, quotaAlerts));
+
+    private static NotificationPreferences Preferences(bool resourceAlerts = false, bool quotaAlerts = false) =>
+        new(
             isEnabled: true,
             resourceAlertsEnabled: resourceAlerts,
             quotaAlertsEnabled: quotaAlerts,
             resourceHighPercent: 90,
             resourceClearPercent: 85,
             quotaLowRemainingPercent: 10,
-            quotaClearRemainingPercent: 15));
+            quotaClearRemainingPercent: 15);
 
     private static void Accept(
         NotificationPolicy policy,

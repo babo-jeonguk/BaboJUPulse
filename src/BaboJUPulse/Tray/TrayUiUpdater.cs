@@ -1,5 +1,6 @@
 using System.Windows.Threading;
 using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
@@ -11,7 +12,7 @@ namespace BaboJUPulse.Tray;
 /// on the dispatcher. Stopping the updater suppresses a queued drain and further
 /// publications before the tray resources are released. <see cref="QuotaDisplayDelivery"/>
 /// decides what each account row shows; notifications keep receiving the full stamped
-/// publications through their own feed.
+/// publications through <see cref="NotificationDelivery"/>.
 /// </summary>
 internal sealed class TrayUiUpdater
 {
@@ -20,7 +21,7 @@ internal sealed class TrayUiUpdater
     private readonly Dispatcher _dispatcher;
     private readonly LatestMetricPublicationBuffer _publications = new();
     private readonly QuotaDisplayDelivery _quotaDelivery;
-    private readonly TrayNotificationFeed? _notifications;
+    private readonly NotificationDelivery? _notifications;
     private readonly DispatcherTimer _freshnessTimer;
     private volatile bool _stopped;
 
@@ -30,7 +31,7 @@ internal sealed class TrayUiUpdater
         Dispatcher dispatcher,
         TimeSpan freshnessTickInterval,
         QuotaDisplayDelivery? quotaDelivery,
-        TrayNotificationFeed? notifications = null)
+        NotificationDelivery? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(trayIcon);

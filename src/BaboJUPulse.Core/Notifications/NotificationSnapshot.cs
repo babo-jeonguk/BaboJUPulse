@@ -6,11 +6,11 @@ namespace BaboJUPulse.Core.Notifications;
 /// One current resource reading presented to the notification policy. <see cref="Percent"/>
 /// is null when the reading is unavailable, unsupported, warming up, stale, retained, or has
 /// no verified percentage. A null value is not zero. <see cref="ContinuityInterrupted"/> is
-/// set by the feed when a publication between evaluations was unavailable, invalid,
+/// set when a publication between evaluations was unavailable, invalid,
 /// below-threshold, or out of order, so a coalesced latest reading cannot hide a break in
 /// an incomplete sustained streak. It never supplies recovery evidence by itself.
 /// </summary>
-public sealed record NotificationResourceObservation(
+internal sealed record NotificationResourceObservation(
     double? Percent,
     DateTimeOffset ObservedAt,
     bool ContinuityInterrupted = false);
@@ -20,7 +20,7 @@ public sealed record NotificationResourceObservation(
 /// requires an enabled, unsuspended, current Ready observation with no failure; it never
 /// calls a provider or changes the account record.
 /// </summary>
-public sealed record NotificationQuotaSource(
+internal sealed record NotificationQuotaSource(
     QuotaAccount Account,
     bool IsEnabled,
     QuotaAccountState? State)
@@ -32,7 +32,7 @@ public sealed record NotificationQuotaSource(
 /// states. It contains no sampling history, provider payload, account alias, or formatted
 /// presentation string.
 /// </summary>
-public sealed record NotificationSnapshot
+internal sealed record NotificationSnapshot
 {
     public NotificationSnapshot(
         DateTimeOffset now,

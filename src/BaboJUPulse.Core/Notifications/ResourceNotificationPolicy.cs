@@ -181,7 +181,7 @@ internal sealed class ResourceNotificationPolicy
 
         if (observation.ContinuityInterrupted)
         {
-            // The feed saw a publication between evaluations that cannot support a
+            // A publication arrived between evaluations that cannot support a
             // sustained streak: an unavailable or non-finite sample, a value below the
             // high threshold, or an out-of-order observation. Break incomplete dwell
             // before considering the coalesced latest reading. Fired state and its

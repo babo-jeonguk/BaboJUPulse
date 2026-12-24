@@ -76,6 +76,13 @@ internal sealed class TrayIconHost : IDisposable
     }
 
     /// <summary>
+    /// Creates the alert delivery whose balloons this icon shows. The caller stops it before
+    /// disposing the icon.
+    /// </summary>
+    internal NotificationDelivery CreateNotificationDelivery(TimeProvider timeProvider) =>
+        new(new TrayIconNotificationSink(this), timeProvider);
+
+    /// <summary>
     /// Submits one bounded local notification through the documented notification-area
     /// info balloon. <c>NIF_REALTIME</c> discards the balloon when the shell cannot display
     /// it immediately instead of presenting a time-sensitive observation later, while

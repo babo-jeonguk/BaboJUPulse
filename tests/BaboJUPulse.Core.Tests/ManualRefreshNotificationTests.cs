@@ -55,18 +55,15 @@ internal static class NotificationPayloadScenario
 
     private static bool OnlyAutomaticEligible(IReadOnlyList<QuotaPublicationRecord> publications)
     {
-        var feed = new NotificationFeed(NotificationPreferences.Default);
+        var sources = new QuotaNotificationSourceSet();
         foreach (var publication in publications)
         {
-            feed.PublishQuota(publication.AccountId, publication.State, publication.IsEnabled);
+            sources.Publish(publication.AccountId, publication.State, publication.IsEnabled);
         }
 
         var automaticId = QuotaAccountId.New();
-        feed.PublishQuota(automaticId, AutomaticState(automaticId), isEnabled: true);
-        var snapshot = feed.CreateEvaluationSnapshot(Start, 0);
-        var source = snapshot.Quotas.SingleOrDefault();
-        return snapshot.Quotas.Count == 1 &&
-            source?.State is { } state &&
+        sources.Publish(automaticId, AutomaticState(automaticId), isEnabled: true);
+        return sources.ActiveSources is [{ State: { } state }] &&
             QuotaNotificationLookup.IsEligible(state);
     }
 

@@ -26,7 +26,6 @@ public sealed class AntigravityProviderComposition :
         TimeProvider timeProvider,
         string? captureRootDirectory = null,
         IAntigravityCliExecutableProbe? manualProbe = null,
-        IAntigravityProcessPreflight? manualPreflight = null,
         IAntigravityCliRunner? manualRunner = null)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);
@@ -34,7 +33,6 @@ public sealed class AntigravityProviderComposition :
         _manual = new AntigravityManualCliComposition(
             timeProvider,
             manualProbe,
-            manualPreflight,
             manualRunner);
     }
 

@@ -48,7 +48,7 @@ internal static class NotificationPayloadScenario
     private static bool HasStampedFailure(IReadOnlyList<QuotaPublicationRecord> publications) =>
         publications.Any(publication => publication.State is
         {
-            Failure.Kind: QuotaFailureKind.PreflightRejected,
+            Failure.Kind: QuotaFailureKind.ProviderError,
             RuntimeGeneration: not null,
             LifecycleVersion: > 0,
         });

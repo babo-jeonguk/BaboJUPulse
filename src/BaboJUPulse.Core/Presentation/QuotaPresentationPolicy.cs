@@ -53,7 +53,6 @@ internal static class QuotaPresentationPolicy
             case QuotaRefreshStatus.ContextUnavailable:
                 return PresentationTone.Critical;
             case QuotaRefreshStatus.PermissionDenied:
-            case QuotaRefreshStatus.PreflightRejected:
             case QuotaRefreshStatus.IdentityUnavailable:
             case QuotaRefreshStatus.TransientFailure:
             case QuotaRefreshStatus.Unsupported:
@@ -135,7 +134,6 @@ internal static class QuotaPresentationPolicy
                 ClaudeCodeFailureText.NeedsAddAgain(state) ? "Re-add account" : "Context unavailable",
             QuotaRefreshStatus.NoSubscriptionQuota => "No subscription quota",
             QuotaRefreshStatus.ProviderError => "Provider error",
-            QuotaRefreshStatus.PreflightRejected => "Close sessions",
             _ => "Unavailable",
         };
     }

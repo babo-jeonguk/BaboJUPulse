@@ -55,12 +55,12 @@ public sealed class ManualRefreshPendingPresentationTests
         var result = await DisplayRefreshScenarios.RunInstantTerminalBeforeDrainAsync();
 
         Assert.Equal(
-            ["Not checked", "Refreshing", "Close sessions"],
+            ["Not checked", "Refreshing", "Provider error"],
             result.StatusHistory.ToArray());
         Assert.Contains("Reading the current Antigravity CLI sign-in", result.DetailDuringRead, StringComparison.Ordinal);
         Assert.Equal("Refreshing", result.BeforeDrainAfterTerminal.StatusText);
-        Assert.Equal("Close sessions", result.Terminal.StatusText);
-        Assert.Equal(PresentationTone.Caution, result.Terminal.StatusTone);
+        Assert.Equal("Provider error", result.Terminal.StatusText);
+        Assert.Equal(PresentationTone.Critical, result.Terminal.StatusTone);
         Assert.False(result.RunningAtTerminal);
     }
 

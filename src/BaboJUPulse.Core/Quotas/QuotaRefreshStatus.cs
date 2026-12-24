@@ -38,5 +38,4 @@ public enum QuotaRefreshStatus
     ContextUnavailable,
     NoSubscriptionQuota,
     ProviderError,
-    PreflightRejected,
 }

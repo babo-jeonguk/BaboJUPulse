@@ -16,7 +16,6 @@ public sealed class QuotaStatusPresentationTests
     [InlineData(QuotaRefreshStatus.Deferred, PresentationTone.Stale, "Paused")]
     [InlineData(QuotaRefreshStatus.ActivationDeferred, PresentationTone.Stale, "Deferred")]
     [InlineData(QuotaRefreshStatus.PermissionDenied, PresentationTone.Caution, "Permission denied")]
-    [InlineData(QuotaRefreshStatus.PreflightRejected, PresentationTone.Caution, "Close sessions")]
     [InlineData(QuotaRefreshStatus.TransientFailure, PresentationTone.Caution, "Retrying")]
     [InlineData(QuotaRefreshStatus.Unsupported, PresentationTone.Caution, "Unsupported")]
     [InlineData(QuotaRefreshStatus.IdentityUnavailable, PresentationTone.Caution, "Identity unavailable")]
@@ -244,7 +243,7 @@ public sealed class QuotaStatusPresentationTests
         popup.Update(state, isEnabled: true);
 
         Assert.Equal(
-            "Not checked. Close existing Antigravity sessions, then Refresh to read the current unverified CLI sign-in once.",
+            "Not checked. Refresh to read the current unverified CLI sign-in once.",
             popup.StatusText);
     }
 

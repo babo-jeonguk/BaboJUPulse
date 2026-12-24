@@ -32,8 +32,7 @@ public sealed class TrayPopupAccountListTests
         viewModel.AccountList.SelectedAccount = viewModel.AccountList.Items[1];
 
         Assert.Equal(secondId.Value, viewModel.AccountList.SelectedAccountId);
-        Assert.Equal("same-alias", viewModel.Quota.Alias);
-        Assert.Equal("provider-b", viewModel.Quota.ProviderName);
+        Assert.Equal("provider-b", viewModel.AccountList.SelectedAccount?.ProviderName);
     }
 
     [Fact]
@@ -51,7 +50,6 @@ public sealed class TrayPopupAccountListTests
         Assert.NotEqual(first.DisplayAlias, second.DisplayAlias);
         Assert.StartsWith("same-alias (", first.DisplayAlias, StringComparison.Ordinal);
         Assert.StartsWith("same-alias (", second.DisplayAlias, StringComparison.Ordinal);
-        Assert.Equal("same-alias", viewModel.Quota.Alias);
     }
 
     [Fact]
@@ -88,19 +86,22 @@ public sealed class TrayPopupAccountListTests
     }
 
     [Fact]
-    public void RemovingTheLastAccountClearsTheDetail()
+    public void RemovingTheLastAccountClearsTheSelectionAndTheActionNotice()
     {
         var viewModel = CreateViewModel();
         var accountId = QuotaAccountId.New();
         viewModel.UpdateQuota(
             accountId,
-            State(accountId, "only", "provider-a", QuotaRefreshStatus.Ready),
+            State(accountId, "only", "provider-a", QuotaRefreshStatus.AuthRequired),
             true);
+        viewModel.ShowQuotaNotice("A transient account action notice.");
 
         viewModel.UpdateQuota(accountId, state: null, isEnabled: false);
 
         Assert.Empty(viewModel.AccountList.Items);
-        Assert.False(viewModel.Quota.IsConfigured);
+        Assert.Null(viewModel.AccountList.SelectedAccount);
+        Assert.False(viewModel.HasQuotaNotice);
+        Assert.Empty(viewModel.QuotaNoticeText);
     }
 
     [Fact]
@@ -187,8 +188,8 @@ public sealed class TrayPopupAccountListTests
 
         Assert.True(viewModel.HasAccountCollectionNotice);
         Assert.Equal(message, viewModel.AccountCollectionNoticeText);
-        Assert.False(viewModel.Quota.HasNotice);
-        Assert.Empty(viewModel.Quota.NoticeText);
+        Assert.False(viewModel.HasQuotaNotice);
+        Assert.Empty(viewModel.QuotaNoticeText);
     }
 
     [Fact]
@@ -205,7 +206,7 @@ public sealed class TrayPopupAccountListTests
 
         Assert.False(viewModel.HasAccountCollectionNotice);
         Assert.Empty(viewModel.AccountCollectionNoticeText);
-        Assert.True(viewModel.Quota.IsConfigured);
+        Assert.Equal(accountId.Value, viewModel.AccountList.SelectedAccountId);
     }
 
     [Fact]
@@ -239,8 +240,8 @@ public sealed class TrayPopupAccountListTests
         viewModel.ShowQuotaNotice("The account was removed.");
         viewModel.RefreshFreshness();
 
-        Assert.False(viewModel.Quota.HasNotice);
-        Assert.Empty(viewModel.Quota.NoticeText);
+        Assert.False(viewModel.HasQuotaNotice);
+        Assert.Empty(viewModel.QuotaNoticeText);
         Assert.False(viewModel.HasAccountCollectionNotice);
     }
 

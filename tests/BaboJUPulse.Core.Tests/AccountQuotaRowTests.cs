@@ -160,7 +160,7 @@ public sealed class AccountQuotaRowTests
         var lines = item.TooltipText.Split('\n');
         Assert.Equal(expected, lines[0]);
         Assert.StartsWith("5h: 68% used", lines[1], StringComparison.Ordinal);
-        Assert.StartsWith("Last sync: ", lines[2], StringComparison.Ordinal);
+        Assert.Equal(LastSyncAtStart(), lines[2]);
         Assert.Equal(3, lines.Length);
     }
 
@@ -373,7 +373,7 @@ public sealed class AccountQuotaRowTests
         Assert.True(item.ShowTwinMeters);
         Assert.Equal("68%", item.PrimaryPercentText);
 
-        time.Advance(TimeSpan.FromHours(2));
+        time.Advance(TimeSpan.FromHours(1));
         list.Refresh();
 
         Assert.False(item.ShowTwinMeters);
@@ -389,6 +389,9 @@ public sealed class AccountQuotaRowTests
     {
         Assert.Equal(expected, ProviderDisplayName.FormatCompact(new ProviderId(providerId)));
     }
+
+    private static string LastSyncAtStart() =>
+        string.Create(CultureInfo.CurrentCulture, $"Last sync: {Start.ToLocalTime():g}");
 
     private static QuotaAccountState State(
         params QuotaWindow[] windows) =>
@@ -418,8 +421,8 @@ public sealed class AccountQuotaRowTests
             ? new QuotaObservation(
                 account,
                 new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
-                Start,
-                Start,
+                observedAt: Start.AddHours(-2),
+                acquiredAt: Start,
                 windows ?? [],
                 null,
                 plan,

@@ -135,10 +135,18 @@ public sealed class AntigravityProviderTests
         var result = await context.CreateProvider().ReadQuotaAsync(
             context.Account,
             CancellationToken.None);
-        var window = Assert.Single(result.Observation?.Windows ?? []);
-        var view = QuotaWindowView.From(window, Start);
+        var row = RowFor(result.Observation);
 
-        Assert.True(view.IsExpired);
-        Assert.Equal("Expired", view.ValueText);
+        Assert.Single(result.Observation?.Windows ?? []);
+        Assert.False(row.ShowTwinMeters);
+        Assert.Contains("Expired · Reset time passed", row.TooltipText, StringComparison.Ordinal);
+    }
+
+    private static AccountListItemViewModel RowFor(QuotaObservation? observation)
+    {
+        var state = QuotaPresentationFixtures.State(QuotaRefreshStatus.Ready, observation: observation);
+        var row = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        row.Update(state, isEnabled: true);
+        return row;
     }
 }

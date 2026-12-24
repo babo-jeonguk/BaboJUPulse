@@ -53,7 +53,6 @@ internal sealed record ReplacementDisplayResult(
     bool StateIsEnabled,
     QuotaAccountState? State,
     long? AdmissionGeneration,
-    string DetailAfterReplacement,
     DisplayRowSnapshot AfterTick,
     bool RunningAfterTick);
 
@@ -62,12 +61,11 @@ internal sealed record QueuedRefreshResult(
     DisplayRowSnapshot AfterDrain,
     DisplayRowSnapshot Terminal,
     bool RunningAfterDrain,
-    bool RunningAtTerminal,
-    string DetailDuringRead);
+    bool RunningAtTerminal);
 
 internal sealed record InstantTerminalResult(
     IReadOnlyList<string> StatusHistory,
-    string DetailDuringRead,
+    DisplayRowSnapshot AfterClick,
     DisplayRowSnapshot BeforeDrainAfterTerminal,
     DisplayRowSnapshot Terminal,
     bool RunningAtTerminal);
@@ -112,7 +110,6 @@ internal static class DisplayRefreshScenarios
             state?.IsEnabled == true,
             state,
             admission?.RuntimeGeneration,
-            fixture.ViewModel.Quota.StatusText,
             Snapshot(fixture.Row(fixture.AccountId)),
             false);
         fixture.Tick();
@@ -132,7 +129,6 @@ internal static class DisplayRefreshScenarios
         fixture.InvalidateQuota(fixture.AccountId);
         Assert.True(fixture.ClickExplicit(fixture.AccountId, out _));
         var afterClick = Snapshot(fixture.Row(fixture.AccountId));
-        var detailDuringRead = fixture.ViewModel.Quota.StatusText;
         fixture.Drain();
         var afterDrain = Snapshot(fixture.Row(fixture.AccountId));
         var runningAfterDrain = fixture.ViewModel.IsExplicitManualReadRunning;
@@ -144,8 +140,7 @@ internal static class DisplayRefreshScenarios
             afterDrain,
             Snapshot(fixture.Row(fixture.AccountId)),
             runningAfterDrain,
-            fixture.ViewModel.IsExplicitManualReadRunning,
-            detailDuringRead);
+            fixture.ViewModel.IsExplicitManualReadRunning);
         return result;
     }
 
@@ -163,7 +158,7 @@ internal static class DisplayRefreshScenarios
 
         var history = new RowStatusHistory(row);
         Assert.True(fixture.ClickExplicit(fixture.AccountId, out _));
-        var detailDuringRead = fixture.ViewModel.Quota.StatusText;
+        var afterClick = Snapshot(row);
         await DisplayRuntimeWaits.WaitForRuntimeStatusAsync(
             fixture,
             fixture.AccountId,
@@ -172,7 +167,7 @@ internal static class DisplayRefreshScenarios
         fixture.Drain();
         return new InstantTerminalResult(
             history.Values,
-            detailDuringRead,
+            afterClick,
             beforeDrain,
             Snapshot(fixture.Row(fixture.AccountId)),
             fixture.ViewModel.IsExplicitManualReadRunning);

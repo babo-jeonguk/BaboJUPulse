@@ -51,11 +51,6 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
             ? state
             : null;
 
-    public bool SelectedEnabled =>
-        SelectedAccount is { } selected &&
-        _enabled.TryGetValue(selected.AccountId.Value, out var enabled) &&
-        enabled;
-
     public bool HasSelection => SelectedAccount is not null;
 
     public IReadOnlyList<Guid> AccountOrder => _accountOrder;

@@ -97,7 +97,7 @@ internal static class AccountQuotaRowProjector
         var secondary = FormatSlot(
             selection.Secondary, FormatWindowLabel(selection.Secondary, SecondaryDefaultLabel), allowMeters, now);
         var hasCurrentWindow = allowMeters &&
-            percentWindows.Any(window => !IsExpired(window, now));
+            percentWindows.Any(window => !QuotaWindowView.IsResetPassed(window, now));
         return new AccountQuotaMeterProjection(hasCurrentWindow, primary, secondary, MonthlyQuota: null);
     }
 
@@ -235,9 +235,6 @@ internal static class AccountQuotaRowProjector
     private static bool Contains(string text, string token) =>
         text.Contains(token, StringComparison.OrdinalIgnoreCase);
 
-    private static bool IsExpired(QuotaWindow window, DateTimeOffset now) =>
-        window.ResetsAt is { } reset && reset <= now;
-
     private static AccountQuotaMeterSlot FormatSlot(
         QuotaWindow? window,
         string label,
@@ -249,7 +246,7 @@ internal static class AccountQuotaRowProjector
             return new AccountQuotaMeterSlot(label, null, EmptySlotText, PresentationTone.Stale);
         }
 
-        if (IsExpired(window, now))
+        if (QuotaWindowView.IsResetPassed(window, now))
         {
             return new AccountQuotaMeterSlot(label, null, "Expired", PresentationTone.Stale);
         }

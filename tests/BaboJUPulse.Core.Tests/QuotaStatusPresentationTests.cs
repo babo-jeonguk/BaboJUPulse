@@ -27,21 +27,18 @@ public sealed class QuotaStatusPresentationTests
     [InlineData(QuotaRefreshStatus.BindingUnavailable, PresentationTone.Critical, "Binding unavailable")]
     [InlineData(QuotaRefreshStatus.ProviderError, PresentationTone.Critical, "Provider error")]
     [InlineData(QuotaRefreshStatus.ContextUnavailable, PresentationTone.Critical, "Context unavailable")]
-    public void StatusToneAndCompactLabelAreSharedAcrossListAndPopup(
+    public void TheRowShowsTheCompactStatusAndItsTone(
         QuotaRefreshStatus status,
         PresentationTone expectedTone,
         string expectedLabel)
     {
         var state = State(status);
         var item = new AccountListItemViewModel(state.Account.AccountId);
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
 
         item.Update(state, isEnabled: true);
-        popup.Update(state, isEnabled: true);
 
         Assert.Equal(expectedTone, item.StatusTone);
         Assert.Equal(expectedLabel, item.StatusText);
-        Assert.Equal(expectedTone, popup.StatusTone);
     }
 
     [Theory]
@@ -53,39 +50,31 @@ public sealed class QuotaStatusPresentationTests
     {
         var state = State(status, isStale: true);
         var item = new AccountListItemViewModel(state.Account.AccountId);
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
 
         item.Update(state, isEnabled: true);
-        popup.Update(state, isEnabled: true);
 
         Assert.Equal(PresentationTone.Critical, item.StatusTone);
         Assert.Equal(expectedLabel, item.StatusText);
-        Assert.Equal(PresentationTone.Critical, popup.StatusTone);
-        Assert.Contains(
-            status == QuotaRefreshStatus.AccountMismatch ? "no longer matches" : "Conflicting",
-            popup.StatusText,
-            StringComparison.Ordinal);
     }
 
     [Fact]
-    public void DisabledReadyAndStaleHaveStaleTone()
+    public void DisabledDeferredAndStaleHaveStaleTone()
     {
         var readyDisabled = State(QuotaRefreshStatus.Ready);
         var stale = State(QuotaRefreshStatus.Ready, isStale: true);
         var item = new AccountListItemViewModel(readyDisabled.Account.AccountId);
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
 
         item.Update(readyDisabled, isEnabled: false);
-        popup.Update(readyDisabled, isEnabled: false);
         Assert.Equal("Disabled", item.StatusText);
         Assert.Equal(PresentationTone.Stale, item.StatusTone);
-        Assert.Equal(PresentationTone.Stale, popup.StatusTone);
+
+        item.Update(State(QuotaRefreshStatus.ActivationDeferred, suspended: true), isEnabled: false);
+        Assert.Equal("Deferred", item.StatusText);
+        Assert.Equal(PresentationTone.Stale, item.StatusTone);
 
         item.Update(stale, isEnabled: true);
-        popup.Update(stale, isEnabled: true);
         Assert.Equal("Stale", item.StatusText);
         Assert.Equal(PresentationTone.Stale, item.StatusTone);
-        Assert.Equal(PresentationTone.Stale, popup.StatusTone);
     }
 
     [Fact]
@@ -99,15 +88,11 @@ public sealed class QuotaStatusPresentationTests
             QuotaRefreshStatus.TransientFailure,
             failure: new QuotaReadFailure(QuotaFailureKind.Transient));
         var item = new AccountListItemViewModel(manual.Account.AccountId);
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
 
         item.Update(manual, isEnabled: true);
-        popup.Update(manual, isEnabled: true);
         Assert.Equal("Refresh failed", item.StatusText);
         Assert.DoesNotContain("Retrying", item.StatusText, StringComparison.Ordinal);
         Assert.Equal(PresentationTone.Caution, item.StatusTone);
-        Assert.Equal(PresentationTone.Caution, popup.StatusTone);
-        Assert.Contains("No automatic retry is made", popup.StatusText, StringComparison.Ordinal);
 
         item.Update(automatic, isEnabled: true);
         Assert.Equal("Retrying", item.StatusText);
@@ -125,7 +110,7 @@ public sealed class QuotaStatusPresentationTests
             isExplicitManual: isExplicitManual,
             observation: StaleObservation());
 
-        AssertRowAndPopupState(state, "Refreshing", PresentationTone.Normal);
+        AssertRowState(state, "Refreshing", PresentationTone.Normal);
     }
 
     [Theory]
@@ -143,7 +128,7 @@ public sealed class QuotaStatusPresentationTests
             observation: StaleObservation(),
             lastAttemptAt: Start.AddMinutes(5));
 
-        AssertRowAndPopupState(state, expectedLabel, PresentationTone.Caution);
+        AssertRowState(state, expectedLabel, PresentationTone.Caution);
     }
 
     [Theory]
@@ -157,7 +142,7 @@ public sealed class QuotaStatusPresentationTests
             isExplicitManual: isExplicitManual,
             observation: StaleObservation());
 
-        AssertRowAndPopupState(state, "Stale", PresentationTone.Stale);
+        AssertRowState(state, "Stale", PresentationTone.Stale);
     }
 
     [Fact]
@@ -183,18 +168,15 @@ public sealed class QuotaStatusPresentationTests
             QuotaAuthorizationKind.DelegatedProviderLogin,
             bankedResets: null);
 
-    private static void AssertRowAndPopupState(
+    private static void AssertRowState(
         QuotaAccountState state,
         string expectedLabel,
         PresentationTone expectedTone)
     {
         var item = new AccountListItemViewModel(state.Account.AccountId);
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
         item.Update(state, isEnabled: true);
-        popup.Update(state, isEnabled: true);
         Assert.Equal(expectedLabel, item.StatusText);
         Assert.Equal(expectedTone, item.StatusTone);
-        Assert.Equal(expectedTone, popup.StatusTone);
     }
 
     [Fact]
@@ -207,7 +189,7 @@ public sealed class QuotaStatusPresentationTests
             observation: StaleObservation(),
             lastAttemptAt: Start.AddMinutes(5));
 
-        AssertRowAndPopupState(state, "Stale", PresentationTone.Stale);
+        AssertRowState(state, "Stale", PresentationTone.Stale);
     }
 
     [Fact]
@@ -221,30 +203,19 @@ public sealed class QuotaStatusPresentationTests
             observation: StaleObservation(),
             lastAttemptAt: Start.AddMinutes(5));
         var item = new AccountListItemViewModel(state.Account.AccountId);
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
 
         item.Update(state, isEnabled: true);
-        popup.Update(state, isEnabled: true);
 
         Assert.Equal("Paused", item.StatusText);
         Assert.Equal(PresentationTone.Stale, item.StatusTone);
-        Assert.Equal(PresentationTone.Stale, popup.StatusTone);
     }
 
     [Theory]
     [InlineData(QuotaRefreshStatus.NotChecked)]
     [InlineData(QuotaRefreshStatus.Waiting)]
-    public void ManualPopupNotCheckedTextDescribesOneActionWithoutConfirmation(
-        QuotaRefreshStatus status)
+    public void AManualAccountThatWasNeverReadIsNotChecked(QuotaRefreshStatus status)
     {
-        var state = State(status, isExplicitManual: true);
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
-
-        popup.Update(state, isEnabled: true);
-
-        Assert.Equal(
-            "Not checked. Refresh to read the current unverified CLI sign-in once.",
-            popup.StatusText);
+        AssertRowState(State(status, isExplicitManual: true), "Not checked", PresentationTone.Normal);
     }
 
     [Fact]
@@ -259,14 +230,10 @@ public sealed class QuotaStatusPresentationTests
             QuotaRefreshStatus.Unsupported,
             failure: failure);
         var item = new AccountListItemViewModel(manual.Account.AccountId);
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
 
         item.Update(manual, isEnabled: true);
-        popup.Update(manual, isEnabled: true);
         Assert.Equal("Re-add account", item.StatusText);
         Assert.Equal(PresentationTone.Caution, item.StatusTone);
-        Assert.Equal(PresentationTone.Caution, popup.StatusTone);
-        Assert.Contains("Remove and re-enroll", popup.StatusText, StringComparison.Ordinal);
 
         item.Update(automatic, isEnabled: true);
         Assert.Equal("Unsupported", item.StatusText);
@@ -291,152 +258,19 @@ public sealed class QuotaStatusPresentationTests
             observation: Observation(
                 QuotaAuthorizationKind.DelegatedProviderLogin,
                 bankedResets: null));
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
         var item = new AccountListItemViewModel(localState.Account.AccountId);
 
-        popup.Update(localState, isEnabled: true);
         item.Update(localState, isEnabled: true);
-        Assert.True(popup.IsLocalCapture);
-        Assert.False(popup.IsExplicitManual);
-        Assert.True(popup.HasUnverifiedContext);
-        Assert.True(popup.HasContext);
+        Assert.False(item.IsExplicitManual);
         Assert.True(item.HasUnverifiedContext);
 
-        popup.Update(manualState, isEnabled: true);
         item.Update(manualState, isEnabled: true);
-        Assert.False(popup.IsLocalCapture);
-        Assert.True(popup.IsExplicitManual);
-        Assert.True(popup.HasUnverifiedContext);
-        Assert.True(popup.HasContext);
+        Assert.True(item.IsExplicitManual);
         Assert.True(item.HasUnverifiedContext);
 
-        popup.Update(verifiedState, isEnabled: true);
         item.Update(verifiedState, isEnabled: true);
-        Assert.False(popup.IsLocalCapture);
-        Assert.False(popup.IsExplicitManual);
-        Assert.False(popup.HasUnverifiedContext);
-        Assert.False(popup.HasContext);
+        Assert.False(item.IsExplicitManual);
         Assert.False(item.HasUnverifiedContext);
-    }
-
-    [Fact]
-    public void BankedResetsAvailabilityDistinguishesZeroFromUnavailable()
-    {
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
-        var zero = Observation(
-            QuotaAuthorizationKind.DelegatedProviderLogin,
-            new BankedResets(0, null));
-        var unavailable = Observation(
-            QuotaAuthorizationKind.DelegatedProviderLogin,
-            bankedResets: null);
-
-        popup.Update(State(QuotaRefreshStatus.Ready, observation: zero), isEnabled: true);
-        Assert.True(popup.HasBankedResets);
-        Assert.Equal("No banked resets", popup.BankedResetsText);
-
-        popup.Update(State(QuotaRefreshStatus.Ready, observation: unavailable), isEnabled: true);
-        Assert.False(popup.HasBankedResets);
-        Assert.Equal("Banked resets unavailable", popup.BankedResetsText);
-    }
-
-    [Fact]
-    public void ClearResetsTypedQuotaPresentationState()
-    {
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
-        var observation = Observation(
-            QuotaAuthorizationKind.LocalCapture,
-            new BankedResets(1, null));
-        var state = State(
-            QuotaRefreshStatus.Ready,
-            isExplicitManual: true,
-            observation: observation);
-        popup.Update(state, isEnabled: true);
-
-        Assert.Equal(PresentationTone.Healthy, popup.StatusTone);
-        Assert.True(popup.HasBankedResets);
-        Assert.True(popup.IsLocalCapture);
-        Assert.True(popup.IsExplicitManual);
-        Assert.True(popup.HasUnverifiedContext);
-        Assert.True(popup.HasContext);
-        Assert.True(popup.HasSource);
-        Assert.True(popup.HasObservation);
-
-        popup.Clear();
-
-        Assert.Equal(PresentationTone.Stale, popup.StatusTone);
-        Assert.False(popup.HasHistoricalWindows);
-        Assert.False(popup.HasBankedResets);
-        Assert.False(popup.IsLocalCapture);
-        Assert.False(popup.IsExplicitManual);
-        Assert.False(popup.HasUnverifiedContext);
-        Assert.False(popup.HasContext);
-        Assert.False(popup.HasWindowsSummary);
-        Assert.False(popup.HasSource);
-        Assert.False(popup.HasObservation);
-        Assert.Empty(popup.Windows);
-
-        var staleState = State(QuotaRefreshStatus.Stale, isStale: true, observation: observation);
-        popup.Update(staleState, isEnabled: true);
-        Assert.True(popup.HasHistoricalWindows);
-        popup.Clear();
-        Assert.False(popup.HasHistoricalWindows);
-    }
-
-    [Fact]
-    public void UnchangedObservationKeepsWindowsReferenceAndEligibilityChangesReplaceIt()
-    {
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
-        var observation = Observation(
-            QuotaAuthorizationKind.DelegatedProviderLogin,
-            bankedResets: null);
-        var ready = State(QuotaRefreshStatus.Ready, observation: observation);
-
-        popup.Update(ready, isEnabled: true);
-        var initialWindows = popup.Windows;
-        popup.Update(ready, isEnabled: true);
-        Assert.Same(initialWindows, popup.Windows);
-
-        var refreshing = State(QuotaRefreshStatus.Refreshing, observation: observation);
-        popup.Update(refreshing, isEnabled: true);
-        Assert.NotSame(initialWindows, popup.Windows);
-        Assert.True(popup.HasHistoricalWindows);
-    }
-
-    [Fact]
-    public void DerivedNotificationsFireWhenTextAndContextChange()
-    {
-        var popup = new QuotaPopupViewModel(new ManualTimeProvider(Start));
-        var changes = new List<string?>();
-        popup.PropertyChanged += (_, args) => changes.Add(args.PropertyName);
-        var emptyObservation = Observation(
-            QuotaAuthorizationKind.LocalCapture,
-            new BankedResets(0, null),
-            includeWindow: false);
-        popup.Update(State(QuotaRefreshStatus.Ready, observation: emptyObservation), isEnabled: true);
-
-        Assert.Contains(nameof(QuotaPopupViewModel.StatusTone), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.HasBankedResets), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.IsLocalCapture), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.HasUnverifiedContext), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.HasWindowsSummary), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.HasSource), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.HasObservation), changes);
-
-        changes.Clear();
-        var historicalState = State(
-            QuotaRefreshStatus.Stale,
-            isStale: true,
-            isExplicitManual: true,
-            observation: Observation(
-                QuotaAuthorizationKind.LocalCapture,
-                new BankedResets(0, null)));
-        popup.Update(historicalState, isEnabled: true);
-
-        Assert.Contains(nameof(QuotaPopupViewModel.StatusTone), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.HasHistoricalWindows), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.IsExplicitManual), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.HasUnverifiedContext), changes);
-        Assert.Contains(nameof(QuotaPopupViewModel.HasWindowsSummary), changes);
     }
 
     [Fact]
@@ -500,8 +334,7 @@ internal static class QuotaPresentationFixtures
 
     internal static QuotaObservation Observation(
         QuotaAuthorizationKind authorizationKind,
-        BankedResets? bankedResets,
-        bool includeWindow = true) =>
+        BankedResets? bankedResets) =>
         new(
             new QuotaAccount(
                 QuotaAccountId.New(),
@@ -511,20 +344,17 @@ internal static class QuotaPresentationFixtures
             new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
             Start,
             Start,
-            includeWindow
-                ? new[]
-                {
-                    new QuotaWindow(
-                        "weekly",
-                        "Weekly",
-                        QuotaWindowDirection.Consumed,
-                        QuotaWindowValueKind.Percent,
-                        23m,
-                        unit: null,
-                        Start.AddHours(1),
-                        TimeSpan.FromDays(7)),
-                }
-                : Array.Empty<QuotaWindow>(),
+            [
+                new QuotaWindow(
+                    "weekly",
+                    "Weekly",
+                    QuotaWindowDirection.Consumed,
+                    QuotaWindowValueKind.Percent,
+                    23m,
+                    unit: null,
+                    Start.AddHours(1),
+                    TimeSpan.FromDays(7)),
+            ],
             bankedResets,
             "Plus",
             QuotaObservationTimeBasis.ProviderSource);

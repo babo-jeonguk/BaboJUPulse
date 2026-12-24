@@ -32,10 +32,10 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
             applied.ResourceClearPercent);
         QuotaLow = new NotificationThresholdDraft(
             NotificationThresholdKind.QuotaLow,
-            applied.QuotaLowRemainingPercent);
+            NotificationThresholdDraft.InvertPercent(applied.QuotaLowRemainingPercent));
         QuotaClear = new NotificationThresholdDraft(
             NotificationThresholdKind.QuotaClear,
-            applied.QuotaClearRemainingPercent);
+            NotificationThresholdDraft.InvertPercent(applied.QuotaClearRemainingPercent));
         _applied = applied;
         RecoveryPending = recoveryPending;
         ApplyValues(
@@ -44,8 +44,8 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
             applied.QuotaAlertsEnabled,
             applied.ResourceHighPercent,
             applied.ResourceClearPercent,
-            applied.QuotaLowRemainingPercent,
-            applied.QuotaClearRemainingPercent);
+            NotificationThresholdDraft.InvertPercent(applied.QuotaLowRemainingPercent),
+            NotificationThresholdDraft.InvertPercent(applied.QuotaClearRemainingPercent));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -108,8 +108,8 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
 
             return !Matches(ResourceHigh, _applied.ResourceHighPercent) ||
                 !Matches(ResourceClear, _applied.ResourceClearPercent) ||
-                !Matches(QuotaLow, _applied.QuotaLowRemainingPercent) ||
-                !Matches(QuotaClear, _applied.QuotaClearRemainingPercent);
+                !Matches(QuotaLow, NotificationThresholdDraft.InvertPercent(_applied.QuotaLowRemainingPercent)) ||
+                !Matches(QuotaClear, NotificationThresholdDraft.InvertPercent(_applied.QuotaClearRemainingPercent));
         }
     }
 
@@ -249,10 +249,10 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
             NotificationPreferences.DefaultResourceClearPercent);
         SetThresholdRaw(
             QuotaLow,
-            NotificationPreferences.DefaultQuotaLowRemainingPercent);
+            NotificationThresholdDraft.DefaultValue(NotificationThresholdKind.QuotaLow));
         SetThresholdRaw(
             QuotaClear,
-            NotificationPreferences.DefaultQuotaClearRemainingPercent);
+            NotificationThresholdDraft.DefaultValue(NotificationThresholdKind.QuotaClear));
         SetLastValidDefaults();
         ResetRequested = true;
         RefreshAll();
@@ -271,8 +271,8 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
             applied.QuotaAlertsEnabled,
             applied.ResourceHighPercent,
             applied.ResourceClearPercent,
-            applied.QuotaLowRemainingPercent,
-            applied.QuotaClearRemainingPercent);
+            NotificationThresholdDraft.InvertPercent(applied.QuotaLowRemainingPercent),
+            NotificationThresholdDraft.InvertPercent(applied.QuotaClearRemainingPercent));
         ResetRequested = false;
         RefreshAll();
         RaiseStateProperties();
@@ -291,8 +291,8 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
             applied.QuotaAlertsEnabled,
             applied.ResourceHighPercent,
             applied.ResourceClearPercent,
-            applied.QuotaLowRemainingPercent,
-            applied.QuotaClearRemainingPercent);
+            NotificationThresholdDraft.InvertPercent(applied.QuotaLowRemainingPercent),
+            NotificationThresholdDraft.InvertPercent(applied.QuotaClearRemainingPercent));
         ResetRequested = false;
         RefreshAll();
         RaiseStateProperties();
@@ -309,8 +309,8 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
             _quotaAlertsEnabled,
             ResourceHigh.ParsedValue ?? -1,
             ResourceClear.ParsedValue ?? -1,
-            QuotaLow.ParsedValue ?? -1,
-            QuotaClear.ParsedValue ?? -1);
+            QuotaLow.ParsedValue is int low ? NotificationThresholdDraft.InvertPercent(low) : -1,
+            QuotaClear.ParsedValue is int clear ? NotificationThresholdDraft.InvertPercent(clear) : -1);
         if (validation.Preferences is { } built)
         {
             preferences = built;
@@ -362,7 +362,7 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
             resourceHigh > resourceClear;
         var quotaValid = low is int quotaLow &&
             quotaClear is int quotaClearValue &&
-            quotaClearValue > quotaLow;
+            quotaLow > quotaClearValue;
 
         if (resourceValid)
         {
@@ -429,8 +429,8 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
         {
             NotificationThresholdKind.ResourceHigh => (Math.Min(100, partnerValue + 1), 100),
             NotificationThresholdKind.ResourceClear => (0, Math.Max(0, partnerValue - 1)),
-            NotificationThresholdKind.QuotaLow => (0, Math.Max(0, partnerValue - 1)),
-            NotificationThresholdKind.QuotaClear => (Math.Min(100, partnerValue + 1), 100),
+            NotificationThresholdKind.QuotaLow => (Math.Min(100, partnerValue + 1), 100),
+            NotificationThresholdKind.QuotaClear => (0, Math.Max(0, partnerValue - 1)),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
     }
@@ -445,8 +445,8 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
             {
                 NotificationThresholdKind.ResourceHigh => partnerValue + 1,
                 NotificationThresholdKind.ResourceClear => partnerValue - 1,
-                NotificationThresholdKind.QuotaLow => partnerValue - 1,
-                NotificationThresholdKind.QuotaClear => partnerValue + 1,
+                NotificationThresholdKind.QuotaLow => partnerValue + 1,
+                NotificationThresholdKind.QuotaClear => partnerValue - 1,
                 _ => NotificationThresholdDraft.DefaultValue(kind),
             };
             return NotificationThresholdDraft.Format(Math.Clamp(
@@ -473,20 +473,20 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
         bool quotaAlertsEnabled,
         int resourceHighPercent,
         int resourceClearPercent,
-        int quotaLowRemainingPercent,
-        int quotaClearRemainingPercent)
+        int quotaLowUsedPercent,
+        int quotaClearUsedPercent)
     {
         _isEnabled = isEnabled;
         _resourceAlertsEnabled = resourceAlertsEnabled;
         _quotaAlertsEnabled = quotaAlertsEnabled;
         SetThresholdRaw(ResourceHigh, resourceHighPercent);
         SetThresholdRaw(ResourceClear, resourceClearPercent);
-        SetThresholdRaw(QuotaLow, quotaLowRemainingPercent);
-        SetThresholdRaw(QuotaClear, quotaClearRemainingPercent);
+        SetThresholdRaw(QuotaLow, quotaLowUsedPercent);
+        SetThresholdRaw(QuotaClear, quotaClearUsedPercent);
         _lastValid[NotificationThresholdKind.ResourceHigh] = resourceHighPercent;
         _lastValid[NotificationThresholdKind.ResourceClear] = resourceClearPercent;
-        _lastValid[NotificationThresholdKind.QuotaLow] = quotaLowRemainingPercent;
-        _lastValid[NotificationThresholdKind.QuotaClear] = quotaClearRemainingPercent;
+        _lastValid[NotificationThresholdKind.QuotaLow] = quotaLowUsedPercent;
+        _lastValid[NotificationThresholdKind.QuotaClear] = quotaClearUsedPercent;
         RefreshAll();
     }
 
@@ -497,9 +497,9 @@ public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
         _lastValid[NotificationThresholdKind.ResourceClear] =
             NotificationPreferences.DefaultResourceClearPercent;
         _lastValid[NotificationThresholdKind.QuotaLow] =
-            NotificationPreferences.DefaultQuotaLowRemainingPercent;
+            NotificationThresholdDraft.DefaultValue(NotificationThresholdKind.QuotaLow);
         _lastValid[NotificationThresholdKind.QuotaClear] =
-            NotificationPreferences.DefaultQuotaClearRemainingPercent;
+            NotificationThresholdDraft.DefaultValue(NotificationThresholdKind.QuotaClear);
     }
 
     private static void SetThresholdRaw(NotificationThresholdDraft threshold, int value)

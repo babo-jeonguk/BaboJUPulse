@@ -5,8 +5,8 @@ namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
 /// Presentation fields for one provider-defined quota window. The key is retained for
-/// identity, while the label is only a display choice. A consumed percentage may show
-/// an explicitly derived remaining complement; an amount never becomes a percentage.
+/// identity, while the label is only a display choice. Every percentage is shown as used,
+/// whatever direction the provider reports; an amount never becomes a percentage.
 /// A window whose reset time has passed is shown as expired rather than current.
 /// </summary>
 public sealed record QuotaWindowView
@@ -19,9 +19,6 @@ public sealed record QuotaWindowView
         ValueKind = window.ValueKind;
         IsExpired = window.ResetsAt is { } reset && reset <= now;
         ValueText = IsExpired ? "Expired" : FormatValue(window);
-        RemainingText = !IsExpired && window.TryGetDerivedRemainingPercent(out var remaining)
-            ? string.Create(CultureInfo.CurrentCulture, $"{remaining:0.#}% remaining")
-            : string.Empty;
         ResetText = window.ResetsAt is { } resetsAt
             ? IsExpired
                 ? string.Create(CultureInfo.CurrentCulture, $"Reset time passed ({resetsAt.ToLocalTime():g})")
@@ -35,8 +32,8 @@ public sealed record QuotaWindowView
         MeterPercent = ComputeMeterPercent(window, allowCurrentMeter, IsExpired);
         Tone = ComputeTone(IsExpired, IsHistorical, MeterPercent);
         MeterStatusText = ComputeMeterStatusText(IsExpired, IsHistorical, MeterPercent);
-        MeterAccessibleName = MeterPercent is double meterRemaining
-            ? string.Create(CultureInfo.CurrentCulture, $"{Label}, {meterRemaining:0.#}% remaining")
+        MeterAccessibleName = MeterPercent is double used
+            ? string.Create(CultureInfo.CurrentCulture, $"{Label}, {used:0.#}% used")
             : string.Empty;
     }
 
@@ -49,8 +46,6 @@ public sealed record QuotaWindowView
     public QuotaWindowValueKind ValueKind { get; }
 
     public string ValueText { get; }
-
-    public string RemainingText { get; }
 
     public string ResetText { get; }
 
@@ -92,10 +87,8 @@ public sealed record QuotaWindowView
 
         return window.Direction switch
         {
-            QuotaWindowDirection.Consumed when window.TryGetDerivedRemainingPercent(out var derived) =>
-                MetricPercentage.Normalize((double)derived),
-            QuotaWindowDirection.Remaining =>
-                MetricPercentage.Normalize((double)window.Value),
+            QuotaWindowDirection.Consumed or QuotaWindowDirection.Remaining =>
+                MetricPercentage.Normalize((double)UsedPercent(window)),
             _ => null,
         };
     }
@@ -107,14 +100,14 @@ public sealed record QuotaWindowView
             return PresentationTone.Stale;
         }
 
-        if (meterPercent is double remaining)
+        if (meterPercent is double used)
         {
-            if (remaining <= 0d)
+            if (used >= 100d)
             {
                 return PresentationTone.Critical;
             }
 
-            if (remaining <= 10d)
+            if (used >= 90d)
             {
                 return PresentationTone.Caution;
             }
@@ -137,16 +130,16 @@ public sealed record QuotaWindowView
             return "Historical";
         }
 
-        if (meterPercent is double remaining)
+        if (meterPercent is double used)
         {
-            if (remaining <= 0d)
+            if (used >= 100d)
             {
                 return "Exhausted";
             }
 
-            if (remaining <= 10d)
+            if (used >= 90d)
             {
-                return "Low remaining";
+                return "Almost used up";
             }
         }
 
@@ -155,11 +148,20 @@ public sealed record QuotaWindowView
 
     private static string FormatValue(QuotaWindow window)
     {
-        var direction = window.Direction == QuotaWindowDirection.Consumed ? "used" : "remaining";
-        return window.ValueKind == QuotaWindowValueKind.Percent
-            ? string.Create(CultureInfo.CurrentCulture, $"{window.Value:0.#}% {direction}")
-            : string.Create(CultureInfo.CurrentCulture, $"{window.Value:0.##} {window.Unit} {direction}");
+        if (window.ValueKind == QuotaWindowValueKind.Percent)
+        {
+            return string.Create(CultureInfo.CurrentCulture, $"{UsedPercent(window):0.#}% used");
+        }
+
+        return window.Direction == QuotaWindowDirection.Consumed
+            ? string.Create(CultureInfo.CurrentCulture, $"{window.Value:0.##} {window.Unit} used")
+            : "Used amount unavailable";
     }
+
+    private static decimal UsedPercent(QuotaWindow window) =>
+        window.Direction == QuotaWindowDirection.Remaining
+            ? QuotaWindow.MaximumPercent - window.Value
+            : window.Value;
 
     private static string FormatDuration(TimeSpan duration)
     {
@@ -190,10 +192,6 @@ public sealed record QuotaWindowView
         else
         {
             parts.Add(FormatValue(window));
-            if (window.TryGetDerivedRemainingPercent(out var remaining))
-            {
-                parts.Add(string.Create(CultureInfo.CurrentCulture, $"{remaining:0.#}% remaining"));
-            }
         }
 
         if (window.ResetsAt is { } resetsAt)

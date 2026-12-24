@@ -58,14 +58,14 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         Assert.Equal("1mo", monthly.Label);
         Assert.Equal(expectedMonthly, monthly.UsedPercent);
         Assert.Equal(hasMonthly ? "95%" : "—", monthly.PercentText);
-        Assert.Contains(hasMonthly ? "5% left" : "Monthly quota unavailable", item.AccessibleHelpText, StringComparison.Ordinal);
+        Assert.Contains(hasMonthly ? "95% used" : "Monthly quota unavailable", item.AccessibleHelpText, StringComparison.Ordinal);
     }
 
     [Theory]
-    [InlineData(0, "0%", "Monthly quota: 100% left", PresentationTone.Normal)]
-    [InlineData(95, "95%", "Monthly quota: 5% left", PresentationTone.Critical)]
-    [InlineData(100, "100%", "Monthly quota: 0% left", PresentationTone.Critical)]
-    public void OpenCodeGoMonthlyShowsUsageAndKeepsRemainingInDetails(
+    [InlineData(0, "0%", "Monthly quota: 0% used", PresentationTone.Normal)]
+    [InlineData(95, "95%", "Monthly quota: 95% used", PresentationTone.Critical)]
+    [InlineData(100, "100%", "Monthly quota: 100% used", PresentationTone.Critical)]
+    public void OpenCodeGoMonthlyShowsUsageInTheRowAndDetails(
         int used,
         string expectedText,
         string expectedDetail,
@@ -99,7 +99,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         Assert.Equal(87.5d, monthly.UsedPercent);
         Assert.Equal("88%", monthly.PercentText);
         Assert.Equal(PresentationTone.Critical, monthly.Tone);
-        var expectedDetail = string.Create(CultureInfo.CurrentCulture, $"Monthly quota: {12.5m:0.#}% left");
+        var expectedDetail = string.Create(CultureInfo.CurrentCulture, $"Monthly quota: {87.5m:0.#}% used");
         AssertMonthlyDetails(item, expectedDetail, ResetDetail(window, Start));
     }
 
@@ -152,7 +152,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         Assert.Equal("Expired", monthly.PercentText);
         Assert.Equal(PresentationTone.Stale, monthly.Tone);
         AssertMonthlyDetails(item, "Monthly quota expired", ResetDetail(window, time.GetUtcNow()));
-        Assert.DoesNotContain("5% left", item.TooltipText, StringComparison.Ordinal);
+        Assert.DoesNotContain("95% used", item.TooltipText, StringComparison.Ordinal);
         Assert.Contains(item.StatusText, item.TooltipText, StringComparison.Ordinal);
     }
 
@@ -173,7 +173,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         Assert.True(item.ShowMonthlyQuota);
         Assert.False(Assert.IsType<MonthlyQuotaMeter>(item.MonthlyQuota).HasMeter);
         Assert.Contains("Monthly quota unavailable", item.AccessibleHelpText, StringComparison.Ordinal);
-        Assert.DoesNotContain("5% left", item.TooltipText, StringComparison.Ordinal);
+        Assert.DoesNotContain("95% used", item.TooltipText, StringComparison.Ordinal);
         Assert.DoesNotContain(ResetDetail(window, Start), item.TooltipText, StringComparison.Ordinal);
         Assert.Contains(nameof(AccountListItemViewModel.MonthlyQuota), notifications);
         Assert.Contains(nameof(AccountListItemViewModel.AccessibleHelpText), notifications);
@@ -211,8 +211,8 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         Assert.Equal(expectedStatus, item.StatusText);
         Assert.Contains(expectedStatus, item.AccessibleName, StringComparison.Ordinal);
         Assert.Contains("Monthly quota unavailable", item.AccessibleHelpText, StringComparison.Ordinal);
-        Assert.DoesNotContain("5% left", item.AccessibleHelpText, StringComparison.Ordinal);
-        Assert.DoesNotContain("5% left", item.TooltipText, StringComparison.Ordinal);
+        Assert.DoesNotContain("95% used", item.AccessibleHelpText, StringComparison.Ordinal);
+        Assert.DoesNotContain("95% used", item.TooltipText, StringComparison.Ordinal);
         AssertMonthlyResetIsHidden(item, window);
     }
 

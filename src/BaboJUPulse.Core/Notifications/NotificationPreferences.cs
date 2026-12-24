@@ -124,9 +124,9 @@ public sealed record NotificationPreferences
                     nameof(resourceClearPercent) =>
                         "Resource clear threshold must be a whole number below the resource alert threshold.",
                     nameof(quotaLowRemainingPercent) =>
-                        "Quota alert threshold must be a whole number from 0 to 99 percent remaining.",
+                        "Quota alert threshold must be a whole number from 1 to 100 percent used.",
                     nameof(quotaClearRemainingPercent) =>
-                        "Quota clear threshold must be a whole number above the quota alert threshold and at most 100.",
+                        "Quota clear threshold must be a whole number below the quota alert threshold.",
                     _ => "The notification thresholds are not valid.",
                 });
         }

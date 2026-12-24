@@ -52,7 +52,7 @@ The application already holds one exclusive application-lifetime owner and seria
 ### Defaults
 
 - Resource alert at 90%, clear at 85%, sustained for 30 seconds, bounded sample gap 5 seconds.
-- Quota alert at 10% remaining, clear at 15% remaining.
+- Quota alert at 10% remaining, clear at 15% remaining. Since [Issue #134](https://github.com/babo-jeonguk/BaboJUPulse/issues/134), Settings and the notification text show these as 90% used and 85% used. The policy and the saved document keep the remaining percentages.
 - Per-condition minimum repeat interval 5 minutes after rearm; at most one submission attempt per 30 seconds.
 
 These are conservative Alpha defaults, not hardware or medical safety limits. Thresholds are editable within bounded validation; the timing defaults are fixed in this decision.

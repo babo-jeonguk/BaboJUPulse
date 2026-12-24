@@ -155,7 +155,7 @@ A local notification that a supported resource **Metric** stayed at or above a h
 _Avoid_: warning, critical alert, threshold alarm
 
 **Quota Alert**:
-A local notification that a valid percentage **Quota Window** is at or below a low-remaining threshold, or that a fresh comparable observation established a recovery above the clear threshold. It is an observation, not a guaranteed **Quota Reset** or **Banked Reset**.
+A local notification that a valid percentage **Quota Window** is at or above the used alert threshold, or that a fresh comparable observation established a recovery at or below the clear threshold. It is an observation, not a guaranteed **Quota Reset** or **Banked Reset**.
 _Avoid_: low-usage warning, reset notice
 
 **Taskbar Readout**:
@@ -209,7 +209,7 @@ These points remain open. Do not resolve them by assumption in a specification, 
 - **Banked-reset ownership.** A banked reset may be independent of every quota window, tied to one window, or modeled differently by different providers. The glossary does not choose.
 - **Provider capability uniformity.** Providers may not expose a quota, a reset time, quota windows, banked resets, or a synchronization time. Missing fields stay explicitly unavailable.
 - **Quota units.** Quota is expressed in provider-defined units. A shared percentage or currency is not established.
-- **"Usage."** The word can mean consumed capacity or remaining capacity. Prefer **Quota** plus an explicit direction instead of the bare word.
+- **"Usage."** The word can mean consumed capacity or remaining capacity. Prefer **Quota** plus an explicit direction instead of the bare word. The product shows quota as used.
 - **Taskbar quota display.** Product scope describes a taskbar readout for selected metrics and a tray popup for detail. A taskbar quota readout is not established.
 - **Account identity.** How an account is identified, authenticated, and stored is an architecture and security decision, not a settled domain relationship.
 - **Antigravity manual-source identity.** The current CLI sign-in is not verified. A stable identity that would support quota alerting, attribution, or safe concurrent sessions is unresolved.

@@ -140,6 +140,5 @@ public sealed class AntigravityProviderTests
 
         Assert.True(view.IsExpired);
         Assert.Equal("Expired", view.ValueText);
-        Assert.Empty(view.RemainingText);
     }
 }

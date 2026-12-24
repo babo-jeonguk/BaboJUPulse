@@ -38,13 +38,10 @@ internal sealed partial class CodexEnrollmentEditor : UserControl, IEnrollmentEd
             CandidatePanel,
             CandidateComboBox,
             ConsentCheckBox,
+            isRebind ? null : CodexHomeTextBox,
             enableDiscovery: !isRebind);
         _support.AttachDiscovery(_discovery);
-        if (!isRebind)
-        {
-            _discovery.TrackOptionalConsentField(CodexHomeTextBox);
-        }
-        else
+        if (isRebind)
         {
             ExecutablePathTextBox.IsReadOnly = true;
             CodexHomeTextBox.IsReadOnly = true;

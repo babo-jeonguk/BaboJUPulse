@@ -198,36 +198,27 @@ public sealed class EnrollmentPathDiscoveryTests
         source.AddFile(@"C:\Tools\codex.exe");
         source.AddFile(@"C:\tools\codex.exe");
 
-        var result = await EnrollmentPathDiscovery.DiscoverAsync(
+        var shown = new List<EnrollmentDiscoveryChange>();
+        var field = new EnrollmentDiscoveryField(
             EnrollmentDiscoveryTarget.CodexExecutable,
             source,
-            CancellationToken.None);
+            shown.Add);
+        await field.ActivateAsync();
 
-        Assert.Equal(
-            [@"C:\Tools\codex.exe", @"C:\tools\codex.exe"],
-            result.Candidates);
-        Assert.True(result.IsComplete);
+        var choices = Assert.Single(shown);
+        Assert.Equal([@"C:\Tools\codex.exe", @"C:\tools\codex.exe"], choices.Choices);
+        Assert.Equal(string.Empty, choices.Text);
+        Assert.False(choices.InvalidateConsent);
         Assert.Equal(1, source.InspectCount(@"C:\Tools\codex.exe"));
         Assert.Equal(1, source.InspectCount(@"C:\tools\codex.exe"));
 
-        var field = new EnrollmentDiscoveryField();
-        var update = field.ApplyDiscovery(field.BeginDiscovery(), result);
+        field.Choose(@"C:\TOOLS\codex.exe");
+        Assert.Single(shown);
 
-        Assert.Equal(EnrollmentDiscoveryUpdateKind.ChoicesAvailable, update.Kind);
-        Assert.False(update.TargetChanged);
-        Assert.Equal(string.Empty, field.Text);
-        Assert.True(field.HasChoices);
-        Assert.Equal(result.Candidates, field.Choices);
-        Assert.Equal(
-            EnrollmentDiscoveryUpdateKind.Ignored,
-            field.ChooseCandidate(@"C:\TOOLS\codex.exe").Kind);
-        Assert.Equal(string.Empty, field.Text);
-
-        var chosen = field.ChooseCandidate(@"C:\tools\codex.exe");
-
-        Assert.Equal(EnrollmentDiscoveryUpdateKind.ChoiceApplied, chosen.Kind);
-        Assert.True(chosen.TargetChanged);
-        Assert.Equal(@"C:\tools\codex.exe", field.Text);
+        field.Choose(@"C:\tools\codex.exe");
+        Assert.Equal(2, shown.Count);
+        Assert.Equal(@"C:\tools\codex.exe", shown[1].Text);
+        Assert.True(shown[1].InvalidateConsent);
     }
 
     [Fact]
@@ -605,145 +596,5 @@ public sealed class EnrollmentPathDiscoveryTests
 
             return EnrollmentDiscoveryPathStatus.Missing;
         }
-    }
-
-    private sealed class FakeDiscoverySource : IEnrollmentDiscoverySource
-    {
-        private readonly Dictionary<string, string> _environment =
-            new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, EnrollmentDiscoveryPathStatus> _paths;
-        private readonly Dictionary<string, EnrollmentDiscoveryDirectoryIdentity> _identities;
-        private readonly Dictionary<string, Exception> _exceptions;
-        private readonly bool _caseSensitive;
-        private readonly StringComparison _pathComparison;
-        private ulong _nextFileId = 100;
-
-        internal FakeDiscoverySource(bool caseSensitivePaths = false)
-        {
-            _caseSensitive = caseSensitivePaths;
-            _pathComparison = caseSensitivePaths
-                ? StringComparison.Ordinal
-                : StringComparison.OrdinalIgnoreCase;
-            var comparer = caseSensitivePaths
-                ? StringComparer.Ordinal
-                : StringComparer.OrdinalIgnoreCase;
-            _paths = new Dictionary<string, EnrollmentDiscoveryPathStatus>(comparer);
-            _identities = new Dictionary<string, EnrollmentDiscoveryDirectoryIdentity>(comparer);
-            _exceptions = new Dictionary<string, Exception>(comparer);
-        }
-
-        internal string? CurrentDirectory { get; set; }
-
-        internal List<(string Path, EnrollmentDiscoveryPathKind Kind)> Inspections { get; } = [];
-
-        public string? GetEnvironmentVariable(string name) =>
-            _environment.TryGetValue(name, out var value) ? value : null;
-
-        public string? GetCurrentDirectory() => CurrentDirectory;
-
-        internal void SetEnvironment(string name, string value) => _environment[name] = value;
-
-        internal EnrollmentDiscoveryDirectoryIdentity IdentityFor(string path)
-        {
-            var key = Key(path);
-            if (_identities.TryGetValue(key, out var identity))
-            {
-                return identity;
-            }
-
-            identity = new EnrollmentDiscoveryDirectoryIdentity(1, ++_nextFileId, 0);
-            _identities[key] = identity;
-            return identity;
-        }
-
-        internal void AddDirectory(
-            string path,
-            bool reparse = false,
-            bool network = false,
-            bool inaccessible = false,
-            EnrollmentDiscoveryDirectoryIdentity? identity = null,
-            bool identityUnavailable = false)
-        {
-            var directoryIdentity = identity ?? (identityUnavailable ? null : IdentityFor(path));
-            if (directoryIdentity is { } explicitIdentity)
-            {
-                _identities[Key(path)] = explicitIdentity;
-            }
-
-            _paths[Key(path)] = inaccessible
-                ? EnrollmentDiscoveryPathStatus.Inaccessible(isDirectory: true)
-                : new EnrollmentDiscoveryPathStatus(
-                    Exists: true,
-                    IsDirectory: true,
-                    IsReparsePoint: reparse,
-                    IsNetwork: network,
-                    IsAccessible: true)
-                {
-                    DirectoryIdentity = reparse || network || identityUnavailable ? null : directoryIdentity,
-                };
-        }
-
-        internal void AddFile(string path, bool reparse = false, bool network = false)
-        {
-            _paths[Key(path)] = new EnrollmentDiscoveryPathStatus(
-                Exists: true,
-                IsDirectory: false,
-                IsReparsePoint: reparse,
-                IsNetwork: network,
-                IsAccessible: true);
-        }
-
-        internal void ThrowOn(string path, Exception exception) => _exceptions[Key(path)] = exception;
-
-        internal int InspectCount(string path) =>
-            Inspections.Count(inspection =>
-                string.Equals(Normalize(inspection.Path), Normalize(path), _pathComparison));
-
-        public ValueTask<EnrollmentDiscoveryPathStatus> InspectAsync(
-            string path,
-            EnrollmentDiscoveryPathKind kind,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            var key = Key(path);
-            Inspections.Add((path, kind));
-            if (_exceptions.TryGetValue(key, out var exception))
-            {
-                throw exception;
-            }
-
-            if (_paths.TryGetValue(key, out var status))
-            {
-                return new ValueTask<EnrollmentDiscoveryPathStatus>(status);
-            }
-
-            if (kind == EnrollmentDiscoveryPathKind.Directory &&
-                CurrentDirectory is not null &&
-                string.Equals(
-                    Normalize(path),
-                    Normalize(CurrentDirectory),
-                    _pathComparison))
-            {
-                return new ValueTask<EnrollmentDiscoveryPathStatus>(
-                    new EnrollmentDiscoveryPathStatus(
-                        Exists: true,
-                        IsDirectory: true,
-                        IsReparsePoint: false,
-                        IsNetwork: false,
-                        IsAccessible: true)
-                    {
-                        DirectoryIdentity = IdentityFor(path),
-                    });
-            }
-
-            return new ValueTask<EnrollmentDiscoveryPathStatus>(
-                EnrollmentDiscoveryPathStatus.Missing);
-        }
-
-        private string Key(string path) =>
-            _caseSensitive ? Normalize(path) : Normalize(path).ToUpperInvariant();
-
-        private static string Normalize(string path) =>
-            path.Replace('/', '\\').TrimEnd('\\');
     }
 }

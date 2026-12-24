@@ -634,33 +634,20 @@ public sealed class EnrollmentVisualContractTests
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDiscoveryView.cs");
         Assert.Contains("internal void Activate()", view, StringComparison.Ordinal);
         Assert.Contains("internal void Detach()", view, StringComparison.Ordinal);
-        Assert.Contains("_detached = true;", view, StringComparison.Ordinal);
-        Assert.Contains("if (_detached)", view, StringComparison.Ordinal);
         Assert.Contains("_targetTextBox.TextChanged -= OnTargetTextChanged;", view, StringComparison.Ordinal);
         Assert.Contains("_candidateComboBox.SelectionChanged -= OnCandidateSelectionChanged;", view, StringComparison.Ordinal);
-        Assert.Contains("consentField.TextChanged -= OnConsentFieldTextChanged;", view, StringComparison.Ordinal);
+        Assert.Contains("_codexHomeTextBox.TextChanged -= OnCodexHomeTextChanged;", view, StringComparison.Ordinal);
         Assert.DoesNotContain("Closed +=", view, StringComparison.Ordinal);
         Assert.DoesNotContain("Window.Closed", view, StringComparison.Ordinal);
-        var cancel = MethodBody(view, "void CancelDiscovery");
-        Assert.Contains("pending.Cancel();", cancel, StringComparison.Ordinal);
-        Assert.DoesNotContain("Dispose()", cancel, StringComparison.Ordinal);
-        var run = MethodBody(view, "Task RunDiscoveryAsync");
-        Assert.Contains("finally", run, StringComparison.Ordinal);
-        Assert.Contains("cancellation.Dispose();", run, StringComparison.Ordinal);
-        Assert.Contains("if (cancellation.IsCancellationRequested || _detached)", run, StringComparison.Ordinal);
-        Assert.Contains("EnrollmentPathDiscovery.DiscoverAsync(", view, StringComparison.Ordinal);
-        Assert.Contains("_field.ApplyDiscovery(generation, result)", view, StringComparison.Ordinal);
-        Assert.Contains("_field.NoteUserEdit(_targetTextBox.Text)", view, StringComparison.Ordinal);
-        Assert.Contains("TrackOptionalConsentField(TextBox textBox)", view, StringComparison.Ordinal);
-        Assert.Contains("new EnrollmentConsentChangeTracker(textBox.Text)", view, StringComparison.Ordinal);
-        Assert.Contains("InvalidateConsent()", view, StringComparison.Ordinal);
+        Assert.Contains("_field.Detach();", MethodBody(view, "void Detach"), StringComparison.Ordinal);
+        Assert.Contains("_field.Edit(_targetTextBox.Text)", view, StringComparison.Ordinal);
         Assert.DoesNotContain("Process.", view, StringComparison.Ordinal);
         Assert.DoesNotContain("File.Read", view, StringComparison.Ordinal);
         Assert.DoesNotContain("Credential", view, StringComparison.Ordinal);
 
         var codex = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CodexEnrollmentEditor.xaml.cs");
         Assert.Contains("enableDiscovery: !isRebind", codex, StringComparison.Ordinal);
-        Assert.Contains("if (!isRebind)", codex, StringComparison.Ordinal);
+        Assert.Contains("isRebind ? null : CodexHomeTextBox", codex, StringComparison.Ordinal);
         Assert.Contains("ExecutablePathTextBox.IsReadOnly = true;", codex, StringComparison.Ordinal);
         Assert.Contains("BrowseExecutableButton.IsEnabled = false;", codex, StringComparison.Ordinal);
         Assert.Contains("I consent to start this Codex app-server again and re-read this account's quota.", codex, StringComparison.Ordinal);
@@ -692,29 +679,18 @@ public sealed class EnrollmentVisualContractTests
     public void CodexAddHomeChangesRequireFreshConsentWhileRebindRemainsReadOnly()
     {
         var codex = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CodexEnrollmentEditor.xaml.cs");
-        var rebindGuard = codex.IndexOf("if (!isRebind)", StringComparison.Ordinal);
-        var homeRegistration = codex.IndexOf(
-            "_discovery.TrackOptionalConsentField(CodexHomeTextBox);",
-            StringComparison.Ordinal);
-        Assert.True(rebindGuard >= 0 && homeRegistration > rebindGuard);
         Assert.Contains("CodexHomeTextBox.Text = dialog.FolderName;", codex, StringComparison.Ordinal);
         Assert.Contains("enableDiscovery: !isRebind", codex, StringComparison.Ordinal);
         Assert.Contains("CodexHomeTextBox.IsReadOnly = true;", codex, StringComparison.Ordinal);
         Assert.Contains("BrowseHomeButton.IsEnabled = false;", codex, StringComparison.Ordinal);
 
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDiscoveryView.cs");
-        var tracking = MethodBody(view, "void TrackOptionalConsentField");
-        Assert.Contains("_consentFieldTextBox = textBox;", tracking, StringComparison.Ordinal);
-        Assert.Contains("_consentFieldTracker = new EnrollmentConsentChangeTracker(textBox.Text);", tracking, StringComparison.Ordinal);
-        Assert.Contains("textBox.TextChanged += OnConsentFieldTextChanged;", tracking, StringComparison.Ordinal);
-        var changed = MethodBody(view, "void OnConsentFieldTextChanged");
-        Assert.Contains("tracker.Observe(textBox.Text)", changed, StringComparison.Ordinal);
-        Assert.Contains("InvalidateConsent();", changed, StringComparison.Ordinal);
-        var invalidate = MethodBody(view, "void InvalidateConsent");
-        Assert.Contains("if (!_detached && _consentCheckBox.IsChecked == true)", invalidate, StringComparison.Ordinal);
-        Assert.Contains("_consentCheckBox.IsChecked = false;", invalidate, StringComparison.Ordinal);
-        var detach = MethodBody(view, "void Detach");
-        Assert.Contains("consentField.TextChanged -= OnConsentFieldTextChanged;", detach, StringComparison.Ordinal);
+        Assert.Contains("_codexHomeTextBox.TextChanged += OnCodexHomeTextChanged;", view, StringComparison.Ordinal);
+        Assert.Contains("_field.EditCodexHome(_codexHomeTextBox?.Text)", view, StringComparison.Ordinal);
+        var render = MethodBody(view, "void Render");
+        Assert.Contains("if (change.InvalidateConsent && !_detached && _consentCheckBox.IsChecked == true)", render, StringComparison.Ordinal);
+        Assert.Contains("_consentCheckBox.IsChecked = false;", render, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsChecked = true", view, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -46,7 +46,7 @@ public sealed class AntigravityManualProviderTests
         Assert.Equal("9.9.9", observation.Source.InterfaceVersion);
         Assert.Single(observation.Windows);
         Assert.Equal(50m, observation.Windows[0].Value);
-        Assert.Null(observation.Windows[0].Duration);
+        Assert.Equal(TimeSpan.FromHours(5), observation.Windows[0].Duration);
     }
 
     [Fact]

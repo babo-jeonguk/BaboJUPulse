@@ -9,7 +9,8 @@ internal sealed record AntigravityManualWindow(
     string BucketId,
     string? Label,
     decimal RemainingFraction,
-    DateTimeOffset? ResetsAt);
+    DateTimeOffset? ResetsAt,
+    TimeSpan? Duration);
 
 internal sealed record AntigravityManualUsageParseResult(
     IReadOnlyList<AntigravityManualWindow> Windows,
@@ -165,7 +166,8 @@ internal static partial class AntigravityManualUsageParser
             id,
             FormatLabel(groupName, bucketName, window),
             fraction.Value,
-            ReadResetTime(bucket)));
+            ReadResetTime(bucket),
+            WindowDuration(window)));
         return true;
     }
 
@@ -313,14 +315,22 @@ internal static partial class AntigravityManualUsageParser
             return TimeSpan.MaxValue;
         }
 
-        return window.Trim().ToUpperInvariant() switch
+        return WindowDuration(window) ??
+            (string.Equals(window.Trim(), "monthly", StringComparison.OrdinalIgnoreCase)
+                ? TimeSpan.FromDays(30)
+                : TimeSpan.MaxValue);
+    }
+
+    /// <summary>
+    /// Ports Paseo's <c>windowDurationSeconds</c>: a month has no fixed length.
+    /// </summary>
+    private static TimeSpan? WindowDuration(string window) =>
+        window.Trim().ToUpperInvariant() switch
         {
             "5H" => TimeSpan.FromHours(5),
             "WEEKLY" => TimeSpan.FromDays(7),
-            "MONTHLY" => TimeSpan.FromDays(30),
-            _ => TimeSpan.MaxValue,
+            _ => null,
         };
-    }
 
     /// <summary>
     /// Ports Paseo's Antigravity labels, such as <c>Gemini · 5h</c>.

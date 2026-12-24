@@ -282,7 +282,7 @@
 
             <Border Style="{StaticResource PulseCallout}"
                     Margin="0,8,0,0"
-                    Visibility="{Binding Quota.HasNotice, Converter={StaticResource BooleanToVisibilityConverter}}">
+                    Visibility="{Binding HasQuotaNotice, Converter={StaticResource BooleanToVisibilityConverter}}">
               <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="Auto" />
@@ -295,7 +295,7 @@
                       VerticalAlignment="Top"
                       Margin="0,2,8,0" />
                 <TextBlock Grid.Column="1"
-                           Text="{Binding Quota.NoticeText}"
+                           Text="{Binding QuotaNoticeText}"
                            Style="{StaticResource PulseBodyText}" />
               </Grid>
             </Border>

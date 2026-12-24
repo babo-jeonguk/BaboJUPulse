@@ -124,14 +124,17 @@ public sealed class QuotaRefreshFailureTests
         Assert.Equal(42m, state.Observation?.Windows[0].Value);
         Assert.Null(state.Observation?.BankedResets);
 
-        var viewModel = CreateQuotaViewModel(scenario.Start);
-        viewModel.Update(state, isEnabled: true);
-        Assert.Contains("Used amount unavailable", viewModel.Windows[0].ValueText, StringComparison.Ordinal);
-        Assert.Contains("25% used", viewModel.Windows[1].ValueText, StringComparison.Ordinal);
-        Assert.Contains("Banked resets unavailable", viewModel.BankedResetsText, StringComparison.Ordinal);
+        var row = RowFor(state, scenario.Start);
+        Assert.False(row.ShowTwinMeters);
+        Assert.Contains("Used amount unavailable", row.TooltipText, StringComparison.Ordinal);
+        Assert.Contains("25% used", row.TooltipText, StringComparison.Ordinal);
         await scenario.StopAsync();
     }
 
-    private static QuotaPopupViewModel CreateQuotaViewModel(DateTimeOffset start) =>
-        new(new ManualTimeProvider(start));
+    private static AccountListItemViewModel RowFor(QuotaAccountState state, DateTimeOffset now)
+    {
+        var row = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(now));
+        row.Update(state, isEnabled: true);
+        return row;
+    }
 }

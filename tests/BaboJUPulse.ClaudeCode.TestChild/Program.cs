@@ -64,6 +64,11 @@ internal static class Program
             await Task.Delay(Timeout.Infinite);
         }
 
+        if (mode == "signed-out-at-close")
+        {
+            await Console.Error.WriteLineAsync("authentication_error for person@example.invalid");
+        }
+
         await SaveAsync(folder, "closed.txt", "stdin closed");
         return 0;
     }
@@ -151,7 +156,7 @@ internal static class Program
                     Usage.Replace("{\"subscription_type\"", $"{{\"unknown\":{new string('[', 100)}{new string(']', 100)},\"subscription_type\"", StringComparison.Ordinal),
                     documentOptions: new JsonDocumentOptions { MaxDepth = 200 }));
                 return;
-            case "error":
+            case "error" or "signed-out-at-close":
                 await WriteAsync(id, "error", "error", "private detail");
                 return;
             default:

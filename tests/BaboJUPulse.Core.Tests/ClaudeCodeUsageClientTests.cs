@@ -34,6 +34,7 @@ public sealed class ClaudeCodeUsageClientTests
     [InlineData("signed-out", QuotaFailureKind.AuthRequired)]
     [InlineData("signed-out-stderr", QuotaFailureKind.AuthRequired)]
     [InlineData("signed-out-result", QuotaFailureKind.AuthRequired)]
+    [InlineData("signed-out-at-close", QuotaFailureKind.AuthRequired)]
     [InlineData("error", QuotaFailureKind.Transient)]
     [InlineData("exit", QuotaFailureKind.Transient)]
     public async Task AFailedRequestReportsOnlyItsCategory(string mode, object kind)
@@ -46,6 +47,7 @@ public sealed class ClaudeCodeUsageClientTests
         Assert.Equal(kind, exception.Kind);
         Assert.DoesNotContain("private detail", exception.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("example.invalid", exception.ToString(), StringComparison.Ordinal);
+        await child.AssertProcessGoneAsync();
     }
 
     [Theory]

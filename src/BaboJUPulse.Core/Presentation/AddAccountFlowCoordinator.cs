@@ -312,6 +312,12 @@ public sealed class AddAccountFlowCoordinator
             .ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// Asks to close without an account. True means the flow is closed, or already was; the
+    /// host can receive the closed state before this returns. False means it stays open while
+    /// an admitted operation, or the recheck that presents its outcome, still runs; nothing
+    /// changes and the request is not saved. The caller serializes calls on this flow.
+    /// </summary>
     public bool Dismiss()
     {
         if (_phase == AddAccountFlowPhase.Committing ||

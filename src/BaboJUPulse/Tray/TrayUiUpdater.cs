@@ -9,14 +9,12 @@ namespace BaboJUPulse.Tray;
 /// Owns UI-thread delivery for the tray surface. Sampling publishes the latest result
 /// into a bounded buffer and asks for one drain; the drain and the freshness tick run
 /// on the dispatcher. Stopping the updater suppresses a queued drain and further
-/// publications before the tray resources are released. Quota display resolves the
-/// current authoritative state for each dirty id instead of replaying a payload;
-/// notifications keep receiving the full stamped publications through their own feed.
+/// publications before the tray resources are released. <see cref="QuotaDisplayDelivery"/>
+/// decides what each account row shows; notifications keep receiving the full stamped
+/// publications through their own feed.
 /// </summary>
 internal sealed class TrayUiUpdater
 {
-    internal static TryReadQuotaState NotReadyQuotaSource => QuotaDisplayDelivery.NotReady;
-
     private readonly TrayPopupViewModel _viewModel;
     private readonly TrayIconHost _trayIcon;
     private readonly Dispatcher _dispatcher;
@@ -31,20 +29,19 @@ internal sealed class TrayUiUpdater
         TrayIconHost trayIcon,
         Dispatcher dispatcher,
         TimeSpan freshnessTickInterval,
-        TryReadQuotaState quotaStateProvider,
+        QuotaDisplayDelivery? quotaDelivery,
         TrayNotificationFeed? notifications = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(trayIcon);
         ArgumentNullException.ThrowIfNull(dispatcher);
-        ArgumentNullException.ThrowIfNull(quotaStateProvider);
 
         _viewModel = viewModel;
         _trayIcon = trayIcon;
         _dispatcher = dispatcher;
-        _quotaDelivery = new QuotaDisplayDelivery(
-            quotaStateProvider,
-            (accountId, state, isEnabled) => _viewModel.UpdateQuota(accountId, state, isEnabled));
+        // Without an account host nothing can be resolved, so no row is ever removed.
+        _quotaDelivery = quotaDelivery
+            ?? new QuotaDisplayDelivery(viewModel, QuotaDisplayDelivery.NotReady);
         _notifications = notifications;
         _freshnessTimer = new DispatcherTimer(DispatcherPriority.Normal, dispatcher)
         {
@@ -128,28 +125,8 @@ internal sealed class TrayUiUpdater
         }
 
         _viewModel.RefreshFreshness();
-        var visible = _viewModel.AccountList.Items.Select(item => item.AccountId).ToArray();
-        var visibleSet = visible.ToHashSet();
-        var seen = new HashSet<QuotaAccountId>(visible);
-        var ids = new List<QuotaAccountId>(visible);
-        foreach (var deferred in _quotaDelivery.DeferredAccountIds)
-        {
-            if (seen.Add(deferred))
-            {
-                ids.Add(deferred);
-            }
-        }
-
-        foreach (var accountId in ids)
-        {
-            var isVisible = visibleSet.Contains(accountId);
-            var resolved = _quotaDelivery.ApplyCurrent(accountId, out var state);
-            if (resolved && isVisible && state is not null)
-            {
-                _notifications?.PublishQuota(accountId, state, state.IsEnabled);
-            }
-        }
-
+        _quotaDelivery.ReconcileVisible(
+            (accountId, state) => _notifications?.PublishQuota(accountId, state, state.IsEnabled));
         UpdateTooltip();
         _notifications?.Evaluate();
     }
@@ -162,7 +139,7 @@ internal sealed class TrayUiUpdater
         }
 
         _stopped = true;
-        _quotaDelivery.Stop();
+        _quotaDelivery.StopReconciliation();
         _publications.Stop();
         _freshnessTimer.Stop();
         _freshnessTimer.Tick -= OnFreshnessTick;
@@ -208,11 +185,7 @@ internal sealed class TrayUiUpdater
             _viewModel.UpdateGpu(publications.Gpu);
         }
 
-        foreach (var accountId in publications.DirtyQuotaAccounts)
-        {
-            _ = _quotaDelivery.ApplyCurrent(accountId);
-        }
-
+        _quotaDelivery.ReconcileDirty(publications.DirtyQuotaAccounts);
         UpdateTooltip();
         _notifications?.Evaluate();
     }

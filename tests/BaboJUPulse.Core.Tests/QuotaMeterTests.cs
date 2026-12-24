@@ -8,238 +8,90 @@ public sealed class QuotaMeterTests
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    [Fact]
-    public void ConsumedPercentIsTheMeter()
-    {
-        var window = Window(
-            "weekly",
-            "Weekly",
-            QuotaWindowDirection.Consumed,
-            QuotaWindowValueKind.Percent,
-            23m,
-            unit: null,
-            Start.AddHours(1));
-
-        var view = QuotaWindowView.From(window, Start);
-
-        AssertMeter(view, 23d);
-        Assert.False(view.IsHistorical);
-        Assert.Equal(PresentationTone.Healthy, view.Tone);
-        Assert.Equal(string.Empty, view.MeterStatusText);
-        Assert.False(view.HasMeterStatus);
-        Assert.Equal(
-            string.Create(CultureInfo.CurrentCulture, $"Weekly, {23:0.#}% used"),
-            view.MeterAccessibleName);
-    }
-
-    [Fact]
-    public void RemainingPercentIsShownAsUsed()
-    {
-        var window = Window(
-            "weekly",
-            "Weekly",
-            QuotaWindowDirection.Remaining,
-            QuotaWindowValueKind.Percent,
-            77m,
-            unit: null,
-            Start.AddHours(1));
-
-        var view = QuotaWindowView.From(window, Start);
-
-        AssertMeter(view, 23d);
-        Assert.Equal("23% used", view.ValueText);
-        Assert.StartsWith("Weekly. 23% used. resets", view.AccessibleName, StringComparison.Ordinal);
-        Assert.Equal(PresentationTone.Healthy, view.Tone);
-        Assert.False(view.HasMeterStatus);
-    }
-
     [Theory]
     [InlineData(QuotaWindowDirection.Remaining, 0)]
     [InlineData(QuotaWindowDirection.Consumed, 100)]
-    public void FullyUsedIsAvailableAndCritical(
-        QuotaWindowDirection direction,
-        int value)
+    public void FullyUsedIsAvailableAndCritical(QuotaWindowDirection direction, int value)
     {
-        var window = Window(
-            "weekly",
-            "Weekly",
-            direction,
-            QuotaWindowValueKind.Percent,
-            value,
-            unit: null,
-            Start.AddHours(1));
+        var row = RowFor(PercentWindow(value, direction));
 
-        var view = QuotaWindowView.From(window, Start);
-
-        AssertMeter(view, 100d);
-        Assert.Equal(PresentationTone.Critical, view.Tone);
-        Assert.Equal("Exhausted", view.MeterStatusText);
-        Assert.True(view.HasMeterStatus);
-        Assert.Equal(
-            string.Create(CultureInfo.CurrentCulture, $"Weekly, {100:0.#}% used"),
-            view.MeterAccessibleName);
+        AssertMeter(row, 100d, "100%");
+        Assert.Equal(PresentationTone.Critical, row.SecondaryTone);
+        Assert.Contains("Weekly: 100% used", row.TooltipText, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AlmostUsedUpIsCautionUntilExhausted()
+    public void ZeroUsedHasAMeterButNoReportedWindowHasNone()
     {
-        var low = QuotaWindowView.From(
-            Window(
-                "weekly",
-                "Weekly",
-                QuotaWindowDirection.Remaining,
-                QuotaWindowValueKind.Percent,
-                10m,
-                unit: null,
-                Start.AddHours(1)),
-            Start);
-        var healthy = QuotaWindowView.From(
-            Window(
-                "weekly",
-                "Weekly",
-                QuotaWindowDirection.Consumed,
-                QuotaWindowValueKind.Percent,
-                89.9m,
-                unit: null,
-                Start.AddHours(1)),
-            Start);
+        var zero = RowFor(PercentWindow(0m));
+        AssertMeter(zero, 0d, "0%");
+        Assert.Contains("Weekly: 0% used", zero.TooltipText, StringComparison.Ordinal);
 
-        AssertMeter(low, 90d);
-        Assert.Equal(PresentationTone.Caution, low.Tone);
-        Assert.Equal("Almost used up", low.MeterStatusText);
-        Assert.True(low.HasMeterStatus);
-
-        AssertMeter(healthy, 89.9d);
-        Assert.Equal(PresentationTone.Healthy, healthy.Tone);
-        Assert.Equal(string.Empty, healthy.MeterStatusText);
+        var empty = RowFor();
+        AssertNoMeter(empty);
+        Assert.Equal("Current", empty.StatusText);
+        Assert.DoesNotContain("% used", empty.TooltipText, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AmountOnlyWindowHasNoMeterAndNormalTone()
+    [Theory]
+    [InlineData(QuotaWindowDirection.Consumed, "Requests: 42 requests used")]
+    [InlineData(QuotaWindowDirection.Remaining, "Requests: Used amount unavailable")]
+    public void AnAmountNeverBecomesAPercentage(QuotaWindowDirection direction, string expected)
     {
-        var window = Window(
+        var row = RowFor(new QuotaWindow(
             "requests",
             "Requests",
-            QuotaWindowDirection.Remaining,
+            direction,
             QuotaWindowValueKind.Amount,
             42m,
-            unit: "requests",
-            Start.AddHours(1));
+            "requests",
+            Start.AddHours(1),
+            TimeSpan.FromDays(7)));
 
-        var view = QuotaWindowView.From(window, Start);
-
-        Assert.False(view.HasMeter);
-        Assert.Null(view.MeterPercent);
-        Assert.Equal(PresentationTone.Normal, view.Tone);
-        Assert.Equal(string.Empty, view.MeterStatusText);
-        Assert.False(view.HasMeterStatus);
-        Assert.Equal(string.Empty, view.MeterAccessibleName);
+        AssertNoMeter(row);
+        Assert.Contains(expected, row.TooltipText, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void ExpiredWindowIsStaleWithoutMeter()
+    public void MissingResetTimeIsExplicitAndDoesNotBlockTheMeter()
     {
-        var window = Window(
-            "weekly",
-            "Weekly",
-            QuotaWindowDirection.Consumed,
-            QuotaWindowValueKind.Percent,
-            23m,
-            unit: null,
-            Start);
+        var row = RowFor(PercentWindow(23m, resetsAt: null));
 
-        var view = QuotaWindowView.From(window, Start);
-
-        Assert.True(view.IsExpired);
-        Assert.False(view.HasMeter);
-        Assert.Null(view.MeterPercent);
-        Assert.Equal(PresentationTone.Stale, view.Tone);
-        Assert.Equal("Expired", view.MeterStatusText);
-        Assert.True(view.HasMeterStatus);
-        Assert.Equal(string.Empty, view.MeterAccessibleName);
+        AssertMeter(row, 23d, "23%");
+        Assert.Equal("Weekly: 23% used · Reset time unavailable", row.TooltipText);
     }
 
     [Fact]
-    public void MissingResetTimeIsExplicitAndDoesNotBlockFreshMeter()
+    public void AWindowIsExpiredExactlyAtItsResetTime()
     {
-        var window = Window(
-            "weekly",
-            "Weekly",
-            QuotaWindowDirection.Consumed,
-            QuotaWindowValueKind.Percent,
-            23m,
-            unit: null,
-            resetsAt: null);
+        var row = RowFor(PercentWindow(23m, resetsAt: Start));
 
-        var view = QuotaWindowView.From(window, Start);
-
-        Assert.False(view.IsExpired);
-        Assert.Equal("Reset time unavailable", view.ResetText);
-        AssertMeter(view, 23d);
-        Assert.Equal(PresentationTone.Healthy, view.Tone);
+        AssertNoMeter(row);
+        Assert.Equal("Expired", row.SecondaryPercentText);
+        Assert.Contains(
+            string.Create(CultureInfo.CurrentCulture, $"Weekly: Expired · Reset time passed ({Start.ToLocalTime():g})"),
+            row.TooltipText,
+            StringComparison.Ordinal);
     }
 
     [Fact]
-    public void HistoricalViewHidesMeterAndUsesStaleTone()
+    public void TheTooltipKeepsTheFractionThatTheMeterTextRounds()
     {
-        var window = Window(
-            "weekly",
-            "Weekly",
-            QuotaWindowDirection.Consumed,
-            QuotaWindowValueKind.Percent,
-            23m,
-            unit: null,
-            Start.AddHours(1));
+        var row = RowFor(PercentWindow(10.1m, QuotaWindowDirection.Remaining));
 
-        var view = QuotaWindowView.From(window, Start, allowCurrentMeter: false);
-
-        Assert.True(view.IsHistorical);
-        Assert.False(view.HasMeter);
-        Assert.Null(view.MeterPercent);
-        Assert.Equal(PresentationTone.Stale, view.Tone);
-        Assert.Equal("Historical", view.MeterStatusText);
-        Assert.True(view.HasMeterStatus);
-        Assert.Equal(string.Empty, view.MeterAccessibleName);
+        AssertMeter(row, 89.9d, "90%");
+        Assert.Contains(
+            string.Create(CultureInfo.CurrentCulture, $"Weekly: {89.9m:0.#}% used"),
+            row.TooltipText,
+            StringComparison.Ordinal);
     }
 
     [Fact]
-    public void UnknownDirectionDoesNotProduceAMeter()
+    public void AnUnknownDirectionHasNoReadableValueInTheTooltip()
     {
-        var window = Window(
-            "weekly",
-            "Weekly",
-            (QuotaWindowDirection)99,
-            QuotaWindowValueKind.Percent,
-            23m,
-            unit: null,
-            Start.AddHours(1));
+        var row = RowFor(PercentWindow(23m, (QuotaWindowDirection)99));
 
-        var view = QuotaWindowView.From(window, Start);
-
-        Assert.False(view.HasMeter);
-        Assert.Null(view.MeterPercent);
-        Assert.Equal("Used amount unavailable", view.ValueText);
-        Assert.DoesNotContain("23", view.AccessibleName.Split(". resets")[0], StringComparison.Ordinal);
-        Assert.Equal(PresentationTone.Normal, view.Tone);
-        Assert.Equal(string.Empty, view.MeterStatusText);
-    }
-
-    [Fact]
-    public void AnyRemainderIsNotExhausted()
-    {
-        var window = Window(
-            "weekly",
-            "Weekly",
-            QuotaWindowDirection.Remaining,
-            QuotaWindowValueKind.Percent,
-            0.000000000000001m,
-            unit: null,
-            Start.AddHours(1));
-
-        var view = QuotaWindowView.From(window, Start);
-
-        Assert.Equal(PresentationTone.Caution, view.Tone);
-        Assert.Equal("Almost used up", view.MeterStatusText);
+        Assert.Contains("Weekly: Used amount unavailable", row.TooltipText, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -260,49 +112,8 @@ public sealed class QuotaMeterTests
         bool hasFailure,
         bool expectMeter)
     {
-        var viewModel = PopupFor(status, isStale, isEnabled, isSuspended, hasFailure);
-
-        var window = Assert.Single(viewModel.Windows);
-        if (expectMeter)
+        var state = StateWith(PercentWindow(23m)) with
         {
-            Assert.False(viewModel.HasHistoricalWindows);
-            Assert.False(window.IsHistorical);
-            AssertMeter(window, 23d);
-            Assert.Equal(PresentationTone.Healthy, window.Tone);
-            Assert.Equal(string.Empty, window.MeterStatusText);
-        }
-        else
-        {
-            Assert.True(viewModel.HasHistoricalWindows);
-            Assert.True(window.IsHistorical);
-            Assert.False(window.HasMeter);
-            Assert.Null(window.MeterPercent);
-            Assert.Equal(PresentationTone.Stale, window.Tone);
-            Assert.Equal("Historical", window.MeterStatusText);
-        }
-    }
-
-    private static QuotaPopupViewModel PopupFor(
-        QuotaRefreshStatus status,
-        bool isStale,
-        bool isEnabled,
-        bool isSuspended,
-        bool hasFailure)
-    {
-        var viewModel = new QuotaPopupViewModel(new ManualTimeProvider(Start));
-        var observation = Observation(
-            Window(
-                "weekly",
-                "Weekly",
-                QuotaWindowDirection.Consumed,
-                QuotaWindowValueKind.Percent,
-                23m,
-                unit: null,
-                Start.AddHours(1)));
-        var state = new QuotaAccountState
-        {
-            Account = observation.Account,
-            Observation = observation,
             Failure = hasFailure ? new QuotaReadFailure(QuotaFailureKind.Transient) : null,
             Status = status,
             IsStale = isStale,
@@ -310,39 +121,87 @@ public sealed class QuotaMeterTests
             CanRequestManualRefresh = !isSuspended,
         };
 
-        viewModel.Update(state, isEnabled);
-        return viewModel;
+        var row = RowFor(state, isEnabled);
+
+        Assert.Contains("Weekly: 23% used", row.TooltipText, StringComparison.Ordinal);
+        if (expectMeter)
+        {
+            AssertMeter(row, 23d, "23%");
+        }
+        else
+        {
+            AssertNoMeter(row);
+            Assert.Equal("—", row.SecondaryPercentText);
+            Assert.Equal(PresentationTone.Stale, row.SecondaryTone);
+        }
     }
 
-    private static void AssertMeter(QuotaWindowView view, double expected)
+    private static void AssertMeter(AccountListItemViewModel row, double expected, string expectedText)
     {
-        Assert.True(view.HasMeter);
-        Assert.True(view.MeterPercent.HasValue);
-        Assert.Equal(expected, view.MeterPercent.Value);
+        Assert.True(row.ShowTwinMeters);
+        Assert.True(row.HasSecondaryMeter);
+        Assert.True(row.SecondaryUsedPercent.HasValue);
+        Assert.Equal(expected, row.SecondaryUsedPercent.Value, precision: 6);
+        Assert.Equal(expectedText, row.SecondaryPercentText);
     }
 
-    private static QuotaWindow Window(
-        string key,
-        string label,
-        QuotaWindowDirection direction,
-        QuotaWindowValueKind valueKind,
-        decimal value,
-        string? unit,
-        DateTimeOffset? resetsAt) =>
-        new(key, label, direction, valueKind, value, unit, resetsAt, TimeSpan.FromDays(7));
+    private static void AssertNoMeter(AccountListItemViewModel row)
+    {
+        Assert.False(row.ShowTwinMeters);
+        Assert.False(row.HasPrimaryMeter);
+        Assert.False(row.HasSecondaryMeter);
+    }
 
-    private static QuotaObservation Observation(QuotaWindow window) =>
+    private static AccountListItemViewModel RowFor(params QuotaWindow[] windows) =>
+        RowFor(StateWith(windows), isEnabled: true);
+
+    private static AccountListItemViewModel RowFor(QuotaAccountState state, bool isEnabled)
+    {
+        var row = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        row.Update(state, isEnabled);
+        return row;
+    }
+
+    private static QuotaWindow PercentWindow(
+        decimal value,
+        QuotaWindowDirection direction = QuotaWindowDirection.Consumed) =>
+        PercentWindow(value, Start.AddHours(1), direction);
+
+    private static QuotaWindow PercentWindow(
+        decimal value,
+        DateTimeOffset? resetsAt,
+        QuotaWindowDirection direction = QuotaWindowDirection.Consumed) =>
         new(
-            new QuotaAccount(
-                QuotaAccountId.New(),
-                new ProviderId("fake"),
-                "Work account",
-                QuotaAuthorizationKind.DelegatedProviderLogin),
-            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
-            Start,
-            Start,
-            new[] { window },
-            bankedResets: null,
-            planLabel: "Plus",
-            QuotaObservationTimeBasis.ProviderSource);
+            "weekly",
+            "Weekly",
+            direction,
+            QuotaWindowValueKind.Percent,
+            value,
+            unit: null,
+            resetsAt,
+            TimeSpan.FromDays(7));
+
+    private static QuotaAccountState StateWith(params QuotaWindow[] windows)
+    {
+        var account = new QuotaAccount(
+            QuotaAccountId.New(),
+            new ProviderId("fake"),
+            "Work account",
+            QuotaAuthorizationKind.DelegatedProviderLogin);
+        return new QuotaAccountState
+        {
+            Account = account,
+            Status = QuotaRefreshStatus.Ready,
+            CanRequestManualRefresh = true,
+            Observation = new QuotaObservation(
+                account,
+                new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+                Start,
+                Start,
+                windows,
+                bankedResets: null,
+                planLabel: "Plus",
+                QuotaObservationTimeBasis.ProviderSource),
+        };
+    }
 }

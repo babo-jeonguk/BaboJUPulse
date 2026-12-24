@@ -32,8 +32,10 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     private string _gpuAccessibleName = "GPU metrics not yet available";
     private string _trayText = "BaboJUPulse";
     private string _preferencesNotice = string.Empty;
+    private string _quotaNoticeText = string.Empty;
     private string _accountCollectionNoticeText = string.Empty;
     private bool _hasPreferencesNotice;
+    private bool _hasQuotaNotice;
     private bool _hasAccountCollectionNotice;
     private CpuUtilizationReading? _cpuReading;
     private RamUsageReading? _ramReading;
@@ -65,7 +67,6 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
         _timeProvider = timeProvider;
         _freshnessExpiry = freshnessExpiry;
-        Quota = new QuotaPopupViewModel(timeProvider);
         AccountList = new AccountListViewModel(timeProvider);
         FeedbackNotices = new ReadOnlyObservableCollection<TrayFeedbackNotice>(_feedbackNotices);
         _feedbackNotices.CollectionChanged += (_, _) =>
@@ -74,8 +75,6 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
-
-    public QuotaPopupViewModel Quota { get; }
 
     public AccountListViewModel AccountList { get; }
 
@@ -196,8 +195,24 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
+    /// The last account action result. It stays only while the selected account has nothing
+    /// newer to show, so a tick, a publication, or a selection change can clear it.
+    /// </summary>
+    public string QuotaNoticeText
+    {
+        get => _quotaNoticeText;
+        private set => SetField(ref _quotaNoticeText, value);
+    }
+
+    public bool HasQuotaNotice
+    {
+        get => _hasQuotaNotice;
+        private set => SetField(ref _hasQuotaNotice, value);
+    }
+
+    /// <summary>
     /// Persistent state of the local **Account Collection**. It is independent of the
-    /// selected-account quota detail and of transient action notices.
+    /// selected account and of transient action notices.
     /// </summary>
     public string AccountCollectionNoticeText
     {
@@ -251,7 +266,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         AccountList.Update(accountId, state, isEnabled);
         if (AccountList.Items.Count == 0)
         {
-            Quota.Clear();
+            ClearQuotaNotice();
             return;
         }
 
@@ -262,7 +277,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
         if (wasSelected || AccountList.SelectedAccount is not null)
         {
-            RenderSelectedQuota();
+            ReconcileQuotaNoticeWithSelection();
         }
     }
 
@@ -270,11 +285,15 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         AccountList.ClearSelection();
-        Quota.ShowUnavailable(message);
         ShowAccountCollectionNotice(message);
     }
 
-    public void ShowQuotaNotice(string message) => Quota.ShowNotice(message);
+    public void ShowQuotaNotice(string message)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        QuotaNoticeText = message;
+        HasQuotaNotice = true;
+    }
 
     /// <summary>
     /// Retains one distinct account-operation fallback notice with its severity until it
@@ -329,7 +348,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     public void ShowAccountCollectionNotice(string message)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
-        Quota.ClearNotice();
+        ClearQuotaNotice();
         AccountCollectionNoticeText = message;
         HasAccountCollectionNotice = true;
     }
@@ -346,7 +365,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         ApplyRam();
         ApplyGpu();
         AccountList.Refresh();
-        RenderSelectedQuota();
+        ReconcileQuotaNoticeWithSelection();
         UpdateTrayText();
     }
 
@@ -354,7 +373,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     {
         if (string.Equals(e.PropertyName, nameof(AccountListViewModel.SelectedAccount), StringComparison.Ordinal))
         {
-            RenderSelectedQuota();
+            ReconcileQuotaNoticeWithSelection();
         }
         else if (string.Equals(
                      e.PropertyName,
@@ -368,15 +387,22 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
     private void RaisePropertyChanged(string? propertyName) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
-    private void RenderSelectedQuota()
+    private void ClearQuotaNotice()
     {
-        if (AccountList.SelectedState is not { } state)
-        {
-            Quota.Clear();
-            return;
-        }
+        QuotaNoticeText = string.Empty;
+        HasQuotaNotice = false;
+    }
 
-        Quota.Update(state, AccountList.SelectedEnabled);
+    private void ReconcileQuotaNoticeWithSelection()
+    {
+        if (AccountList.SelectedState is not { Observation: null } state ||
+            state.Status is QuotaRefreshStatus.Waiting or
+                QuotaRefreshStatus.NotChecked or
+                QuotaRefreshStatus.Refreshing or
+                QuotaRefreshStatus.Ready)
+        {
+            ClearQuotaNotice();
+        }
     }
 
     private void ApplyCpu()

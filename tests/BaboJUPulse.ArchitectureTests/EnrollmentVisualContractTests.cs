@@ -620,17 +620,11 @@ public sealed class EnrollmentVisualContractTests
     }
 
     [Fact]
-    public void TheWindowDefersClosingAndConfirmsOnlyTheActiveEditor()
+    public void TheWindowFreezesAndConfirmsTheActiveEditorWithoutAMessageBox()
     {
         var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountWindowController.cs");
-        Assert.Contains("RequestDismiss();", controller, StringComparison.Ordinal);
-        Assert.Contains("_coordinator.Dismiss()", controller, StringComparison.Ordinal);
         Assert.Contains("ConfirmAsync(state.EditorEpoch, _lifetimeToken)", controller, StringComparison.Ordinal);
         Assert.Contains("_view.FreezeActiveEditor();", controller, StringComparison.Ordinal);
-        Assert.Contains("if (_closeDeferred &&", controller, StringComparison.Ordinal);
-        Assert.Contains("if (state.Phase == AddAccountFlowPhase.Closed)", controller, StringComparison.Ordinal);
-        Assert.Contains("_view.ShowBusyStatus();", controller, StringComparison.Ordinal);
-        Assert.Contains("e.Cancel = true;", controller, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", controller, StringComparison.Ordinal);
     }
 
@@ -724,7 +718,7 @@ public sealed class EnrollmentVisualContractTests
     }
 
     [Fact]
-    public void NativeClosingNeverReentersCloseAndDeferredOutcomesRemainVisible()
+    public void NativeClosingUsesTheFlowDecisionWithoutCallingCloseAgain()
     {
         var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountWindowController.cs");
         Assert.Contains("private bool _inClosing;", controller, StringComparison.Ordinal);
@@ -732,28 +726,35 @@ public sealed class EnrollmentVisualContractTests
         var closedBranch = apply.IndexOf("if (state.Phase == AddAccountFlowPhase.Closed)", StringComparison.Ordinal);
         Assert.True(closedBranch >= 0);
         Assert.Contains("RequestCloseNow();", apply[closedBranch..], StringComparison.Ordinal);
-        var deferredBranch = apply.LastIndexOf("_closeDeferred = false;", StringComparison.Ordinal);
-        var render = apply.IndexOf("_view.RenderState(state);", deferredBranch, StringComparison.Ordinal);
-        Assert.True(deferredBranch >= 0 && render > deferredBranch);
-        var deferredBody = apply[deferredBranch..render];
-        Assert.DoesNotContain("RequestCloseNow", deferredBody, StringComparison.Ordinal);
-        Assert.DoesNotContain("_window.Close", deferredBody, StringComparison.Ordinal);
+        var openStates = apply[(apply.IndexOf("return;", closedBranch, StringComparison.Ordinal))..];
+        Assert.Contains("_view.RenderState(state);", openStates, StringComparison.Ordinal);
+        Assert.DoesNotContain("RequestCloseNow", openStates, StringComparison.Ordinal);
+        Assert.DoesNotContain("_window.Close", openStates, StringComparison.Ordinal);
 
-        var dismiss = MethodBody(controller, "bool TryDismissOrDefer");
-        Assert.Contains("_coordinator.State.Phase != AddAccountFlowPhase.Committing", dismiss, StringComparison.Ordinal);
-        Assert.Contains("_coordinator.Dismiss()", dismiss, StringComparison.Ordinal);
-        Assert.Contains("_closeDeferred = true;", dismiss, StringComparison.Ordinal);
-        Assert.Contains("_view.ShowBusyStatus();", dismiss, StringComparison.Ordinal);
-        Assert.Contains("return false;", dismiss, StringComparison.Ordinal);
+        Assert.Contains(
+            "void OnCancelOrCloseRequested(object? sender, EventArgs e) => RequestDismiss();",
+            controller,
+            StringComparison.Ordinal);
+        var request = MethodBody(controller, "void RequestDismiss");
+        Assert.Contains("if (TryDismiss())", request, StringComparison.Ordinal);
+        var dismiss = MethodBody(controller, "bool TryDismiss");
+        Assert.Contains("if (_coordinator.Dismiss())", dismiss, StringComparison.Ordinal);
+        var refusal = dismiss.IndexOf("_view.ShowBusyStatus();", StringComparison.Ordinal);
+        Assert.True(refusal >= 0);
+        Assert.Contains("return false;", dismiss[refusal..], StringComparison.Ordinal);
+        Assert.DoesNotContain("return true;", dismiss[refusal..], StringComparison.Ordinal);
 
         var closeNow = MethodBody(controller, "void RequestCloseNow");
         Assert.Contains("if (_disposed || _allowClose || _inClosing)", closeNow, StringComparison.Ordinal);
         var closing = MethodBody(controller, "void OnClosing");
         Assert.Contains("if (_allowClose)", closing, StringComparison.Ordinal);
-        Assert.Contains("_window.Dispatcher.HasShutdownStarted", closing, StringComparison.Ordinal);
+        Assert.Contains(
+            "_lifetimeToken.IsCancellationRequested || _window.Dispatcher.HasShutdownStarted",
+            closing,
+            StringComparison.Ordinal);
         Assert.Contains("_inClosing = true;", closing, StringComparison.Ordinal);
         Assert.Contains("try", closing, StringComparison.Ordinal);
-        Assert.Contains("if (TryDismissOrDefer())", closing, StringComparison.Ordinal);
+        Assert.Contains("if (TryDismiss())", closing, StringComparison.Ordinal);
         Assert.Contains("_allowClose = true;", closing, StringComparison.Ordinal);
         Assert.Contains("e.Cancel = true;", closing, StringComparison.Ordinal);
         Assert.Contains("finally", closing, StringComparison.Ordinal);

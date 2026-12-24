@@ -363,7 +363,7 @@ public sealed class TrayPopupContractTests
         var collectionNotice = document.Descendants()
             .Single(element => element.Attribute("Text")?.Value == "{Binding AccountCollectionNoticeText}");
         var actionNotice = document.Descendants()
-            .Single(element => element.Attribute("Text")?.Value == "{Binding Quota.NoticeText}");
+            .Single(element => element.Attribute("Text")?.Value == "{Binding QuotaNoticeText}");
         var feedbackNotices = document.Descendants()
             .Single(element => element.Attribute("ItemsSource")?.Value == "{Binding FeedbackNotices}");
 
@@ -384,7 +384,7 @@ public sealed class TrayPopupContractTests
             collectionNoticeContainer.Attribute("Visibility")?.Value,
             StringComparison.Ordinal);
         Assert.Contains(
-            "Quota.HasNotice",
+            "HasQuotaNotice",
             actionNoticeContainer.Attribute("Visibility")?.Value,
             StringComparison.Ordinal);
         Assert.Contains(

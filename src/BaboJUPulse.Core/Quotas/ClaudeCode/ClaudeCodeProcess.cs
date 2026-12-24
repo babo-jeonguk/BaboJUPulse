@@ -10,7 +10,7 @@ namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 /// of its process tree. Ported from TasteCode (Apache-2.0) at 4d0479b, cli-runtime.ts;
 /// see THIRD_PARTY_NOTICES.md.
 /// </summary>
-internal sealed class ClaudeCodeProcess : IAsyncDisposable
+internal sealed class ClaudeCodeProcess : IDisposable
 {
     /// <summary>The grace between closing stdin and stopping a process that has not exited.</summary>
     private static readonly TimeSpan GracefulExit = TimeSpan.FromSeconds(2);
@@ -88,12 +88,17 @@ internal sealed class ClaudeCodeProcess : IAsyncDisposable
     }
 
     /// <summary>
-    /// Closes stdin, stops a process still running after the grace, and returns the end of
-    /// what it wrote to stderr. The text can carry account details.
+    /// Ends the read: closes stdin, stops a process still running after the grace, and
+    /// returns the end of what it wrote to stderr. The text can carry account details. The
+    /// read calls it once; <paramref name="streams"/> is null when no stream was started.
     /// </summary>
-    internal async Task<string> CloseAsync(Task streams)
+    internal async Task<string> CloseAsync(Task? streams)
     {
         await StopAsync().ConfigureAwait(false);
+        if (streams is null)
+        {
+            return string.Empty;
+        }
 
         // A pipe that a surviving descendant holds open must not block the end of the read.
         await Task.WhenAny(
@@ -111,11 +116,8 @@ internal sealed class ClaudeCodeProcess : IAsyncDisposable
         return _process.ExitCode;
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await StopAsync().ConfigureAwait(false);
-        _process.Dispose();
-    }
+    /// <summary>Releases the handle only; <see cref="CloseAsync"/> ends the process.</summary>
+    public void Dispose() => _process.Dispose();
 
     private async Task StopAsync()
     {

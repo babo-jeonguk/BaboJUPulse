@@ -24,8 +24,8 @@ public sealed class TrayFeedbackNoticeTests
         viewModel.RefreshFreshness();
 
         Assert.Contains(nameof(TrayPopupViewModel.HasFeedbackNotices), changedProperties);
-        Assert.False(viewModel.Quota.HasNotice);
-        Assert.Empty(viewModel.Quota.NoticeText);
+        Assert.False(viewModel.HasQuotaNotice);
+        Assert.Empty(viewModel.QuotaNoticeText);
         Assert.True(viewModel.HasFeedbackNotices);
         Assert.Equal(2, viewModel.FeedbackNotices.Count);
 
@@ -44,14 +44,14 @@ public sealed class TrayFeedbackNoticeTests
         Assert.Equal("Dismiss information notice: " + InformationMessage, information.DismissAccessibleName);
 
         viewModel.ShowQuotaNotice("Updated regular quota notice.");
-        Assert.True(viewModel.Quota.HasNotice);
-        Assert.Equal("Updated regular quota notice.", viewModel.Quota.NoticeText);
+        Assert.True(viewModel.HasQuotaNotice);
+        Assert.Equal("Updated regular quota notice.", viewModel.QuotaNoticeText);
         Assert.Equal(2, viewModel.FeedbackNotices.Count);
 
         var accountId = QuotaAccountId.New();
         viewModel.UpdateQuota(accountId, State(accountId), isEnabled: true);
-        Assert.False(viewModel.Quota.HasNotice);
-        Assert.Empty(viewModel.Quota.NoticeText);
+        Assert.False(viewModel.HasQuotaNotice);
+        Assert.Empty(viewModel.QuotaNoticeText);
         Assert.Equal(2, viewModel.FeedbackNotices.Count);
 
         viewModel.RefreshFreshness();

@@ -22,8 +22,6 @@ public sealed class ManualRefreshPendingPresentationTests
         Assert.NotNull(result.AdmissionGeneration);
         Assert.NotNull(result.State.RuntimeGeneration);
         Assert.NotEqual(result.AdmissionGeneration, result.State.RuntimeGeneration);
-        Assert.Contains("Not checked", result.DetailAfterReplacement, StringComparison.Ordinal);
-        Assert.DoesNotContain("Reading the current", result.DetailAfterReplacement, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -37,14 +35,15 @@ public sealed class ManualRefreshPendingPresentationTests
         Assert.Contains("Refreshing", result.AfterClick.TooltipText, StringComparison.Ordinal);
         Assert.Equal("Try again later", result.AfterClick.RefreshTooltip);
         Assert.False(result.AfterClick.CanRefresh);
+        Assert.True(result.AfterClick.IsRefreshing);
         Assert.Equal("Refreshing", result.AfterDrain.StatusText);
         Assert.Equal(PresentationTone.Normal, result.AfterDrain.StatusTone);
         Assert.Contains("Refreshing", result.AfterDrain.AccessibleName, StringComparison.Ordinal);
         Assert.Contains("Refreshing", result.AfterDrain.TooltipText, StringComparison.Ordinal);
         Assert.Equal("Try again later", result.AfterDrain.RefreshTooltip);
         Assert.False(result.AfterDrain.CanRefresh);
+        Assert.True(result.AfterDrain.IsRefreshing);
         Assert.True(result.RunningAfterDrain);
-        Assert.Contains("Reading the current Antigravity CLI sign-in", result.DetailDuringRead, StringComparison.Ordinal);
         Assert.Equal("Current (unverified)", result.Terminal.StatusText);
         Assert.False(result.RunningAtTerminal);
     }
@@ -57,7 +56,8 @@ public sealed class ManualRefreshPendingPresentationTests
         Assert.Equal(
             ["Not checked", "Refreshing", "Provider error"],
             result.StatusHistory.ToArray());
-        Assert.Contains("Reading the current Antigravity CLI sign-in", result.DetailDuringRead, StringComparison.Ordinal);
+        Assert.Equal("Refreshing", result.AfterClick.StatusText);
+        Assert.True(result.AfterClick.IsRefreshing);
         Assert.Equal("Refreshing", result.BeforeDrainAfterTerminal.StatusText);
         Assert.Equal("Provider error", result.Terminal.StatusText);
         Assert.Equal(PresentationTone.Critical, result.Terminal.StatusTone);
@@ -90,11 +90,8 @@ public sealed class ManualRefreshPendingPresentationTests
     {
         var result = await DisplayRefreshScenarios.RunUnresolvedRegisteredIdAsync();
 
-        Assert.True(result.DeferredAfterDrain);
         Assert.False(result.RowVisibleAfterDrain);
-        Assert.Empty(result.AppliedIdsDuringDrain);
         Assert.True(result.RowVisibleAfterTick);
-        Assert.False(result.DeferredAfterTick);
         Assert.Equal("Not checked", result.StatusAfterTick);
     }
 

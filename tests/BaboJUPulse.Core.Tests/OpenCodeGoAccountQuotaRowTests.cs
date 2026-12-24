@@ -258,8 +258,13 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         return notifications;
     }
 
-    private static string ResetDetail(QuotaWindow window, DateTimeOffset now) =>
-        QuotaWindowView.From(window, now).ResetText;
+    private static string ResetDetail(QuotaWindow window, DateTimeOffset now)
+    {
+        var reset = Assert.NotNull(window.ResetsAt);
+        return reset <= now
+            ? string.Create(CultureInfo.CurrentCulture, $"Reset time passed ({reset.ToLocalTime():g})")
+            : string.Create(CultureInfo.CurrentCulture, $"Resets {reset.ToLocalTime():g}");
+    }
 
     private static QuotaAccountState OpenCodeGoState(params QuotaWindow[] windows) =>
         TestState("opencode-go", "Work account", windows);

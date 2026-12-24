@@ -382,7 +382,7 @@ public sealed class AddAccountFlowCoordinatorTests
     }
 
     [Fact]
-    public async Task DismissDuringFailureRequeryIsDeferredUntilFailureIsPresented()
+    public async Task RefusedDismissalLeavesFailureVisibleUntilAnotherDismissal()
     {
         const string failure = "Retryable failure.";
         using var scenario = new InvocationScenario()
@@ -394,7 +394,10 @@ public sealed class AddAccountFlowCoordinatorTests
 
         scenario.StartConfirm();
         Assert.Equal(AddAccountFlowPhase.Checking, scenario.Phase);
+        var publications = scenario.AppliedStateCount;
         Assert.False(scenario.Dismiss());
+        Assert.Equal(publications, scenario.AppliedStateCount);
+        Assert.Equal(failure, scenario.Feedback);
         scenario.CompleteHeldAvailability(requery);
         _ = await scenario.AwaitConfirmAsync();
 
@@ -405,7 +408,7 @@ public sealed class AddAccountFlowCoordinatorTests
     }
 
     [Fact]
-    public async Task DismissDuringCleanupRequeryIsDeferredUntilRecoveryGuidanceIsPresented()
+    public async Task RefusedDismissalLeavesCleanupGuidanceVisibleUntilAnotherDismissal()
     {
         const string cleanup = "Local protected cleanup is incomplete; retry removal before re-enrolling.";
         using var scenario = new InvocationScenario()
@@ -416,7 +419,10 @@ public sealed class AddAccountFlowCoordinatorTests
         await scenario.InitializeAsync();
 
         scenario.StartConfirm();
+        var publications = scenario.AppliedStateCount;
         Assert.False(scenario.Dismiss());
+        Assert.Equal(publications, scenario.AppliedStateCount);
+        Assert.Contains(cleanup, scenario.Feedback, StringComparison.Ordinal);
         scenario.CompleteHeldAvailability(requery);
         _ = await scenario.AwaitConfirmAsync();
 
@@ -427,7 +433,7 @@ public sealed class AddAccountFlowCoordinatorTests
     }
 
     [Fact]
-    public async Task DismissDuringCommittingIsDeferredUntilResultWithoutSubmittingAgain()
+    public async Task DismissalIsRefusedDuringCommitAndCommitClosesWithoutResubmitting()
     {
         using var scenario = new InvocationScenario()
             .EnqueueAvailability()
@@ -438,7 +444,9 @@ public sealed class AddAccountFlowCoordinatorTests
         scenario.StartConfirm();
         Assert.Equal(AddAccountFlowPhase.Committing, scenario.Phase);
         Assert.False(scenario.SelectClaude());
+        var publications = scenario.AppliedStateCount;
         Assert.False(scenario.Dismiss());
+        Assert.Equal(publications, scenario.AppliedStateCount);
         Assert.Equal(AddAccountFlowPhase.Committing, scenario.Phase);
         Assert.Equal(1, scenario.SubmitCount);
 
@@ -447,7 +455,9 @@ public sealed class AddAccountFlowCoordinatorTests
         Assert.Equal(AddAccountSubmissionOutcome.Committed, await scenario.AwaitConfirmAsync());
         Assert.Equal(AddAccountFlowPhase.Closed, scenario.Phase);
         Assert.Equal(scenario.ExpectedAccountId, scenario.CommittedAccountId);
+        publications = scenario.AppliedStateCount;
         Assert.True(scenario.Dismiss());
+        Assert.Equal(publications, scenario.AppliedStateCount);
         Assert.Equal(1, scenario.SubmitCount);
     }
 

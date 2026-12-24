@@ -111,7 +111,7 @@ public sealed class DisplayPreferencesPresentationTests
 
         Assert.Equal([second.Value, first.Value], viewModel.AccountList.Items.Select(item => item.AccountId.Value));
         Assert.Equal(first.Value, viewModel.AccountList.SelectedAccountId);
-        Assert.Equal("first", viewModel.Quota.Alias);
+        Assert.Equal("first", viewModel.AccountList.SelectedAccount?.DisplayAlias);
     }
 
     [Fact]

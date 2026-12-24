@@ -4,8 +4,7 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 
 /// <summary>
 /// The manual Antigravity CLI composition. It owns the explicit executable selection,
-/// non-executing trust gate, per-selection digest approval, and manual adapter
-/// construction. A legacy passive record never reaches this type.
+/// non-executing trust gate, and manual adapter construction. A legacy passive record never reaches this type.
 /// </summary>
 internal sealed class AntigravityManualCliComposition
 {
@@ -46,9 +45,7 @@ internal sealed class AntigravityManualCliComposition
 
         var check = _probe.Inspect(executablePath);
         if (!check.IsAccepted ||
-            check.CanonicalPath is not { } canonicalPath ||
-            check.Sha256 is not { } sha256 ||
-            !AntigravityManualCliConfiguration.IsValidSha256(sha256))
+            check.CanonicalPath is not { } canonicalPath)
         {
             return Rejected();
         }
@@ -59,8 +56,7 @@ internal sealed class AntigravityManualCliComposition
             new QuotaSource("Antigravity CLI usage", check.ObservedVersion, QuotaDeliveryMode.OnDemand),
             QuotaBindingMaterial.FromStableParts(
                 BindingDomain,
-                canonicalPath,
-                sha256.ToUpperInvariant()),
+                canonicalPath),
             planLabel: null,
             AntigravityManualCliConfiguration.CreateSettings(check)));
     }
@@ -77,8 +73,7 @@ internal sealed class AntigravityManualCliComposition
             _runner is null ||
             !AntigravityManualCliConfiguration.TryReadManualSettings(
                 configuration.ProviderSettings,
-                out var executablePath,
-                out var sha256))
+                out var executablePath))
         {
             throw new ArgumentException(
                 "The saved Antigravity manual CLI configuration is invalid.",
@@ -87,7 +82,7 @@ internal sealed class AntigravityManualCliComposition
 
         return new AntigravityManualQuotaProvider(
             executablePath,
-            new AntigravityManualExecutableGate(executablePath, sha256, _probe),
+            new AntigravityManualExecutableGate(executablePath, _probe),
             _preflight,
             _runner,
             _timeProvider);

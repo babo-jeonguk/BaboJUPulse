@@ -22,9 +22,9 @@ public sealed class AntigravityManualEnrollmentTests
         Assert.Equal(
             AntigravityManualCliConfiguration.ManualMode,
             enrollment.ProviderSettings[AntigravityManualCliConfiguration.AcquisitionModeKey]);
-        Assert.Equal(
-            AntigravityManualProviderTests.Digest,
-            enrollment.ProviderSettings[AntigravityManualCliConfiguration.ExecutableSha256Key]);
+        Assert.DoesNotContain(
+            AntigravityManualCliConfiguration.ExecutableSha256Key,
+            enrollment.ProviderSettings.Keys);
         Assert.DoesNotContain(
             AntigravityManualCliConfiguration.ExecutableVersionKey,
             enrollment.ProviderSettings.Keys);
@@ -172,8 +172,7 @@ public sealed class AntigravityManualEnrollmentTests
                 AntigravityManualCliConfiguration.ManualMode,
             [AntigravityManualCliConfiguration.ExecutablePathKey] =
                 AntigravityManualProviderTests.ExecutablePath,
-            [AntigravityManualCliConfiguration.ExecutableSha256Key] =
-                AntigravityManualProviderTests.Digest,
+            [AntigravityManualCliConfiguration.ExecutableSha256Key] = new string('a', 64),
             [AntigravityManualCliConfiguration.ExecutableVersionKey] = "1.5.27",
             [AntigravityProviderComposition.CaptureGenerationKey] = Guid.NewGuid().ToString("D"),
             [AntigravityProviderComposition.CaptureContextKey] = Guid.NewGuid().ToString("D"),
@@ -273,8 +272,7 @@ public sealed class AntigravityManualEnrollmentTests
             new AntigravityCliExecutableCheck(
                 AntigravityCliRejection.None,
                 AntigravityManualProviderTests.ExecutablePath,
-                ObservedVersion: "9.9.9",
-                AntigravityManualProviderTests.Digest));
+                ObservedVersion: "9.9.9"));
 
     private sealed class AcceptingBindingVerifier : IQuotaBindingVerifier
     {

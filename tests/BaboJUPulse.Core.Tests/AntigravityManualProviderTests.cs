@@ -8,7 +8,6 @@ namespace BaboJUPulse.Core.Tests;
 public sealed class AntigravityManualProviderTests
 {
     internal const string ExecutablePath = @"C:\Antigravity\antigravity.exe";
-    internal const string Digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     internal static readonly DateTimeOffset Start =
         new(2026, 12, 10, 9, 30, 0, TimeSpan.Zero);
 
@@ -79,10 +78,10 @@ public sealed class AntigravityManualProviderTests
     }
 
     [Fact]
-    public async Task ChangedExecutableDigestFailsClosedWithoutRunning()
+    public async Task UntrustedFileAtTheSavedPathFailsClosedWithoutRunning()
     {
         using var harness = new ManualProviderHarness();
-        harness.Probe.Digest = new string('f', 64);
+        harness.Probe.Rejection = AntigravityCliRejection.PublisherUntrusted;
 
         var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
 
@@ -103,24 +102,9 @@ public sealed class AntigravityManualProviderTests
     }
 
     [Fact]
-    public async Task ReplacementAfterApprovalRequiresRenewedApprovalBeforeAnotherRun()
+    public async Task EarlierDigestAndVersionSettingsDoNotRestrictExecution()
     {
-        using var harness = new ManualProviderHarness();
-        harness.Runner.Output = Encoding.UTF8.GetBytes(SuccessJson());
-        var first = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
-        Assert.True(first.IsSuccess);
-
-        harness.Probe.Digest = new string('f', 64);
-        var second = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
-
-        Assert.Equal(QuotaFailureKind.ExecutableRejected, second.Failure?.Kind);
-        Assert.Equal(1, harness.Runner.Calls);
-    }
-
-    [Fact]
-    public async Task LegacyVersionSettingDoesNotRestrictExecution()
-    {
-        using var harness = new ManualProviderHarness(includeLegacyVersion: true);
+        using var harness = new ManualProviderHarness(includeLegacySettings: true);
         harness.Runner.Output = Encoding.UTF8.GetBytes(SuccessJson());
 
         var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
@@ -233,10 +217,10 @@ internal sealed class ManualProviderHarness : IDisposable
 {
     private readonly AntigravityManualCliComposition _composition;
 
-    internal ManualProviderHarness(bool includeLegacyVersion = false)
+    internal ManualProviderHarness(bool includeLegacySettings = false)
     {
         Account = CreateAccount();
-        Configuration = CreateConfiguration(Account, includeLegacyVersion);
+        Configuration = CreateConfiguration(Account, includeLegacySettings);
         _composition = CreateComposition(Probe, Preflight, Runner);
         Provider = _composition.CreateProvider(Configuration);
     }
@@ -250,19 +234,19 @@ internal sealed class ManualProviderHarness : IDisposable
 
     private static AccountConfiguration CreateConfiguration(
         QuotaAccount account,
-        bool includeLegacyVersion)
+        bool includeLegacySettings)
     {
         var settings = new Dictionary<string, string>(
             AntigravityManualCliConfiguration.CreateSettings(
                 new AntigravityCliExecutableCheck(
                     AntigravityCliRejection.None,
                     AntigravityManualProviderTests.ExecutablePath,
-                    ObservedVersion: "9.9.9",
-                    AntigravityManualProviderTests.Digest)),
+                    ObservedVersion: "9.9.9")),
             StringComparer.Ordinal);
-        if (includeLegacyVersion)
+        if (includeLegacySettings)
         {
             settings[AntigravityManualCliConfiguration.ExecutableVersionKey] = "1.5.27";
+            settings[AntigravityManualCliConfiguration.ExecutableSha256Key] = new string('a', 64);
         }
 
         return new AccountConfiguration
@@ -320,8 +304,6 @@ internal sealed class FakeExecutableProbe : IAntigravityCliExecutableProbe
 
     internal string? Version { get; set; } = "9.9.9";
 
-    internal string Digest { get; set; } = AntigravityManualProviderTests.Digest;
-
     internal AntigravityCliRejection Rejection { get; set; }
 
     internal int Inspections { get; private set; }
@@ -338,13 +320,11 @@ internal sealed class FakeExecutableProbe : IAntigravityCliExecutableProbe
             ? new AntigravityCliExecutableCheck(
                 AntigravityCliRejection.None,
                 CanonicalPath,
-                Version,
-                Digest)
+                Version)
             : new AntigravityCliExecutableCheck(
                 Rejection == AntigravityCliRejection.None
                     ? AntigravityCliRejection.PathInvalid
                     : Rejection,
-                null,
                 null,
                 null);
 }

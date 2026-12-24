@@ -48,31 +48,41 @@ internal sealed partial class ClaudeCodeUsageClient
         string workingDirectory,
         CancellationToken cancellationToken)
     {
-        await using var process = ClaudeCodeProcess.Start(
+        using var process = ClaudeCodeProcess.Start(
             _executablePath,
             _configDirectory,
             workingDirectory);
-        var conversation = new ClaudeCodeConversation(process);
-        var streams = conversation.RunAsync();
+        Task? streams = null;
+        ClaudeCodeRequestException refusal;
+        string errorText;
         try
         {
-            return await conversation.Usage.WaitAsync(_timeout, cancellationToken).ConfigureAwait(false);
-        }
-        catch (TimeoutException exception)
-        {
-            throw new ClaudeCodeUsageException(
-                QuotaFailureKind.Transient,
-                "The Claude Code usage request timed out.",
-                exception);
-        }
-        catch (ClaudeCodeRequestException exception)
-        {
-            throw CreateFailure(exception, await process.CloseAsync(streams).ConfigureAwait(false));
+            var conversation = new ClaudeCodeConversation(process);
+            streams = conversation.RunAsync();
+            try
+            {
+                return await conversation.Usage.WaitAsync(_timeout, cancellationToken).ConfigureAwait(false);
+            }
+            catch (TimeoutException exception)
+            {
+                throw new ClaudeCodeUsageException(
+                    QuotaFailureKind.Transient,
+                    "The Claude Code usage request timed out.",
+                    exception);
+            }
+            catch (ClaudeCodeRequestException exception)
+            {
+                refusal = exception;
+            }
         }
         finally
         {
-            await process.CloseAsync(streams).ConfigureAwait(false);
+            // The only close of the read. A refusal is classified after it, because the
+            // process can explain itself on stderr while it closes.
+            errorText = await process.CloseAsync(streams).ConfigureAwait(false);
         }
+
+        throw CreateFailure(refusal, errorText);
     }
 
     private static ClaudeCodeUsageException CreateFailure(

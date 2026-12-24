@@ -26,7 +26,7 @@ internal static class AntigravityManualObservationFactory
                 window.RemainingFraction * QuotaWindow.MaximumPercent,
                 unit: null,
                 window.ResetsAt,
-                duration: null));
+                window.Duration));
         }
 
         return QuotaObservation.WithAcquisitionFallback(

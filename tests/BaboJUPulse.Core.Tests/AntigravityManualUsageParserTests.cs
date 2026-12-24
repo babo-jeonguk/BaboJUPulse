@@ -1,4 +1,5 @@
 using System.Text;
+using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
 
@@ -39,6 +40,22 @@ public sealed class AntigravityManualUsageParserTests
         Assert.Equal(
             ["Gemini · 5h", "Gemini · Weekly", "Monthly"],
             result.Windows.Select(window => window.Label));
+    }
+
+    [Fact]
+    public void OnlyFiveHourAndWeeklyWindowsHaveALength() =>
+        Assert.Equal(
+            [TimeSpan.FromHours(5), TimeSpan.FromDays(7), null],
+            Observe(GeminiJson()).Windows.Select(window => window.Duration));
+
+    [Fact]
+    public void RowUsesTheWindowLengthsAsLabels()
+    {
+        var item = Row(Observe(GeminiJson()));
+
+        Assert.Equal(("5h", "40%"), (item.PrimaryWindowLabel, item.PrimaryPercentText));
+        Assert.Equal(("7d", "10%"), (item.SecondaryWindowLabel, item.SecondaryPercentText));
+        Assert.Contains("Gemini · 5h", item.TooltipText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -234,15 +251,7 @@ public sealed class AntigravityManualUsageParserTests
         var maximum = new string('a', AntigravityManualUsageParser.MaximumBucketIdLength);
         var accepted = Parse(SuccessJson(Group("G", Bucket(maximum, "A", "5h", "0.5", null))));
         Assert.True(accepted.IsSuccess);
-        var mapped = AntigravityManualObservationFactory.Create(
-            new QuotaAccount(
-                QuotaAccountId.New(),
-                new ProviderId("antigravity"),
-                "Manual",
-                QuotaAuthorizationKind.DelegatedProviderLogin),
-            accepted.Windows,
-            "9.9.9",
-            Start);
+        var mapped = Observe(SuccessJson(Group("G", Bucket(maximum, "A", "5h", "0.5", null))));
         Assert.True(mapped.Windows[0].Key.Length <= QuotaWindow.MaximumKeyLength);
 
         var tooLong = new string('a', AntigravityManualUsageParser.MaximumBucketIdLength + 1);
@@ -272,6 +281,38 @@ public sealed class AntigravityManualUsageParserTests
 
     private static AntigravityManualUsageParseResult Parse(string json) =>
         AntigravityManualUsageParser.Parse(Encoding.UTF8.GetBytes(json));
+
+    private static string GeminiJson() => SuccessJson(Group(
+        "Gemini Models",
+        Bucket("w", "Weekly Limit Remaining", "weekly", "0.9", null),
+        Bucket("h", "Five Hour Limit Remaining", "5h", "0.6", null),
+        Bucket("m", "Monthly Remaining", "monthly", "0.5", null)));
+
+    private static QuotaObservation Observe(string json) =>
+        AntigravityManualObservationFactory.Create(
+            new QuotaAccount(
+                QuotaAccountId.New(),
+                new ProviderId("antigravity"),
+                "Manual",
+                QuotaAuthorizationKind.DelegatedProviderLogin),
+            Parse(json).Windows,
+            "9.9.9",
+            Start);
+
+    private static AccountListItemViewModel Row(QuotaObservation observation)
+    {
+        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        item.Update(
+            new QuotaAccountState
+            {
+                Account = observation.Account,
+                Observation = observation,
+                Status = QuotaRefreshStatus.Ready,
+                IsExplicitManual = true,
+            },
+            isEnabled: true);
+        return item;
+    }
 
     private static string SuccessJson(params string[] groups) =>
         "{\"status\":\"SUCCESS\",\"command\":{\"name\":\"usage\",\"data\":{\"groups\":[" +

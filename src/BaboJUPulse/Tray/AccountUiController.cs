@@ -44,6 +44,7 @@ internal sealed class AccountUiController : IDisposable
         _secondarySettings = secondarySettings;
         _viewModel = viewModel;
         _dispatcher = dispatcher;
+        QuotaDisplay = new QuotaDisplayDelivery(viewModel, accountManager.TryReadQuotaState);
         _promptHost = secondarySettings.PromptHost;
         _actions = new AccountActionHost(
             accountManager,
@@ -94,8 +95,8 @@ internal sealed class AccountUiController : IDisposable
         return secondarySettingsTimedOut || accountsTimedOut;
     }
 
-    internal bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state) =>
-        _accountManager.TryReadQuotaState(accountId, out state);
+    /// <summary>The one display handoff of the tray. The updater shares it and stops it.</summary>
+    internal QuotaDisplayDelivery QuotaDisplay { get; }
 
     internal AccountManager AccountManager => _accountManager;
 
@@ -222,26 +223,7 @@ internal sealed class AccountUiController : IDisposable
         }
 
         e.Admitted = _actions.Refresh(account.AccountId, out var explicitAdmission);
-        if (e.Admitted && account.IsExplicitManual)
-        {
-            ApplyAdmittedExplicitRefresh(account.AccountId, explicitAdmission);
-        }
-    }
-
-    private void ApplyAdmittedExplicitRefresh(
-        QuotaAccountId accountId,
-        QuotaAccountState? admission)
-    {
-        if (admission is not null)
-        {
-            _viewModel.UpdateQuota(accountId, admission, admission.IsEnabled);
-            return;
-        }
-
-        if (_accountManager.TryReadQuotaState(accountId, out var state))
-        {
-            _viewModel.UpdateQuota(accountId, state, state?.IsEnabled == true);
-        }
+        QuotaDisplay.PresentRowRefresh(account, e.Admitted, explicitAdmission);
     }
 
     private AccountListItemViewModel? AccountFor(AccountActionEventArgs e) =>

@@ -90,11 +90,8 @@ public sealed class ManualRefreshPendingPresentationTests
     {
         var result = await DisplayRefreshScenarios.RunUnresolvedRegisteredIdAsync();
 
-        Assert.True(result.DeferredAfterDrain);
         Assert.False(result.RowVisibleAfterDrain);
-        Assert.Empty(result.AppliedIdsDuringDrain);
         Assert.True(result.RowVisibleAfterTick);
-        Assert.False(result.DeferredAfterTick);
         Assert.Equal("Not checked", result.StatusAfterTick);
     }
 

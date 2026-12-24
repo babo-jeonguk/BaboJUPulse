@@ -77,11 +77,8 @@ internal sealed record OldRemovalResult(
     IReadOnlyList<QuotaAccountId> RemainingItemIds);
 
 internal sealed record UnresolvedRegisteredResult(
-    bool DeferredAfterDrain,
     bool RowVisibleAfterDrain,
-    IReadOnlyList<QuotaAccountId> AppliedIdsDuringDrain,
     bool RowVisibleAfterTick,
-    bool DeferredAfterTick,
     string StatusAfterTick);
 
 internal sealed record DisableDisplayResult(
@@ -205,18 +202,13 @@ internal static class DisplayRefreshScenarios
         using var fixture = DisplayRuntimeFixture.Create();
         fixture.InvalidateQuota(fixture.AccountId);
         fixture.Drain();
-        var deferredAfterDrain = fixture.DeferredAccountIds.Contains(fixture.AccountId);
         var visibleAfterDrain = fixture.Row(fixture.AccountId) is not null;
-        var appliedDuringDrain = fixture.AppliedAccountIds.ToArray();
         await DisplayRuntimeActions.ActivateAsync(fixture);
         fixture.Tick();
         var row = fixture.Row(fixture.AccountId);
         var result = new UnresolvedRegisteredResult(
-            deferredAfterDrain,
             visibleAfterDrain,
-            appliedDuringDrain,
             row is not null,
-            fixture.DeferredAccountIds.Contains(fixture.AccountId),
             row?.StatusText ?? string.Empty);
         return result;
     }
@@ -292,7 +284,10 @@ internal sealed class DisplayRuntimeFixture : IDisposable
         new(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
     private readonly AccountRuntimeSet _set;
     private readonly TrayPopupViewModel _viewModel;
-    private readonly DisplayQuotaPipeline _pipeline;
+    private readonly LatestMetricPublicationBuffer _buffer = new();
+    private readonly QuotaDisplayDelivery _display;
+    private readonly List<QuotaPublicationRecord> _publications = [];
+    private readonly object _gate = new();
 
     private DisplayRuntimeFixture()
     {
@@ -300,8 +295,8 @@ internal sealed class DisplayRuntimeFixture : IDisposable
         AccountId = new QuotaAccountId(Account.Configuration.AccountId);
         Provider = RuntimeManualSupport.CreateProvider(Account.Configuration);
         _viewModel = new TrayPopupViewModel(_time, TimeSpan.FromSeconds(3));
-        _pipeline = new DisplayQuotaPipeline(_viewModel, ReadState);
         _set = CreateSet();
+        _display = new QuotaDisplayDelivery(_viewModel, _set.TryReadCurrentState);
         _ = _set.GetOrCreate(Account.Configuration);
     }
 
@@ -315,46 +310,37 @@ internal sealed class DisplayRuntimeFixture : IDisposable
 
     internal AccountRuntimeSet Set => _set;
 
-    internal IReadOnlyList<QuotaAccountId> AppliedAccountIds => _pipeline.AppliedAccountIds;
-
-    internal IReadOnlyList<QuotaAccountId> DeferredAccountIds => _pipeline.DeferredAccountIds;
-
-    internal IReadOnlyList<QuotaPublicationRecord> Publications => _pipeline.Publications;
+    internal IReadOnlyList<QuotaPublicationRecord> Publications
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _publications];
+            }
+        }
+    }
 
     internal static DisplayRuntimeFixture Create() => new();
 
     internal bool ClickExplicit(QuotaAccountId accountId, out QuotaAccountState? admission)
     {
-        admission = null;
-        if (!_set.TryGet(accountId, out var runtime) ||
-            !runtime.TryRequestRowRefresh(out admission))
-        {
-            return false;
-        }
-
-        var row = Row(accountId);
-        if (row is not { IsExplicitManual: true })
-        {
-            return true;
-        }
-
-        if (admission is not null)
-        {
-            _viewModel.UpdateQuota(accountId, admission, admission.IsEnabled);
-        }
-        else if (_set.TryReadCurrentState(accountId, out var current))
-        {
-            _viewModel.UpdateQuota(accountId, current, current?.IsEnabled == true);
-        }
-
-        return true;
+        var row = Assert.Single(_viewModel.AccountList.Items, item => item.AccountId == accountId);
+        Assert.True(_set.TryGet(accountId, out var runtime));
+        var admitted = runtime.TryRequestRowRefresh(out admission);
+        _display.PresentRowRefresh(row, admitted, admission);
+        return admitted;
     }
 
-    internal void InvalidateQuota(QuotaAccountId accountId) => _pipeline.InvalidateQuota(accountId);
+    internal void InvalidateQuota(QuotaAccountId accountId) => _ = _buffer.InvalidateQuota(accountId);
 
-    internal void Drain() => _pipeline.Drain();
+    internal void Drain() => _display.ReconcileDirty(_buffer.Drain().DirtyQuotaAccounts);
 
-    internal void Tick() => _pipeline.Tick();
+    internal void Tick()
+    {
+        _viewModel.RefreshFreshness();
+        _display.ReconcileVisible(publishVisible: null);
+    }
 
     internal AccountListItemViewModel? Row(QuotaAccountId accountId) =>
         _viewModel.AccountList.Items.FirstOrDefault(item => item.AccountId == accountId);
@@ -365,7 +351,8 @@ internal sealed class DisplayRuntimeFixture : IDisposable
     public void Dispose()
     {
         Provider.ReleaseSuccess();
-        _pipeline.Stop();
+        _display.StopReconciliation();
+        _buffer.Stop();
         _set.Dispose();
     }
 
@@ -381,11 +368,15 @@ internal sealed class DisplayRuntimeFixture : IDisposable
             ]),
             PublishQuota);
 
-    private bool ReadState(QuotaAccountId accountId, out QuotaAccountState? state) =>
-        _set.TryReadCurrentState(accountId, out state);
+    private void PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
+    {
+        lock (_gate)
+        {
+            _publications.Add(new QuotaPublicationRecord(accountId, state, isEnabled));
+        }
 
-    private void PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled) =>
-        _pipeline.Publish(accountId, state, isEnabled);
+        InvalidateQuota(accountId);
+    }
 }
 
 internal static class DisplayRuntimeActions
@@ -449,113 +440,5 @@ internal static class DisplayRuntimeWaits
             () => fixture.Set.TryReadCurrentState(accountId, out var state) &&
                 state?.Status == status,
             $"the runtime status to become {status}");
-    }
-}
-
-internal sealed class DisplayQuotaPipeline
-{
-    private readonly TrayPopupViewModel _viewModel;
-    private readonly TryReadQuotaState _reader;
-    private readonly LatestMetricPublicationBuffer _buffer = new();
-    private readonly QuotaDisplayDelivery _delivery;
-    private readonly List<QuotaPublicationRecord> _publications = [];
-    private readonly List<QuotaAccountId> _appliedAccounts = [];
-    private readonly object _gate = new();
-
-    internal DisplayQuotaPipeline(TrayPopupViewModel viewModel, TryReadQuotaState reader)
-    {
-        _viewModel = viewModel;
-        _reader = reader;
-        _delivery = new QuotaDisplayDelivery(_reader, ApplyState);
-    }
-
-    internal IReadOnlyList<QuotaAccountId> AppliedAccountIds
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return [.. _appliedAccounts];
-            }
-        }
-    }
-
-    internal IReadOnlyList<QuotaAccountId> DeferredAccountIds => _delivery.DeferredAccountIds;
-
-    internal IReadOnlyList<QuotaPublicationRecord> Publications
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return [.. _publications];
-            }
-        }
-    }
-
-    internal void Publish(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
-    {
-        lock (_gate)
-        {
-            _publications.Add(new QuotaPublicationRecord(accountId, state, isEnabled));
-        }
-
-        _ = _buffer.InvalidateQuota(accountId);
-    }
-
-    internal void InvalidateQuota(QuotaAccountId accountId) => _ = _buffer.InvalidateQuota(accountId);
-
-    internal void Drain()
-    {
-        var batch = _buffer.Drain();
-        foreach (var accountId in batch.DirtyQuotaAccounts)
-        {
-            _ = _delivery.ApplyCurrent(accountId);
-        }
-    }
-
-    internal void Tick()
-    {
-        _viewModel.RefreshFreshness();
-        var visible = _viewModel.AccountList.Items.Select(item => item.AccountId).ToArray();
-        var visibleSet = visible.ToHashSet();
-        var seen = new HashSet<QuotaAccountId>(visible);
-        var ids = new List<QuotaAccountId>(visible);
-        foreach (var deferred in _delivery.DeferredAccountIds)
-        {
-            if (seen.Add(deferred))
-            {
-                ids.Add(deferred);
-            }
-        }
-
-        foreach (var accountId in ids)
-        {
-            var isVisible = visibleSet.Contains(accountId);
-            var resolved = _delivery.ApplyCurrent(accountId, out var state);
-            if (resolved && isVisible && state is not null)
-            {
-                lock (_gate)
-                {
-                    _publications.Add(new QuotaPublicationRecord(accountId, state, state.IsEnabled));
-                }
-            }
-        }
-    }
-
-    internal void Stop()
-    {
-        _delivery.Stop();
-        _buffer.Stop();
-    }
-
-    private void ApplyState(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
-    {
-        lock (_gate)
-        {
-            _appliedAccounts.Add(accountId);
-        }
-
-        _viewModel.UpdateQuota(accountId, state, isEnabled);
     }
 }

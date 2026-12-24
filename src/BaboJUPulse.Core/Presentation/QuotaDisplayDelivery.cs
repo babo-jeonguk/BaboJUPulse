@@ -11,25 +11,25 @@ namespace BaboJUPulse.Core.Presentation;
 public delegate bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state);
 
 /// <summary>
-/// Applies authoritative current quota state to the display and retains ids that could
-/// not be resolved until the next normal reconciliation tick. It caches no quota state.
+/// Hands quota state to the account rows: the result of one row refresh, a drained batch of
+/// changed accounts, and the periodic pass over the visible rows. It caches no quota state,
+/// only the ids it could not resolve, which the next reconciliation retries. Its caller runs
+/// every operation on the display thread and owns the scheduling.
 /// </summary>
 public sealed class QuotaDisplayDelivery
 {
+    private readonly TrayPopupViewModel _viewModel;
     private readonly TryReadQuotaState _tryRead;
-    private readonly Action<QuotaAccountId, QuotaAccountState?, bool> _apply;
     private readonly object _gate = new();
     private readonly HashSet<QuotaAccountId> _deferred = [];
     private bool _stopped;
 
-    public QuotaDisplayDelivery(
-        TryReadQuotaState tryRead,
-        Action<QuotaAccountId, QuotaAccountState?, bool> apply)
+    public QuotaDisplayDelivery(TrayPopupViewModel viewModel, TryReadQuotaState tryRead)
     {
+        ArgumentNullException.ThrowIfNull(viewModel);
         ArgumentNullException.ThrowIfNull(tryRead);
-        ArgumentNullException.ThrowIfNull(apply);
+        _viewModel = viewModel;
         _tryRead = tryRead;
-        _apply = apply;
     }
 
     public static TryReadQuotaState NotReady { get; } =
@@ -39,20 +39,82 @@ public sealed class QuotaDisplayDelivery
             return false;
         };
 
-    public IReadOnlyList<QuotaAccountId> DeferredAccountIds
+    /// <summary>
+    /// Shows the result of one refresh request on the row that was activated. Only an
+    /// admitted explicit-manual request changes the row: its admission state when there is
+    /// one, otherwise one current read. It leaves the pending reconciliation alone, and
+    /// <see cref="StopReconciliation"/> does not reject a request that was already admitted.
+    /// </summary>
+    public void PresentRowRefresh(
+        AccountListItemViewModel row,
+        bool admitted,
+        QuotaAccountState? explicitAdmission)
     {
-        get
+        ArgumentNullException.ThrowIfNull(row);
+        if (!admitted || !row.IsExplicitManual)
         {
-            lock (_gate)
-            {
-                return [.. _deferred];
-            }
+            return;
+        }
+
+        if (explicitAdmission is not null)
+        {
+            _viewModel.UpdateQuota(row.AccountId, explicitAdmission, explicitAdmission.IsEnabled);
+        }
+        else if (_tryRead(row.AccountId, out var state))
+        {
+            _viewModel.UpdateQuota(row.AccountId, state, state?.IsEnabled == true);
         }
     }
 
-    public bool ApplyCurrent(QuotaAccountId accountId) => ApplyCurrent(accountId, out _);
+    /// <summary>Applies the current state of each changed account, in the given order.</summary>
+    public void ReconcileDirty(IReadOnlyList<QuotaAccountId> dirtyAccountIds)
+    {
+        ArgumentNullException.ThrowIfNull(dirtyAccountIds);
+        foreach (var accountId in dirtyAccountIds)
+        {
+            _ = TryApplyCurrent(accountId, out _);
+        }
+    }
 
-    public bool ApplyCurrent(QuotaAccountId accountId, out QuotaAccountState? state)
+    /// <summary>
+    /// Applies the current state of every row that is visible now, then of the unresolved
+    /// accounts without a row. <paramref name="publishVisible"/> receives each state found
+    /// for a visible row right after the row shows it.
+    /// </summary>
+    public void ReconcileVisible(Action<QuotaAccountId, QuotaAccountState>? publishVisible)
+    {
+        var visible = _viewModel.AccountList.Items.Select(item => item.AccountId).ToArray();
+        var deferredOnly = DeferredExcept(visible);
+        foreach (var accountId in visible)
+        {
+            if (TryApplyCurrent(accountId, out var state) && state is not null)
+            {
+                publishVisible?.Invoke(accountId, state);
+            }
+        }
+
+        ReconcileDirty(deferredOnly);
+    }
+
+    /// <summary>Ends both reconciliations and drops the unresolved ids.</summary>
+    public void StopReconciliation()
+    {
+        lock (_gate)
+        {
+            _stopped = true;
+            _deferred.Clear();
+        }
+    }
+
+    private QuotaAccountId[] DeferredExcept(QuotaAccountId[] visible)
+    {
+        lock (_gate)
+        {
+            return [.. _deferred.Except(visible)];
+        }
+    }
+
+    private bool TryApplyCurrent(QuotaAccountId accountId, out QuotaAccountState? state)
     {
         state = null;
         lock (_gate)
@@ -86,16 +148,7 @@ public sealed class QuotaDisplayDelivery
             _ = _deferred.Remove(accountId);
         }
 
-        _apply(accountId, state, state?.IsEnabled == true);
+        _viewModel.UpdateQuota(accountId, state, state?.IsEnabled == true);
         return true;
-    }
-
-    public void Stop()
-    {
-        lock (_gate)
-        {
-            _stopped = true;
-            _deferred.Clear();
-        }
     }
 }

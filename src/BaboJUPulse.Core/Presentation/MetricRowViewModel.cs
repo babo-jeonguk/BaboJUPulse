@@ -49,7 +49,7 @@ public sealed class MetricRowViewModel : INotifyPropertyChanged
         DisplayMetricId.CpuUtilization => "CPU",
         DisplayMetricId.RamUsage => "RAM",
         DisplayMetricId.GpuUtilization => "GPU",
-        DisplayMetricId.GpuDedicatedMemory => "GPU DED",
+        DisplayMetricId.GpuDedicatedMemory => "VRAM",
         _ => Label,
     };
 

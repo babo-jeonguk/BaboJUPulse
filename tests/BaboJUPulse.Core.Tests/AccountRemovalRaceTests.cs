@@ -19,6 +19,7 @@ public sealed class AccountRemovalRaceTests
         Assert.True(removal.IsSuccess);
         Assert.Equal(succeeds, waiting.IsSuccess);
         Assert.False(waiting.IsStorageFailure);
+        Assert.False(waiting.IsLocalBindingFailure);
         Assert.False(waiting.IsDeferredActivation);
         Assert.Equal(1, environment.ProviderCalls);
         Assert.False(environment.HasRuntime);

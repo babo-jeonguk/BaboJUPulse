@@ -644,6 +644,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("Closed +=", view, StringComparison.Ordinal);
         Assert.DoesNotContain("Window.Closed", view, StringComparison.Ordinal);
         Assert.Contains("_field.Detach();", MethodBody(view, "void Detach"), StringComparison.Ordinal);
+        Assert.Contains("internal void CancelDiscovery() => _field.Cancel();", view, StringComparison.Ordinal);
         Assert.Contains("_field.Edit(_targetTextBox.Text)", view, StringComparison.Ordinal);
         Assert.DoesNotContain("Process.", view, StringComparison.Ordinal);
         Assert.DoesNotContain("File.Read", view, StringComparison.Ordinal);

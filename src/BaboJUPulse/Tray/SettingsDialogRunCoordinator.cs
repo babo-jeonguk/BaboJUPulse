@@ -1,5 +1,4 @@
 using System.Windows;
-using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Startup;

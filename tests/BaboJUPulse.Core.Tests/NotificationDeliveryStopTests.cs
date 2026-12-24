@@ -85,10 +85,12 @@ public sealed class NotificationDeliveryStopTests
             return Volatile.Read(ref sinkReturned);
         });
         await calling.Task.WaitAsync(Watchdog);
+        var finishedEarly = await Task.WhenAny(other, Task.Delay(TimeSpan.FromMilliseconds(200))) == other;
         release.Set();
 
         Assert.Equal(sinkThread, await evaluation.WaitAsync(Watchdog));
         Assert.True(await other.WaitAsync(Watchdog));
+        Assert.False(finishedEarly);
         harness.Sink.OnPublish = () => NotificationDeliveryResult.Delivered;
         Assert.Equal(operation == "stop" ? 0 : 1, harness.EvaluateAfter(30));
     }

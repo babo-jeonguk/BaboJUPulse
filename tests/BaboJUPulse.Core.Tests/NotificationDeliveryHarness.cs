@@ -13,10 +13,13 @@ internal sealed class NotificationDeliveryHarness
     internal static readonly QuotaAccount First = CreateAccount("11111111-1111-1111-1111-111111111111");
     internal static readonly QuotaAccount Second = CreateAccount("22222222-2222-2222-2222-222222222222");
 
-    internal NotificationDeliveryHarness(NotificationPreferences? preferences = null)
+    internal NotificationDeliveryHarness(bool enableAlerts = true)
     {
         Delivery = new NotificationDelivery(Sink, Clock);
-        Delivery.ApplyPreferences(preferences ?? AllAlertsOn());
+        if (enableAlerts)
+        {
+            Delivery.ApplyPreferences(AllAlertsOn());
+        }
     }
 
     internal NotificationScriptedClock Clock { get; } = new(Start);

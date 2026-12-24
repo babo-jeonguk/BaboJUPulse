@@ -140,7 +140,12 @@ public sealed class DisplayPreferencesPresentationTests
         viewModel.UpdateRam(Ram(4, 16));
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(38.2));
 
-        viewModel.AccountList.ApplyAccountOrder([Guid.NewGuid()]);
+        var first = QuotaAccountId.New();
+        var second = QuotaAccountId.New();
+        viewModel.UpdateQuota(first, State(first, "first", "codex"), isEnabled: true);
+        viewModel.UpdateQuota(second, State(second, "second", "codex"), isEnabled: true);
+
+        viewModel.AccountList.ApplyAccountOrder([second.Value, first.Value]);
         viewModel.RefreshFreshness();
 
         Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU 38.2%", viewModel.TrayText);

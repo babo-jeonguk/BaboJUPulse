@@ -26,9 +26,11 @@ public sealed class AccountCommandEntryTests
 
         Assert.False(enable.IsSuccess);
         Assert.False(enable.IsStorageFailure);
+        Assert.False(enable.IsLocalBindingFailure);
         Assert.True(disable.IsSuccess);
         Assert.False(rename.IsSuccess);
         Assert.False(rename.IsStorageFailure);
+        Assert.False(rename.IsLocalBindingFailure);
         Assert.Empty(context.Runtimes.Runtimes);
     }
 

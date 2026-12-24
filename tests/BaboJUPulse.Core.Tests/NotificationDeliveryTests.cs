@@ -10,7 +10,7 @@ public sealed class NotificationDeliveryTests
     [Fact]
     public void AlertsStayOffUntilPreferencesAreApplied()
     {
-        var harness = new NotificationDeliveryHarness(NotificationPreferences.Default);
+        var harness = new NotificationDeliveryHarness(enableAlerts: false);
         harness.PublishQuota(First, generation: 1, ("Primary", 95m));
         Assert.Equal(0, harness.Evaluate());
 

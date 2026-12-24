@@ -12,18 +12,15 @@ internal sealed class AntigravityManualCliComposition
 
     private readonly TimeProvider _timeProvider;
     private readonly IAntigravityCliExecutableProbe? _probe;
-    private readonly IAntigravityProcessPreflight? _preflight;
     private readonly IAntigravityCliRunner? _runner;
 
     internal AntigravityManualCliComposition(
         TimeProvider timeProvider,
         IAntigravityCliExecutableProbe? probe,
-        IAntigravityProcessPreflight? preflight,
         IAntigravityCliRunner? runner)
     {
         _timeProvider = timeProvider;
         _probe = probe;
-        _preflight = preflight;
         _runner = runner;
     }
 
@@ -69,7 +66,6 @@ internal sealed class AntigravityManualCliComposition
                 StringComparison.Ordinal) ||
             configuration.AuthorizationKind != QuotaAuthorizationKind.DelegatedProviderLogin ||
             _probe is null ||
-            _preflight is null ||
             _runner is null ||
             !AntigravityManualCliConfiguration.TryReadManualSettings(
                 configuration.ProviderSettings,
@@ -83,7 +79,6 @@ internal sealed class AntigravityManualCliComposition
         return new AntigravityManualQuotaProvider(
             executablePath,
             new AntigravityManualExecutableGate(executablePath, _probe),
-            _preflight,
             _runner,
             _timeProvider);
     }

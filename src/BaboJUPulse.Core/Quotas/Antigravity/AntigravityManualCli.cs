@@ -47,26 +47,6 @@ public interface IAntigravityCliExecutableProbe
 }
 
 /// <summary>
-/// Best-effort process-name inspection immediately before a manual attempt. It never
-/// reads command lines, conversation storage, credentials, or terminates a process.
-/// </summary>
-public enum AntigravityProcessPreflightOutcome
-{
-    Clear,
-    ProcessDetected,
-    Indeterminate,
-}
-
-public interface IAntigravityProcessPreflight
-{
-    /// <summary>
-    /// Checks supported Antigravity process names, including the selected executable's
-    /// own file name, immediately before an attempt. It never reads command lines.
-    /// </summary>
-    AntigravityProcessPreflightOutcome Inspect(string executablePath);
-}
-
-/// <summary>
 /// The bounded process result. Only standard output is retained for parsing; standard
 /// error is never surfaced, logged, or persisted.
 /// </summary>

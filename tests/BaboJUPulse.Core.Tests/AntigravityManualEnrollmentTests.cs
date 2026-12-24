@@ -296,7 +296,6 @@ internal sealed class ManualEnrollmentFixture : IDisposable
             new ManualTimeProvider(new DateTimeOffset(2026, 12, 10, 9, 0, 0, TimeSpan.Zero)),
             CaptureRoot,
             Probe,
-            new FakeProcessPreflight(),
             new FakeCliRunner());
     }
 

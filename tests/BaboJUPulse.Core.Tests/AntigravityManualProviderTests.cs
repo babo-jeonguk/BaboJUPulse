@@ -114,21 +114,6 @@ public sealed class AntigravityManualProviderTests
     }
 
     [Theory]
-    [InlineData(AntigravityProcessPreflightOutcome.ProcessDetected)]
-    [InlineData(AntigravityProcessPreflightOutcome.Indeterminate)]
-    public async Task PreflightRefusalStopsBeforeLaunch(
-        AntigravityProcessPreflightOutcome outcome)
-    {
-        using var harness = new ManualProviderHarness();
-        harness.Preflight.Outcome = outcome;
-
-        var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
-
-        Assert.Equal(QuotaFailureKind.PreflightRejected, result.Failure?.Kind);
-        Assert.Equal(0, harness.Runner.Calls);
-    }
-
-    [Theory]
     [InlineData(AntigravityCliRunOutcome.LaunchFailed)]
     [InlineData(AntigravityCliRunOutcome.ExitFailure)]
     [InlineData(AntigravityCliRunOutcome.TimedOut)]
@@ -159,23 +144,6 @@ public sealed class AntigravityManualProviderTests
 
         Assert.Equal(QuotaFailureKind.ProviderError, result.Failure?.Kind);
         Assert.Null(result.Observation);
-    }
-
-    [Fact]
-    public async Task ProcessStateMayChangeAfterTheBestEffortPreflight()
-    {
-        using var harness = new ManualProviderHarness();
-        harness.Runner.Output = Encoding.UTF8.GetBytes(SuccessJson());
-        harness.Preflight.AfterInspect = () =>
-            harness.Preflight.Outcome = AntigravityProcessPreflightOutcome.ProcessDetected;
-
-        var result = await harness.Provider.ReadQuotaAsync(harness.Account, CancellationToken.None);
-
-        Assert.True(result.IsSuccess);
-        Assert.Equal(1, harness.Runner.Calls);
-        Assert.Equal(
-            AntigravityProcessPreflightOutcome.ProcessDetected,
-            harness.Preflight.Outcome);
     }
 
     [Fact]
@@ -221,7 +189,7 @@ internal sealed class ManualProviderHarness : IDisposable
     {
         Account = CreateAccount();
         Configuration = CreateConfiguration(Account, includeLegacySettings);
-        _composition = CreateComposition(Probe, Preflight, Runner);
+        _composition = CreateComposition(Probe, Runner);
         Provider = _composition.CreateProvider(Configuration);
     }
 
@@ -264,12 +232,10 @@ internal sealed class ManualProviderHarness : IDisposable
 
     private static AntigravityManualCliComposition CreateComposition(
         FakeExecutableProbe probe,
-        FakeProcessPreflight preflight,
         FakeCliRunner runner) =>
         new(
             new ManualClock(AntigravityManualProviderTests.Start),
             probe,
-            preflight,
             runner);
 
     internal QuotaAccount Account { get; }
@@ -277,8 +243,6 @@ internal sealed class ManualProviderHarness : IDisposable
     internal AccountConfiguration Configuration { get; }
 
     internal FakeExecutableProbe Probe { get; } = new();
-
-    internal FakeProcessPreflight Preflight { get; } = new();
 
     internal FakeCliRunner Runner { get; } = new();
 
@@ -327,27 +291,6 @@ internal sealed class FakeExecutableProbe : IAntigravityCliExecutableProbe
                     : Rejection,
                 null,
                 null);
-}
-
-internal sealed class FakeProcessPreflight : IAntigravityProcessPreflight
-{
-    internal AntigravityProcessPreflightOutcome Outcome { get; set; } =
-        AntigravityProcessPreflightOutcome.Clear;
-
-    internal AntigravityProcessPreflightOutcome? NextOutcome { get; set; }
-
-    internal Action? AfterInspect { get; set; }
-
-    internal string? InspectedPath { get; private set; }
-
-    public AntigravityProcessPreflightOutcome Inspect(string executablePath)
-    {
-        InspectedPath = executablePath;
-        var outcome = NextOutcome ?? Outcome;
-        NextOutcome = null;
-        AfterInspect?.Invoke();
-        return outcome;
-    }
 }
 
 internal sealed class FakeCliRunner : IAntigravityCliRunner

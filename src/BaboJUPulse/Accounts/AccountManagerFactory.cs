@@ -49,7 +49,6 @@ internal static class AccountManagerFactory
             new AntigravityProviderComposition(
                 timeProvider,
                 manualProbe: new WindowsAntigravityCliExecutableProbe(),
-                manualPreflight: new WindowsAntigravityProcessPreflight(),
                 manualRunner: new WindowsAntigravityCliRunner()),
             new ClaudeCodeProviderComposition(timeProvider),
             new CodexProviderComposition(timeProvider),

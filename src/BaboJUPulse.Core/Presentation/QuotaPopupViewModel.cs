@@ -287,7 +287,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         ProviderName = ProviderDisplayName.Format(state.Account.ProviderId);
         Plan = observation?.PlanLabel ?? "Plan unavailable";
         ContextText = isManual
-            ? "Unverified current CLI sign-in. The alias is only a label; the subscription identity, workspace, organization, and backend source time are unavailable. Close existing Antigravity sessions before every refresh."
+            ? "Unverified current CLI sign-in. The alias is only a label; the subscription identity, workspace, organization, and backend source time are unavailable."
             : isLocalCapture
                 ? "Unverified local capture context; not a verified subscription identity. Backend source time is unavailable."
                 : string.Empty;
@@ -386,7 +386,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
         var status = state.Status switch
         {
             QuotaRefreshStatus.NotChecked or QuotaRefreshStatus.Waiting =>
-                "Not checked. Close existing Antigravity sessions, then Refresh to read the current unverified CLI sign-in once.",
+                "Not checked. Refresh to read the current unverified CLI sign-in once.",
             QuotaRefreshStatus.Refreshing => "Reading the current Antigravity CLI sign-in...",
             QuotaRefreshStatus.Ready =>
                 "Quota read from the current unverified CLI sign-in; identity and source time are unavailable.",
@@ -397,7 +397,7 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
             QuotaRefreshStatus.Unsupported =>
                 "The selected Antigravity CLI is missing or was rejected. Remove and re-enroll with a Google-signed Windows x64 executable; no probe, install, or update is performed.",
             QuotaRefreshStatus.TransientFailure =>
-                "The manual Antigravity read failed. No automatic retry is made; close existing sessions and use Refresh to try again.",
+                "The manual Antigravity read failed. No automatic retry is made; use Refresh to try again.",
             QuotaRefreshStatus.Malformed =>
                 "The Antigravity CLI response was malformed or unsupported. No quota value was adopted.",
             QuotaRefreshStatus.PermissionDenied =>
@@ -410,8 +410,6 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                 "The CLI reports no subscription quota for the current sign-in. API-key billing is not a subscription quota.",
             QuotaRefreshStatus.ProviderError =>
                 "The Antigravity CLI returned an explicit provider error. No quota value was adopted and no automatic retry is made.",
-            QuotaRefreshStatus.PreflightRejected =>
-                "An existing Antigravity process was detected or the process check was indeterminate. Close every Antigravity session and use Refresh to try again.",
             _ => "Quota status is unavailable.",
         };
 
@@ -483,7 +481,6 @@ public sealed class QuotaPopupViewModel : INotifyPropertyChanged
                 "The declared local context directory is unavailable or conflicts with another account. Restore it, or remove this account and enroll again with an existing context.",
             QuotaRefreshStatus.NoSubscriptionQuota => "The provider reports no subscription quota for this account.",
             QuotaRefreshStatus.ProviderError => "The provider returned an explicit error. No quota value was adopted.",
-            QuotaRefreshStatus.PreflightRejected => "The provider preflight rejected this attempt.",
             _ => "Quota status is unavailable.",
         };
 

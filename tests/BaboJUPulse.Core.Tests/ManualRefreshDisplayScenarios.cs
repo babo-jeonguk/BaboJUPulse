@@ -152,7 +152,7 @@ internal static class DisplayRefreshScenarios
     internal static async Task<InstantTerminalResult> RunInstantTerminalBeforeDrainAsync()
     {
         using var fixture = DisplayRuntimeFixture.Create();
-        fixture.Provider.ReturnsFailure(QuotaFailureKind.PreflightRejected);
+        fixture.Provider.ReturnsFailure(QuotaFailureKind.ProviderError);
         await DisplayRuntimeActions.ActivateAsync(fixture);
         fixture.Drain();
         var row = fixture.Row(fixture.AccountId);
@@ -167,7 +167,7 @@ internal static class DisplayRefreshScenarios
         await DisplayRuntimeWaits.WaitForRuntimeStatusAsync(
             fixture,
             fixture.AccountId,
-            QuotaRefreshStatus.PreflightRejected);
+            QuotaRefreshStatus.ProviderError);
         var beforeDrain = Snapshot(fixture.Row(fixture.AccountId));
         fixture.Drain();
         return new InstantTerminalResult(
@@ -259,14 +259,14 @@ internal static class DisplayRefreshScenarios
     internal static async Task<IReadOnlyList<QuotaPublicationRecord>> RunPublicationPayloadsAsync()
     {
         using var fixture = DisplayRuntimeFixture.Create();
-        fixture.Provider.ReturnsFailure(QuotaFailureKind.PreflightRejected);
+        fixture.Provider.ReturnsFailure(QuotaFailureKind.ProviderError);
         await DisplayRuntimeActions.ActivateAsync(fixture);
         fixture.Drain();
         Assert.True(fixture.ClickExplicit(fixture.AccountId, out _));
         await DisplayRuntimeWaits.WaitForRuntimeStatusAsync(
             fixture,
             fixture.AccountId,
-            QuotaRefreshStatus.PreflightRejected);
+            QuotaRefreshStatus.ProviderError);
         fixture.Drain();
         _ = await DisplayRuntimeActions.RemoveRuntimeAsync(fixture);
         fixture.Drain();

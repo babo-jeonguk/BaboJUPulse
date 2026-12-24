@@ -206,38 +206,6 @@ public sealed class WindowsAntigravityNativeTests
         Assert.Equal(AntigravityCliRejection.SignatureInvalid, rejection);
     }
 
-    [Fact]
-    public async Task PreflightDetectsAnOrdinaryAntigravityNamedProcess()
-    {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
-        var agy = Path.Combine(AppContext.BaseDirectory, "agy.exe");
-        File.Copy(ChildPath, agy, overwrite: true);
-        var start = new ProcessStartInfo(agy)
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        start.Environment["BJU_ANTIGRAVITY_FAKE_MODE"] = "timeout";
-        using var process = Process.Start(start);
-        Assert.NotNull(process);
-        try
-        {
-            await Task.Delay(500);
-            Assert.Equal(
-                AntigravityProcessPreflightOutcome.ProcessDetected,
-                new WindowsAntigravityProcessPreflight().Inspect(agy));
-        }
-        finally
-        {
-            process.Kill(entireProcessTree: true);
-            await process.WaitForExitAsync();
-        }
-    }
-
     private static WindowsAntigravityCliRunner Runner() => new();
 
     private static Task<AntigravityCliRunResult> RunAsync(string mode) =>

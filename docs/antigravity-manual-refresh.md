@@ -11,22 +11,22 @@ This is an **Unverified Current CLI Sign-in Context**, not a verified subscripti
 - Select an explicitly approved signed Windows x64 native Antigravity executable named `antigravity.exe` or `agy.exe`. Enrollment inspects an AMD64 PE32+ image and a trusted Google LLC Authenticode signer without running it. There is no fixed release catalog or required version metadata: unknown, absent, or arbitrary version metadata is descriptive only and a valid signature does not prove product identity or parser compatibility. Malformed images, wrong architecture, untrusted or invalid signatures, unreadable metadata, and missing files are rejected without a probe.
 - The selected path, file name, image, and signature are rechecked immediately before each launch. An `agy` update at the same path keeps working. An untrusted file or another path fails closed. The metadata check and process creation are not one atomic operation; replacing the file between them is outside the proven boundary.
 - Add account can offer bounded local `PATH` candidates named `antigravity.exe` or `agy.exe` for confirmation, or let you choose explicitly when multiple candidates exist. Missing, ambiguous, or failed discovery stays manual, and Browse is always available. Discovery reads local metadata only, excludes the current directory, network paths, wrappers, and reparse redirects, and never launches the CLI or reads credentials.
-- Close every existing Antigravity session before each refresh. The preflight checks supported process names and rejects the attempt when an Antigravity process exists or the check is indeterminate. This is best effort, not an atomic exclusion against a process starting later, and concurrent-session safety is not claimed.
+- Use Antigravity CLI 1.5.24 or later. Open sessions can stay open during a refresh. Before 1.5.24 a new CLI start could resume a conversation that another session was still running, and spend quota on it. BaboJUPulse does not check the version. See [ADR-0026](adr/0026-antigravity-refresh-with-open-sessions.md).
 - Enroll only one Antigravity Account. Remove the existing Account before changing the CLI login or selecting a different executable.
 
 ## Enroll
 
 1. Open the **Tray Popup** and choose **Add account**.
 2. Choose the Antigravity tile in the one Add account window and enter an alias. If an Antigravity Account already exists, the tile remains visible, disabled, and labeled `Already added`; remove the existing Account before adding a replacement.
-3. Review the visible notice: manual Refresh only, no background quota or recovery alerts, close all Antigravity sessions before each Refresh, and the current CLI sign-in is not verified. Review a single offered local candidate, choose explicitly if multiple paths are offered, or select the signed `antigravity.exe` or `agy.exe` manually with Browse.
+3. Review the visible notice: manual Refresh only, no background quota or recovery alerts, and the current CLI sign-in is not verified. Review a single offered local candidate, choose explicitly if multiple paths are offered, or select the signed `antigravity.exe` or `agy.exe` manually with Browse.
 4. Confirm consent for the selected target. If the target field changes, consent is cleared and must be confirmed again. Enrollment inspects the file without executing it. No provider read occurs during enrollment or activation. Consent is not asked again for each Refresh.
 5. A successful Antigravity enrollment closes the Add account window without a separate success message. A manual Account starts as **Not checked**, not as zero quota and not as an automatic read.
 
 ## Refresh
 
 1. Select the Account in the compact account list.
-2. Close every existing Antigravity session, then choose **Refresh** on the selected Account. One activation starts one attempt; there is no confirmation dialog.
-3. BaboJUPulse rechecks the executable metadata, checks for an Antigravity process, and starts exactly one process with `-p /usage --output-format json`. The owned child receives `AGY_CLI_DISABLE_AUTO_UPDATE=true` in a child-only environment block so the CLI does not self-update.
+2. Choose **Refresh** on the selected Account. One activation starts one attempt; there is no confirmation dialog.
+3. BaboJUPulse rechecks the executable metadata and starts exactly one process with `-p /usage --output-format json`. The owned child receives `AGY_CLI_DISABLE_AUTO_UPDATE=true` in a child-only environment block so the CLI does not self-update.
 4. The CLI process and any child it starts are owned by an application job object. Standard input is closed, standard output and standard error are drained concurrently with a 1 MiB per-stream bound, and the initial deadline is 18 seconds. A result is accepted only when the direct process exits with code 0, both streams reach end without overflow, read failure, or cancellation, and the owned tree naturally completes within that same deadline. Timeout, overflow, cancellation, disable, removal, re-enrollment, or shutdown terminates the owned tree and waits for actual completion; forced termination or an incomplete stream drain is an explicit failure, not a quota result.
 
 One request admits at most one attempt. A second request while an attempt is in flight, or one inside the existing two-minute minimum manual age, is rejected rather than queued. There is no retry or fallback command.
@@ -41,7 +41,7 @@ The **Tray Popup** stays open while the manual read runs and while one of the ap
 - **Stale** means the retained value exceeded the shared stale age. Its original retrieval time and age remain visible.
 - **No subscription quota** means the structured response contained no usable subscription bucket, or the CLI reported an API-key sign-in with no subscription quota. It is not zero.
 - **Auth required** means the CLI sign-in needs attention. Sign in through the CLI, then remove and re-enroll the Account.
-- **Unsupported**, **Malformed**, **Provider error**, and **Close sessions** are explicit sanitized failure states. A provider error is not zero quota. A failed read does not advance the previous value's retrieval time or fabricate freshness.
+- **Unsupported**, **Malformed**, and **Provider error** are explicit sanitized failure states. A provider error is not zero quota. A failed read does not advance the previous value's retrieval time or fabricate freshness.
 - **Expired** on a window means its explicit reset time has passed. It is never replaced by zero. A missing, invalid, or Unix-epoch reset time is unavailable.
 - Bucket IDs are opaque. Labels are bounded display text, shortened as in Paseo, such as `Gemini · 5h`, and the shorter windows of a group come first. The explicit window values `5h` and `weekly` set the window length, so the Account row shows `5h` and `7d`. `remaining_fraction` between zero and one maps to a remaining percentage, which the product shows as used; amount-only, disabled, contradictory, duplicate, malformed, or oversized values are rejected or left unavailable. No model, duration, five-hour, weekly, monthly, entitlement, or credit meaning is inferred from a label or ID.
 
@@ -65,4 +65,4 @@ No manual value or passive snapshot is reused or merged. A source revert does no
 
 ## Limits
 
-Windows-native execution is the only supported environment. WSL integration is out of scope. The CLI owns and may change its own state directory. The process preflight does not prove concurrent-session safety. Provider terms and support guidance can change. The supported session-closed native path was accepted once on the reviewed Windows build. That run does not establish concurrent-session safety, verified identity, zero model turns or tokens, parent-child linkage, or universal process containment.
+Windows-native execution is the only supported environment. WSL integration is out of scope. The CLI owns and may change its own state directory. BaboJUPulse does not look for other Antigravity processes and never stops one that it did not start. Provider terms and support guidance can change. The supported session-closed native path was accepted once on the reviewed Windows build. That run does not establish concurrent-session safety, verified identity, zero model turns or tokens, parent-child linkage, or universal process containment.

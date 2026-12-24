@@ -2,16 +2,14 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 
 /// <summary>
 /// Deep Antigravity manual adapter behind the shared quota port. It rechecks the approved
-/// executable path, image, and signature without executing it, rejects an existing or
-/// indeterminate Antigravity process, runs exactly one fixed-argument CLI process, and
-/// maps only the bounded structured response. The result is a local acquisition of the
+/// executable path, image, and signature without executing it, runs exactly one
+/// fixed-argument CLI process, and maps only the bounded structured response. The result is a local acquisition of the
 /// current unverified CLI sign-in, not a verified subscription identity or a provider
 /// source time.
 /// </summary>
 internal sealed class AntigravityManualQuotaProvider : IQuotaProvider
 {
     private readonly AntigravityManualExecutableGate _gate;
-    private readonly IAntigravityProcessPreflight _preflight;
     private readonly IAntigravityCliRunner _runner;
     private readonly string _executablePath;
     private readonly TimeProvider _timeProvider;
@@ -19,13 +17,11 @@ internal sealed class AntigravityManualQuotaProvider : IQuotaProvider
     internal AntigravityManualQuotaProvider(
         string executablePath,
         AntigravityManualExecutableGate gate,
-        IAntigravityProcessPreflight preflight,
         IAntigravityCliRunner runner,
         TimeProvider timeProvider)
     {
         _executablePath = executablePath;
         _gate = gate;
-        _preflight = preflight;
         _runner = runner;
         _timeProvider = timeProvider;
     }
@@ -50,11 +46,6 @@ internal sealed class AntigravityManualQuotaProvider : IQuotaProvider
             return Failure(QuotaFailureKind.ExecutableRejected);
         }
 
-        if (!IsPreflightClear())
-        {
-            return Failure(QuotaFailureKind.PreflightRejected);
-        }
-
         var run = await _runner.RunAsync(_executablePath, cancellationToken).ConfigureAwait(false);
         return MapRun(account, approved.ObservedVersion, run, cancellationToken);
     }
@@ -62,9 +53,6 @@ internal sealed class AntigravityManualQuotaProvider : IQuotaProvider
     private bool IsUnsupportedAccount(QuotaAccount account) =>
         account.ProviderId != ProviderId ||
         account.AuthorizationKind != QuotaAuthorizationKind.DelegatedProviderLogin;
-
-    private bool IsPreflightClear() =>
-        _preflight.Inspect(_executablePath) == AntigravityProcessPreflightOutcome.Clear;
 
     private QuotaReadResult MapRun(
         QuotaAccount account,

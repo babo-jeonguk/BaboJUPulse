@@ -23,7 +23,6 @@ public enum QuotaFailureKind
     EnrollmentLimitReached,
     NoSubscriptionQuota,
     ProviderError,
-    PreflightRejected,
     ExecutableRejected,
 }
 

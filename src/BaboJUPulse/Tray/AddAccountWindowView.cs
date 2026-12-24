@@ -7,7 +7,7 @@ namespace BaboJUPulse.Tray;
 /// <summary>
 /// Owns rendering of Add account coordinator state into the shared shell controls and
 /// mounts/unmounts the single active editor. It keeps lifecycle, confirmation, and
-/// deferred-close decisions in the window controller.
+/// native close handling in the window controller.
 /// </summary>
 internal sealed class AddAccountWindowView
 {

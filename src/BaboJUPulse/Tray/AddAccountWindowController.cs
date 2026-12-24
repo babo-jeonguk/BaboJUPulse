@@ -5,8 +5,9 @@ using BaboJUPulse.Core.Presentation;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Owns one Add account invocation: initialization, explicit confirmation, deferred
-/// close while committing, teardown, and stale UI suppression after the window closes.
+/// Owns one Add account invocation: initialization, explicit confirmation, native close,
+/// teardown, and stale UI suppression after the window closes. The flow decides whether a
+/// dismissal is accepted.
 /// </summary>
 internal sealed class AddAccountWindowController
 {
@@ -17,7 +18,6 @@ internal sealed class AddAccountWindowController
     private readonly AddAccountFlowCoordinator _coordinator;
     private readonly AddAccountWindowView _view;
     private bool _loadedInitialized;
-    private bool _closeDeferred;
     private bool _inClosing;
     private bool _allowClose;
     private bool _confirmInProgress;
@@ -57,16 +57,8 @@ internal sealed class AddAccountWindowController
 
         if (state.Phase == AddAccountFlowPhase.Closed)
         {
-            _closeDeferred = false;
             RequestCloseNow();
             return;
-        }
-
-        if (_closeDeferred &&
-            state.Phase is not (AddAccountFlowPhase.Loading or
-                AddAccountFlowPhase.Checking or AddAccountFlowPhase.Committing))
-        {
-            _closeDeferred = false;
         }
 
         _view.RenderState(state);
@@ -186,21 +178,19 @@ internal sealed class AddAccountWindowController
             return;
         }
 
-        if (TryDismissOrDefer())
+        if (TryDismiss())
         {
             RequestCloseNow();
         }
     }
 
-    private bool TryDismissOrDefer()
+    private bool TryDismiss()
     {
-        if (_coordinator.State.Phase != AddAccountFlowPhase.Committing &&
-            _coordinator.Dismiss())
+        if (_coordinator.Dismiss())
         {
             return true;
         }
 
-        _closeDeferred = true;
         _view.ShowBusyStatus();
         return false;
     }
@@ -235,7 +225,7 @@ internal sealed class AddAccountWindowController
         _inClosing = true;
         try
         {
-            if (TryDismissOrDefer())
+            if (TryDismiss())
             {
                 _allowClose = true;
                 return;

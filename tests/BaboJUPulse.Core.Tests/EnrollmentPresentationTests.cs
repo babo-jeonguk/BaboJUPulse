@@ -79,7 +79,7 @@ public sealed class EnrollmentPresentationTests
             ("Runs", "Once per Refresh"),
             ("Accepts", "Google-signed antigravity.exe or agy.exe"),
             ("Each Refresh", "Close Antigravity sessions first"),
-            ("New login or file", "Remove, then add again"));
+            ("New login or path", "Remove, then add again"));
     }
 
     [Fact]

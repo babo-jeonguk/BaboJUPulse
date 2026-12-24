@@ -95,7 +95,7 @@ internal sealed class AccountOperationFeedback
         QuotaFailureKind.AuthRequired => "The provider rejected or lost the saved authorization. Sign in with the provider CLI, or replace the key, then try again.",
         QuotaFailureKind.PermissionDenied => "The provider denied quota access. Check the account permissions or subscription, then replace or remove the account.",
         QuotaFailureKind.Unsupported => "This account does not expose a supported subscription quota.",
-        QuotaFailureKind.ExecutableRejected => "The selected Antigravity executable was rejected or changed after approval. Choose a signed Windows x64 antigravity.exe or agy.exe, then remove and re-enroll to approve the current binary. Scripts, shims, untrusted or unreadable metadata, and changed files are not accepted.",
+        QuotaFailureKind.ExecutableRejected => "The selected Antigravity executable was rejected. Choose a Google-signed Windows x64 antigravity.exe or agy.exe. Scripts, shims, and files with untrusted or unreadable metadata are not accepted.",
         QuotaFailureKind.DuplicateContext => "Another account already uses this local context directory. Select a distinct existing directory for the new account.",
         QuotaFailureKind.ContextRequired => "Select an existing local context directory for this account.",
         QuotaFailureKind.ContextUnavailable => "The local context directory could not be resolved safely. Select an existing directory and try again.",

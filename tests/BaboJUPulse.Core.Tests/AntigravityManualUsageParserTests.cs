@@ -27,6 +27,42 @@ public sealed class AntigravityManualUsageParserTests
     }
 
     [Fact]
+    public void LabelsAreShortAndShorterWindowsComeFirst()
+    {
+        var result = Parse(SuccessJson(
+            Group(
+                "Gemini Models",
+                Bucket("w", "Weekly Limit Remaining", "weekly", "0.5", null),
+                Bucket("h", "Five Hour Limit Remaining", "5h", "0.5", null)),
+            Group("Models", Bucket("m", "Monthly Remaining", "monthly", "0.5", null))));
+
+        Assert.Equal(
+            ["Gemini · 5h", "Gemini · Weekly", "Monthly"],
+            result.Windows.Select(window => window.Label));
+    }
+
+    [Fact]
+    public void BucketWithoutAWindowIsNamedAndComesLast()
+    {
+        var result = Parse(SuccessJson(Group(
+            "Gemini Models",
+            "{\"id\":\"other\",\"name\":\"Bonus Remaining\",\"remaining_fraction\":0.5}",
+            Bucket("h", "Five Hour Limit Remaining", "5h", "0.5", null))));
+
+        Assert.Equal(["Gemini · 5h", "Gemini · Bonus"], result.Windows.Select(window => window.Label));
+    }
+
+    [Fact]
+    public void BucketsUpToTheBoundAreAccepted()
+    {
+        var buckets = Enumerable.Range(0, AntigravityManualUsageParser.MaximumBuckets)
+            .Select(index => Bucket($"b{index}", "B", "5h", "0.5", null))
+            .ToArray();
+
+        Assert.Equal(buckets.Length, Parse(SuccessJson(Group("G", buckets))).Windows.Count);
+    }
+
+    [Fact]
     public void ZeroAndFractionalValuesAreAccepted()
     {
         var result = Parse(SuccessJson(

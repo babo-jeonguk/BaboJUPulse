@@ -27,15 +27,24 @@ public sealed class AntigravityManualExecutableTrustTests
     }
 
     [Fact]
-    public void NewApprovalStoresPathAndPerSelectionDigestWithoutReleaseVersion()
+    public void UnexpectedFileNameFailsClosedBeforeInspection()
     {
-        var digest = AntigravityManualProviderTests.Digest;
+        const string path = @"C:\Antigravity\other.exe";
+        var probe = new FakeExecutableProbe { CanonicalPath = path };
+        var gate = new AntigravityManualExecutableGate(path, probe);
+
+        Assert.Null(gate.InspectApproved());
+        Assert.Equal(0, probe.Inspections);
+    }
+
+    [Fact]
+    public void NewApprovalStoresPathWithoutDigestOrReleaseVersion()
+    {
         var settings = AntigravityManualCliConfiguration.CreateSettings(
             new AntigravityCliExecutableCheck(
                 AntigravityCliRejection.None,
                 AntigravityManualProviderTests.ExecutablePath,
-                ObservedVersion: null,
-                digest));
+                ObservedVersion: null));
 
         Assert.Equal(
             AntigravityManualCliConfiguration.ManualMode,
@@ -43,18 +52,16 @@ public sealed class AntigravityManualExecutableTrustTests
         Assert.Equal(
             AntigravityManualProviderTests.ExecutablePath,
             settings[AntigravityManualCliConfiguration.ExecutablePathKey]);
-        Assert.Equal(digest, settings[AntigravityManualCliConfiguration.ExecutableSha256Key]);
+        Assert.DoesNotContain(AntigravityManualCliConfiguration.ExecutableSha256Key, settings.Keys);
         Assert.DoesNotContain(AntigravityManualCliConfiguration.ExecutableVersionKey, settings.Keys);
         Assert.True(AntigravityManualCliConfiguration.TryReadManualSettings(
             settings,
-            out var path,
-            out var sha256));
+            out var path));
         Assert.Equal(AntigravityManualProviderTests.ExecutablePath, path);
-        Assert.Equal(digest, sha256);
     }
 
     [Fact]
-    public void LegacyManualSettingsWithReleaseVersionRemainReadable()
+    public void EarlierSettingsWithDigestAndReleaseVersionRemainReadable()
     {
         var legacy = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -62,8 +69,7 @@ public sealed class AntigravityManualExecutableTrustTests
                 AntigravityManualCliConfiguration.ManualMode,
             [AntigravityManualCliConfiguration.ExecutablePathKey] =
                 AntigravityManualProviderTests.ExecutablePath,
-            [AntigravityManualCliConfiguration.ExecutableSha256Key] =
-                AntigravityManualProviderTests.Digest,
+            [AntigravityManualCliConfiguration.ExecutableSha256Key] = new string('a', 64),
             [AntigravityManualCliConfiguration.ExecutableVersionKey] = "1.5.27",
             [AntigravityProviderComposition.CaptureGenerationKey] = Guid.NewGuid().ToString("D"),
             [AntigravityProviderComposition.CaptureContextKey] = Guid.NewGuid().ToString("D"),
@@ -71,30 +77,8 @@ public sealed class AntigravityManualExecutableTrustTests
 
         Assert.True(AntigravityManualCliConfiguration.TryReadManualSettings(
             legacy,
-            out var path,
-            out var sha256));
+            out var path));
         Assert.Equal(AntigravityManualProviderTests.ExecutablePath, path);
-        Assert.Equal(AntigravityManualProviderTests.Digest, sha256);
-    }
-
-    [Theory]
-    [InlineData("not-a-digest")]
-    [InlineData("")]
-    public void MissingOrMalformedSavedDigestIsRejected(string digest)
-    {
-        var settings = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [AntigravityManualCliConfiguration.AcquisitionModeKey] =
-                AntigravityManualCliConfiguration.ManualMode,
-            [AntigravityManualCliConfiguration.ExecutablePathKey] =
-                AntigravityManualProviderTests.ExecutablePath,
-            [AntigravityManualCliConfiguration.ExecutableSha256Key] = digest,
-        };
-
-        Assert.False(AntigravityManualCliConfiguration.TryReadManualSettings(
-            settings,
-            out _,
-            out _));
     }
 
     [Fact]
@@ -103,8 +87,7 @@ public sealed class AntigravityManualExecutableTrustTests
         var check = new AntigravityCliExecutableCheck(
             AntigravityCliRejection.None,
             AntigravityManualProviderTests.ExecutablePath,
-            ObservedVersion: null,
-            AntigravityManualProviderTests.Digest);
+            ObservedVersion: null);
 
         Assert.True(check.IsAccepted);
     }

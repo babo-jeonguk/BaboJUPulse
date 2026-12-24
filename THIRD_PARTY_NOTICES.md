@@ -10,6 +10,7 @@ BaboJUPulse contains code ported from the projects below. The ported code is C# 
 | [rex-pack](https://github.com/boundsj/rex-pack) | Claude usage reader | Empty working folder for one read | MIT |
 | [CodexBar](https://github.com/steipete/CodexBar) at `6c9236a` | `ClaudeCLISession.swift` | No self-update during a read | MIT |
 | [Paseo](https://github.com/getpaseo/paseo) at `d5ef1eb` | `plugins/opencode-go-usage-source/server/console.ts`, `usage.ts` | OpenCode Console status read and its fallback | Apache-2.0 |
+| [Paseo](https://github.com/getpaseo/paseo) at `d5ef1eb` | `plugins/antigravity-provider/server/usage.ts` | Antigravity limit labels and their order | Apache-2.0 |
 
 ## TasteCode notice
 

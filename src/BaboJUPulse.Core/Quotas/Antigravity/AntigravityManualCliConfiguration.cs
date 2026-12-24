@@ -3,17 +3,20 @@ namespace BaboJUPulse.Core.Quotas.Antigravity;
 /// <summary>
 /// The saved non-secret manual acquisition settings. A legacy passive record has no
 /// acquisition-mode key and keeps its original capture settings. A manual record names
-/// only the explicitly selected executable and the exact SHA-256 approved for that
-/// selection; the digest is retained only to detect a changed binary, not as a release
-/// catalog or subscription identity. No credential, token, or raw provider output is
-/// stored. Older manual records may also carry an informational version setting, which
-/// is ignored for eligibility and preserved without migration.
+/// only the explicitly selected executable. No credential, token, or raw provider output
+/// is stored. Older manual records may also carry a file digest and a version setting,
+/// which are ignored for eligibility and preserved without migration.
 /// </summary>
 public static class AntigravityManualCliConfiguration
 {
     public const string AcquisitionModeKey = "acquisitionMode";
     public const string ManualMode = "manualCli";
     public const string ExecutablePathKey = "cliExecutablePath";
+
+    /// <summary>
+    /// Earlier records carried the digest of the file selected at enrollment. It is
+    /// ignored now and is not written for new approvals.
+    /// </summary>
     public const string ExecutableSha256Key = "cliSha256";
 
     /// <summary>
@@ -40,29 +43,17 @@ public static class AntigravityManualCliConfiguration
 
     public static bool TryReadManualSettings(
         IReadOnlyDictionary<string, string> settings,
-        out string executablePath,
-        out string sha256)
+        out string executablePath)
     {
         executablePath = string.Empty;
-        sha256 = string.Empty;
-        if (!IsManual(settings) ||
-            !TryReadPath(settings, out executablePath) ||
-            !settings.TryGetValue(ExecutableSha256Key, out var digest) ||
-            !IsValidSha256(digest))
-        {
-            return false;
-        }
-
-        sha256 = digest;
-        return true;
+        return IsManual(settings) && TryReadPath(settings, out executablePath);
     }
 
     public static IReadOnlyDictionary<string, string> CreateSettings(
         AntigravityCliExecutableCheck check)
     {
         if (!check.IsAccepted ||
-            check.CanonicalPath is not { } path ||
-            check.Sha256 is not { } sha256)
+            check.CanonicalPath is not { } path)
         {
             throw new ArgumentException("An accepted executable check is required.", nameof(check));
         }
@@ -71,7 +62,6 @@ public static class AntigravityManualCliConfiguration
         {
             [AcquisitionModeKey] = ManualMode,
             [ExecutablePathKey] = path,
-            [ExecutableSha256Key] = sha256,
             // A supported older passive reader removes an Antigravity record only when
             // its legacy cleanup names a generation and context. These values are inert
             // downgrade-compatibility references: the manual source creates no directory,
@@ -102,13 +92,6 @@ public static class AntigravityManualCliConfiguration
             string.Equals(extension, ".vbs", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(extension, ".js", StringComparison.OrdinalIgnoreCase);
     }
-
-    public static bool IsValidSha256(string value) =>
-        value.Length == 64 &&
-        value.All(character =>
-            (character >= '0' && character <= '9') ||
-            (character >= 'a' && character <= 'f') ||
-            (character >= 'A' && character <= 'F'));
 
     private static string FileName(string path)
     {

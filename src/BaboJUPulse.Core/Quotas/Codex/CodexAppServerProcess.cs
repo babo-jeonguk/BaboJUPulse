@@ -267,6 +267,10 @@ internal sealed class CodexAppServerProcess : IAsyncDisposable
             RedirectStandardError = true,
         };
 
+        startInfo.ArgumentList.Add("-s");
+        startInfo.ArgumentList.Add("read-only");
+        startInfo.ArgumentList.Add("-a");
+        startInfo.ArgumentList.Add("never");
         startInfo.ArgumentList.Add("app-server");
         startInfo.ArgumentList.Add("--listen");
         startInfo.ArgumentList.Add("stdio://");

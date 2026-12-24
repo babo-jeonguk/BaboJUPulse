@@ -32,6 +32,8 @@ No login, logout, account switch, inference request, reset redemption, plan chan
 
 The adapter owns the process, handshake, message bounds, request identifiers, response matching, notifications, unexpected server requests, version compatibility, identity checks, parsing, window and banked-reset mapping, error translation, and child cleanup. A new short-lived child is used for each refresh. It is never attached to a user's running app server or a local control socket.
 
+The child starts as `codex -s read-only -a never app-server --listen stdio://` ([Issue #126](https://github.com/babo-jeonguk/BaboJUPulse/issues/126)). The read-only sandbox and no-approval options come from published usage readers, such as [CodexBar](https://github.com/steipete/CodexBar). They restrict the child further and do not change the quota answer.
+
 The protocol is treated as version-dependent. The installed executable must support the required methods and response shapes. An unsupported method or platform, a signed-out session, an API-key or other non-subscription login, or an ambiguous identity is an explicit failure, not a guessed account.
 
 ### Account and quota semantics

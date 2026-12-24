@@ -1,3 +1,4 @@
+using System.Globalization;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
@@ -120,38 +121,65 @@ public sealed class AccountQuotaRowTests
     }
 
     [Fact]
-    public void TooltipIncludesIdentityPlanContextWindowsSyncAndStatus()
+    public void CurrentRowTooltipShowsOnlyTheLimits()
     {
-        var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
-        var state = CreateState(
-            authorizationKind: QuotaAuthorizationKind.LocalCapture,
-            providerId: "claude-code",
-            alias: "Work",
-            plan: "Max",
-            windows:
-            [
-                Window("5h", "5h", QuotaWindowDirection.Consumed, 68m, TimeSpan.FromHours(5), Start.AddHours(3)),
-                Window("7d", "7d", QuotaWindowDirection.Consumed, 29m, TimeSpan.FromDays(7), Start.AddDays(5)),
-            ]);
+        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        QuotaWindow[] windows =
+        [
+            Window("5h", "5h", QuotaWindowDirection.Consumed, 68m, TimeSpan.FromHours(5), Start.AddHours(3)),
+            Window("7d", "7d", QuotaWindowDirection.Consumed, 29m, TimeSpan.FromDays(7), Start.AddDays(5)),
+        ];
+        var limits = string.Create(
+            CultureInfo.CurrentCulture,
+            $"5h: 68% used · Resets {Start.AddHours(3).ToLocalTime():g}\n7d: 29% used · Resets {Start.AddDays(5).ToLocalTime():g}");
 
-        item.Update(state, isEnabled: true);
+        item.Update(CreateState(alias: "Work", plan: "Plus", windows: windows), isEnabled: true);
+        Assert.Equal(limits, item.TooltipText);
 
-        Assert.Equal("Claude Code", item.CompactProviderName);
-        Assert.Contains("unverified local context", item.ProviderName, StringComparison.Ordinal);
-        var tooltip = item.TooltipText;
-        Assert.Contains(item.ProviderName, tooltip, StringComparison.Ordinal);
-        Assert.Contains("Work", tooltip, StringComparison.Ordinal);
-        Assert.Contains("Plan: Max", tooltip, StringComparison.Ordinal);
-        Assert.Contains("Unverified local capture context", tooltip, StringComparison.Ordinal);
-        Assert.Contains("5h", tooltip, StringComparison.Ordinal);
-        Assert.Contains("68% used", tooltip, StringComparison.Ordinal);
-        Assert.Contains("7d", tooltip, StringComparison.Ordinal);
-        Assert.Contains("29% used", tooltip, StringComparison.Ordinal);
-        Assert.Contains("Resets ", tooltip, StringComparison.Ordinal);
-        Assert.Contains("Last sync:", tooltip, StringComparison.Ordinal);
-        Assert.Contains("Current", tooltip, StringComparison.Ordinal);
-        Assert.Contains('\n', tooltip);
+        item.Update(CreateState(windows: windows, isExplicitManual: true), isEnabled: true);
+        Assert.Equal($"{limits}\nCurrent (unverified)", item.TooltipText);
+    }
+
+    [Theory]
+    [InlineData(QuotaRefreshStatus.AuthRequired, false, true, "Sign-in required")]
+    [InlineData(QuotaRefreshStatus.Ready, true, true, "Stale")]
+    [InlineData(QuotaRefreshStatus.Ready, false, false, "Disabled")]
+    public void RowTooltipWithoutCurrentValuesStartsWithTheReason(
+        QuotaRefreshStatus status,
+        bool isStale,
+        bool isEnabled,
+        string expected)
+    {
+        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        var window = Window("5h", "5h", QuotaWindowDirection.Consumed, 68m, TimeSpan.FromHours(5), Start.AddHours(3));
+
+        item.Update(CreateState(status: status, isStale: isStale, windows: [window]), isEnabled);
+
+        var lines = item.TooltipText.Split('\n');
+        Assert.Equal(expected, lines[0]);
+        Assert.StartsWith("5h: 68% used", lines[1], StringComparison.Ordinal);
+        Assert.StartsWith("Last sync: ", lines[2], StringComparison.Ordinal);
+        Assert.Equal(3, lines.Length);
+    }
+
+    [Fact]
+    public void AntigravitySignInFailureSaysWhatToDo()
+    {
+        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+
+        item.Update(
+            CreateState(
+                providerId: "antigravity",
+                status: QuotaRefreshStatus.AuthRequired,
+                isExplicitManual: true,
+                hasObservation: false),
+            isEnabled: true);
+
+        Assert.Equal("Sign-in required", item.StatusText);
+        Assert.StartsWith(
+            "Sign in with agy, then remove this account and add it again.\n",
+            item.TooltipText,
+            StringComparison.Ordinal);
     }
 
     [Fact]

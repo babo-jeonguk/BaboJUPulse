@@ -22,6 +22,18 @@ public sealed class CodexQuotaProviderTests
     }
 
     [Fact]
+    public async Task AppServerStartsReadOnlyWithoutApprovals()
+    {
+        using var home = new TempCodexHome("normal");
+
+        _ = await CodexTestSupport.RequireEnrollmentAsync(home);
+
+        Assert.Equal(
+            ["-s", "read-only", "-a", "never", "app-server", "--listen", "stdio://"],
+            await File.ReadAllLinesAsync(Path.Combine(home.Path, "arguments.txt")));
+    }
+
+    [Fact]
     public async Task MatchingBindingReturnsQuotaWindowsAndBankedResets()
     {
         using var home = new TempCodexHome("normal");

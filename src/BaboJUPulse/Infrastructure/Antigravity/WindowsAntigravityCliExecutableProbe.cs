@@ -1,15 +1,13 @@
 using System.Diagnostics;
 using System.IO;
-using System.Security.Cryptography;
 using BaboJUPulse.Core.Quotas.Antigravity;
 
 namespace BaboJUPulse.Infrastructure.Antigravity;
 
 /// <summary>
 /// Inspects an explicitly selected executable without starting it. The gate requires a
-/// rooted existing file, a native AMD64 PE32+ image, a valid Authenticode signature whose
-/// signer is Google and chains to a trusted root, and a readable SHA-256 digest. Version
-/// metadata is best effort and descriptive only; an unknown, absent, or unreadable
+/// rooted existing file, a native AMD64 PE32+ image, and a valid Authenticode signature
+/// whose signer is Google and chains to a trusted root. Version metadata is best effort and descriptive only; an unknown, absent, or unreadable
 /// version resource never makes an otherwise trusted native executable eligible or
 /// ineligible. Any unavailable required metadata fails closed.
 /// </summary>
@@ -60,17 +58,15 @@ internal sealed class WindowsAntigravityCliExecutableProbe : IAntigravityCliExec
             out var rejection)
             ? AntigravityCliRejection.None
             : rejection;
-        var digest = TryComputeSha256(canonicalPath);
 
-        return Evaluate(canonicalPath, image, signatureRejection, version, digest);
+        return Evaluate(canonicalPath, image, signatureRejection, version);
     }
 
     internal static AntigravityCliExecutableCheck Evaluate(
         string canonicalPath,
         ImageInspection image,
         AntigravityCliRejection signatureRejection,
-        VersionMetadata version,
-        string? sha256)
+        VersionMetadata version)
     {
         if (image == ImageInspection.Unavailable)
         {
@@ -91,21 +87,13 @@ internal sealed class WindowsAntigravityCliExecutableProbe : IAntigravityCliExec
             return AntigravityCliExecutableCheck.Rejected(signatureRejection);
         }
 
-        if (sha256 is null ||
-            !AntigravityManualCliConfiguration.IsValidSha256(sha256))
-        {
-            return AntigravityCliExecutableCheck.Rejected(
-                AntigravityCliRejection.MetadataUnavailable);
-        }
-
         var observedVersion = version.IsReadable && !string.IsNullOrWhiteSpace(version.Value)
             ? version.Value
             : null;
         return new AntigravityCliExecutableCheck(
             AntigravityCliRejection.None,
             canonicalPath,
-            observedVersion,
-            sha256);
+            observedVersion);
     }
 
     private static ImageInspection InspectImage(string path)
@@ -168,20 +156,6 @@ internal sealed class WindowsAntigravityCliExecutableProbe : IAntigravityCliExec
             exception is IOException or UnauthorizedAccessException)
         {
             return new VersionMetadata(false, null);
-        }
-    }
-
-    private static string? TryComputeSha256(string path)
-    {
-        try
-        {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-        }
-        catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException)
-        {
-            return null;
         }
     }
 }

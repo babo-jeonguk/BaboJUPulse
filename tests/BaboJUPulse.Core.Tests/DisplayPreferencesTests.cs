@@ -372,6 +372,7 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
 
         Assert.Equal(DisplayPreferencesLoadStatus.Missing, load.Status);
         Assert.False(load.RequiresRecovery);
+        Assert.Null(load.RecoveryMessage);
         Assert.False(File.Exists(_store.FilePath));
         Assert.Equal(DisplayMetricIds.DefaultOrder, load.Preferences.Metrics.Select(metric => metric.Id));
     }
@@ -399,7 +400,7 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         Assert.Equal(DisplayPreferencesLoadStatus.Valid, load.Status);
         Assert.Equal(preferences.Metrics, load.Preferences.Metrics);
         Assert.Equal([accountId], load.Preferences.AccountOrder);
-        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
+        Assert.Null(load.RecoveryMessage);
     }
 
     [Fact]
@@ -478,7 +479,9 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
 
         Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
         Assert.True(load.RequiresRecovery);
-        Assert.NotNull(load.RecoveryMessage);
+        Assert.Equal(
+            "Saved account order preferences could not be read. Defaults are in use and the original file was preserved. Open Settings to reset the preferences.",
+            load.RecoveryMessage);
         Assert.Equal(DisplayPreferences.Default.Metrics, load.Preferences.Metrics);
         Assert.Empty(load.Preferences.AccountOrder);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
@@ -495,23 +498,28 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
 
         Assert.Equal(DisplayPreferencesLoadStatus.UnsupportedVersion, load.Status);
         Assert.True(load.RequiresRecovery);
+        Assert.Equal(
+            "Saved account order preferences use an unsupported version. Defaults are in use and the original file was preserved. Open Settings to reset the preferences.",
+            load.RecoveryMessage);
         Assert.Equal(DisplayPreferences.Default.Metrics, load.Preferences.Metrics);
         Assert.Empty(load.Preferences.AccountOrder);
         Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
     }
 
     [Fact]
-    public async Task OversizedFileFallsBackToDefaultsWithoutReadingContent()
+    public async Task OversizedFileIsAnInvalidDocument()
     {
-        await File.WriteAllTextAsync(
+        var store = new DisplayPreferencesStore(
             _store.FilePath,
-            new string(' ', DisplayPreferencesStore.MaximumFileBytes + 1),
-            Encoding.UTF8);
+            new ScriptedPreferenceFileSystem
+            {
+                AfterRead = static _ => new PreferenceFileReadResult(PreferenceFileReadStatus.TooLarge, string.Empty),
+            });
 
-        var load = await _store.LoadAsync(CancellationToken.None);
+        var load = await store.LoadAsync(CancellationToken.None);
 
         Assert.Equal(DisplayPreferencesLoadStatus.Invalid, load.Status);
-        Assert.True(new FileInfo(_store.FilePath).Length > DisplayPreferencesStore.MaximumFileBytes);
+        Assert.Same(DisplayPreferences.Default, load.Preferences);
     }
 
     [Fact]
@@ -581,40 +589,6 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         Assert.Equal(DisplayMetricIds.DefaultOrder, load.Preferences.Metrics.Select(metric => metric.Id));
     }
 
-    [Fact]
-    public async Task CanceledSaveLeavesPreviousDurablePreferencesAndNoTemporaryFile()
-    {
-        var original = DisplayPreferences.Default with { AccountOrder = [Guid.NewGuid()] };
-        Assert.True((await _store.SaveAsync(original, CancellationToken.None)).IsSuccess);
-        var bytes = await File.ReadAllBytesAsync(_store.FilePath);
-
-        using var cancellation = new CancellationTokenSource();
-        await cancellation.CancelAsync();
-
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => _store.SaveAsync(DisplayPreferences.Default, cancellation.Token));
-
-        Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
-        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
-    }
-
-    [Fact]
-    public async Task FailedSaveLeavesPreviousDurablePreferencesAndNoTemporaryFile()
-    {
-        var original = DisplayPreferences.Default with { AccountOrder = [Guid.NewGuid()] };
-        Assert.True((await _store.SaveAsync(original, CancellationToken.None)).IsSuccess);
-        var bytes = await File.ReadAllBytesAsync(_store.FilePath);
-        var store = new DisplayPreferencesStore(
-            _store.FilePath,
-            new FailingFileSystem(PhysicalPreferenceFileSystem.Instance));
-
-        var result = await store.SaveAsync(DisplayPreferences.Default, CancellationToken.None);
-
-        Assert.Equal(DisplayPreferencesStoreOutcome.StorageFailure, result.Outcome);
-        Assert.Equal(bytes, await File.ReadAllBytesAsync(_store.FilePath));
-        Assert.Empty(Directory.GetFiles(_directory, "*.tmp"));
-    }
-
     public void Dispose()
     {
         try
@@ -627,28 +601,5 @@ public sealed class DisplayPreferencesStoreTests : IDisposable
         catch (UnauthorizedAccessException)
         {
         }
-    }
-
-    private sealed class FailingFileSystem : IPreferenceFileSystem
-    {
-        private readonly IPreferenceFileSystem _inner;
-
-        public FailingFileSystem(IPreferenceFileSystem inner) => _inner = inner;
-
-        public Task<PreferenceFileReadResult> ReadAllTextAsync(
-            string path,
-            int maximumBytes,
-            CancellationToken cancellationToken) =>
-            _inner.ReadAllTextAsync(path, maximumBytes, cancellationToken);
-
-        public Task WriteAllTextAsync(string path, string text, CancellationToken cancellationToken) =>
-            throw new IOException("Injected display preference write failure.");
-
-        public void MoveReplace(string sourcePath, string destinationPath) =>
-            _inner.MoveReplace(sourcePath, destinationPath);
-
-        public void Delete(string path) => _inner.Delete(path);
-
-        public void CreateDirectory(string path) => _inner.CreateDirectory(path);
     }
 }

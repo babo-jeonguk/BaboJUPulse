@@ -178,33 +178,34 @@ public sealed class MetricSamplingTests
     [Fact]
     public async Task UnexpectedCpuFaultPublishesFailedReadingAndIsObserved()
     {
-        var ramPublished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var signals = new PublicationSignals();
         var cpuReadings = new CpuReadingCollector();
-        var ramPublishCount = 0;
+        var defect = new InvalidOperationException("Unexpected CPU collector defect.");
+        var ramPublications = 0;
 
         using var monitor = CreateMonitor(
-            UnexpectedCpuFault,
+            _ => throw defect,
             _ => Task.FromResult(SuccessfulMemoryStatus()),
-            cpuReadings.Publish,
-            _ =>
+            reading =>
             {
-                if (Interlocked.Increment(ref ramPublishCount) == 3)
+                cpuReadings.Publish(reading);
+                signals.PublishCpu(reading);
+            },
+            reading =>
+            {
+                if (++ramPublications == 3)
                 {
-                    ramPublished.TrySetResult();
+                    signals.PublishRam(reading);
                 }
-            });
+            },
+            (_, token) => ramPublications < 3
+                ? signals.Cpu.WaitAsync(token)
+                : Task.Delay(Timeout.InfiniteTimeSpan, token));
 
         monitor.Start();
-        try
-        {
-            await ramPublished.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.True(Volatile.Read(ref ramPublishCount) >= 3);
-            cpuReadings.AssertSingleFailedReading();
-        }
-        finally
-        {
-            await AssertFaulted(monitor);
-        }
+        await GpuMonitorAssertions.WaitForCpuAndRam(signals);
+        await AssertFaulted(monitor, defect);
+        cpuReadings.AssertSingleFailedReading();
     }
 
     [Fact]
@@ -315,20 +316,17 @@ public sealed class MetricSamplingTests
         await AssertTimedOut(monitor, time);
     }
 
-    private static Task<CpuTimesReadResult> UnexpectedCpuFault(CancellationToken _) =>
-        throw new InvalidOperationException("Unexpected CPU collector defect.");
-
     private static async Task AssertCompleted(SystemMetricsMonitor monitor)
     {
         var result = await monitor.StopAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(SamplingShutdownOutcome.Completed, result.Outcome);
     }
 
-    private static async Task AssertFaulted(SystemMetricsMonitor monitor)
+    private static async Task AssertFaulted(SystemMetricsMonitor monitor, Exception defect)
     {
         var result = await monitor.StopAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(SamplingShutdownOutcome.Faulted, result.Outcome);
-        Assert.IsType<InvalidOperationException>(result.Fault);
+        Assert.Same(defect, result.Fault);
     }
 
     private static async Task AssertTimedOut(SystemMetricsMonitor monitor, ManualTimeProvider time)

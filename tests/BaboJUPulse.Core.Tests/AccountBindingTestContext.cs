@@ -31,6 +31,9 @@ internal sealed class AccountBindingTestContext : IDisposable
 
     internal InMemoryAccountKeyStore Keys { get; }
 
+    internal void WriteUnreadableStore() =>
+        File.WriteAllText(Path.Combine(Directory, "accounts.json"), "{");
+
     internal void BreakStore()
     {
         var backup = Directory + ".broken";

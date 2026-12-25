@@ -1,7 +1,6 @@
 using System.Windows;
 using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
@@ -9,10 +8,8 @@ using BaboJUPulse.Core.Quotas.OpenCodeGo;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Provider-specific enrollment submission and fixed standalone Rebind/Replace-key
-/// flows. Add account passes the active validated editor snapshot once; standalone
-/// flows keep read-only prefill, fresh consent, removal-before-enrollment, and provider
-/// execution unchanged.
+/// The fixed standalone Rebind and Replace-key flows. They keep read-only prefill, fresh
+/// consent, removal-before-enrollment, and provider execution separate from Add account.
 /// </summary>
 internal sealed class ProviderEnrollmentFlow
 {
@@ -22,7 +19,6 @@ internal sealed class ProviderEnrollmentFlow
     private readonly Func<Func<Task<AccountOperationResult>>, Task> _runOperation;
     private readonly Action<string> _showMessage;
     private readonly Action<Window> _attachDialogTheme;
-    private readonly AddAccountProviderSubmission _addSubmission;
 
     internal ProviderEnrollmentFlow(
         AccountManager accountManager,
@@ -45,14 +41,7 @@ internal sealed class ProviderEnrollmentFlow
         _runOperation = runOperation;
         _showMessage = showMessage;
         _attachDialogTheme = attachDialogTheme;
-        _addSubmission = new AddAccountProviderSubmission(accountManager);
     }
-
-    internal Task<AddAccountSubmissionResult> SubmitAddAsync(
-        ProviderId providerId,
-        IEnrollmentEditor editor,
-        CancellationToken cancellationToken) =>
-        _addSubmission.SubmitAsync(providerId, editor, cancellationToken);
 
     internal async Task RebindAsync(
         QuotaAccountId accountId,

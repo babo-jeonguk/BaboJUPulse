@@ -49,6 +49,7 @@ public sealed class MetricVisualStateTests
         Assert.False(cpu.IsRetained);
         Assert.Null(cpu.ObservedAt);
         Assert.False(cpu.ShowInlineStatus);
+        Assert.All(viewModel.Metrics.VisibleMetrics, row => Assert.Equal("Starting", row.Value));
 
         viewModel.UpdateCpu(CpuUtilizationReading.WarmingUp(null));
         Assert.Contains("Warming up", cpu.Value, StringComparison.Ordinal);
@@ -75,6 +76,7 @@ public sealed class MetricVisualStateTests
         Assert.False(cpu.IsRetained);
         AssertMeter(ram, 25d);
         Assert.Equal(MetricVisualState.Current, ram.VisualState);
+        Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU n/a", viewModel.TrayText);
 
         time.Advance(TimeSpan.FromTicks(1));
         viewModel.RefreshFreshness();
@@ -86,6 +88,7 @@ public sealed class MetricVisualStateTests
         Assert.True(cpu.IsRetained);
         Assert.Equal(Start, cpu.ObservedAt);
         Assert.Equal("Stale", cpu.Value);
+        Assert.Equal("No current CPU reading.", cpu.Status);
 
         Assert.False(ram.HasMeter);
         Assert.Null(ram.MeterPercent);
@@ -94,6 +97,9 @@ public sealed class MetricVisualStateTests
         Assert.True(ram.ShowInlineStatus);
         Assert.True(ram.IsRetained);
         Assert.Equal(Start, ram.ObservedAt);
+        Assert.Equal("Stale", ram.Value);
+        Assert.Equal("No current RAM reading.", ram.Status);
+        Assert.Equal("BaboJUPulse  CPU Stale  RAM Stale  GPU n/a", viewModel.TrayText);
     }
 
     [Fact]
@@ -314,7 +320,7 @@ public sealed class MetricVisualStateTests
     }
 
     [Fact]
-    public void LegacyCpuAndRamStringsRemainUnchanged()
+    public void CpuAndRamRowsAndHeadlineKeepTheirDisplayStrings()
     {
         var time = new ManualTimeProvider(Start);
         var viewModel = CreateViewModel(time);

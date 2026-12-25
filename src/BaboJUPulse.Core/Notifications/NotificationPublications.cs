@@ -1,34 +1,35 @@
+using BaboJUPulse.Core.Metrics;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Notifications;
 
 /// <summary>
-/// Bounded latest-publication state used by the tray notification feed. It keeps one
-/// current reading per resource, one continuity marker per resource, and one reconciled
+/// Bounded latest-publication state for alert delivery. It keeps one current reading per resource, one continuity marker per resource, and one reconciled
 /// quota source per Account. A resource publication at or above the current high
 /// threshold continues the candidate streak; an unavailable, non-finite, below-threshold,
 /// or out-of-order publication marks that a hidden interruption happened before the next
 /// evaluation snapshot. The marker breaks an incomplete dwell but never rearms a fired
 /// condition by itself. The type keeps no history and starts no collector or provider
-/// request. The owning feed serializes access; this type is not independently thread-safe.
+/// request. <see cref="NotificationDelivery"/> serializes access; this type is not
+/// independently thread-safe.
 /// </summary>
-public sealed class NotificationFeed
+internal sealed class NotificationPublications
 {
     private readonly QuotaNotificationSourceSet _quotas = new();
-    private readonly ResourceFeedState _cpu = new();
-    private readonly ResourceFeedState _ram = new();
-    private readonly ResourceFeedState _gpuUtilization = new();
-    private readonly ResourceFeedState _dedicatedGpuMemory = new();
+    private readonly ResourcePublication _cpu = new();
+    private readonly ResourcePublication _ram = new();
+    private readonly ResourcePublication _gpuUtilization = new();
+    private readonly ResourcePublication _dedicatedGpuMemory = new();
     private NotificationPreferences _preferences;
     private string? _gpuAdapterLabel;
 
-    public NotificationFeed(NotificationPreferences preferences)
+    internal NotificationPublications(NotificationPreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
         _preferences = preferences;
     }
 
-    public void ApplyPreferences(NotificationPreferences preferences)
+    internal void ApplyPreferences(NotificationPreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
         _preferences = preferences;
@@ -38,26 +39,39 @@ public sealed class NotificationFeed
         _dedicatedGpuMemory.ResetContinuity();
     }
 
-    public void PublishCpu(NotificationResourceObservation? observation) =>
-        _cpu.Publish(observation, _preferences.ResourceHighPercent);
+    internal void PublishCpu(CpuUtilizationReading reading) =>
+        _cpu.Publish(
+            reading is { Availability: CpuUtilizationAvailability.Available, Current: { } sample }
+                ? new NotificationResourceObservation(sample.Percent, sample.ObservedAt)
+                : null,
+            _preferences.ResourceHighPercent);
 
-    public void PublishRam(NotificationResourceObservation? observation) =>
-        _ram.Publish(observation, _preferences.ResourceHighPercent);
+    internal void PublishRam(RamUsageReading reading) =>
+        _ram.Publish(
+            reading is { Availability: RamUsageAvailability.Available, Current: { } sample }
+                ? new NotificationResourceObservation(sample.UsedPercent, sample.ObservedAt)
+                : null,
+            _preferences.ResourceHighPercent);
 
-    public void PublishGpu(
-        NotificationResourceObservation? utilization,
-        NotificationResourceObservation? dedicatedGpuMemory,
-        string? adapterLabel)
+    internal void PublishGpu(GpuMetricsReading reading)
     {
-        _gpuAdapterLabel = string.IsNullOrWhiteSpace(adapterLabel) ? null : adapterLabel.Trim();
-        _gpuUtilization.Publish(utilization, _preferences.ResourceHighPercent);
-        _dedicatedGpuMemory.Publish(dedicatedGpuMemory, _preferences.ResourceHighPercent);
+        _gpuAdapterLabel = string.IsNullOrWhiteSpace(reading.AdapterLabel) ? null : reading.AdapterLabel.Trim();
+        _gpuUtilization.Publish(
+            reading.Utilization is { Availability: GpuMetricAvailability.Available, Current: { } utilization }
+                ? new NotificationResourceObservation(utilization.Percent, utilization.ObservedAt)
+                : null,
+            _preferences.ResourceHighPercent);
+        _dedicatedGpuMemory.Publish(
+            reading.Dedicated is { Availability: GpuMetricAvailability.Available, Current: { } dedicated }
+                ? new NotificationResourceObservation(dedicated.UsedPercent, dedicated.ObservedAt)
+                : null,
+            _preferences.ResourceHighPercent);
     }
 
-    public void PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled) =>
+    internal void PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled) =>
         _quotas.Publish(accountId, state, isEnabled);
 
-    public void Clear()
+    internal void Clear()
     {
         _quotas.Clear();
         _cpu.Clear();
@@ -71,14 +85,14 @@ public sealed class NotificationFeed
     /// Builds the snapshot for one policy evaluation and consumes any continuity
     /// interruptions observed since the previous evaluation.
     /// </summary>
-    public NotificationSnapshot CreateEvaluationSnapshot(DateTimeOffset now, long monotonicTicks) =>
+    internal NotificationSnapshot CreateEvaluationSnapshot(DateTimeOffset now, long monotonicTicks) =>
         CreateSnapshot(now, monotonicTicks, consumeContinuity: true);
 
     /// <summary>
     /// Builds a detached view of the current publications for delivery-time revalidation
     /// without consuming an interruption that the policy has not evaluated yet.
     /// </summary>
-    public NotificationSnapshot CreateCurrentSnapshot(DateTimeOffset now, long monotonicTicks) =>
+    internal NotificationSnapshot CreateCurrentSnapshot(DateTimeOffset now, long monotonicTicks) =>
         CreateSnapshot(now, monotonicTicks, consumeContinuity: false);
 
     private NotificationSnapshot CreateSnapshot(
@@ -95,7 +109,7 @@ public sealed class NotificationFeed
             _quotas.ActiveSources,
             monotonicTicks);
 
-    private sealed class ResourceFeedState
+    private sealed class ResourcePublication
     {
         private NotificationResourceObservation? _latest;
         private long _breakVersion;

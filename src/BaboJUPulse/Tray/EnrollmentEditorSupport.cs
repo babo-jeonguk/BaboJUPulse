@@ -16,8 +16,29 @@ internal sealed record ClaudeCodeEnrollmentSubmission(
     string Alias,
     string ConfigDirectory) : EnrollmentEditorSubmission(new ProviderId("claude-code"), Alias);
 
-internal sealed record OpenCodeGoEnrollmentSubmission(
-    string Alias) : EnrollmentEditorSubmission(new ProviderId("opencode-go"), Alias);
+/// <summary>
+/// Moves the entered key out of its control into a new buffer. The caller owns the buffer
+/// and must zero it.
+/// </summary>
+internal delegate bool TryCopyEnrollmentKey(out byte[] key);
+
+/// <summary>
+/// The key is not part of the captured input. It stays in the mounted control until
+/// <see cref="TryCopyKey"/> runs for the admitted submission.
+/// </summary>
+internal sealed record OpenCodeGoEnrollmentSubmission : EnrollmentEditorSubmission
+{
+    private readonly TryCopyEnrollmentKey _copyKey;
+
+    internal OpenCodeGoEnrollmentSubmission(string alias, TryCopyEnrollmentKey copyKey)
+        : base(new ProviderId("opencode-go"), alias)
+    {
+        ArgumentNullException.ThrowIfNull(copyKey);
+        _copyKey = copyKey;
+    }
+
+    internal bool TryCopyKey(out byte[] key) => _copyKey(out key);
+}
 
 internal sealed record AntigravityEnrollmentSubmission(
     string Alias,

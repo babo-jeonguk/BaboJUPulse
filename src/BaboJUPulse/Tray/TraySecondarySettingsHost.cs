@@ -15,7 +15,7 @@ internal sealed class TraySecondarySettingsHost : IDisposable
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
 
     private readonly TrayPopup _popup;
-    private readonly SettingsSessionOwnership _sessions;
+    private readonly SettingsSessionOwnership _sessionOwner;
     private readonly SettingsCoordinator _coordinator;
     private readonly PulsePromptHost _promptHost;
     private readonly object _stopGate = new();
@@ -39,16 +39,14 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _popup = popup;
-        _sessions = new SettingsSessionOwnership();
+        _sessionOwner = new SettingsSessionOwnership();
         _promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);
         var context = new SettingsCoordinatorContext(
             popup,
             viewModel,
-            _sessions.DisplaySession,
-            _sessions.NotificationSession,
-            _sessions.StartupSession,
+            _sessionOwner.Sessions,
             accountManager.LoadAccountOrderSnapshotAsync,
-            _sessions.CurrentExecutableFailureMessage,
+            _sessionOwner.CurrentExecutableFailureMessage,
             notificationPreferencesApplied,
             showMessage,
             attachDialogTheme,
@@ -59,7 +57,7 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         }
         catch
         {
-            _sessions.Dispose();
+            _sessionOwner.Dispose();
             throw;
         }
 
@@ -94,7 +92,7 @@ internal sealed class TraySecondarySettingsHost : IDisposable
     internal PulsePromptHost PromptHost => _promptHost;
 
     internal Task Completion => Task.WhenAll(
-        _sessions.Completion,
+        _sessionOwner.Completion,
         _coordinator.Completion);
 
     public void Dispose()
@@ -108,15 +106,15 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         _stopping = true;
         _promptHost.Stop();
         Unsubscribe();
-        _sessions.StopAdmission();
+        _sessionOwner.Sessions.StopAdmission();
         _coordinator.Dispose();
-        _sessions.Dispose();
+        _sessionOwner.Dispose();
     }
 
     private async Task<bool> StopCoreAsync()
     {
         Unsubscribe();
-        var sessions = _sessions.StopAsync();
+        var sessions = _sessionOwner.StopAsync();
         var coordinator = _coordinator.StopAsync(ShutdownGrace);
         var sessionsTimedOut = await sessions.ConfigureAwait(false);
         var coordinatorTimedOut = await coordinator.ConfigureAwait(false);

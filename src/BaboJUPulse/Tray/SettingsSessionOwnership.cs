@@ -1,5 +1,6 @@
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Preferences;
+using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Startup;
 using BaboJUPulse.Infrastructure;
 
@@ -21,9 +22,7 @@ internal sealed class SettingsSessionOwnership : IDisposable
     internal SettingsSessionOwnership()
     {
         _displayOperations = new DisplayPreferencesOperationHost();
-        DisplaySession = new DisplayPreferencesSessionController(_displayOperations);
         _notificationOperations = new NotificationPreferencesOperationHost();
-        NotificationSession = new NotificationPreferencesSession(_notificationOperations);
         var currentCommand = StartupRegistrationCommand.Create(Environment.ProcessPath);
         CurrentExecutableFailureMessage = currentCommand.Command is null
             ? StartupRegistrationMessages.DescribeCommandFailure(currentCommand.Failure)
@@ -33,14 +32,13 @@ internal sealed class SettingsSessionOwnership : IDisposable
                 new WindowsStartupRegistrationRegistry(),
                 WindowsStartupRegistrationRegistry.ValueName),
             currentCommand);
-        StartupSession = new StartupRegistrationSession(_startupOperations);
+        Sessions = new SettingsWindowSessions(
+            new DisplayPreferencesSessionController(_displayOperations),
+            new NotificationPreferencesSession(_notificationOperations),
+            new StartupRegistrationSession(_startupOperations));
     }
 
-    internal DisplayPreferencesSessionController DisplaySession { get; }
-
-    internal NotificationPreferencesSession NotificationSession { get; }
-
-    internal StartupRegistrationSession StartupSession { get; }
+    internal SettingsWindowSessions Sessions { get; }
 
     internal string? CurrentExecutableFailureMessage { get; }
 
@@ -49,16 +47,9 @@ internal sealed class SettingsSessionOwnership : IDisposable
         _displayOperations.Completion,
         _notificationOperations.Completion);
 
-    internal void StopAdmission()
-    {
-        DisplaySession.Stop();
-        NotificationSession.Stop();
-        StartupSession.Stop();
-    }
-
     internal async Task<bool> StopAsync()
     {
-        StopAdmission();
+        Sessions.StopAdmission();
         var display = _displayOperations.StopAsync(ShutdownGrace);
         var notification = _notificationOperations.StopAsync(ShutdownGrace);
         var startup = _startupOperations.StopAsync(ShutdownGrace);

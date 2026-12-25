@@ -1,5 +1,4 @@
 using System.Windows;
-using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Startup;
@@ -14,9 +13,7 @@ internal sealed class SettingsDialogRunCoordinator
 {
     private readonly TrayPopup _popup;
     private readonly TrayPopupViewModel _viewModel;
-    private readonly DisplayPreferencesSessionController _displaySession;
-    private readonly NotificationPreferencesSession _notificationSession;
-    private readonly StartupRegistrationSession _startupSession;
+    private readonly SettingsWindowSessions _sessions;
     private readonly Func<CancellationToken, Task<AccountOrderSnapshot>> _loadAccountSnapshot;
     private readonly string? _currentExecutableFailureMessage;
     private readonly Action<Window> _attachDialogTheme;
@@ -41,80 +38,21 @@ internal sealed class SettingsDialogRunCoordinator
 
         _popup = context.Popup;
         _viewModel = context.ViewModel;
-        _displaySession = context.DisplaySession;
-        _notificationSession = context.NotificationSession;
-        _startupSession = context.StartupSession;
+        _sessions = context.Sessions;
         _loadAccountSnapshot = context.LoadAccountSnapshot;
         _currentExecutableFailureMessage = context.CurrentExecutableFailureMessage;
         _attachDialogTheme = context.AttachDialogTheme;
         _context = context;
         _initialLoad = initialLoad;
         _workGate = workGate;
-        _applyCoordinator = new SettingsApplyCoordinator(
-            _displaySession,
-            _notificationSession,
-            _startupSession,
-            _loadAccountSnapshot,
-            _initialLoad.PublishAccountOrder,
-            _initialLoad.PublishNotificationPreferences,
-            ConfirmStartupChange);
+        _applyCoordinator = CreateApplyCoordinator();
     }
 
-    internal async Task RunAsync(CancellationToken cancellationToken)
-    {
-        if (!CanContinue(cancellationToken))
-        {
-            return;
-        }
-
-        if (!await _displaySession.TryBeginSettingsAsync(cancellationToken).ConfigureAwait(true))
-        {
-            return;
-        }
-
-        try
-        {
-            if (!CanContinue(cancellationToken))
-            {
-                return;
-            }
-
-            if (!await _notificationSession.TryBeginSettingsAsync(cancellationToken).ConfigureAwait(true))
-            {
-                return;
-            }
-
-            try
-            {
-                if (!CanContinue(cancellationToken))
-                {
-                    return;
-                }
-
-                if (!_startupSession.TryBeginSettings())
-                {
-                    return;
-                }
-
-                try
-                {
-                    await ShowDialogAsync(cancellationToken).ConfigureAwait(true);
-                }
-                finally
-                {
-                    _startupSession.EndSettings();
-                }
-            }
-            finally
-            {
-                _notificationSession.EndSettings();
-            }
-        }
-        finally
-        {
-            _displaySession.EndSettings();
-        }
-    }
+    internal Task RunAsync(CancellationToken cancellationToken) =>
+        _sessions.RunIfAdmittedAsync(
+            () => _workGate.IsStopping,
+            ShowDialogAsync,
+            cancellationToken);
 
     internal void FocusActiveDialog()
     {
@@ -143,6 +81,16 @@ internal sealed class SettingsDialogRunCoordinator
             CloseDialogForShutdown);
     }
 
+    private SettingsApplyCoordinator CreateApplyCoordinator() =>
+        new(
+            _sessions.Display,
+            _sessions.Notifications,
+            _sessions.Startup,
+            _loadAccountSnapshot,
+            _initialLoad.PublishAccountOrder,
+            _initialLoad.PublishNotificationPreferences,
+            ConfirmStartupChange);
+
     private async Task<SettingsDraft?> BuildDraftAsync(CancellationToken cancellationToken)
     {
         var (accountSnapshot, accountContinue) =
@@ -161,9 +109,9 @@ internal sealed class SettingsDialogRunCoordinator
 
         var recovery = _initialLoad.CaptureRecoveryState();
         return new SettingsDraft(
-            _displaySession.Applied,
+            _sessions.Display.Applied,
             accountSnapshot,
-            _notificationSession.Applied,
+            _sessions.Notifications.Applied,
             startupState,
             _currentExecutableFailureMessage is null,
             _currentExecutableFailureMessage,
@@ -265,7 +213,7 @@ internal sealed class SettingsDialogRunCoordinator
     {
         try
         {
-            var state = await _startupSession.ReadAsync(cancellationToken).ConfigureAwait(true);
+            var state = await _sessions.Startup.ReadAsync(cancellationToken).ConfigureAwait(true);
             return (state, CanContinue(cancellationToken));
         }
         catch (OperationCanceledException)
@@ -402,9 +350,5 @@ internal sealed class SettingsDialogRunCoordinator
     }
 
     private bool CanContinue(CancellationToken cancellationToken) =>
-        !_workGate.IsStopping &&
-        !cancellationToken.IsCancellationRequested &&
-        _displaySession.IsAccepting &&
-        _notificationSession.IsAccepting &&
-        _startupSession.IsAccepting;
+        _sessions.CanContinue(_workGate.IsStopping, cancellationToken);
 }

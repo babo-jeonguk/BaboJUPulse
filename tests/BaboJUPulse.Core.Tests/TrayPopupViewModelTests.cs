@@ -1,4 +1,5 @@
 using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation;
 
 namespace BaboJUPulse.Core.Tests;
@@ -7,45 +8,6 @@ public sealed class TrayPopupViewModelTests
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
     private static readonly TimeSpan Expiry = TimeSpan.FromSeconds(3);
-
-    [Fact]
-    public void FreshAvailableCpuAndRamAreShownAsCurrent()
-    {
-        var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
-
-        viewModel.UpdateCpu(Cpu(7.5));
-        viewModel.UpdateRam(Ram(4, 16));
-
-        Assert.Equal("7.5%", viewModel.CpuValue);
-        Assert.Equal("25.0%", viewModel.RamValue);
-        Assert.Contains("CPU 7.5%", viewModel.TrayText, StringComparison.Ordinal);
-        Assert.Contains("RAM 25.0%", viewModel.TrayText, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ReadingAtExpiryBecomesStaleWithoutNewAcquisition()
-    {
-        var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
-        viewModel.UpdateCpu(Cpu(7.5));
-        viewModel.UpdateRam(Ram(4, 16));
-
-        time.Advance(Expiry - TimeSpan.FromTicks(1));
-        viewModel.RefreshFreshness();
-        Assert.Equal("7.5%", viewModel.CpuValue);
-        Assert.Equal("25.0%", viewModel.RamValue);
-
-        time.Advance(TimeSpan.FromTicks(1));
-        viewModel.RefreshFreshness();
-
-        Assert.Equal("Stale", viewModel.CpuValue);
-        Assert.Equal("Stale", viewModel.RamValue);
-        Assert.Equal("No current CPU reading.", viewModel.CpuStatus);
-        Assert.Equal("No current RAM reading.", viewModel.RamStatus);
-        Assert.Contains("CPU Stale", viewModel.TrayText, StringComparison.Ordinal);
-        Assert.Contains("RAM Stale", viewModel.TrayText, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void StaleReadingKeepsOriginalObservationTimestamp()
@@ -59,10 +21,10 @@ public sealed class TrayPopupViewModelTests
         viewModel.RefreshFreshness();
 
         var localTime = Start.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture);
-        Assert.Contains("Last sample 7.5%", viewModel.CpuRetained, StringComparison.Ordinal);
-        Assert.Contains(localTime, viewModel.CpuRetained, StringComparison.Ordinal);
-        Assert.Contains("Last sample 4.0 / 16.0 GiB", viewModel.RamRetained, StringComparison.Ordinal);
-        Assert.Contains(localTime, viewModel.RamRetained, StringComparison.Ordinal);
+        Assert.Contains("Last sample 7.5%", Row(viewModel, DisplayMetricId.CpuUtilization).Retained, StringComparison.Ordinal);
+        Assert.Contains(localTime, Row(viewModel, DisplayMetricId.CpuUtilization).Retained, StringComparison.Ordinal);
+        Assert.Contains("Last sample 4.0 / 16.0 GiB", Row(viewModel, DisplayMetricId.RamUsage).Retained, StringComparison.Ordinal);
+        Assert.Contains(localTime, Row(viewModel, DisplayMetricId.RamUsage).Retained, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -75,15 +37,15 @@ public sealed class TrayPopupViewModelTests
 
         time.Advance(TimeSpan.FromSeconds(10));
         viewModel.RefreshFreshness();
-        Assert.Equal("Stale", viewModel.CpuValue);
+        Assert.Equal("Stale", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
 
         viewModel.UpdateCpu(CpuAt(12.5, time.GetUtcNow()));
         viewModel.UpdateRam(Ram(5, 16, time.GetUtcNow()));
 
-        Assert.Equal("12.5%", viewModel.CpuValue);
-        Assert.Equal("31.3%", viewModel.RamValue);
-        Assert.Empty(viewModel.CpuRetained);
-        Assert.Empty(viewModel.RamRetained);
+        Assert.Equal("12.5%", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Equal("31.3%", Row(viewModel, DisplayMetricId.RamUsage).Value);
+        Assert.Empty(Row(viewModel, DisplayMetricId.CpuUtilization).Retained);
+        Assert.Empty(Row(viewModel, DisplayMetricId.RamUsage).Retained);
         Assert.Contains("CPU 12.5%", viewModel.TrayText, StringComparison.Ordinal);
     }
 
@@ -96,11 +58,9 @@ public sealed class TrayPopupViewModelTests
         viewModel.UpdateCpu(Cpu(0));
         viewModel.UpdateRam(Ram(0, 16));
 
-        Assert.Equal("0.0%", viewModel.CpuValue);
-        Assert.Equal("0.0%", viewModel.RamValue);
-        Assert.DoesNotContain("Unavailable", viewModel.CpuValue, StringComparison.Ordinal);
-        Assert.DoesNotContain("CPU n/a", viewModel.TrayText, StringComparison.Ordinal);
-        Assert.DoesNotContain("RAM n/a", viewModel.TrayText, StringComparison.Ordinal);
+        Assert.Equal("0.0%", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Equal("0.0%", Row(viewModel, DisplayMetricId.RamUsage).Value);
+        Assert.Equal("BaboJUPulse  CPU 0.0%  RAM 0.0%  GPU n/a", viewModel.TrayText);
     }
 
     [Fact]
@@ -114,12 +74,13 @@ public sealed class TrayPopupViewModelTests
         viewModel.UpdateCpu(CpuUtilizationReading.Failed(sample));
         viewModel.UpdateRam(RamUsageReading.Failed(Ram(4, 16).Current));
 
-        Assert.Equal("Unavailable", viewModel.CpuValue);
-        Assert.Equal("CPU read failed.", viewModel.CpuStatus);
-        Assert.Contains("(stale)", viewModel.CpuRetained, StringComparison.Ordinal);
-        Assert.Equal("Unavailable", viewModel.RamValue);
-        Assert.Equal("RAM read failed.", viewModel.RamStatus);
-        Assert.Contains("CPU n/a", viewModel.TrayText, StringComparison.Ordinal);
+        Assert.Equal("Unavailable", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Equal("CPU read failed.", Row(viewModel, DisplayMetricId.CpuUtilization).Status);
+        Assert.Contains("(stale)", Row(viewModel, DisplayMetricId.CpuUtilization).Retained, StringComparison.Ordinal);
+        Assert.Equal("Unavailable", Row(viewModel, DisplayMetricId.RamUsage).Value);
+        Assert.Equal("RAM read failed.", Row(viewModel, DisplayMetricId.RamUsage).Status);
+        Assert.Contains("Last sample 4.0 / 16.0 GiB", Row(viewModel, DisplayMetricId.RamUsage).Retained, StringComparison.Ordinal);
+        Assert.Equal("BaboJUPulse  CPU n/a  RAM n/a  GPU n/a", viewModel.TrayText);
     }
 
     [Fact]
@@ -129,12 +90,12 @@ public sealed class TrayPopupViewModelTests
         var viewModel = new TrayPopupViewModel(time, Expiry);
 
         viewModel.UpdateCpu(CpuUtilizationReading.WarmingUp(null));
-        Assert.Equal("Warming up", viewModel.CpuValue);
-        Assert.Equal("Waiting for the first CPU baseline.", viewModel.CpuStatus);
+        Assert.Equal("Warming up", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Equal("Waiting for the first CPU baseline.", Row(viewModel, DisplayMetricId.CpuUtilization).Status);
 
         viewModel.UpdateCpu(CpuUtilizationReading.Unsupported(null));
-        Assert.Equal("Unavailable", viewModel.CpuValue);
-        Assert.Equal("System-wide CPU coverage is unavailable.", viewModel.CpuStatus);
+        Assert.Equal("Unavailable", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Equal("System-wide CPU coverage is unavailable.", Row(viewModel, DisplayMetricId.CpuUtilization).Status);
     }
 
     [Fact]
@@ -146,7 +107,7 @@ public sealed class TrayPopupViewModelTests
 
         viewModel.UpdateCpu(Cpu(7.5));
 
-        Assert.Equal("Stale", viewModel.CpuValue);
+        Assert.Equal("Stale", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
         Assert.Contains("CPU Stale", viewModel.TrayText, StringComparison.Ordinal);
     }
 
@@ -160,6 +121,10 @@ public sealed class TrayPopupViewModelTests
         var trayText = viewModel.TrayText;
         var changes = 0;
         viewModel.PropertyChanged += (_, _) => changes++;
+        foreach (var row in viewModel.Metrics.VisibleMetrics)
+        {
+            row.PropertyChanged += (_, _) => changes++;
+        }
 
         viewModel.RefreshFreshness();
         viewModel.RefreshFreshness();
@@ -178,9 +143,48 @@ public sealed class TrayPopupViewModelTests
         time.SetUtcNow(Start - TimeSpan.FromHours(1));
         viewModel.RefreshFreshness();
 
-        Assert.Equal("7.5%", viewModel.CpuValue);
-        Assert.DoesNotContain("Stale", viewModel.CpuValue, StringComparison.Ordinal);
+        Assert.Equal("7.5%", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Contains("CPU 7.5%", viewModel.TrayText, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AnUpdateDoesNotAgeTheOtherMetricsUntilTheNextTick()
+    {
+        var time = new ManualTimeProvider(Start);
+        var viewModel = new TrayPopupViewModel(time, Expiry);
+        viewModel.UpdateCpu(Cpu(7.5));
+        time.Advance(Expiry);
+
+        viewModel.UpdateRam(Ram(4, 16, time.GetUtcNow()));
+
+        Assert.Equal("7.5%", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU n/a", viewModel.TrayText);
+
+        viewModel.RefreshFreshness();
+
+        Assert.Equal("Stale", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
+        Assert.Equal("BaboJUPulse  CPU Stale  RAM 25.0%  GPU n/a", viewModel.TrayText);
+    }
+
+    [Fact]
+    public void TheTooltipChangesOnceAfterTheRows()
+    {
+        var viewModel = new TrayPopupViewModel(new ManualTimeProvider(Start), Expiry);
+        var cpu = Row(viewModel, DisplayMetricId.CpuUtilization);
+        var valuesAtTooltipChange = new List<string>();
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            Assert.Equal(nameof(TrayPopupViewModel.TrayText), e.PropertyName);
+            valuesAtTooltipChange.Add(cpu.Value);
+        };
+
+        viewModel.UpdateCpu(Cpu(7.5));
+
+        Assert.Equal(["7.5%"], valuesAtTooltipChange);
+    }
+
+    private static MetricRowViewModel Row(TrayPopupViewModel viewModel, DisplayMetricId id) =>
+        viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == id);
 
     private static CpuUtilizationReading Cpu(double percent) => CpuAt(percent, Start);
 

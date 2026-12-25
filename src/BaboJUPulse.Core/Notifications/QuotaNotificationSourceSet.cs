@@ -24,7 +24,7 @@ namespace BaboJUPulse.Core.Notifications;
 /// make a genuinely current passive observation eligible without turning a changed
 /// timestamp or alias into a new generation.
 /// </summary>
-public sealed class QuotaNotificationSourceSet
+internal sealed class QuotaNotificationSourceSet
 {
     private const int MaximumRetainedGenerations = ProviderEnrollmentPolicy.MaximumAccounts;
 

@@ -284,7 +284,6 @@ internal sealed class AccountActionHost
                 _accountManager,
                 _popup,
                 _showAccountCollectionNotice,
-                _enrollmentFlow,
                 _attachDialogTheme,
                 cancellationToken).ConfigureAwait(true);
         }

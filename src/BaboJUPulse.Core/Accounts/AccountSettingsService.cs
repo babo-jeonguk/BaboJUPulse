@@ -195,8 +195,27 @@ public sealed class AccountSettingsService
         return await operation(new QuotaAccountId(load.Accounts[0].AccountId)).ConfigureAwait(false);
     }
 
-    public async Task<AccountOperationResult> EnableAsync(
+    public Task<AccountOperationResult> EnableAsync(
         QuotaAccountId accountId,
+        CancellationToken cancellationToken) =>
+        ChangeConfiguredAccountAsync(
+            accountId,
+            AccountOperationResult.UnsupportedProvider(),
+            (runtime, configuration) =>
+                EnableUnderGateAsync(accountId, runtime, configuration, cancellationToken),
+            cancellationToken);
+
+    /// <summary>
+    /// The entry that Enable, Disable, and Update Account Alias share: admission, target
+    /// lookup, the account lifecycle gate, reconciliation with the stored record, and
+    /// release. <paramref name="change"/> runs at most once, under the gate, with the
+    /// configuration read after reconciliation. Remove and Rebind find their target in a
+    /// different order, so they keep their own entry.
+    /// </summary>
+    private async Task<AccountOperationResult> ChangeConfiguredAccountAsync(
+        QuotaAccountId accountId,
+        AccountOperationResult whenMissing,
+        Func<AccountRuntime, AccountConfiguration, Task<AccountOperationResult>> change,
         CancellationToken cancellationToken)
     {
         using var operation = _runtimes.TryBeginOperation();
@@ -205,10 +224,11 @@ public sealed class AccountSettingsService
             return AccountOperationResult.StorageFailure;
         }
 
-        var runtime = await FindRuntimeAsync(accountId, cancellationToken).ConfigureAwait(false);
+        var (runtime, _) = await FindOrAdoptRuntimeAsync(accountId, cancellationToken)
+            .ConfigureAwait(false);
         if (runtime is null)
         {
-            return AccountOperationResult.UnsupportedProvider();
+            return whenMissing;
         }
 
         var gate = _runtimes.GetLifecycleGate(accountId);
@@ -221,42 +241,48 @@ public sealed class AccountSettingsService
                 return failure;
             }
 
-            if (runtime.Configuration is not { } configuration)
-            {
-                return AccountOperationResult.UnsupportedProvider();
-            }
-
-            if (await ValidateContextBeforeEnableAsync(accountId, runtime, cancellationToken)
-                .ConfigureAwait(false) is { } contextFailure)
-            {
-                return contextFailure;
-            }
-
-            var key = _binding.ReadKey(configuration);
-            if (key is null || !AccountBindingService.IsValidKey(key))
-            {
-                if (key is not null)
-                {
-                    CryptographicOperations.ZeroMemory(key);
-                }
-
-                runtime.PublishBindingFailure();
-                return AccountOperationResult.LocalBindingFailure;
-            }
-
-            try
-            {
-                return await EnableAccountAsync(runtime, configuration, key, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            finally
-            {
-                CryptographicOperations.ZeroMemory(key);
-            }
+            return runtime.Configuration is { } configuration
+                ? await change(runtime, configuration).ConfigureAwait(false)
+                : whenMissing;
         }
         finally
         {
             gate.Release();
+        }
+    }
+
+    private async Task<AccountOperationResult> EnableUnderGateAsync(
+        QuotaAccountId accountId,
+        AccountRuntime runtime,
+        AccountConfiguration configuration,
+        CancellationToken cancellationToken)
+    {
+        if (await ValidateContextBeforeEnableAsync(accountId, runtime, cancellationToken)
+            .ConfigureAwait(false) is { } contextFailure)
+        {
+            return contextFailure;
+        }
+
+        var key = _binding.ReadKey(configuration);
+        if (key is null || !AccountBindingService.IsValidKey(key))
+        {
+            if (key is not null)
+            {
+                CryptographicOperations.ZeroMemory(key);
+            }
+
+            runtime.PublishBindingFailure();
+            return AccountOperationResult.LocalBindingFailure;
+        }
+
+        try
+        {
+            return await EnableAccountAsync(runtime, configuration, key, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
         }
     }
 
@@ -342,105 +368,57 @@ public sealed class AccountSettingsService
         return result;
     }
 
-    public async Task<AccountOperationResult> DisableAsync(
+    public Task<AccountOperationResult> DisableAsync(
         QuotaAccountId accountId,
+        CancellationToken cancellationToken) =>
+        ChangeConfiguredAccountAsync(
+            accountId,
+            AccountOperationResult.Success,
+            (runtime, configuration) => DisableUnderGateAsync(runtime, configuration, cancellationToken),
+            cancellationToken);
+
+    private async Task<AccountOperationResult> DisableUnderGateAsync(
+        AccountRuntime runtime,
+        AccountConfiguration configuration,
         CancellationToken cancellationToken)
     {
-        using var operation = _runtimes.TryBeginOperation();
-        if (operation is null)
+        var updated = configuration with { Enabled = false };
+        var saved = await AccountBindingService
+            .TryUpdateAsync(_store, updated, cancellationToken)
+            .ConfigureAwait(false);
+        if (!saved.IsSuccess)
         {
             return AccountOperationResult.StorageFailure;
         }
 
-        var runtime = await FindRuntimeAsync(accountId, cancellationToken).ConfigureAwait(false);
-        if (runtime is null)
-        {
-            return AccountOperationResult.Success;
-        }
-
-        var gate = _runtimes.GetLifecycleGate(accountId);
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (await ReconcileBeforeOperationAsync(accountId, runtime, cancellationToken).ConfigureAwait(false)
-                is { } failure)
-            {
-                return failure;
-            }
-
-            if (runtime.Configuration is not { } configuration)
-            {
-                return AccountOperationResult.Success;
-            }
-
-            var updated = configuration with { Enabled = false };
-            var saved = await AccountBindingService
-                .TryUpdateAsync(_store, updated, cancellationToken)
-                .ConfigureAwait(false);
-            if (!saved.IsSuccess)
-            {
-                return AccountOperationResult.StorageFailure;
-            }
-
-            _ = await runtime.StopAsync().ConfigureAwait(false);
-            runtime.UpdateConfiguration(updated);
-            runtime.PublishDisabled();
-            return AccountOperationResult.Success;
-        }
-        finally
-        {
-            gate.Release();
-        }
+        _ = await runtime.StopAsync().ConfigureAwait(false);
+        runtime.UpdateConfiguration(updated);
+        runtime.PublishDisabled();
+        return AccountOperationResult.Success;
     }
 
-    public async Task<AccountOperationResult> UpdateAliasAsync(
+    public Task<AccountOperationResult> UpdateAliasAsync(
         QuotaAccountId accountId,
+        string alias,
+        CancellationToken cancellationToken) =>
+        ChangeConfiguredAccountAsync(
+            accountId,
+            AccountOperationResult.UnsupportedProvider(),
+            (runtime, configuration) =>
+                UpdateAliasUnderGateAsync(runtime, configuration, alias, cancellationToken),
+            cancellationToken);
+
+    private async Task<AccountOperationResult> UpdateAliasUnderGateAsync(
+        AccountRuntime runtime,
+        AccountConfiguration configuration,
         string alias,
         CancellationToken cancellationToken)
     {
-        using var operation = _runtimes.TryBeginOperation();
-        if (operation is null)
-        {
-            return AccountOperationResult.StorageFailure;
-        }
-
-        var runtime = await FindRuntimeAsync(accountId, cancellationToken).ConfigureAwait(false);
-        if (runtime is null)
+        if (runtime.Account is not { } account)
         {
             return AccountOperationResult.UnsupportedProvider();
         }
 
-        var gate = _runtimes.GetLifecycleGate(accountId);
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            if (await ReconcileBeforeOperationAsync(accountId, runtime, cancellationToken).ConfigureAwait(false)
-                is { } failure)
-            {
-                return failure;
-            }
-
-            if (runtime.Configuration is not { } configuration || runtime.Account is not { } account)
-            {
-                return AccountOperationResult.UnsupportedProvider();
-            }
-
-            return await UpdateAliasCoreAsync(runtime, configuration, account, alias, cancellationToken)
-                .ConfigureAwait(false);
-        }
-        finally
-        {
-            gate.Release();
-        }
-    }
-
-    private async Task<AccountOperationResult> UpdateAliasCoreAsync(
-        AccountRuntime runtime,
-        AccountConfiguration configuration,
-        QuotaAccount account,
-        string alias,
-        CancellationToken cancellationToken)
-    {
         QuotaAccount updatedAccount;
         try
         {
@@ -475,7 +453,7 @@ public sealed class AccountSettingsService
             return AccountOperationResult.StorageFailure;
         }
 
-        var (runtime, readOnly) = await EnsureRuntimeForRemovalAsync(accountId, cancellationToken)
+        var (runtime, readOnly) = await FindOrAdoptRuntimeAsync(accountId, cancellationToken)
             .ConfigureAwait(false);
         if (readOnly)
         {
@@ -552,7 +530,7 @@ public sealed class AccountSettingsService
         return AccountOperationResult.Success;
     }
 
-    private async Task<(AccountRuntime? Runtime, bool IsReadOnly)> EnsureRuntimeForRemovalAsync(
+    private async Task<(AccountRuntime? Runtime, bool IsReadOnly)> FindOrAdoptRuntimeAsync(
         QuotaAccountId accountId,
         CancellationToken cancellationToken)
     {
@@ -578,33 +556,6 @@ public sealed class AccountSettingsService
         runtime.SetLocalAccount(configuration);
         runtime.PublishDisabled();
         return (runtime, false);
-    }
-
-    private async Task<AccountRuntime?> FindRuntimeAsync(
-        QuotaAccountId accountId,
-        CancellationToken cancellationToken)
-    {
-        if (_runtimes.TryGet(accountId, out var runtime))
-        {
-            return runtime;
-        }
-
-        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        if (load.IsReadOnly)
-        {
-            return null;
-        }
-
-        var configuration = load.Accounts.FirstOrDefault(account => account.AccountId == accountId.Value);
-        if (configuration is null)
-        {
-            return null;
-        }
-
-        runtime = _runtimes.GetOrCreate(configuration);
-        runtime.SetLocalAccount(configuration);
-        runtime.PublishDisabled();
-        return runtime;
     }
 
     private async Task<AccountOperationResult?> ReconcileBeforeOperationAsync(

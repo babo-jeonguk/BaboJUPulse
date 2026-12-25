@@ -4,7 +4,7 @@ namespace BaboJUPulse.Core.Notifications;
 /// The supported resource metrics for a local notification. GPU shared memory is excluded
 /// because it has no verified percentage denominator, and temperature remains deferred.
 /// </summary>
-public enum NotificationMetric
+internal enum NotificationMetric
 {
     CpuUtilization,
     RamUsage,
@@ -18,7 +18,7 @@ public enum NotificationSeverity
     Warning,
 }
 
-public enum NotificationCandidateKind
+internal enum NotificationCandidateKind
 {
     ResourceHigh,
     QuotaLow,
@@ -26,7 +26,7 @@ public enum NotificationCandidateKind
     QuotaRecovery,
 }
 
-public enum NotificationConditionKind
+internal enum NotificationConditionKind
 {
     Resource,
     Quota,
@@ -37,7 +37,7 @@ public enum NotificationConditionKind
 /// is keyed by local account, provider, and the provider-scoped window key. An alias,
 /// index, or formatted value is never part of the key.
 /// </summary>
-public sealed record NotificationConditionKey(
+internal sealed record NotificationConditionKey(
     NotificationConditionKind Kind,
     NotificationMetric? Metric,
     Guid? AccountId,
@@ -63,7 +63,7 @@ public sealed record NotificationConditionKey(
 /// by <see cref="NotificationMessage"/>; they never contain an account ID, alias, token,
 /// path, key, or raw provider payload.
 /// </summary>
-public sealed record NotificationCandidate(
+internal sealed record NotificationCandidate(
     NotificationConditionKey Key,
     NotificationCandidateKind Kind,
     string Title,

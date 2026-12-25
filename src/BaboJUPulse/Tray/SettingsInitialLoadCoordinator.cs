@@ -38,8 +38,8 @@ internal sealed class SettingsInitialLoadCoordinator
         ArgumentNullException.ThrowIfNull(workGate);
 
         _viewModel = context.ViewModel;
-        _displaySession = context.DisplaySession;
-        _notificationSession = context.NotificationSession;
+        _displaySession = context.Sessions.Display;
+        _notificationSession = context.Sessions.Notifications;
         _notificationPreferencesApplied = context.NotificationPreferencesApplied;
         _showMessage = context.ShowMessage;
         _workGate = workGate;

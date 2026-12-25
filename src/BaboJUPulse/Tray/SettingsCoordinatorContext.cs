@@ -9,9 +9,7 @@ namespace BaboJUPulse.Tray;
 internal sealed record SettingsCoordinatorContext(
     TrayPopup Popup,
     TrayPopupViewModel ViewModel,
-    DisplayPreferencesSessionController DisplaySession,
-    NotificationPreferencesSession NotificationSession,
-    StartupRegistrationSession StartupSession,
+    SettingsWindowSessions Sessions,
     Func<CancellationToken, Task<AccountOrderSnapshot>> LoadAccountSnapshot,
     string? CurrentExecutableFailureMessage,
     Action<NotificationPreferences> NotificationPreferencesApplied,

@@ -1,4 +1,4 @@
-using System.IO;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using BaboJUPulse.Core.Presentation;
@@ -8,26 +8,21 @@ using BaboJUPulse.Infrastructure.Discovery;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// WPF wiring for one enrollment target field. It forwards async read-only discovery
-/// through the portable <see cref="EnrollmentDiscoveryField"/>, keeps Browse and manual
-/// edits available, never overwrites late edits, and clears consent when a target change
-/// invalidates the approved path. Activation, cancellation, and detach are explicit so a
-/// retired editor cannot publish late results or clear another editor's consent.
+/// WPF adapter for one <see cref="EnrollmentDiscoveryField"/>. It forwards control input to
+/// the field and shows each change on the target box, the candidate list, and the consent
+/// box. The field decides what may still be published; the view only binds controls and
+/// releases them when the editor retires.
 /// </summary>
 internal sealed class EnrollmentDiscoveryView
 {
-    private readonly EnrollmentDiscoveryTarget _target;
     private readonly TextBox _targetTextBox;
     private readonly FrameworkElement _candidatePanel;
     private readonly ComboBox _candidateComboBox;
     private readonly CheckBox _consentCheckBox;
-    private readonly EnrollmentDiscoveryField _field = new();
-    private readonly IEnrollmentDiscoverySource? _source;
-    private TextBox? _consentFieldTextBox;
-    private EnrollmentConsentChangeTracker? _consentFieldTracker;
-    private CancellationTokenSource? _pending;
-    private Task _running = Task.CompletedTask;
-    private bool _synchronizing;
+    private readonly TextBox? _codexHomeTextBox;
+    private readonly EnrollmentDiscoveryField _field;
+    private IReadOnlyList<string> _shownChoices = Array.Empty<string>();
+    private bool _rendering;
     private bool _detached;
 
     internal static EnrollmentDiscoveryView ForCodex(
@@ -35,6 +30,7 @@ internal sealed class EnrollmentDiscoveryView
         FrameworkElement candidatePanel,
         ComboBox candidateComboBox,
         CheckBox consentCheckBox,
+        TextBox? codexHomeTextBox,
         bool enableDiscovery) =>
         new(
             EnrollmentDiscoveryTarget.CodexExecutable,
@@ -42,7 +38,8 @@ internal sealed class EnrollmentDiscoveryView
             candidatePanel,
             candidateComboBox,
             consentCheckBox,
-            enableDiscovery ? new WindowsEnrollmentDiscoverySource() : null);
+            enableDiscovery ? new WindowsEnrollmentDiscoverySource() : null,
+            codexHomeTextBox);
 
     internal static EnrollmentDiscoveryView ForClaudeCode(
         TextBox targetTextBox,
@@ -72,138 +69,57 @@ internal sealed class EnrollmentDiscoveryView
             consentCheckBox,
             enableDiscovery ? new WindowsEnrollmentDiscoverySource() : null);
 
-    internal EnrollmentDiscoveryView(
+    private EnrollmentDiscoveryView(
         EnrollmentDiscoveryTarget target,
         TextBox targetTextBox,
         FrameworkElement candidatePanel,
         ComboBox candidateComboBox,
         CheckBox consentCheckBox,
-        IEnrollmentDiscoverySource? source)
+        IEnrollmentDiscoverySource? source,
+        TextBox? codexHomeTextBox = null)
     {
         ArgumentNullException.ThrowIfNull(targetTextBox);
         ArgumentNullException.ThrowIfNull(candidatePanel);
         ArgumentNullException.ThrowIfNull(candidateComboBox);
         ArgumentNullException.ThrowIfNull(consentCheckBox);
 
-        _target = target;
-        _source = source;
         _targetTextBox = targetTextBox;
         _candidatePanel = candidatePanel;
         _candidateComboBox = candidateComboBox;
         _consentCheckBox = consentCheckBox;
+        _codexHomeTextBox = codexHomeTextBox;
+        _field = new EnrollmentDiscoveryField(
+            target,
+            source,
+            Render,
+            targetTextBox.Text,
+            codexHomeTextBox?.Text);
+        ShowChoices(_shownChoices);
         _targetTextBox.TextChanged += OnTargetTextChanged;
         _candidateComboBox.SelectionChanged += OnCandidateSelectionChanged;
-        UpdateCandidateChoices();
-    }
-
-    internal Task Running => _running;
-
-    internal void Activate()
-    {
-        if (_detached)
+        if (_codexHomeTextBox is not null)
         {
-            return;
-        }
-
-        UpdateCandidateChoices();
-        if (_source is not { } source)
-        {
-            return;
-        }
-
-        if (_pending is not null)
-        {
-            CancelDiscovery();
-        }
-
-        if (!_field.CanStartDiscovery)
-        {
-            return;
-        }
-
-        var generation = _field.BeginDiscovery();
-        if (generation == 0)
-        {
-            return;
-        }
-
-        var cancellation = new CancellationTokenSource();
-        _pending = cancellation;
-        _running = RunDiscoveryAsync(generation, source, cancellation);
-    }
-
-    internal void CancelDiscovery()
-    {
-        _field.CancelDiscovery();
-        var pending = _pending;
-        if (pending is null)
-        {
-            return;
-        }
-
-        try
-        {
-            pending.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
+            _codexHomeTextBox.TextChanged += OnCodexHomeTextChanged;
         }
     }
 
-    internal void TrackOptionalConsentField(TextBox textBox)
-    {
-        ArgumentNullException.ThrowIfNull(textBox);
-        if (_detached)
-        {
-            return;
-        }
+    /// <summary>
+    /// Starts the lookup without waiting. Expected failures leave manual entry available; an
+    /// unexpected one is recorded without its message, which could contain a local path.
+    /// </summary>
+    internal void Activate() =>
+        _ = _field.ActivateAsync().ContinueWith(
+            static completed => Trace.TraceWarning(
+                "BaboJUPulse could not finish an enrollment path lookup (" +
+                completed.Exception?.InnerException?.GetType().Name +
+                ")."),
+            CancellationToken.None,
+            TaskContinuationOptions.OnlyOnFaulted,
+            TaskScheduler.Default);
 
-        if (_consentFieldTextBox is { } previous)
-        {
-            previous.TextChanged -= OnConsentFieldTextChanged;
-        }
+    internal void CancelDiscovery() => _field.Cancel();
 
-        _consentFieldTextBox = textBox;
-        _consentFieldTracker = new EnrollmentConsentChangeTracker(textBox.Text);
-        textBox.TextChanged += OnConsentFieldTextChanged;
-    }
-
-    internal void SetTargetFromBrowse(string? path)
-    {
-        if (_detached)
-        {
-            return;
-        }
-
-        var changed = _field.SetTargetFromBrowse(path);
-        SetTargetText(_field.Text);
-        UpdateCandidateChoices();
-        if (changed)
-        {
-            InvalidateConsent();
-        }
-    }
-
-    internal void OnCandidateSelected()
-    {
-        if (_detached || _synchronizing || _candidateComboBox.SelectedItem is not string candidate)
-        {
-            return;
-        }
-
-        var update = _field.ChooseCandidate(candidate);
-        if (update.Kind != EnrollmentDiscoveryUpdateKind.ChoiceApplied)
-        {
-            return;
-        }
-
-        SetTargetText(_field.Text);
-        UpdateCandidateChoices();
-        if (update.TargetChanged)
-        {
-            InvalidateConsent();
-        }
-    }
+    internal void SetTargetFromBrowse(string? path) => _field.Browse(path);
 
     internal void Detach()
     {
@@ -213,166 +129,72 @@ internal sealed class EnrollmentDiscoveryView
         }
 
         _detached = true;
-        CancelDiscovery();
+        _field.Detach();
         _targetTextBox.TextChanged -= OnTargetTextChanged;
         _candidateComboBox.SelectionChanged -= OnCandidateSelectionChanged;
-        if (_consentFieldTextBox is { } consentField)
+        if (_codexHomeTextBox is not null)
         {
-            consentField.TextChanged -= OnConsentFieldTextChanged;
-            _consentFieldTextBox = null;
+            _codexHomeTextBox.TextChanged -= OnCodexHomeTextChanged;
         }
 
-        _consentFieldTracker = null;
-        _candidateComboBox.Items.Clear();
-        _candidateComboBox.SelectedIndex = -1;
-        _candidatePanel.Visibility = Visibility.Collapsed;
-    }
-
-    private async Task RunDiscoveryAsync(
-        int generation,
-        IEnrollmentDiscoverySource source,
-        CancellationTokenSource cancellation)
-    {
-        try
-        {
-            var result = await EnrollmentPathDiscovery.DiscoverAsync(
-                _target,
-                source,
-                cancellation.Token).ConfigureAwait(true);
-            if (cancellation.IsCancellationRequested || _detached)
-            {
-                return;
-            }
-
-            ApplyResult(generation, result);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception exception) when (
-            exception is IOException or UnauthorizedAccessException or
-                InvalidOperationException or ArgumentException or NotSupportedException)
-        {
-            if (!_detached && !cancellation.IsCancellationRequested)
-            {
-                ApplyResult(
-                    generation,
-                    EnrollmentDiscoveryResult.Incomplete(Array.Empty<string>()));
-            }
-        }
-        finally
-        {
-            if (ReferenceEquals(_pending, cancellation))
-            {
-                _pending = null;
-            }
-
-            cancellation.Dispose();
-        }
-    }
-
-    private void ApplyResult(int generation, EnrollmentDiscoveryResult result)
-    {
-        if (_detached)
-        {
-            return;
-        }
-
-        var update = _field.ApplyDiscovery(generation, result);
-        if (update.Kind == EnrollmentDiscoveryUpdateKind.Prefilled)
-        {
-            SetTargetText(_field.Text);
-            if (update.TargetChanged)
-            {
-                InvalidateConsent();
-            }
-        }
-
-        UpdateCandidateChoices();
+        ShowChoices(Array.Empty<string>());
     }
 
     private void OnTargetTextChanged(object sender, TextChangedEventArgs e)
     {
-        if (_detached || _synchronizing)
+        if (!_rendering)
         {
-            return;
-        }
-
-        var changed = _field.NoteUserEdit(_targetTextBox.Text);
-        if (_field.HasChoices || _candidatePanel.Visibility == Visibility.Visible)
-        {
-            UpdateCandidateChoices();
-        }
-
-        if (changed)
-        {
-            InvalidateConsent();
+            _field.Edit(_targetTextBox.Text);
         }
     }
 
-    private void OnCandidateSelectionChanged(object sender, SelectionChangedEventArgs e) =>
-        OnCandidateSelected();
-
-    private void OnConsentFieldTextChanged(object sender, TextChangedEventArgs e)
+    private void OnCandidateSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_detached ||
-            _consentFieldTextBox is not { } textBox ||
-            _consentFieldTracker is not { } tracker)
+        if (!_rendering)
         {
-            return;
-        }
-
-        if (tracker.Observe(textBox.Text))
-        {
-            InvalidateConsent();
+            _field.Choose(_candidateComboBox.SelectedItem as string);
         }
     }
 
-    private void UpdateCandidateChoices()
+    private void OnCodexHomeTextChanged(object sender, TextChangedEventArgs e) =>
+        _field.EditCodexHome(_codexHomeTextBox?.Text);
+
+    private void Render(EnrollmentDiscoveryChange change)
     {
-        _synchronizing = true;
+        _rendering = true;
         try
         {
-            _candidateComboBox.Items.Clear();
-            _candidateComboBox.SelectedIndex = -1;
-            if (_field.HasChoices)
+            if (!string.Equals(_targetTextBox.Text, change.Text, StringComparison.Ordinal))
             {
-                foreach (var choice in _field.Choices)
-                {
-                    _ = _candidateComboBox.Items.Add(choice);
-                }
-
-                _candidatePanel.Visibility = Visibility.Visible;
+                _targetTextBox.Text = change.Text;
             }
-            else
+
+            if (!_detached && !ReferenceEquals(_shownChoices, change.Choices))
             {
-                _candidatePanel.Visibility = Visibility.Collapsed;
+                ShowChoices(change.Choices);
             }
         }
         finally
         {
-            _synchronizing = false;
+            _rendering = false;
         }
-    }
 
-    private void SetTargetText(string text)
-    {
-        _synchronizing = true;
-        try
-        {
-            _targetTextBox.Text = text;
-        }
-        finally
-        {
-            _synchronizing = false;
-        }
-    }
-
-    private void InvalidateConsent()
-    {
-        if (!_detached && _consentCheckBox.IsChecked == true)
+        if (change.InvalidateConsent && !_detached && _consentCheckBox.IsChecked == true)
         {
             _consentCheckBox.IsChecked = false;
         }
+    }
+
+    private void ShowChoices(IReadOnlyList<string> choices)
+    {
+        _shownChoices = choices;
+        _candidateComboBox.Items.Clear();
+        _candidateComboBox.SelectedIndex = -1;
+        foreach (var choice in choices)
+        {
+            _ = _candidateComboBox.Items.Add(choice);
+        }
+
+        _candidatePanel.Visibility = choices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 }

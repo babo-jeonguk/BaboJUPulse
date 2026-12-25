@@ -5,8 +5,8 @@ using BaboJUPulse.Core.Preferences;
 namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
-/// One ordered metric row in the **Tray Popup**. Visibility is presentation-only; the
-/// owner updates a hidden row exactly like a visible one so its freshness keeps ageing.
+/// One of the four fixed metric rows in the **Tray Popup**. The owner updates it when a
+/// reading arrives and again on every freshness tick.
 /// </summary>
 public sealed class MetricRowViewModel : INotifyPropertyChanged
 {

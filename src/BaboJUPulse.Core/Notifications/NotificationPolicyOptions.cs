@@ -6,7 +6,7 @@ namespace BaboJUPulse.Core.Notifications;
 /// collector cadence. The remaining values are conservative Alpha defaults, not hardware
 /// or medical safety limits.
 /// </summary>
-public sealed record NotificationPolicyOptions
+internal sealed record NotificationPolicyOptions
 {
     public static NotificationPolicyOptions Default { get; } = new();
 

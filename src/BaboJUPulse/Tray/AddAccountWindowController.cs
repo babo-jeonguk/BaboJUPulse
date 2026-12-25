@@ -13,7 +13,7 @@ internal sealed class AddAccountWindowController
 {
     private readonly AddAccountWindow _window;
     private readonly AccountAddFlowHost _host;
-    private readonly ProviderEnrollmentFlow _enrollmentFlow;
+    private readonly AddAccountProviderSubmission _submission;
     private readonly CancellationToken _lifetimeToken;
     private readonly AddAccountFlowCoordinator _coordinator;
     private readonly AddAccountWindowView _view;
@@ -26,21 +26,21 @@ internal sealed class AddAccountWindowController
     internal AddAccountWindowController(
         AddAccountWindow window,
         AccountAddFlowHost host,
-        ProviderEnrollmentFlow enrollmentFlow,
+        AddAccountProviderSubmission submission,
         CancellationToken lifetimeToken)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(host);
-        ArgumentNullException.ThrowIfNull(enrollmentFlow);
+        ArgumentNullException.ThrowIfNull(submission);
         _window = window;
         _host = host;
-        _enrollmentFlow = enrollmentFlow;
+        _submission = submission;
         _lifetimeToken = lifetimeToken;
         _coordinator = new AddAccountFlowCoordinator(host);
         _view = new AddAccountWindowView(window, _coordinator);
         _view.ConfirmRequested += OnConfirmRequested;
         _view.CancelOrCloseRequested += OnCancelOrCloseRequested;
-        _host.AttachWindow(window);
+        _host.AttachController(this);
         _view.RenderState(_coordinator.State);
         _window.Loaded += OnLoaded;
         _window.Closing += OnClosing;
@@ -83,9 +83,7 @@ internal sealed class AddAccountWindowController
                 "Consent is required before adding the account.");
         }
 
-        return await _enrollmentFlow
-            .SubmitAddAsync(confirmation.ProviderId, editor, cancellationToken)
-            .ConfigureAwait(true);
+        return await _submission.SubmitAsync(editor, cancellationToken).ConfigureAwait(true);
     }
 
     internal void Dispose()
@@ -103,7 +101,7 @@ internal sealed class AddAccountWindowController
         _view.ConfirmRequested -= OnConfirmRequested;
         _view.CancelOrCloseRequested -= OnCancelOrCloseRequested;
         _view.Detach();
-        _host.DetachWindow(_window);
+        _host.DetachController(this);
     }
 
     private async void OnLoaded(object sender, RoutedEventArgs e)

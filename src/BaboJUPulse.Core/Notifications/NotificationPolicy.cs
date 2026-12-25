@@ -25,9 +25,9 @@ namespace BaboJUPulse.Core.Notifications;
 /// rearm loudly, or imply a reset.
 ///
 /// This type coordinates the two condition policies. Delivery rate limiting and candidate
-/// selection belong to <see cref="NotificationOrchestrator"/>.
+/// selection belong to <see cref="NotificationDelivery"/>.
 /// </summary>
-public sealed class NotificationPolicy
+internal sealed class NotificationPolicy
 {
     private static readonly TimeSpan MaximumClockJump = TimeSpan.FromMinutes(1);
 
@@ -46,8 +46,6 @@ public sealed class NotificationPolicy
         _resources = new ResourceNotificationPolicy(preferences, effectiveOptions);
         _quotas = new QuotaNotificationPolicy(preferences, effectiveOptions);
     }
-
-    public NotificationPreferences Preferences => _preferences;
 
     public int ConditionCount => _resources.ConditionCount + _quotas.ConditionCount;
 
@@ -118,7 +116,7 @@ public sealed class NotificationPolicy
     }
 
     /// <summary>
-    /// Revalidates a candidate against the state that produced it. The orchestrator calls
+    /// Revalidates a candidate against the state that produced it. Delivery calls
     /// this immediately before submission so a candidate is not delivered after its
     /// condition changed or was already accepted.
     /// </summary>

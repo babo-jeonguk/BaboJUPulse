@@ -1,4 +1,5 @@
 using System.Windows;
+using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Infrastructure;
 using BaboJUPulse.Tray;
@@ -21,7 +22,7 @@ public partial class App : System.Windows.Application, IDisposable
     private TrayPopupViewModel? _viewModel;
     private TrayIconHost? _trayIcon;
     private TrayUiUpdater? _uiUpdater;
-    private TrayNotificationFeed? _notificationFeed;
+    private NotificationDelivery? _notifications;
     private SystemMetricsHost? _metricsHost;
     private readonly ApplicationThemeRuntime _themeRuntime = new();
     private AccountUiController? _accountUiController;
@@ -62,8 +63,8 @@ public partial class App : System.Windows.Application, IDisposable
             DisposeTheme();
             _uiUpdater?.Stop();
             _uiUpdater = null;
-            _notificationFeed?.Dispose();
-            _notificationFeed = null;
+            _notifications?.Stop();
+            _notifications = null;
             _ = BeginShutdownAsync();
             _metricsHost?.Dispose();
             _accountUiController?.Dispose();
@@ -86,7 +87,7 @@ public partial class App : System.Windows.Application, IDisposable
         _accountUiController = AccountUiControllerFactory.TryCreate(
             _timeProvider,
             (accountId, state, isEnabled) => _uiUpdater?.PublishQuota(accountId, state, isEnabled),
-            preferences => _notificationFeed?.ApplyPreferences(preferences),
+            preferences => _notifications?.ApplyPreferences(preferences),
             _themeRuntime.AttachDialog,
             popup,
             viewModel,
@@ -127,14 +128,14 @@ public partial class App : System.Windows.Application, IDisposable
         }
 
         _trayIcon = new TrayIconHost(OpenPopup, ExitApplication, NotifySystemThemeChanged);
-        _notificationFeed = TrayNotificationFeed.Create(_trayIcon, _timeProvider);
+        _notifications = _trayIcon.CreateNotificationDelivery(_timeProvider);
         _uiUpdater = new TrayUiUpdater(
             _viewModel,
             _trayIcon,
             Dispatcher,
             FreshnessTickInterval,
             _accountUiController?.QuotaDisplay,
-            _notificationFeed);
+            _notifications);
         if (_accountUiController is null)
         {
             _viewModel.ShowQuotaUnavailable(

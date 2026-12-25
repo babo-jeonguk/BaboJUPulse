@@ -1,209 +1,250 @@
+using System.IO;
 using BaboJUPulse.Core.Quotas.Discovery;
 
 namespace BaboJUPulse.Core.Presentation;
 
-public enum EnrollmentDiscoveryUpdateKind
-{
-    Ignored,
-    NoCandidate,
-    Prefilled,
-    ChoicesAvailable,
-    ChoiceApplied,
-}
-
 /// <summary>
-/// One target-field transition caused by an explicit edit, a Browse selection, or an
-/// asynchronous discovery result. TargetChanged tells the view to invalidate any consent
-/// that was granted for the previous target.
+/// What the Add editor shows for its target now, as one immediate notification.
+/// <see cref="InvalidateConsent"/> tells the view to clear a consent that was granted for
+/// the previous context. It never grants consent and must not be replayed later.
 /// </summary>
-public sealed record EnrollmentDiscoveryUpdate(
-    EnrollmentDiscoveryUpdateKind Kind,
-    string? Path,
-    bool TargetChanged)
-{
-    public static EnrollmentDiscoveryUpdate Ignored { get; } =
-        new(EnrollmentDiscoveryUpdateKind.Ignored, null, TargetChanged: false);
-}
+/// <param name="Choices">Empty, or two or more candidates that need an explicit choice.</param>
+public sealed record EnrollmentDiscoveryChange(
+    string Text,
+    IReadOnlyList<string> Choices,
+    bool InvalidateConsent);
 
 /// <summary>
-/// Portable state for one Add enrollment target field. A unique candidate prefills only
-/// an untouched field; a late result never overwrites a manual edit or a canceled run.
-/// Multiple candidates become an explicit choice instead of an automatic selection, and
-/// every real target change reports that consent for the previous target is invalid.
+/// Owns the discovery lifetime of one mounted Add editor: when a read-only lookup may
+/// start, which run may still publish, and which changes invalidate consent. A unique
+/// candidate prefills only an untouched target, several candidates wait for an explicit
+/// choice, and an explicit edit, Browse, or choice ends discovery for this editor.
+///
+/// The owner calls every member on one serialized context, and the render callback runs
+/// there synchronously. A change is reported only when something changed.
 /// </summary>
 public sealed class EnrollmentDiscoveryField
 {
+    private static readonly IReadOnlyList<string> NoChoices = Array.Empty<string>();
+
+    private readonly EnrollmentDiscoveryTarget _target;
+    private readonly IEnrollmentDiscoverySource? _source;
+    private Action<EnrollmentDiscoveryChange>? _render;
+    private CancellationTokenSource? _run;
+    private DiscoveryPhase _phase;
     private string _text;
-    private IReadOnlyList<string> _choices = Array.Empty<string>();
-    private bool _touched;
-    private bool _completed;
-    private bool _inFlight;
-    private int _generation;
+    private string? _codexHome;
+    private IReadOnlyList<string> _choices = NoChoices;
 
-    public EnrollmentDiscoveryField(string? initialText = null)
+    /// <param name="source">Null disables the lookup; edits still invalidate consent.</param>
+    /// <param name="initialCodexHome">
+    /// The current Add Codex home, or null when the editor has none. It changes the approved
+    /// context but is never discovered.
+    /// </param>
+    public EnrollmentDiscoveryField(
+        EnrollmentDiscoveryTarget target,
+        IEnrollmentDiscoverySource? source,
+        Action<EnrollmentDiscoveryChange> render,
+        string? initialText = null,
+        string? initialCodexHome = null)
     {
+        ArgumentNullException.ThrowIfNull(render);
+        if (initialCodexHome is not null && target != EnrollmentDiscoveryTarget.CodexExecutable)
+        {
+            throw new ArgumentException("Only a Codex target has a Codex home.", nameof(initialCodexHome));
+        }
+
+        _target = target;
+        _source = source;
+        _render = render;
         _text = initialText ?? string.Empty;
-        _touched = !string.IsNullOrEmpty(_text);
+        _codexHome = initialCodexHome;
+        _phase = _text.Length == 0 ? DiscoveryPhase.Open : DiscoveryPhase.Settled;
     }
 
-    public string Text => _text;
-
-    public IReadOnlyList<string> Choices => _choices;
-
-    public bool HasChoices => _choices.Count > 1;
-
-    public bool IsTouched => _touched;
-
-    public bool CanStartDiscovery =>
-        !_touched &&
-        !_completed &&
-        !_inFlight &&
-        string.IsNullOrWhiteSpace(_text);
-
-    public int BeginDiscovery()
+    private enum DiscoveryPhase
     {
-        if (!CanStartDiscovery)
-        {
-            return 0;
-        }
+        /// <summary>Untouched; the next activation may look for candidates.</summary>
+        Open,
 
-        _inFlight = true;
-        _generation++;
-        return _generation;
+        /// <summary>A run may still publish its result.</summary>
+        Searching,
+
+        /// <summary>A complete result or an explicit target ended discovery.</summary>
+        Settled,
+
+        /// <summary>The editor is gone and nothing may be published.</summary>
+        Retired,
     }
 
-    public void CancelDiscovery()
+    /// <summary>
+    /// Starts a lookup when the target is still open, replacing one that is outstanding. The
+    /// task covers that run through its cleanup, even when a later run replaces it.
+    /// </summary>
+    public Task ActivateAsync()
     {
-        _inFlight = false;
-        _generation++;
+        if (_source is not { } source)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_run is not null)
+        {
+            Cancel();
+        }
+
+        if (_phase != DiscoveryPhase.Open || _run is not null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var run = new CancellationTokenSource();
+        _run = run;
+        _phase = DiscoveryPhase.Searching;
+        return RunAsync(source, run);
     }
 
-    public EnrollmentDiscoveryUpdate ApplyDiscovery(
-        int generation,
-        EnrollmentDiscoveryResult result)
+    /// <summary>
+    /// Stops the outstanding run and keeps the target, choices, and consent. An untouched
+    /// target can be activated again.
+    /// </summary>
+    public void Cancel()
     {
-        ArgumentNullException.ThrowIfNull(result);
-        if (generation == 0 || generation != _generation || !_inFlight)
+        if (_phase == DiscoveryPhase.Searching)
         {
-            return EnrollmentDiscoveryUpdate.Ignored;
+            _phase = DiscoveryPhase.Open;
         }
 
-        _inFlight = false;
-        _completed = result.IsComplete;
-        if (_touched)
+        // The run disposes its own source after it unwinds, so it is only signaled here.
+        var run = _run;
+        _run = null;
+        run?.Cancel();
+    }
+
+    public void Edit(string? text)
+    {
+        var next = text ?? string.Empty;
+        if (!string.Equals(_text, next, StringComparison.Ordinal))
         {
-            return EnrollmentDiscoveryUpdate.Ignored;
+            SetTarget(next);
+        }
+    }
+
+    /// <summary>Takes a Browse result as an explicit target, even when the text is unchanged.</summary>
+    public void Browse(string? path) => SetTarget(path ?? string.Empty);
+
+    public void Choose(string? candidate)
+    {
+        if (candidate is not null && _choices.Contains(candidate, StringComparer.Ordinal))
+        {
+            SetTarget(candidate);
+        }
+    }
+
+    public void EditCodexHome(string? text)
+    {
+        var next = text ?? string.Empty;
+        if (_codexHome is null || string.Equals(_codexHome, next, StringComparison.Ordinal))
+        {
+            return;
         }
 
-        if (!result.IsComplete)
-        {
-            _completed = false;
-            _choices = Array.Empty<string>();
-            return EnrollmentDiscoveryUpdate.Ignored;
-        }
+        _codexHome = next;
+        _render?.Invoke(new EnrollmentDiscoveryChange(_text, _choices, InvalidateConsent: true));
+    }
 
-        if (result.Candidates.Count == 0)
-        {
-            _choices = Array.Empty<string>();
-            return new EnrollmentDiscoveryUpdate(
-                EnrollmentDiscoveryUpdateKind.NoCandidate,
-                Path: null,
-                TargetChanged: false);
-        }
+    /// <summary>
+    /// Ends this editor's discovery for good. Nothing is rendered afterwards, and a run that
+    /// ignores cancellation finishes on its own.
+    /// </summary>
+    public void Detach()
+    {
+        _phase = DiscoveryPhase.Retired;
+        _render = null;
+        _choices = NoChoices;
+        Cancel();
+    }
 
-        if (result.Candidates.Count == 1)
+    private async Task RunAsync(IEnrollmentDiscoverySource source, CancellationTokenSource run)
+    {
+        try
         {
-            var candidate = result.Candidates[0];
-            if (string.IsNullOrWhiteSpace(candidate))
+            // A canceled lookup has no result and leaves the phase to whoever canceled it.
+            if (await DiscoverAsync(source, run.Token).ConfigureAwait(true) is { } result &&
+                ReferenceEquals(_run, run) &&
+                _phase == DiscoveryPhase.Searching)
             {
-                _choices = Array.Empty<string>();
-                return new EnrollmentDiscoveryUpdate(
-                    EnrollmentDiscoveryUpdateKind.NoCandidate,
-                    Path: null,
-                    TargetChanged: false);
+                Commit(result);
+            }
+        }
+        finally
+        {
+            if (ReferenceEquals(_run, run))
+            {
+                _run = null;
             }
 
-            var changed = !string.Equals(_text, candidate, StringComparison.Ordinal);
-            _text = candidate;
-            _choices = Array.Empty<string>();
-            return new EnrollmentDiscoveryUpdate(
-                EnrollmentDiscoveryUpdateKind.Prefilled,
-                candidate,
-                changed);
+            run.Dispose();
         }
-
-        _choices = Array.AsReadOnly(result.Candidates.ToArray());
-        return new EnrollmentDiscoveryUpdate(
-            EnrollmentDiscoveryUpdateKind.ChoicesAvailable,
-            Path: null,
-            TargetChanged: false);
     }
 
-    public EnrollmentDiscoveryUpdate ChooseCandidate(string? candidate)
+    private async Task<EnrollmentDiscoveryResult?> DiscoverAsync(
+        IEnrollmentDiscoverySource source,
+        CancellationToken cancellationToken)
     {
-        if (candidate is null ||
-            !_choices.Contains(candidate, StringComparer.Ordinal))
+        try
         {
-            return EnrollmentDiscoveryUpdate.Ignored;
+            return await EnrollmentPathDiscovery
+                .DiscoverAsync(_target, source, cancellationToken)
+                .ConfigureAwait(true);
         }
-
-        return ApplyTarget(candidate, kind: EnrollmentDiscoveryUpdateKind.ChoiceApplied);
-    }
-
-    public bool NoteUserEdit(string? text)
-    {
-        var next = text ?? string.Empty;
-        if (string.Equals(_text, next, StringComparison.Ordinal))
+        catch (OperationCanceledException)
         {
-            return false;
+            return null;
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or
+                InvalidOperationException or ArgumentException or NotSupportedException)
+        {
+            return EnrollmentDiscoveryResult.Incomplete(NoChoices);
+        }
+    }
+
+    private void Commit(EnrollmentDiscoveryResult result)
+    {
+        if (!result.IsComplete)
+        {
+            _phase = DiscoveryPhase.Open;
+            return;
         }
 
-        _ = ApplyTarget(next, kind: EnrollmentDiscoveryUpdateKind.Ignored);
-        return true;
+        _phase = DiscoveryPhase.Settled;
+        if (result.Candidates.Count > 1)
+        {
+            _choices = Array.AsReadOnly(result.Candidates.ToArray());
+            _render?.Invoke(new EnrollmentDiscoveryChange(_text, _choices, InvalidateConsent: false));
+        }
+        else if (result.Candidates.Count == 1 && !string.IsNullOrWhiteSpace(result.Candidates[0]))
+        {
+            SetTarget(result.Candidates[0]);
+        }
     }
 
-    public bool SetTargetFromBrowse(string? text)
+    private void SetTarget(string next)
     {
-        var next = text ?? string.Empty;
-        var changed = !string.Equals(_text, next, StringComparison.Ordinal);
-        _ = ApplyTarget(next, kind: EnrollmentDiscoveryUpdateKind.Ignored);
-        return changed;
-    }
+        if (_phase == DiscoveryPhase.Retired)
+        {
+            return;
+        }
 
-    private EnrollmentDiscoveryUpdate ApplyTarget(string next, EnrollmentDiscoveryUpdateKind kind)
-    {
         var changed = !string.Equals(_text, next, StringComparison.Ordinal);
+        var hidesChoices = _choices.Count > 0;
+        _phase = DiscoveryPhase.Settled;
         _text = next;
-        _touched = true;
-        _completed = true;
-        _choices = Array.Empty<string>();
-        _inFlight = false;
-        _generation++;
-        return new EnrollmentDiscoveryUpdate(kind, next, changed);
-    }
-}
-
-/// <summary>
-/// Portable tracker for a consent-sensitive enrollment field that is not a discovery
-/// target but still changes the approved account context, such as the Add Codex home.
-/// Any text change including clearing is reported so the view can clear stale consent.
-/// </summary>
-public sealed class EnrollmentConsentChangeTracker
-{
-    private string _value;
-
-    public EnrollmentConsentChangeTracker(string? initialValue = null) =>
-        _value = initialValue ?? string.Empty;
-
-    public bool Observe(string? value)
-    {
-        var next = value ?? string.Empty;
-        if (string.Equals(_value, next, StringComparison.Ordinal))
+        _choices = NoChoices;
+        if (changed || hidesChoices)
         {
-            return false;
+            _render?.Invoke(new EnrollmentDiscoveryChange(_text, _choices, changed));
         }
-
-        _value = next;
-        return true;
     }
 }

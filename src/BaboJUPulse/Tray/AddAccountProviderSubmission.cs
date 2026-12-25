@@ -11,9 +11,10 @@ using BaboJUPulse.Core.Quotas.OpenCodeGo;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Converts one frozen editor snapshot into the existing provider enrollment request
-/// and returns a result-bearing outcome. OpenCode Go key bytes remain operation-local
-/// and are zeroed after the awaited call on every outcome.
+/// Captures one admitted editor's input and converts it into the existing provider
+/// enrollment request. The caller has already matched the provider and checked consent.
+/// OpenCode Go key bytes remain operation-local and are zeroed after the awaited call on
+/// every outcome.
 /// </summary>
 internal sealed class AddAccountProviderSubmission
 {
@@ -26,17 +27,11 @@ internal sealed class AddAccountProviderSubmission
     }
 
     internal async Task<AddAccountSubmissionResult> SubmitAsync(
-        ProviderId providerId,
         IEnrollmentEditor editor,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(editor);
-        if (editor.ProviderId != providerId)
-        {
-            return AddAccountSubmissionResult.NoEligibleTarget(
-                "The selected provider changed before submission.");
-        }
-
+        var providerId = editor.ProviderId;
         var submission = editor.CaptureSubmission();
         return providerId.Value switch
         {
@@ -134,23 +129,21 @@ internal sealed class AddAccountProviderSubmission
         EnrollmentEditorSubmission submission,
         CancellationToken cancellationToken)
     {
-        if (submission is not OpenCodeGoEnrollmentSubmission openCode ||
-            editor is not OpenCodeGoEnrollmentEditor openCodeEditor)
+        if (submission is not OpenCodeGoEnrollmentSubmission openCode)
         {
             return AddAccountSubmissionResult.Failed(
                 "The OpenCode Go account input is unavailable.");
         }
 
-        if (!EnrollmentDialogInput.TryCopyOpenCodeKey(
-                openCodeEditor.KeyPasswordBoxAccess,
-                out var key))
-        {
-            editor.HandleSubmissionFailure();
-            return AddAccountSubmissionResult.Failed("Enter the OpenCode Go API key.");
-        }
-
+        byte[] key = [];
         try
         {
+            if (!openCode.TryCopyKey(out key))
+            {
+                editor.HandleSubmissionFailure();
+                return AddAccountSubmissionResult.Failed("Enter the OpenCode Go API key.");
+            }
+
             return await SubmitCoreAsync(
                 providerId,
                 editor,

@@ -317,19 +317,25 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
-    public void SettingsCoordinatorClearsAccountOrderPreviewOnFailureAndDialogClose()
+    public void SettingsCoordinatorReportsTheRealDialogLifecycleToTheAccountOrderPreview()
     {
         var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
-        Assert.Contains("if (!result.AccountApplied)", coordinator, StringComparison.Ordinal);
-        Assert.Contains("_viewModel.AccountList.ClearAccountOrderPreview();", coordinator, StringComparison.Ordinal);
-        Assert.Contains("_viewModel.AccountList.PreviewAccountOrder(accountOrder);", coordinator, StringComparison.Ordinal);
-        Assert.DoesNotContain("RestoreAccountOrderPreview", coordinator, StringComparison.Ordinal);
-        var showDialog = MethodBody(coordinator, "ShowDialogAsync");
         Assert.Contains(
-            "newSettingsDialog(draft,PreviewAccountOrder,promptHost)",
-            Compact(showDialog),
+            "newSettingsAccountOrderPreview(context.ViewModel.AccountList,()=>_workGate.IsStopping)",
+            Compact(coordinator),
             StringComparison.Ordinal);
-        AssertOrdered(showDialog, "finally", "_viewModel.AccountList.ClearAccountOrderPreview();");
+
+        var apply = Compact(MethodBody(coordinator, "OnApplyRequested"));
+        AssertOrdered(
+            apply,
+            ".ApplyAsync(draft,_workGate.Token)",
+            "announcement=_preview.CompleteApply(result,()=>IsActiveDialog(dialog));");
+        AssertOrdered(apply, "_preview.CompleteApply(", "finally");
+
+        AssertOrdered(
+            Compact(MethodBody(coordinator, "ShowDialogAsync")),
+            "finally",
+            "_preview.EndDialog(forShutdown:false);");
     }
 
     [Fact]
@@ -365,7 +371,6 @@ public sealed class SettingsSurfaceContractTests
             "dialog.CancelButton.Click",
             "OnCancelClick");
         Assert.DoesNotContain("RevertToApplied", controllers, StringComparison.Ordinal);
-        Assert.DoesNotContain("_restoreAccountOrderPreview", controllers, StringComparison.Ordinal);
         Assert.DoesNotContain("Changes discarded.", controllers, StringComparison.Ordinal);
 
         var resetClick = MethodBody(controllers, "OnResetClick");
@@ -504,8 +509,8 @@ public sealed class SettingsSurfaceContractTests
         Assert.DoesNotContain("dialog.Close()", onApply, StringComparison.Ordinal);
         Assert.DoesNotContain("Close()", onApply, StringComparison.Ordinal);
         Assert.Contains("if (busy && !_workGate.IsStopping && IsActiveDialog(dialog))", onApply, StringComparison.Ordinal);
-        AssertOrdered(onApply, "var result = await _applyCoordinator", "announcement = result.Announcement;");
-        AssertOrdered(onApply, "announcement = result.Announcement;", "dialog.EndBusy(announcement);");
+        AssertOrdered(onApply, "var result = await _applyCoordinator", "announcement = _preview.CompleteApply(");
+        AssertOrdered(onApply, "announcement = _preview.CompleteApply(", "dialog.EndBusy(announcement);");
         Assert.DoesNotContain("_announce", onApply, StringComparison.Ordinal);
 
         var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
@@ -767,7 +772,7 @@ public sealed class SettingsSurfaceContractTests
         AssertOrdered(
             showDialog,
             "newSettingsDiscardPromptHost(_attachDialogTheme,()=>_workGate.IsStopping)",
-            "newSettingsDialog(draft,PreviewAccountOrder,promptHost)");
+            "newSettingsDialog(draft,_preview.Show,promptHost)");
         Assert.Contains("_activePromptHost=promptHost;", showDialog, StringComparison.Ordinal);
         Assert.Contains("_activePromptHost=null;", showDialog, StringComparison.Ordinal);
         AssertOrdered(showDialog, "_attachDialogTheme(dialog);", "dialog.ShowDialog()");
@@ -780,7 +785,7 @@ public sealed class SettingsSurfaceContractTests
         SettingsGuardSyntax.AssertInvocationNotInsideLock(coordinator, "FocusActiveDialog", "Focus");
 
         var shutdown = MethodBody(coordinator, "CloseDialogForShutdown");
-        AssertOrdered(shutdown, "_viewModel.AccountList.ClearAccountOrderPreview();", "dialog.CloseForShutdown();");
+        AssertOrdered(shutdown, "_preview.EndDialog(forShutdown: true);", "dialog.CloseForShutdown();");
     }
 
     [Fact]

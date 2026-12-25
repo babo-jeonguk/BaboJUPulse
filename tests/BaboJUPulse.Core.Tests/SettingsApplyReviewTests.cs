@@ -306,9 +306,13 @@ public sealed class SettingsApplyShutdownTests
             }
         };
 
+        var order = new StagedAccountOrder(environment, draft);
+
         var result = await environment.ApplyAsync(draft);
 
         SettingsApplyShutdownAssertions.AssertObserverStop(environment, draft, result);
+        Assert.Null(order.Complete(result));
+        Assert.True(order.IsPreviewed);
     }
 
     [Fact]

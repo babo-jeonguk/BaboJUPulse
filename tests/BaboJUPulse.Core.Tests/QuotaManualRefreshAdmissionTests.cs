@@ -223,7 +223,22 @@ public sealed class QuotaManualRefreshAdmissionTests
         await scenario.WaitForNoAdditionalCallsAsync();
         Assert.Equal(1, scenario.Calls);
 
+        // Past the backoff, only the provider read that is still running blocks a new one.
+        var retryAt = failed.NextRefreshAt ??
+            throw new InvalidOperationException("The failed attempt must have a next due time.");
+        scenario.Advance(retryAt - scenario.Now);
+        Assert.False(scenario.GetState().CanRequestManualRefresh);
+        Assert.False(scenario.RequestManual(out var thirdAdmission));
+        Assert.Null(thirdAdmission);
+        Assert.Equal(1, scenario.Calls);
+
         scenario.Provider.ReleaseSuccess();
+        await BoundedWait.UntilAsync(
+            () => scenario.GetState().CanRequestManualRefresh,
+            "the timed-out read to end");
+        Assert.Equal(1, scenario.Calls);
+        Assert.True(scenario.RequestManual(out _));
+        await scenario.Provider.WaitForCallsAsync(2);
         await scenario.StopAsync();
     }
 
@@ -459,6 +474,8 @@ internal sealed class ManualRefreshScenario : IDisposable
     internal QuotaRefreshFakeProvider Provider => _provider;
 
     internal int Calls => _provider.Calls;
+
+    internal DateTimeOffset Now => _time.GetUtcNow();
 
     internal bool IsExplicitManual => _coordinator.IsExplicitManual;
 

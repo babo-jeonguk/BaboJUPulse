@@ -24,6 +24,14 @@ public sealed record GpuAdapterSelection
 
     public GpuAdapterDescriptor? Adapter { get; }
 
+    internal GpuUnavailableReason? UnavailableReason => Status switch
+    {
+        GpuAdapterSelectionStatus.Selected => null,
+        GpuAdapterSelectionStatus.NoHardwareAdapter => GpuUnavailableReason.NoHardwareAdapter,
+        GpuAdapterSelectionStatus.MultipleHardwareAdapters => GpuUnavailableReason.MultipleHardwareAdapters,
+        _ => throw new InvalidOperationException("Unknown GPU adapter selection status."),
+    };
+
     public static GpuAdapterSelection Selected(GpuAdapterDescriptor adapter)
     {
         ArgumentNullException.ThrowIfNull(adapter);

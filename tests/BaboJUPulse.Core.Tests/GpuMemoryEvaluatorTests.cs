@@ -64,78 +64,37 @@ public sealed class GpuMemoryEvaluatorTests
     }
 
     [Fact]
-    public void SoftwareAdapterRowsAreIgnored()
+    public void UnusableRowsAreRejectedAndKeepTheNodesTheyWereSeenWith()
     {
-        var evaluation = Evaluate(
-            GpuTestSupport.Memory(100, luid: GpuTestSupport.SoftwareLuid),
-            GpuTestSupport.Memory(200, luid: GpuTestSupport.HardwareLuid));
+        var malformed = GpuTestSupport.NamedMemory("not-a-memory-instance", 100);
+        var unknown = GpuTestSupport.Memory(100, physicalNode: 4, luid: GpuTestSupport.OtherHardwareLuid);
+        var invalidStatus = GpuTestSupport.Memory(-1, physicalNode: 7, GpuCounterItemStatus.InvalidData);
+        var otherNode = GpuTestSupport.Memory(100, physicalNode: 2);
 
-        Assert.Equal(200UL, evaluation.UsedBytes);
+        AssertUnavailable(
+            GpuUnavailableReason.MalformedInstance, [2U, 7U], [malformed, unknown, invalidStatus, otherNode]);
+        AssertUnavailable(GpuUnavailableReason.UnknownAdapter, [], [unknown]);
+        AssertUnavailable(GpuUnavailableReason.MappingUnavailable, [2U, 7U], [invalidStatus, otherNode]);
+        AssertUnavailable(GpuUnavailableReason.DuplicateInstance, [7U], [invalidStatus, invalidStatus]);
+        AssertUnavailable(GpuUnavailableReason.InvalidStatus, [7U], [invalidStatus]);
     }
 
-    [Fact]
-    public void UnknownAdapterRowsFailClosed()
+    [Theory]
+    [InlineData(GpuCounterReadStatus.Baseline, GpuUnavailableReason.CounterUnavailable)]
+    [InlineData(GpuCounterReadStatus.CounterUnavailable, GpuUnavailableReason.CounterUnavailable)]
+    [InlineData(GpuCounterReadStatus.CollectionFailed, GpuUnavailableReason.QueryFailed)]
+    public void ReadsWithoutRowsAreUnavailableWithTheirOwnReason(
+        GpuCounterReadStatus status,
+        GpuUnavailableReason reason)
     {
-        var evaluation = Evaluate(
-            GpuTestSupport.Memory(100, luid: GpuTestSupport.OtherHardwareLuid));
-
-        Assert.Null(evaluation.UsedBytes);
-        Assert.Equal(GpuUnavailableReason.UnknownAdapter, evaluation.Reason);
-    }
-
-    [Fact]
-    public void MalformedMemoryInstanceFailsClosed()
-    {
-        var evaluation = Evaluate(
-            GpuTestSupport.NamedMemory("not-a-memory-instance", 100),
-            GpuTestSupport.Memory(200));
-
-        Assert.Null(evaluation.UsedBytes);
-        Assert.Equal(GpuUnavailableReason.MalformedInstance, evaluation.Reason);
-    }
-
-    [Fact]
-    public void MultiplePhysicalNodesAreRejected()
-    {
-        var evaluation = Evaluate(
-            GpuTestSupport.Memory(100, physicalNode: 0),
-            GpuTestSupport.Memory(200, physicalNode: 1));
-
-        Assert.Null(evaluation.UsedBytes);
-        Assert.Equal(GpuUnavailableReason.MappingUnavailable, evaluation.Reason);
-        Assert.Equal([0U, 1U], evaluation.PhysicalNodes);
-    }
-
-    [Fact]
-    public void CounterUnavailableAndCollectionFailedStayDistinct()
-    {
-        var unavailable = GpuMemoryEvaluator.Evaluate(
+        var evaluation = GpuMemoryEvaluator.Evaluate(
             GpuTestSupport.Selection(),
             [GpuTestSupport.Hardware, GpuTestSupport.Software],
-            GpuCounterRead.CounterUnavailable<GpuMemoryCounterItem>());
-        var failed = GpuMemoryEvaluator.Evaluate(
-            GpuTestSupport.Selection(),
-            [GpuTestSupport.Hardware, GpuTestSupport.Software],
-            GpuCounterRead.CollectionFailed<GpuMemoryCounterItem>());
+            GpuTestSupport.Read<GpuMemoryCounterItem>(status, []));
 
-        Assert.Equal(GpuUnavailableReason.CounterUnavailable, unavailable.Reason);
-        Assert.Equal(GpuUnavailableReason.QueryFailed, failed.Reason);
-    }
-
-    [Fact]
-    public void UnsupportedAdapterSelectionIsExplicit()
-    {
-        var noAdapter = GpuMemoryEvaluator.Evaluate(
-            GpuAdapterSelector.Select([]),
-            [],
-            GpuCounterRead.Available(Array.Empty<GpuMemoryCounterItem>()));
-        var multipleAdapters = GpuMemoryEvaluator.Evaluate(
-            GpuAdapterSelector.Select([GpuTestSupport.Hardware, GpuTestSupport.OtherHardware]),
-            [GpuTestSupport.Hardware, GpuTestSupport.OtherHardware],
-            GpuCounterRead.Available(Array.Empty<GpuMemoryCounterItem>()));
-
-        Assert.Equal(GpuUnavailableReason.NoHardwareAdapter, noAdapter.Reason);
-        Assert.Equal(GpuUnavailableReason.MultipleHardwareAdapters, multipleAdapters.Reason);
+        Assert.Null(evaluation.UsedBytes);
+        Assert.Equal(reason, evaluation.Reason);
+        Assert.Empty(evaluation.PhysicalNodes);
     }
 
     [Fact]
@@ -153,6 +112,18 @@ public sealed class GpuMemoryEvaluatorTests
         Assert.Null(unknownCapacity.UsedPercent);
         Assert.Null(aboveCapacity.UsedPercent);
         Assert.Equal(129 * GpuTestSupport.Mebibyte, aboveCapacity.UsedBytes);
+    }
+
+    private static void AssertUnavailable(
+        GpuUnavailableReason reason,
+        uint[] physicalNodes,
+        GpuMemoryCounterItem[] items)
+    {
+        var evaluation = Evaluate(items);
+
+        Assert.Null(evaluation.UsedBytes);
+        Assert.Equal(reason, evaluation.Reason);
+        Assert.Equal(physicalNodes, evaluation.PhysicalNodes);
     }
 
     private static GpuMemoryEvaluation Evaluate(params GpuMemoryCounterItem[] items) =>

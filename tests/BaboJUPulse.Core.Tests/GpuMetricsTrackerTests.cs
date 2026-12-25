@@ -268,6 +268,73 @@ public sealed class GpuMetricsTrackerTests
     }
 
     [Fact]
+    public void SoftwareRowsDoNotSupplyValuesOrNodesForAnyMetric()
+    {
+        var tracker = new GpuMetricsTracker();
+
+        var reading = tracker.Observe(GpuTestSupport.Success(
+            engine:
+            [
+                GpuTestSupport.Engine(2, 5, 0, "3D", -1, luid: GpuTestSupport.SoftwareLuid),
+                GpuTestSupport.Engine(1, 0, 0, "3D", 25),
+            ],
+            dedicated:
+            [
+                GpuTestSupport.Memory(-1, physicalNode: 5, luid: GpuTestSupport.SoftwareLuid),
+                GpuTestSupport.Memory(100),
+            ],
+            shared:
+            [
+                GpuTestSupport.Memory(-1, physicalNode: 5, luid: GpuTestSupport.SoftwareLuid),
+                GpuTestSupport.Memory(200),
+            ]));
+
+        GpuTestSupport.AssertUtilization(reading, 25.0, saturated: false);
+        GpuTestSupport.AssertDedicatedUsedBytes(reading, 100);
+        GpuTestSupport.AssertShared(reading, 200);
+    }
+
+    [Fact]
+    public void AFailedCounterOnAnotherNodeWithholdsItsValidSiblings()
+    {
+        var tracker = new GpuMetricsTracker();
+        var available = tracker.Observe(GpuTestSupport.Success(
+            engine: [GpuTestSupport.Engine(1, 2, 0, "3D", 40)],
+            dedicated: [GpuTestSupport.Memory(100, physicalNode: 2)],
+            shared: [GpuTestSupport.Memory(200, physicalNode: 2)]));
+
+        var conflicting = tracker.Observe(GpuTestSupport.Success(
+            engine:
+            [
+                GpuTestSupport.NamedEngine("malformed", 50),
+                GpuTestSupport.Engine(1, 7, 0, "3D", 40),
+            ],
+            dedicated: [GpuTestSupport.Memory(300, physicalNode: 2)],
+            shared: [GpuTestSupport.Memory(400, physicalNode: 2)]));
+        var failedAfterwards = GpuTestSupport.FailQuery(tracker);
+
+        GpuTestSupport.AssertMappingUnavailable(conflicting);
+        GpuTestSupport.AssertRetainedSame(conflicting, available);
+        GpuTestSupport.AssertSnapshotInvalidated(failedAfterwards);
+        GpuTestSupport.AssertRetainedSame(failedAfterwards, available);
+    }
+
+    [Fact]
+    public void ANodeSeenOnlyByAFailedCounterStillPinsTheMapping()
+    {
+        var tracker = new GpuMetricsTracker();
+        var pinning = tracker.Observe(GpuTestSupport.Success(
+            dedicated: [GpuTestSupport.Memory(100, physicalNode: 7, GpuCounterItemStatus.InvalidData)]));
+        _ = tracker.Observe(GpuTestSupport.Success());
+
+        var otherNode = tracker.Observe(GpuTestSupport.Success(
+            dedicated: [GpuTestSupport.Memory(100, physicalNode: 2)]));
+
+        GpuTestSupport.AssertDedicatedInvalidStatus(pinning);
+        GpuTestSupport.AssertSnapshotInvalidated(otherNode);
+    }
+
+    [Fact]
     public void DedicatedBytesSurviveZeroCapacityAndUsageAboveCapacity()
     {
         var zeroCapacityAdapter = new GpuAdapterDescriptor(

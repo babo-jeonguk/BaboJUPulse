@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
@@ -18,6 +19,52 @@ public sealed class QuotaRefreshLifetimeTests
 
         await coordinator.Completion.WaitAsync(TimeSpan.FromSeconds(5));
         await WaitForDisposalAsync(owned);
+    }
+
+    [Fact]
+    public async Task DisposeAloneSuppressesAReadThatHasJustFinished()
+    {
+        var time = new GatedTimeProvider(new ManualTimeProvider(Start));
+        var published = new ConcurrentQueue<QuotaAccountState>();
+        var (coordinator, provider, owned) = CreateScenario(time, published.Enqueue);
+        coordinator.Start();
+        await provider.WaitForCallsAsync(1);
+
+        // The clock read is the last step before the finished read is applied.
+        time.BlockNextGetUtcNow();
+        provider.ReleaseSuccess();
+        await time.WaitForBlockedGetUtcNowAsync();
+        coordinator.Dispose();
+        var before = published.Count;
+        time.ReleaseBlockedGetUtcNow();
+
+        await BoundedWait.ForAsync(coordinator.Completion, "the disposed loop to end");
+        Assert.Equal(before, published.Count);
+        Assert.Null(coordinator.GetState().Observation);
+        await WaitForDisposalAsync(owned);
+    }
+
+    [Fact]
+    public async Task DisposeAloneRejectsLaterRequestsAndPublishesNothing()
+    {
+        var published = new ConcurrentQueue<QuotaAccountState>();
+        var (coordinator, provider, _) = CreateScenario(
+            new ManualTimeProvider(Start),
+            published.Enqueue,
+            explicitManual: true);
+        coordinator.Start();
+        Assert.True(coordinator.GetState().CanRequestManualRefresh);
+
+        coordinator.Dispose();
+        var before = published.Count;
+
+        Assert.False(coordinator.GetState().CanRequestManualRefresh);
+        Assert.False(coordinator.TryRequestExplicitManual(out var admission));
+        Assert.Null(admission);
+        coordinator.UpdateAccount(coordinator.GetState().Account);
+        Assert.Equal(before, published.Count);
+        await BoundedWait.ForAsync(coordinator.Completion, "the disposed loop to end");
+        Assert.Equal(0, provider.Calls);
     }
 
     [Fact]
@@ -87,12 +134,22 @@ public sealed class QuotaRefreshLifetimeTests
         Assert.True(owned.Disposed);
     }
 
-    private static (QuotaRefreshCoordinator Coordinator, QuotaRefreshFakeProvider Provider, TrackingDisposable Owned) CreateScenario()
+    private static (QuotaRefreshCoordinator Coordinator, QuotaRefreshFakeProvider Provider, TrackingDisposable Owned) CreateScenario(
+        TimeProvider? time = null,
+        Action<QuotaAccountState>? publish = null,
+        bool explicitManual = false)
     {
         var account = CreateAccount();
         var provider = CreateProvider(account);
         var owned = new TrackingDisposable();
-        return (CreateCoordinator(account, provider, owned), provider, owned);
+        var coordinator = CreateCoordinator(
+            account,
+            provider,
+            owned,
+            time ?? TimeProvider.System,
+            publish ?? (static _ => { }),
+            explicitManual);
+        return (coordinator, provider, owned);
     }
 
     private static QuotaAccount CreateAccount() =>
@@ -114,7 +171,10 @@ public sealed class QuotaRefreshLifetimeTests
     private static QuotaRefreshCoordinator CreateCoordinator(
         QuotaAccount account,
         QuotaRefreshFakeProvider provider,
-        TrackingDisposable owned) =>
+        TrackingDisposable owned,
+        TimeProvider time,
+        Action<QuotaAccountState> publish,
+        bool explicitManual) =>
         new(
             account,
             provider,
@@ -123,11 +183,14 @@ public sealed class QuotaRefreshLifetimeTests
                 Policy = new QuotaRefreshPolicy(
                     readTimeout: TimeSpan.FromMilliseconds(50),
                     cleanupGrace: TimeSpan.FromMilliseconds(50)),
-                TimeProvider = TimeProvider.System,
+                TimeProvider = time,
                 Delay = static (_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken),
                 OwnedResource = owned,
+                AllowsAutomaticRefresh = !explicitManual,
+                IsExplicitManual = explicitManual,
+                AllowsNotifications = !explicitManual,
             },
-            _ => { });
+            publish);
 
     private sealed class TrackingDisposable : IDisposable
     {

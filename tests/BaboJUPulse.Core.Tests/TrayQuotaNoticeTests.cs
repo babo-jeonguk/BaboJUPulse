@@ -26,7 +26,7 @@ public sealed class TrayQuotaNoticeTests
 
         viewModel.ShowQuotaNotice(Notice);
         AssertNotice(viewModel, stays: true);
-        viewModel.RefreshFreshness();
+        TickWithoutCurrentState(viewModel);
         AssertNotice(viewModel, stays);
 
         viewModel.ShowQuotaNotice(Notice);
@@ -45,9 +45,32 @@ public sealed class TrayQuotaNoticeTests
             observation: Observation(QuotaAuthorizationKind.DelegatedProviderLogin, bankedResets: null)));
 
         viewModel.ShowQuotaNotice(Notice);
-        viewModel.RefreshFreshness();
+        TickWithoutCurrentState(viewModel);
 
         AssertNotice(viewModel, stays: false);
+    }
+
+    [Fact]
+    public void ATickChecksTheNoticeAgainstTheStateFromBeforeItsReads()
+    {
+        var viewModel = CreateViewModel();
+        var ready = Publish(viewModel, State(QuotaRefreshStatus.Ready));
+        var accountId = ready.Account.AccountId;
+        var delivery = new QuotaDisplayDelivery(
+            viewModel,
+            (QuotaAccountId _, out QuotaAccountState? state) =>
+            {
+                state = State(QuotaRefreshStatus.AuthRequired, accountId: accountId) with { IsEnabled = true };
+                return true;
+            });
+
+        viewModel.ShowQuotaNotice(Notice);
+        delivery.ReconcileVisible(publishVisible: null);
+        AssertNotice(viewModel, stays: false);
+
+        viewModel.ShowQuotaNotice(Notice);
+        delivery.ReconcileVisible(publishVisible: null);
+        AssertNotice(viewModel, stays: true);
     }
 
     [Fact]

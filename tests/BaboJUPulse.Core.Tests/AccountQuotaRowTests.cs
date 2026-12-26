@@ -358,28 +358,6 @@ public sealed class AccountQuotaRowTests
         Assert.False(second.IsOutcomePinned);
     }
 
-    [Fact]
-    public void AccountListRefreshUsesInjectedTimeForWindowExpiry()
-    {
-        var time = new ManualTimeProvider(Start);
-        var list = new AccountListViewModel(time);
-        var accountId = QuotaAccountId.New();
-        list.Update(
-            accountId,
-            State(Window("5h", "5h", QuotaWindowDirection.Consumed, 68m, TimeSpan.FromHours(5), Start.AddHours(1))),
-            isEnabled: true);
-
-        var item = list.Items.Single();
-        Assert.True(item.ShowTwinMeters);
-        Assert.Equal("68%", item.PrimaryPercentText);
-
-        time.Advance(TimeSpan.FromHours(1));
-        list.Refresh();
-
-        Assert.False(item.ShowTwinMeters);
-        Assert.Equal("Expired", item.PrimaryPercentText);
-    }
-
     [Theory]
     [InlineData("codex", "Codex")]
     [InlineData("claude-code", "Claude Code")]

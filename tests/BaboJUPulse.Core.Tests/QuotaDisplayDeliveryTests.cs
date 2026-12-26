@@ -1,6 +1,5 @@
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
-using static BaboJUPulse.Core.Tests.QuotaPresentationFixtures;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -15,7 +14,7 @@ public sealed class QuotaDisplayDeliveryTests
         var row = display.AddRow(QuotaRefreshStatus.NotChecked, isExplicitManual);
         display.Reads.Clear();
 
-        display.Delivery.PresentRowRefresh(row, admitted, Manual(row.AccountId, QuotaRefreshStatus.Refreshing));
+        display.Delivery.PresentRowRefresh(row, admitted, DisplayHarness.Manual(row.AccountId, QuotaRefreshStatus.Refreshing));
         display.Delivery.PresentRowRefresh(row, admitted, explicitAdmission: null);
 
         Assert.Equal("Not checked", row.StatusText);
@@ -33,7 +32,7 @@ public sealed class QuotaDisplayDeliveryTests
         display.Delivery.PresentRowRefresh(row, admitted: true, explicitAdmission: null);
         Assert.Equal("Not checked", row.StatusText);
 
-        display.Source[row.AccountId] = Manual(row.AccountId, QuotaRefreshStatus.Refreshing);
+        display.Source[row.AccountId] = DisplayHarness.Manual(row.AccountId, QuotaRefreshStatus.Refreshing);
         display.Delivery.PresentRowRefresh(row, admitted: true, explicitAdmission: null);
         Assert.Equal("Refreshing", row.StatusText);
 
@@ -70,7 +69,7 @@ public sealed class QuotaDisplayDeliveryTests
         display.Delivery.PresentRowRefresh(
             row,
             admitted: true,
-            Manual(row.AccountId, QuotaRefreshStatus.Refreshing));
+            DisplayHarness.Manual(row.AccountId, QuotaRefreshStatus.Refreshing));
         Assert.Equal("Refreshing", row.StatusText);
 
         display.Hide(row.AccountId);
@@ -84,9 +83,9 @@ public sealed class QuotaDisplayDeliveryTests
     {
         var display = new DisplayHarness();
         var row = display.AddRow(QuotaRefreshStatus.NotChecked);
-        var admission = Manual(row.AccountId, QuotaRefreshStatus.Refreshing);
+        var admission = DisplayHarness.Manual(row.AccountId, QuotaRefreshStatus.Refreshing);
 
-        display.Source[row.AccountId] = Manual(row.AccountId, QuotaRefreshStatus.NotChecked);
+        display.Source[row.AccountId] = DisplayHarness.Manual(row.AccountId, QuotaRefreshStatus.NotChecked);
         display.Delivery.PresentRowRefresh(row, admitted: true, admission);
         Assert.Equal("Refreshing", row.StatusText);
         display.Delivery.ReconcileDirty([row.AccountId]);
@@ -110,11 +109,11 @@ public sealed class QuotaDisplayDeliveryTests
         var pending = QuotaAccountId.New();
         display.Source.Remove(unresolved.AccountId);
         display.Delivery.ReconcileDirty([pending, unresolved.AccountId]);
-        display.Source[ready.AccountId] = Manual(ready.AccountId, QuotaRefreshStatus.Ready);
+        display.Source[ready.AccountId] = DisplayHarness.Manual(ready.AccountId, QuotaRefreshStatus.Ready);
         display.Source[disabled.AccountId] =
-            Manual(disabled.AccountId, QuotaRefreshStatus.NotChecked) with { IsEnabled = false };
+            DisplayHarness.Manual(disabled.AccountId, QuotaRefreshStatus.NotChecked) with { IsEnabled = false };
         display.Source[removed.AccountId] = null;
-        display.Source[pending] = Manual(pending, QuotaRefreshStatus.Ready);
+        display.Source[pending] = DisplayHarness.Manual(pending, QuotaRefreshStatus.Ready);
         display.Reads.Clear();
         var published = new List<(QuotaAccountId Id, string RowStatus, int ReadsSoFar)>();
 
@@ -155,7 +154,7 @@ public sealed class QuotaDisplayDeliveryTests
     {
         var display = new DisplayHarness();
         var row = display.AddRow(QuotaRefreshStatus.NotChecked);
-        display.Source[row.AccountId] = Manual(row.AccountId, QuotaRefreshStatus.Ready);
+        display.Source[row.AccountId] = DisplayHarness.Manual(row.AccountId, QuotaRefreshStatus.Ready);
         display.Reads.Clear();
 
         display.Delivery.StopReconciliation();
@@ -169,48 +168,7 @@ public sealed class QuotaDisplayDeliveryTests
         display.Delivery.PresentRowRefresh(
             row,
             admitted: true,
-            Manual(row.AccountId, QuotaRefreshStatus.Refreshing));
+            DisplayHarness.Manual(row.AccountId, QuotaRefreshStatus.Refreshing));
         Assert.Equal("Refreshing", row.StatusText);
-    }
-
-    private static QuotaAccountState Manual(QuotaAccountId accountId, QuotaRefreshStatus status) =>
-        State(status, isExplicitManual: true, accountId: accountId) with { IsEnabled = true };
-
-    private sealed class DisplayHarness
-    {
-        internal DisplayHarness()
-        {
-            ViewModel = new TrayPopupViewModel(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
-            Delivery = new QuotaDisplayDelivery(ViewModel, TryRead);
-        }
-
-        internal TrayPopupViewModel ViewModel { get; }
-
-        internal QuotaDisplayDelivery Delivery { get; }
-
-        /// <summary>A missing id is unresolved; a null state is a confirmed absence.</summary>
-        internal Dictionary<QuotaAccountId, QuotaAccountState?> Source { get; } = [];
-
-        internal List<QuotaAccountId> Reads { get; } = [];
-
-        internal AccountListItemViewModel AddRow(QuotaRefreshStatus status, bool isExplicitManual = true)
-        {
-            var accountId = QuotaAccountId.New();
-            Source[accountId] = Manual(accountId, status) with { IsExplicitManual = isExplicitManual };
-            Delivery.ReconcileDirty([accountId]);
-            return Row(accountId);
-        }
-
-        internal AccountListItemViewModel Row(QuotaAccountId accountId) =>
-            ViewModel.AccountList.Items.Single(item => item.AccountId == accountId);
-
-        internal void Hide(QuotaAccountId accountId) =>
-            ViewModel.UpdateQuota(accountId, state: null, isEnabled: false);
-
-        private bool TryRead(QuotaAccountId accountId, out QuotaAccountState? state)
-        {
-            Reads.Add(accountId);
-            return Source.TryGetValue(accountId, out state);
-        }
     }
 }

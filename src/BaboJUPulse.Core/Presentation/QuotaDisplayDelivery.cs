@@ -72,25 +72,32 @@ public sealed class QuotaDisplayDelivery
         ArgumentNullException.ThrowIfNull(dirtyAccountIds);
         foreach (var accountId in dirtyAccountIds)
         {
-            _ = TryApplyCurrent(accountId, out _);
+            Reconcile(accountId, isVisible: false, publishVisible: null);
         }
     }
 
     /// <summary>
-    /// Applies the current state of every row that is visible now, then of the unresolved
-    /// accounts without a row. <paramref name="publishVisible"/> receives each state found
-    /// for a visible row right after the row shows it.
+    /// Updates each row that is visible now once: with its current state, or with the state
+    /// it already shows when the current one is unresolved, so that its windows still expire.
+    /// Then it retries the unresolved accounts that had no row when it started.
+    /// <paramref name="publishVisible"/> receives each state found for a visible row right
+    /// after the row shows it; a row that only ages is not published. An exception from a read
+    /// or from the callback ends the pass, and the rows not visited yet are not aged. The quota
+    /// notice is checked first, against the selected state from before the reads.
     /// </summary>
     public void ReconcileVisible(Action<QuotaAccountId, QuotaAccountState>? publishVisible)
     {
+        if (IsStopped())
+        {
+            return;
+        }
+
+        _viewModel.ReconcileQuotaNoticeWithSelection();
         var visible = _viewModel.AccountList.Items.Select(item => item.AccountId).ToArray();
         var deferredOnly = DeferredExcept(visible);
         foreach (var accountId in visible)
         {
-            if (TryApplyCurrent(accountId, out var state) && state is not null)
-            {
-                publishVisible?.Invoke(accountId, state);
-            }
+            Reconcile(accountId, isVisible: true, publishVisible);
         }
 
         ReconcileDirty(deferredOnly);
@@ -114,41 +121,49 @@ public sealed class QuotaDisplayDelivery
         }
     }
 
-    private bool TryApplyCurrent(QuotaAccountId accountId, out QuotaAccountState? state)
+    private bool IsStopped()
     {
-        state = null;
+        lock (_gate)
+        {
+            return _stopped;
+        }
+    }
+
+    private void Reconcile(
+        QuotaAccountId accountId,
+        bool isVisible,
+        Action<QuotaAccountId, QuotaAccountState>? publishVisible)
+    {
+        if (IsStopped())
+        {
+            return;
+        }
+
+        var isResolved = _tryRead(accountId, out var state);
         lock (_gate)
         {
             if (_stopped)
             {
-                return false;
+                return;
             }
+
+            _ = isResolved ? _deferred.Remove(accountId) : _deferred.Add(accountId);
         }
 
-        if (!_tryRead(accountId, out state))
+        if (!isResolved)
         {
-            lock (_gate)
+            if (isVisible)
             {
-                if (!_stopped)
-                {
-                    _deferred.Add(accountId);
-                }
+                _viewModel.AccountList.RefreshCachedRow(accountId);
             }
 
-            return false;
-        }
-
-        lock (_gate)
-        {
-            if (_stopped)
-            {
-                return false;
-            }
-
-            _ = _deferred.Remove(accountId);
+            return;
         }
 
         _viewModel.UpdateQuota(accountId, state, state?.IsEnabled == true);
-        return true;
+        if (isVisible && state is not null)
+        {
+            publishVisible?.Invoke(accountId, state);
+        }
     }
 }

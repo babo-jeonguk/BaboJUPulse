@@ -18,7 +18,7 @@ public sealed class TrayPopupViewModelTests
         viewModel.UpdateRam(Ram(4, 16));
 
         time.Advance(TimeSpan.FromMinutes(5));
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
 
         var localTime = Start.ToLocalTime().ToString("HH:mm:ss", System.Globalization.CultureInfo.CurrentCulture);
         Assert.Contains("Last sample 7.5%", Row(viewModel, DisplayMetricId.CpuUtilization).Retained, StringComparison.Ordinal);
@@ -36,7 +36,7 @@ public sealed class TrayPopupViewModelTests
         viewModel.UpdateRam(Ram(4, 16));
 
         time.Advance(TimeSpan.FromSeconds(10));
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
         Assert.Equal("Stale", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
 
         viewModel.UpdateCpu(CpuAt(12.5, time.GetUtcNow()));
@@ -126,8 +126,8 @@ public sealed class TrayPopupViewModelTests
             row.PropertyChanged += (_, _) => changes++;
         }
 
-        viewModel.RefreshFreshness();
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
+        viewModel.RefreshMetricFreshness();
 
         Assert.Equal(trayText, viewModel.TrayText);
         Assert.Equal(0, changes);
@@ -141,7 +141,7 @@ public sealed class TrayPopupViewModelTests
         viewModel.UpdateCpu(Cpu(7.5));
 
         time.SetUtcNow(Start - TimeSpan.FromHours(1));
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
 
         Assert.Equal("7.5%", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
         Assert.Contains("CPU 7.5%", viewModel.TrayText, StringComparison.Ordinal);
@@ -160,7 +160,7 @@ public sealed class TrayPopupViewModelTests
         Assert.Equal("7.5%", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
         Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU n/a", viewModel.TrayText);
 
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
 
         Assert.Equal("Stale", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
         Assert.Equal("BaboJUPulse  CPU Stale  RAM 25.0%  GPU n/a", viewModel.TrayText);

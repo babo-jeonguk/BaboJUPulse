@@ -62,14 +62,14 @@ public sealed class GpuTrayPopupViewModelTests
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(38.2));
 
         time.Advance(TimeSpan.FromSeconds(4));
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
 
         Assert.Equal("Stale", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
         Assert.Equal("Stale", Row(viewModel, DisplayMetricId.RamUsage).Value);
         Assert.Equal("38.2%", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
 
         time.Advance(TimeSpan.FromSeconds(2));
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
 
         Assert.Equal("38.2% (stale)", Row(viewModel, DisplayMetricId.GpuUtilization).Value);
         Assert.Empty(Row(viewModel, DisplayMetricId.GpuUtilization).Retained);

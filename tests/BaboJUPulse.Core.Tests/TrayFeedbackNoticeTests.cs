@@ -21,7 +21,7 @@ public sealed class TrayFeedbackNoticeTests
         viewModel.ShowFeedbackNotice(WarningMessage, TrayNoticeSeverity.Warning);
         viewModel.ShowFeedbackNotice(InformationMessage, TrayNoticeSeverity.Information);
 
-        viewModel.RefreshFreshness();
+        QuotaPresentationFixtures.TickWithoutCurrentState(viewModel);
 
         Assert.Contains(nameof(TrayPopupViewModel.HasFeedbackNotices), changedProperties);
         Assert.False(viewModel.HasQuotaNotice);
@@ -54,7 +54,7 @@ public sealed class TrayFeedbackNoticeTests
         Assert.Empty(viewModel.QuotaNoticeText);
         Assert.Equal(2, viewModel.FeedbackNotices.Count);
 
-        viewModel.RefreshFreshness();
+        QuotaPresentationFixtures.TickWithoutCurrentState(viewModel);
         viewModel.ShowQuotaUnavailable("The saved account collection needs recovery.");
         Assert.True(viewModel.HasAccountCollectionNotice);
         Assert.Equal(2, viewModel.FeedbackNotices.Count);
@@ -81,7 +81,7 @@ public sealed class TrayFeedbackNoticeTests
         viewModel.ShowFeedbackNotice(WarningMessage, TrayNoticeSeverity.Warning);
         viewModel.ShowFeedbackNotice(secondFailure, TrayNoticeSeverity.Warning);
 
-        viewModel.RefreshFreshness();
+        QuotaPresentationFixtures.TickWithoutCurrentState(viewModel);
 
         Assert.Equal(2, viewModel.FeedbackNotices.Count);
         Assert.All(

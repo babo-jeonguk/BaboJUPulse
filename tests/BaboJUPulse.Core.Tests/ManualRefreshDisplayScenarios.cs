@@ -336,11 +336,7 @@ internal sealed class DisplayRuntimeFixture : IDisposable
 
     internal void Drain() => _display.ReconcileDirty(_buffer.Drain().DirtyQuotaAccounts);
 
-    internal void Tick()
-    {
-        _viewModel.RefreshFreshness();
-        _display.ReconcileVisible(publishVisible: null);
-    }
+    internal void Tick() => _display.ReconcileVisible(publishVisible: null);
 
     internal AccountListItemViewModel? Row(QuotaAccountId accountId) =>
         _viewModel.AccountList.Items.FirstOrDefault(item => item.AccountId == accountId);

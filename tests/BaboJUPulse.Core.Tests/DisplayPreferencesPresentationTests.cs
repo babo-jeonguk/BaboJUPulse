@@ -75,7 +75,7 @@ public sealed class DisplayPreferencesPresentationTests
         viewModel.UpdateCpu(Cpu(7.5));
         viewModel.UpdateRam(Ram(4, 16));
         time.Advance(Expiry);
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
 
         var cpu = viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == DisplayMetricId.CpuUtilization);
         Assert.Equal("Stale", cpu.Value);
@@ -90,7 +90,7 @@ public sealed class DisplayPreferencesPresentationTests
         var viewModel = CreateViewModel();
         Assert.Equal("BaboJUPulse", viewModel.TrayText);
 
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
 
         Assert.Equal(4, viewModel.Metrics.VisibleMetrics.Count);
         Assert.True(viewModel.Metrics.HasVisibleMetrics);
@@ -146,7 +146,7 @@ public sealed class DisplayPreferencesPresentationTests
         viewModel.UpdateQuota(second, State(second, "second", "codex"), isEnabled: true);
 
         viewModel.AccountList.ApplyAccountOrder([second.Value, first.Value]);
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
 
         Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU 38.2%", viewModel.TrayText);
     }

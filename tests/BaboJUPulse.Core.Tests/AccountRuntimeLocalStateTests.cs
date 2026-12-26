@@ -34,18 +34,20 @@ public sealed class AccountRuntimeLocalStateTests
     [Fact]
     public void FreshnessSnapshotKeepsStateAndEnablementFromTheSameLifecycle()
     {
-        var published = new List<QuotaAccountState?>();
+        var published = new List<(QuotaAccountState? State, bool IsEnabled)>();
         using var runtime = AccountRuntimeFactory.Create(
             new ManualTimeProvider(Start),
             QuotaRefreshPolicy.Default,
             new FakeQuotaProviderComposition(),
-            (state, _) => published.Add(state));
+            (state, isEnabled) => published.Add((state, isEnabled)));
         runtime.SetLocalAccount(Configuration("Work account"));
         runtime.PublishBindingFailure();
 
         var state = runtime.GetCurrentState();
 
         Assert.NotNull(state);
+        Assert.Equal((state, state.IsEnabled), published[^1]);
+        Assert.Null(state.RuntimeGeneration);
         Assert.False(state.IsEnabled);
         Assert.Equal(QuotaRefreshStatus.BindingUnavailable, state.Status);
         Assert.True(state.IsSuspended);
@@ -65,10 +67,14 @@ public sealed class AccountRuntimeLocalStateTests
         var before = runtime.GetCurrentState();
         runtime.PublishBindingFailure();
         var after = runtime.GetCurrentState();
+        runtime.PublishBindingFailure();
+        var repeated = runtime.GetCurrentState();
 
         Assert.NotNull(before);
         Assert.NotNull(after);
+        Assert.NotNull(repeated);
         Assert.True(after.LifecycleVersion > before.LifecycleVersion);
+        Assert.True(repeated.LifecycleVersion > after.LifecycleVersion);
         Assert.False(after.IsEnabled);
     }
 
@@ -84,10 +90,13 @@ public sealed class AccountRuntimeLocalStateTests
         runtime.SetLocalAccount(Configuration("Old alias"));
         runtime.PublishBindingFailure();
 
+        var failed = published[^1];
         UpdateAlias(runtime, "New alias");
 
         var state = runtime.GetCurrentState();
         Assert.NotNull(state);
+        Assert.Equal(state, published[^1]);
+        Assert.Equal(failed?.LifecycleVersion, state.LifecycleVersion);
         Assert.Equal("New alias", state.Account.Alias);
         Assert.Equal(QuotaRefreshStatus.BindingUnavailable, state.Status);
         Assert.Null(state.Failure);

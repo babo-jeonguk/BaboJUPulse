@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using BaboJUPulse.Core.Quotas;
 
@@ -7,48 +8,64 @@ public sealed class QuotaDomainTests
 {
     private static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    [Fact]
-    public void ConsumedPercentageExposesOnlyAnExplicitDerivedRemainder()
+    [Theory]
+    [InlineData(QuotaWindowDirection.Consumed, "23.375", "23.375", "76.625")]
+    [InlineData(QuotaWindowDirection.Remaining, "23.375", "76.625", "23.375")]
+    [InlineData(QuotaWindowDirection.Consumed, "0", "0", "100")]
+    [InlineData(QuotaWindowDirection.Remaining, "0", "100", "0")]
+    public void APercentageReadsAsUsedAndRemainingInEitherDirection(
+        QuotaWindowDirection direction,
+        string reported,
+        string used,
+        string remaining)
     {
-        var window = new QuotaWindow(
-            "codex:primary",
-            "Codex primary",
-            QuotaWindowDirection.Consumed,
-            QuotaWindowValueKind.Percent,
-            25m,
-            unit: null,
-            Start.AddHours(1),
-            TimeSpan.FromHours(5));
+        var window = PercentWindow(direction, Parse(reported));
 
-        Assert.True(window.TryGetDerivedRemainingPercent(out var remaining));
-        Assert.Equal(75m, remaining);
-        Assert.Equal(TimeSpan.Zero, window.ResetsAt?.Offset);
+        Assert.Equal(Parse(used), window.UsedPercent);
+        Assert.Equal(Parse(remaining), window.RemainingPercent);
+        Assert.Equal(direction, window.Direction);
+        Assert.Equal(Parse(reported), window.Value);
+    }
+
+    [Theory]
+    [InlineData(QuotaWindowDirection.Consumed)]
+    [InlineData(QuotaWindowDirection.Remaining)]
+    public void AmountWindowHasNoPercentageOrImplicitUnit(QuotaWindowDirection direction)
+    {
+        var window = AmountWindow(direction, "requests");
+
+        Assert.Null(window.UsedPercent);
+        Assert.Null(window.RemainingPercent);
+        Assert.Equal("requests", window.Unit);
+        Assert.Throws<ArgumentException>(() => AmountWindow(direction, unit: null));
     }
 
     [Fact]
-    public void AmountWindowHasNoDerivedPercentageOrImplicitUnit()
+    public void AnUndeclaredDirectionOrValueKindIsRejected()
     {
-        var window = new QuotaWindow(
-            "other:bucket",
-            "Other",
-            QuotaWindowDirection.Remaining,
-            QuotaWindowValueKind.Amount,
-            42m,
-            "requests",
-            resetsAt: null,
-            duration: null);
+        Assert.Throws<ArgumentOutOfRangeException>(
+            "direction",
+            () => PercentWindow((QuotaWindowDirection)99, 23m));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            "direction",
+            () => AmountWindow((QuotaWindowDirection)99, "requests"));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            "valueKind",
+            () => AmountWindow(QuotaWindowDirection.Consumed, "requests", (QuotaWindowValueKind)99));
+    }
 
-        Assert.False(window.TryGetDerivedRemainingPercent(out _));
-        Assert.Equal("requests", window.Unit);
-        Assert.Throws<ArgumentException>(() => new QuotaWindow(
-            "invalid",
-            null,
-            QuotaWindowDirection.Remaining,
-            QuotaWindowValueKind.Amount,
-            1m,
-            unit: null,
-            resetsAt: null,
-            duration: null));
+    [Fact]
+    public void AWindowExpiresAtItsResetInstantAndKeepsItsReading()
+    {
+        var reset = Start.AddHours(1);
+        var window = PercentWindow(QuotaWindowDirection.Consumed, 25m, reset.ToOffset(TimeSpan.FromHours(9)));
+
+        Assert.Equal(TimeSpan.Zero, window.ResetsAt?.Offset);
+        Assert.False(window.IsExpiredAt(reset.AddTicks(-1)));
+        Assert.True(window.IsExpiredAt(reset.ToOffset(TimeSpan.FromHours(-5))));
+        Assert.True(window.IsExpiredAt(reset.AddTicks(1)));
+        Assert.Equal(25m, window.UsedPercent);
+        Assert.False(PercentWindow(QuotaWindowDirection.Consumed, 25m).IsExpiredAt(DateTimeOffset.MaxValue));
     }
 
     [Theory]
@@ -155,6 +172,20 @@ public sealed class QuotaDomainTests
 
     private static QuotaAccount Account() =>
         new(QuotaAccountId.New(), new ProviderId("fake"), "Alias", QuotaAuthorizationKind.DelegatedProviderLogin);
+
+    private static decimal Parse(string value) => decimal.Parse(value, CultureInfo.InvariantCulture);
+
+    private static QuotaWindow PercentWindow(
+        QuotaWindowDirection direction,
+        decimal value,
+        DateTimeOffset? resetsAt = null) =>
+        new("weekly", "Weekly", direction, QuotaWindowValueKind.Percent, value, unit: null, resetsAt, duration: null);
+
+    private static QuotaWindow AmountWindow(
+        QuotaWindowDirection direction,
+        string? unit,
+        QuotaWindowValueKind valueKind = QuotaWindowValueKind.Amount) =>
+        new("requests", "Requests", direction, valueKind, 42m, unit, resetsAt: null, duration: null);
 
     private static QuotaWindow Window(string key) =>
         new(

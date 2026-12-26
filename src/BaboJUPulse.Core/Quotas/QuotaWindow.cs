@@ -59,6 +59,16 @@ public sealed record QuotaWindow
             throw new ArgumentException("The quota window label is too long.", nameof(label));
         }
 
+        if (direction is not (QuotaWindowDirection.Consumed or QuotaWindowDirection.Remaining))
+        {
+            throw new ArgumentOutOfRangeException(nameof(direction), "The quota window direction is not supported.");
+        }
+
+        if (valueKind is not (QuotaWindowValueKind.Percent or QuotaWindowValueKind.Amount))
+        {
+            throw new ArgumentOutOfRangeException(nameof(valueKind), "The quota window value kind is not supported.");
+        }
+
         if (valueKind == QuotaWindowValueKind.Percent)
         {
             if (value < 0m || value > MaximumPercent)
@@ -122,19 +132,46 @@ public sealed record QuotaWindow
     public TimeSpan? Duration { get; }
 
     /// <summary>
-    /// Returns a remaining percentage only when this is a percentage window whose
-    /// direction is consumed. The complement is a display derivation, not a provider
-    /// reading, and is never produced for an amount window.
+    /// The used percentage, whichever direction the provider reports. An amount window has
+    /// none. It says nothing about whether the window is still current.
     /// </summary>
-    public bool TryGetDerivedRemainingPercent(out decimal remainingPercent)
+    internal decimal? UsedPercent => PercentAs(QuotaWindowDirection.Consumed);
+
+    /// <summary>
+    /// <see cref="UsedPercent"/> as a meter position. A remaining reading is converted before
+    /// it is subtracted, so the last binary digit can differ from the converted decimal, and
+    /// with it a rounding or a tone that sits exactly on a boundary.
+    /// </summary>
+    internal double? UsedPercentAsDouble
     {
-        if (ValueKind == QuotaWindowValueKind.Percent && Direction == QuotaWindowDirection.Consumed)
+        get
         {
-            remainingPercent = MaximumPercent - Value;
-            return true;
+            if (ValueKind != QuotaWindowValueKind.Percent)
+            {
+                return null;
+            }
+
+            var reported = (double)Value;
+            return Direction == QuotaWindowDirection.Consumed ? reported : (double)MaximumPercent - reported;
+        }
+    }
+
+    /// <summary>The remaining percentage, under the same rules as <see cref="UsedPercent"/>.</summary>
+    internal decimal? RemainingPercent => PercentAs(QuotaWindowDirection.Remaining);
+
+    /// <summary>
+    /// Whether the reported reset instant has been reached. That ends the reading; it does
+    /// not prove that the provider reset the quota.
+    /// </summary>
+    internal bool IsExpiredAt(DateTimeOffset now) => ResetsAt is { } reset && reset <= now;
+
+    private decimal? PercentAs(QuotaWindowDirection direction)
+    {
+        if (ValueKind != QuotaWindowValueKind.Percent)
+        {
+            return null;
         }
 
-        remainingPercent = 0m;
-        return false;
+        return Direction == direction ? Value : MaximumPercent - Value;
     }
 }

@@ -316,6 +316,30 @@ public sealed class NotificationPolicyTests
     }
 
     [Fact]
+    public void AnExpiredWindowKeepsItsConditionButAnAmountUnderTheSameKeyEndsIt()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var alert = Assert.Single(Evaluate(policy, QuotaSnapshot(Start, Account, Generation(1), LowWindow()), Start));
+        Accept(policy, alert, Start);
+
+        var expired = new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Percent, 95m, null, Start.AddMinutes(1), TimeSpan.FromHours(5));
+        Assert.Empty(Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(1), Account, Generation(1), expired),
+            Start.AddMinutes(1)));
+        Assert.Equal(1, policy.ConditionCount);
+
+        var amount = new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
+            QuotaWindowValueKind.Amount, 95m, "requests", Start.AddHours(1), TimeSpan.FromHours(5));
+        Assert.Empty(Evaluate(
+            policy,
+            QuotaSnapshot(Start.AddMinutes(2), Account, Generation(1), amount),
+            Start.AddMinutes(2)));
+        Assert.Equal(0, policy.ConditionCount);
+    }
+
+    [Fact]
     public void ForwardClockJumpPreservesFiredStateWithoutReportingRecovery()
     {
         var policy = Policy(quotaAlerts: true);

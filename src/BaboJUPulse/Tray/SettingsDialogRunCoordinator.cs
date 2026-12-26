@@ -21,6 +21,7 @@ internal sealed class SettingsDialogRunCoordinator
     private readonly SettingsInitialLoadCoordinator _initialLoad;
     private readonly CoordinatorWorkGate _workGate;
     private readonly SettingsApplyCoordinator _applyCoordinator;
+    private readonly SettingsAccountOrderPreview _preview;
     private readonly object _gate = new();
     private SettingsDialog? _activeDialog;
     private SettingsDraft? _activeDraft;
@@ -46,6 +47,9 @@ internal sealed class SettingsDialogRunCoordinator
         _initialLoad = initialLoad;
         _workGate = workGate;
         _applyCoordinator = CreateApplyCoordinator();
+        _preview = new SettingsAccountOrderPreview(
+            context.ViewModel.AccountList,
+            () => _workGate.IsStopping);
     }
 
     internal Task RunAsync(CancellationToken cancellationToken) =>
@@ -134,7 +138,7 @@ internal sealed class SettingsDialogRunCoordinator
             () => _workGate.IsStopping);
         var dialog = new SettingsDialog(
             draft,
-            PreviewAccountOrder,
+            _preview.Show,
             promptHost)
         {
             Owner = _popup,
@@ -176,10 +180,7 @@ internal sealed class SettingsDialogRunCoordinator
                 }
             }
 
-            if (!_workGate.IsStopping)
-            {
-                _viewModel.AccountList.ClearAccountOrderPreview();
-            }
+            _preview.EndDialog(forShutdown: false);
         }
     }
 
@@ -279,15 +280,7 @@ internal sealed class SettingsDialogRunCoordinator
             var result = await _applyCoordinator
                 .ApplyAsync(draft, _workGate.Token)
                 .ConfigureAwait(true);
-            if (!_workGate.IsStopping && IsActiveDialog(dialog))
-            {
-                if (!result.AccountApplied)
-                {
-                    _viewModel.AccountList.ClearAccountOrderPreview();
-                }
-
-                announcement = result.Announcement;
-            }
+            announcement = _preview.CompleteApply(result, () => IsActiveDialog(dialog));
         }
         catch (OperationCanceledException)
         {
@@ -307,14 +300,6 @@ internal sealed class SettingsDialogRunCoordinator
         }
     }
 
-    private void PreviewAccountOrder(IReadOnlyList<Guid> accountOrder)
-    {
-        if (!_workGate.IsStopping)
-        {
-            _viewModel.AccountList.PreviewAccountOrder(accountOrder);
-        }
-    }
-
     private bool ConfirmStartupChange(StartupConfirmationRequest request)
     {
         SettingsDialog? dialog;
@@ -329,7 +314,7 @@ internal sealed class SettingsDialogRunCoordinator
 
     private void CloseDialogForShutdown(SettingsDialog dialog)
     {
-        _viewModel.AccountList.ClearAccountOrderPreview();
+        _preview.EndDialog(forShutdown: true);
         dialog.CloseForShutdown();
     }
 

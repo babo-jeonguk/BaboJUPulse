@@ -5,16 +5,16 @@ using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Tray;
 
-internal abstract record EnrollmentEditorSubmission(ProviderId ProviderId, string Alias);
+internal abstract record EnrollmentEditorSubmission(string Alias);
 
 internal sealed record CodexEnrollmentSubmission(
     string Alias,
     string ExecutablePath,
-    string? CodexHome) : EnrollmentEditorSubmission(new ProviderId("codex"), Alias);
+    string? CodexHome) : EnrollmentEditorSubmission(Alias);
 
 internal sealed record ClaudeCodeEnrollmentSubmission(
     string Alias,
-    string ConfigDirectory) : EnrollmentEditorSubmission(new ProviderId("claude-code"), Alias);
+    string ConfigDirectory) : EnrollmentEditorSubmission(Alias);
 
 /// <summary>
 /// Moves the entered key out of its control into a new buffer. The caller owns the buffer
@@ -31,7 +31,7 @@ internal sealed record OpenCodeGoEnrollmentSubmission : EnrollmentEditorSubmissi
     private readonly TryCopyEnrollmentKey _copyKey;
 
     internal OpenCodeGoEnrollmentSubmission(string alias, TryCopyEnrollmentKey copyKey)
-        : base(new ProviderId("opencode-go"), alias)
+        : base(alias)
     {
         ArgumentNullException.ThrowIfNull(copyKey);
         _copyKey = copyKey;
@@ -42,7 +42,7 @@ internal sealed record OpenCodeGoEnrollmentSubmission : EnrollmentEditorSubmissi
 
 internal sealed record AntigravityEnrollmentSubmission(
     string Alias,
-    string ExecutablePath) : EnrollmentEditorSubmission(new ProviderId("antigravity"), Alias);
+    string ExecutablePath) : EnrollmentEditorSubmission(Alias);
 
 internal interface IEnrollmentEditor : IDisposable
 {

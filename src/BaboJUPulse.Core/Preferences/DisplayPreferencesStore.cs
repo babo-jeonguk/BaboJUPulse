@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.IO;
-
 namespace BaboJUPulse.Core.Preferences;
 
 public enum DisplayPreferencesStoreOutcome
@@ -28,10 +25,11 @@ public sealed record DisplayPreferencesStoreResult(DisplayPreferencesStoreOutcom
 /// </summary>
 public sealed class DisplayPreferencesStore
 {
-    public const int MaximumFileBytes = 64 * 1024;
+    public const int MaximumFileBytes = VerifiedPreferenceFile.MaximumFileBytes;
 
-    private readonly string _filePath;
-    private readonly IPreferenceFileSystem _fileSystem;
+    private const string PreferenceName = "display";
+
+    private readonly VerifiedPreferenceFile _file;
 
     public DisplayPreferencesStore()
         : this(DefaultFilePath)
@@ -45,21 +43,20 @@ public sealed class DisplayPreferencesStore
 
     internal DisplayPreferencesStore(string filePath, IPreferenceFileSystem fileSystem)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        ArgumentNullException.ThrowIfNull(fileSystem);
-        _filePath = Path.GetFullPath(filePath);
-        _fileSystem = fileSystem;
+        _file = new VerifiedPreferenceFile(
+            filePath,
+            fileSystem,
+            PreferenceName,
+            static text => DisplayPreferencesValidator.Parse(text).Status == DisplayPreferencesParseStatus.Valid);
     }
 
-    public string FilePath => _filePath;
+    public string FilePath => _file.FilePath;
 
-    public static string DefaultFilePath => CreateDefaultPath();
+    public static string DefaultFilePath => VerifiedPreferenceFile.GetDefaultPath(PreferenceName);
 
     public async Task<DisplayPreferencesLoadResult> LoadAsync(CancellationToken cancellationToken)
     {
-        var read = await _fileSystem
-            .ReadAllTextAsync(_filePath, MaximumFileBytes, cancellationToken)
-            .ConfigureAwait(false);
+        var read = await _file.ReadAsync(cancellationToken).ConfigureAwait(false);
         if (read.Status == PreferenceFileReadStatus.Missing)
         {
             return new DisplayPreferencesLoadResult(
@@ -95,114 +92,18 @@ public sealed class DisplayPreferencesStore
     {
         ArgumentNullException.ThrowIfNull(preferences);
 
-        string? temporaryPath = null;
-        try
-        {
-            temporaryPath = CreateTemporaryPath();
-            var json = DisplayPreferencesValidator.Serialize(preferences);
-            if (DisplayPreferencesValidator.Parse(json).Status != DisplayPreferencesParseStatus.Valid)
-            {
-                return DisplayPreferencesStoreResult.StorageFailure;
-            }
-
-            await _fileSystem
-                .WriteAllTextAsync(temporaryPath, json, cancellationToken)
-                .ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var readBack = await _fileSystem
-                .ReadAllTextAsync(temporaryPath, MaximumFileBytes, cancellationToken)
-                .ConfigureAwait(false);
-            if (readBack.Status != PreferenceFileReadStatus.Success ||
-                DisplayPreferencesValidator.Parse(readBack.Text).Status != DisplayPreferencesParseStatus.Valid)
-            {
-                return DisplayPreferencesStoreResult.StorageFailure;
-            }
-
-            // The last precommit cancellation boundary. Once the same-directory replace
-            // starts, the outcome is either a verified commit or a storage failure; a
-            // cancellation observed after the replace must not hide durable success.
-            cancellationToken.ThrowIfCancellationRequested();
-            _fileSystem.MoveReplace(temporaryPath, _filePath);
-            temporaryPath = null;
-            return DisplayPreferencesStoreResult.Success;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            return DisplayPreferencesStoreResult.StorageFailure;
-        }
-        finally
-        {
-            if (temporaryPath is not null)
-            {
-                TryDelete(temporaryPath);
-            }
-        }
+        var replaced = await _file
+            .TryReplaceAsync(() => DisplayPreferencesValidator.Serialize(preferences), cancellationToken)
+            .ConfigureAwait(false);
+        return replaced ? DisplayPreferencesStoreResult.Success : DisplayPreferencesStoreResult.StorageFailure;
     }
 
     /// <summary>
     /// Explicitly resets preferences to the missing-file default state. The prior bytes
     /// are removed only by this user-approved action.
     /// </summary>
-    public Task<DisplayPreferencesStoreResult> ResetAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _fileSystem.Delete(_filePath);
-            return Task.FromResult(DisplayPreferencesStoreResult.Success);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            return Task.FromResult(DisplayPreferencesStoreResult.StorageFailure);
-        }
-    }
-
-    private string CreateTemporaryPath()
-    {
-        var directory = Path.GetDirectoryName(_filePath) ??
-            throw new InvalidOperationException("The display preference directory is unavailable.");
-        _fileSystem.CreateDirectory(directory);
-        return Path.Combine(
-            directory,
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"{Path.GetFileName(_filePath)}.{Guid.NewGuid():N}.tmp"));
-    }
-
-    private void TryDelete(string path)
-    {
-        try
-        {
-            _fileSystem.Delete(path);
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-        }
-    }
-
-    private static bool IsExpectedStorageFailure(Exception exception) =>
-        exception is IOException or
-            UnauthorizedAccessException or
-            NotSupportedException or
-            System.Security.SecurityException;
-
-    private static string CreateDefaultPath()
-    {
-        var localApplicationData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(localApplicationData))
-        {
-            throw new InvalidOperationException("The local application data directory is unavailable.");
-        }
-
-        return Path.Combine(localApplicationData, "BaboJUPulse", "display-preferences.json");
-    }
+    public Task<DisplayPreferencesStoreResult> ResetAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_file.TryReset(cancellationToken)
+            ? DisplayPreferencesStoreResult.Success
+            : DisplayPreferencesStoreResult.StorageFailure);
 }

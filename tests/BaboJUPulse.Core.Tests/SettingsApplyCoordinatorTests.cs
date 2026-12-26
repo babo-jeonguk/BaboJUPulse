@@ -56,14 +56,25 @@ public sealed class SettingsApplyCoordinatorTests
         using var environment = await CoordinatorEnvironment.CreateAsync();
         environment.FailNotificationWrites();
         var draft = CoordinatorStaging.StageAll(environment);
+        var order = new StagedAccountOrder(environment, draft);
         var first = await environment.ApplyAsync(draft);
+        _ = order.Complete(first);
 
         CoordinatorAssertions.AssertPartialApply(environment, draft, first);
+        AssertAcceptedOrder();
 
         environment.AllowNotificationWrites();
         var retry = await environment.ApplyAsync(draft);
+        _ = order.Complete(retry);
 
         CoordinatorAssertions.AssertPartialRetry(environment, draft, retry);
+        AssertAcceptedOrder();
+
+        void AssertAcceptedOrder() => order.AssertOrder(
+            isPreviewed: false,
+            CoordinatorEnvironment.Second,
+            CoordinatorEnvironment.First,
+            CoordinatorEnvironment.Third);
     }
 
     [Fact]

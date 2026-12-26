@@ -19,6 +19,7 @@ internal sealed class QuotaRefreshScenario : IDisposable
     private readonly QuotaRefreshFakeProvider _provider;
     private readonly TimeProvider _time;
     private readonly StateProbe _probe;
+    private readonly TaskCompletionSource _nextReadWait = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly QuotaRefreshCoordinator _coordinator;
     private bool _stopRequested;
 
@@ -52,6 +53,7 @@ internal sealed class QuotaRefreshScenario : IDisposable
                 minimumManualMinutes,
                 readTimeoutMilliseconds,
                 cleanupGraceMilliseconds),
+            WaitForNextReadAsync,
             Publish,
             explicitManual);
     }
@@ -107,6 +109,8 @@ internal sealed class QuotaRefreshScenario : IDisposable
     internal bool RequestExplicitManual(out QuotaAccountState? admission) =>
         _coordinator.TryRequestExplicitManual(out admission);
 
+    internal bool Request(QuotaRefreshTrigger trigger) => _coordinator.RequestRefresh(trigger);
+
     internal bool RequestScheduled() => _coordinator.RequestRefresh(QuotaRefreshTrigger.Scheduled);
 
     internal QuotaAccountState GetState() => _coordinator.GetState();
@@ -119,6 +123,13 @@ internal sealed class QuotaRefreshScenario : IDisposable
         }
     }
 
+    /// <summary>
+    /// Completes when the worker waits for its next due time. Before that, advancing the
+    /// clock can make the worker read again by itself.
+    /// </summary>
+    internal Task WaitUntilWorkerWaitsAsync() =>
+        BoundedWait.ForAsync(_nextReadWait.Task, "the worker to wait for its next due time");
+
     internal void MarkStopRequested() => _stopRequested = true;
 
     internal async Task StopAsync()
@@ -127,6 +138,13 @@ internal sealed class QuotaRefreshScenario : IDisposable
     }
 
     public void Dispose() => _coordinator.Dispose();
+
+    private Task WaitForNextReadAsync(TimeSpan delay, CancellationToken cancellationToken)
+    {
+        _ = delay;
+        _nextReadWait.TrySetResult();
+        return Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
+    }
 
     private void Publish(QuotaAccountState state)
     {
@@ -171,6 +189,7 @@ internal sealed class QuotaRefreshScenario : IDisposable
         QuotaRefreshFakeProvider provider,
         TimeProvider time,
         QuotaRefreshPolicy policy,
+        Func<TimeSpan, CancellationToken, Task> delay,
         Action<QuotaAccountState> publish,
         bool explicitManual) =>
         new(
@@ -180,7 +199,7 @@ internal sealed class QuotaRefreshScenario : IDisposable
             {
                 Policy = policy,
                 TimeProvider = time,
-                Delay = static (_, cancellationToken) => Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken),
+                Delay = delay,
                 JitterSample = static () => 0.5,
                 AllowsAutomaticRefresh = !explicitManual,
                 IsExplicitManual = explicitManual,

@@ -19,18 +19,23 @@ public static class GpuEngineEvaluator
         ArgumentNullException.ThrowIfNull(adapters);
         ArgumentNullException.ThrowIfNull(read);
 
-        if (selection.Status == GpuAdapterSelectionStatus.NoHardwareAdapter)
+        if (selection.UnavailableReason is { } reason)
         {
-            return GpuEngineEvaluation.Unavailable(GpuUnavailableReason.NoHardwareAdapter, Array.Empty<uint>());
-        }
-
-        if (selection.Status == GpuAdapterSelectionStatus.MultipleHardwareAdapters)
-        {
-            return GpuEngineEvaluation.Unavailable(GpuUnavailableReason.MultipleHardwareAdapters, Array.Empty<uint>());
+            return GpuEngineEvaluation.Unavailable(reason, Array.Empty<uint>());
         }
 
         var adapter = selection.Adapter ??
             throw new InvalidOperationException("A selected GPU adapter must be present.");
+
+        return EvaluateSelected(new GpuCounterAttribution(adapter.Luid, adapters), read);
+    }
+
+    internal static GpuEngineEvaluation EvaluateSelected(
+        GpuCounterAttribution attribution,
+        GpuCounterRead<GpuEngineCounterItem> read)
+    {
+        ArgumentNullException.ThrowIfNull(attribution);
+        ArgumentNullException.ThrowIfNull(read);
 
         return read.Status switch
         {
@@ -41,92 +46,29 @@ public static class GpuEngineEvaluator
             GpuCounterReadStatus.CollectionFailed => GpuEngineEvaluation.Unavailable(
                 GpuUnavailableReason.QueryFailed,
                 Array.Empty<uint>()),
-            GpuCounterReadStatus.Available => EvaluateAvailable(adapter, adapters, read.Items),
+            GpuCounterReadStatus.Available => EvaluateAvailable(attribution, read.Items),
             _ => throw new ArgumentOutOfRangeException(nameof(read), read.Status, "Unknown GPU counter read status."),
         };
     }
 
     private static GpuEngineEvaluation EvaluateAvailable(
-        GpuAdapterDescriptor adapter,
-        IReadOnlyList<GpuAdapterDescriptor> adapters,
+        GpuCounterAttribution attribution,
         IReadOnlyList<GpuEngineCounterItem> items)
     {
-        var filtered = FilterItems(adapter, adapters, items);
-        var physicalNodes = SortedNodes(filtered.Nodes);
-
-        if (filtered.HasMalformedInstance)
-        {
-            return GpuEngineEvaluation.Unavailable(GpuUnavailableReason.MalformedInstance, physicalNodes);
-        }
-
-        if (filtered.HasUnknownAdapter)
-        {
-            return GpuEngineEvaluation.Unavailable(GpuUnavailableReason.UnknownAdapter, physicalNodes);
-        }
-
-        if (filtered.Selected.Count == 0)
-        {
-            return GpuEngineEvaluation.Unavailable(GpuUnavailableReason.NoEngineInstances, physicalNodes);
-        }
-
-        if (filtered.Nodes.Count > 1)
-        {
-            return GpuEngineEvaluation.Unavailable(GpuUnavailableReason.MappingUnavailable, physicalNodes);
-        }
-
-        var invalidReason = ValidateItems(filtered.Selected);
-        if (invalidReason is not null)
-        {
-            return GpuEngineEvaluation.Unavailable(invalidReason.Value, physicalNodes);
-        }
-
-        return AggregateBusiestEngine(filtered.Selected, physicalNodes);
+        var (attributionReason, selected, physicalNodes) = attribution.Attribute(
+            items,
+            TryParse,
+            GpuUnavailableReason.NoEngineInstances);
+        var reason = attributionReason ?? ValidateItems(selected);
+        return reason is null
+            ? AggregateBusiestEngine(selected, physicalNodes)
+            : GpuEngineEvaluation.Unavailable(reason.Value, physicalNodes);
     }
 
-    private static FilteredEngineItems FilterItems(
-        GpuAdapterDescriptor adapter,
-        IReadOnlyList<GpuAdapterDescriptor> adapters,
-        IReadOnlyList<GpuEngineCounterItem> items)
-    {
-        var softwareLuids = new HashSet<GpuLuid>();
-        foreach (var descriptor in adapters)
-        {
-            if (descriptor.IsSoftware)
-            {
-                _ = softwareLuids.Add(descriptor.Luid);
-            }
-        }
-
-        var selected = new List<EngineItem>(items.Count);
-        var nodes = new HashSet<uint>();
-        var hasMalformed = false;
-        var hasUnknownAdapter = false;
-
-        foreach (var item in items)
-        {
-            if (!GpuEngineInstanceParser.TryParse(item.InstanceName, out var instance))
-            {
-                hasMalformed = true;
-                continue;
-            }
-
-            if (softwareLuids.Contains(instance.Luid))
-            {
-                continue;
-            }
-
-            if (instance.Luid != adapter.Luid)
-            {
-                hasUnknownAdapter = true;
-                continue;
-            }
-
-            _ = nodes.Add(instance.PhysicalNode);
-            selected.Add(new EngineItem(item, instance));
-        }
-
-        return new FilteredEngineItems(selected, nodes, hasMalformed, hasUnknownAdapter);
-    }
+    private static (GpuLuid Luid, uint PhysicalNode, EngineItem Row)? TryParse(GpuEngineCounterItem item) =>
+        GpuEngineInstanceParser.TryParse(item.InstanceName, out var instance)
+            ? (instance.Luid, instance.PhysicalNode, new EngineItem(item, instance))
+            : null;
 
     private static GpuUnavailableReason? ValidateItems(IReadOnlyList<EngineItem> selected)
     {
@@ -211,23 +153,5 @@ public static class GpuEngineEvaluator
             : GpuEngineEvaluation.Available(busiest, physicalNodes);
     }
 
-    private static uint[] SortedNodes(HashSet<uint> nodes)
-    {
-        if (nodes.Count == 0)
-        {
-            return Array.Empty<uint>();
-        }
-
-        var ordered = nodes.ToArray();
-        Array.Sort(ordered);
-        return ordered;
-    }
-
     private readonly record struct EngineItem(GpuEngineCounterItem Item, GpuEngineInstance Instance);
-
-    private sealed record FilteredEngineItems(
-        List<EngineItem> Selected,
-        HashSet<uint> Nodes,
-        bool HasMalformedInstance,
-        bool HasUnknownAdapter);
 }

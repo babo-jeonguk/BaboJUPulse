@@ -42,26 +42,53 @@ public sealed class GpuEngineEvaluatorTests
     }
 
     [Fact]
-    public void RecognizedSoftwareAdapterRowsAreIgnored()
+    public void UnattributableRowsFailClosedAndKeepTheNodesTheyWereSeenWith()
     {
-        var evaluation = Evaluate(
-            GpuTestSupport.Engine(1, 0, 0, "3D", 25, luid: GpuTestSupport.HardwareLuid),
-            GpuTestSupport.Engine(2, 0, 0, "3D", 90, luid: GpuTestSupport.SoftwareLuid));
+        var malformed = GpuTestSupport.NamedEngine("not-a-gpu-engine", 50);
+        var unknown = GpuTestSupport.Engine(9, 4, 0, "3D", 30, luid: GpuTestSupport.OtherHardwareLuid);
+        var software = GpuTestSupport.Engine(9, 5, 0, "3D", 30, luid: GpuTestSupport.SoftwareLuid);
+        GpuEngineCounterItem[] twoNodes =
+        [
+            GpuTestSupport.Engine(1, 7, 0, "3D", 25),
+            GpuTestSupport.Engine(2, 2, 0, "3D", 25, GpuCounterItemStatus.InvalidData),
+            GpuTestSupport.Engine(1, 7, 0, "3D", 25),
+        ];
 
-        Assert.NotNull(evaluation.Aggregation);
-        Assert.Equal(25.0, evaluation.Aggregation.Percent, 10);
-        Assert.Equal([0U], evaluation.PhysicalNodes);
+        AssertUnavailable(
+            GpuUnavailableReason.MalformedInstance, [2U, 7U], [malformed, unknown, software, .. twoNodes]);
+        AssertUnavailable(GpuUnavailableReason.UnknownAdapter, [2U, 7U], [unknown, software, .. twoNodes]);
+        AssertUnavailable(GpuUnavailableReason.MappingUnavailable, [2U, 7U], [software, .. twoNodes]);
+        AssertUnavailable(GpuUnavailableReason.NoEngineInstances, [], [software]);
+        AssertUnavailable(GpuUnavailableReason.UnknownAdapter, [], [unknown]);
+        AssertUnavailable(GpuUnavailableReason.MalformedInstance, [], [malformed]);
     }
 
     [Fact]
-    public void UnknownAdapterRowsFailClosedInsteadOfBeingIgnored()
+    public void RowValidationFailuresKeepTheirOrderAndTheSelectedNode()
+    {
+        var invalidStatus = GpuTestSupport.Engine(1, 3, 0, "3D", 25, GpuCounterItemStatus.InvalidData);
+        var invalidValue = GpuTestSupport.Engine(2, 3, 1, "Copy", -1);
+        GpuEngineCounterItem[] conflictingType =
+        [
+            GpuTestSupport.Engine(3, 3, 0, "3D", 25),
+            GpuTestSupport.Engine(4, 3, 0, "Copy", 25),
+        ];
+
+        AssertUnavailable(GpuUnavailableReason.DuplicateInstance, [3U], [invalidStatus, invalidStatus]);
+        AssertUnavailable(GpuUnavailableReason.InvalidStatus, [3U], [invalidValue, invalidStatus]);
+        AssertUnavailable(GpuUnavailableReason.InvalidValue, [3U], [invalidValue, .. conflictingType]);
+        AssertUnavailable(GpuUnavailableReason.ConflictingEngineType, [3U], [.. conflictingType, invalidValue]);
+    }
+
+    [Fact]
+    public void EquallyBusyEnginesReportTheLowestEngineIndex()
     {
         var evaluation = Evaluate(
-            GpuTestSupport.Engine(1, 0, 0, "3D", 25),
-            GpuTestSupport.Engine(2, 0, 0, "3D", 30, luid: GpuTestSupport.OtherHardwareLuid));
+            GpuTestSupport.Engine(1, 0, 4, "Copy", 60),
+            GpuTestSupport.Engine(1, 0, 2, "3D", 60));
 
-        Assert.Null(evaluation.Aggregation);
-        Assert.Equal(GpuUnavailableReason.UnknownAdapter, evaluation.Reason);
+        Assert.NotNull(evaluation.Aggregation);
+        Assert.Equal(2U, evaluation.Aggregation.EngineIndex);
     }
 
     [Fact]
@@ -92,17 +119,6 @@ public sealed class GpuEngineEvaluatorTests
         Assert.Null(evaluation.Aggregation);
         Assert.Equal(GpuUnavailableReason.NoEngineInstances, evaluation.Reason);
         Assert.Empty(evaluation.PhysicalNodes);
-    }
-
-    [Fact]
-    public void MalformedInstanceNameMakesUtilizationUnavailable()
-    {
-        var evaluation = Evaluate(
-            GpuTestSupport.NamedEngine("not-a-gpu-engine", 50),
-            GpuTestSupport.Engine(1, 0, 0, "3D", 25));
-
-        Assert.Null(evaluation.Aggregation);
-        Assert.Equal(GpuUnavailableReason.MalformedInstance, evaluation.Reason);
     }
 
     [Fact]
@@ -202,18 +218,6 @@ public sealed class GpuEngineEvaluatorTests
     }
 
     [Fact]
-    public void MultiplePhysicalNodesAreRejected()
-    {
-        var evaluation = Evaluate(
-            GpuTestSupport.Engine(1, 0, 0, "3D", 30),
-            GpuTestSupport.Engine(2, 1, 0, "3D", 30));
-
-        Assert.Null(evaluation.Aggregation);
-        Assert.Equal(GpuUnavailableReason.MappingUnavailable, evaluation.Reason);
-        Assert.Equal([0U, 1U], evaluation.PhysicalNodes);
-    }
-
-    [Fact]
     public void CounterUnavailableAndCollectionFailedStayDistinct()
     {
         var unavailable = GpuEngineEvaluator.Evaluate(
@@ -229,20 +233,16 @@ public sealed class GpuEngineEvaluatorTests
         Assert.Equal(GpuUnavailableReason.QueryFailed, failed.Reason);
     }
 
-    [Fact]
-    public void UnsupportedAdapterSelectionIsExplicit()
+    private static void AssertUnavailable(
+        GpuUnavailableReason reason,
+        uint[] physicalNodes,
+        GpuEngineCounterItem[] items)
     {
-        var noAdapter = GpuEngineEvaluator.Evaluate(
-            GpuAdapterSelector.Select([]),
-            [],
-            GpuCounterRead.Available(Array.Empty<GpuEngineCounterItem>()));
-        var multipleAdapters = GpuEngineEvaluator.Evaluate(
-            GpuAdapterSelector.Select([GpuTestSupport.Hardware, GpuTestSupport.OtherHardware]),
-            [GpuTestSupport.Hardware, GpuTestSupport.OtherHardware],
-            GpuCounterRead.Available(Array.Empty<GpuEngineCounterItem>()));
+        var evaluation = Evaluate(items);
 
-        Assert.Equal(GpuUnavailableReason.NoHardwareAdapter, noAdapter.Reason);
-        Assert.Equal(GpuUnavailableReason.MultipleHardwareAdapters, multipleAdapters.Reason);
+        Assert.Null(evaluation.Aggregation);
+        Assert.Equal(reason, evaluation.Reason);
+        Assert.Equal(physicalNodes, evaluation.PhysicalNodes);
     }
 
     private static GpuEngineEvaluation Evaluate(params GpuEngineCounterItem[] items) =>

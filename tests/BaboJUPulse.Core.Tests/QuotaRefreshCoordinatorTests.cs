@@ -36,6 +36,46 @@ public sealed class QuotaRefreshCoordinatorTests
         await scenario.StopAsync();
     }
 
+    [Theory]
+    [InlineData(null, QuotaRefreshStatus.Ready, 2, 2)]
+    [InlineData(QuotaFailureKind.Malformed, QuotaRefreshStatus.Malformed, 0, 10)]
+    public async Task PopupOpenWaitsForTheManualWindowButAScheduledRequestDoesNot(
+        QuotaFailureKind? failure,
+        QuotaRefreshStatus settled,
+        double minimumManualMinutes,
+        double opensAfterMinutes)
+    {
+        using var popup = CreateScenario();
+        await SettleAsync(popup);
+        Assert.False(popup.GetState().CanRequestManualRefresh);
+        Assert.False(popup.Request(QuotaRefreshTrigger.PopupOpen));
+        Assert.False(popup.Request(QuotaRefreshTrigger.Manual));
+        popup.Advance(TimeSpan.FromMinutes(opensAfterMinutes));
+        Assert.True(popup.GetState().CanRequestManualRefresh);
+        Assert.True(popup.Request(QuotaRefreshTrigger.PopupOpen));
+        await popup.Provider.WaitForCallsAsync(2);
+        await popup.StopAsync();
+
+        using var scheduled = CreateScenario();
+        await SettleAsync(scheduled);
+        Assert.True(scheduled.Request(QuotaRefreshTrigger.Scheduled));
+        await scheduled.Provider.WaitForCallsAsync(2);
+        await scheduled.StopAsync();
+
+        QuotaRefreshScenario CreateScenario() => new(
+            failure: failure,
+            waitForStatus: settled,
+            intervalMinutes: 10,
+            minimumManualMinutes: minimumManualMinutes);
+
+        static async Task SettleAsync(QuotaRefreshScenario scenario)
+        {
+            scenario.StartScenario();
+            _ = await scenario.WaitAsync();
+            await scenario.WaitUntilWorkerWaitsAsync();
+        }
+    }
+
     [Fact]
     public async Task InFlightReadCoalescesAnotherRequest()
     {

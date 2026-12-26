@@ -16,22 +16,27 @@ public static class GpuMemoryEvaluator
         ArgumentNullException.ThrowIfNull(adapters);
         ArgumentNullException.ThrowIfNull(read);
 
-        if (selection.Status == GpuAdapterSelectionStatus.NoHardwareAdapter)
+        if (selection.UnavailableReason is { } reason)
         {
-            return GpuMemoryEvaluation.Unavailable(GpuUnavailableReason.NoHardwareAdapter, Array.Empty<uint>());
-        }
-
-        if (selection.Status == GpuAdapterSelectionStatus.MultipleHardwareAdapters)
-        {
-            return GpuMemoryEvaluation.Unavailable(GpuUnavailableReason.MultipleHardwareAdapters, Array.Empty<uint>());
+            return GpuMemoryEvaluation.Unavailable(reason, Array.Empty<uint>());
         }
 
         var adapter = selection.Adapter ??
             throw new InvalidOperationException("A selected GPU adapter must be present.");
 
+        return EvaluateSelected(new GpuCounterAttribution(adapter.Luid, adapters), read);
+    }
+
+    internal static GpuMemoryEvaluation EvaluateSelected(
+        GpuCounterAttribution attribution,
+        GpuCounterRead<GpuMemoryCounterItem> read)
+    {
+        ArgumentNullException.ThrowIfNull(attribution);
+        ArgumentNullException.ThrowIfNull(read);
+
         return read.Status switch
         {
-            GpuCounterReadStatus.Available => EvaluateAvailable(adapter, adapters, read.Items),
+            GpuCounterReadStatus.Available => EvaluateAvailable(attribution, read.Items),
             GpuCounterReadStatus.CollectionFailed => GpuMemoryEvaluation.Unavailable(
                 GpuUnavailableReason.QueryFailed,
                 Array.Empty<uint>()),
@@ -42,66 +47,16 @@ public static class GpuMemoryEvaluator
     }
 
     private static GpuMemoryEvaluation EvaluateAvailable(
-        GpuAdapterDescriptor adapter,
-        IReadOnlyList<GpuAdapterDescriptor> adapters,
+        GpuCounterAttribution attribution,
         IReadOnlyList<GpuMemoryCounterItem> items)
     {
-        var softwareLuids = new HashSet<GpuLuid>();
-        foreach (var descriptor in adapters)
+        var (reason, selected, physicalNodes) = attribution.Attribute(
+            items,
+            TryParse,
+            GpuUnavailableReason.NoMemoryInstance);
+        if (reason is not null)
         {
-            if (descriptor.IsSoftware)
-            {
-                _ = softwareLuids.Add(descriptor.Luid);
-            }
-        }
-
-        var selected = new List<(GpuMemoryCounterItem Item, GpuMemoryInstance Instance)>(items.Count);
-        var nodes = new HashSet<uint>();
-        var malformed = false;
-        var unknownAdapter = false;
-
-        foreach (var item in items)
-        {
-            if (!GpuMemoryInstanceParser.TryParse(item.InstanceName, out var instance))
-            {
-                malformed = true;
-                continue;
-            }
-
-            if (softwareLuids.Contains(instance.Luid))
-            {
-                continue;
-            }
-
-            if (instance.Luid != adapter.Luid)
-            {
-                unknownAdapter = true;
-                continue;
-            }
-
-            _ = nodes.Add(instance.PhysicalNode);
-            selected.Add((item, instance));
-        }
-
-        var physicalNodes = SortedNodes(nodes);
-        if (malformed)
-        {
-            return GpuMemoryEvaluation.Unavailable(GpuUnavailableReason.MalformedInstance, physicalNodes);
-        }
-
-        if (unknownAdapter)
-        {
-            return GpuMemoryEvaluation.Unavailable(GpuUnavailableReason.UnknownAdapter, physicalNodes);
-        }
-
-        if (selected.Count == 0)
-        {
-            return GpuMemoryEvaluation.Unavailable(GpuUnavailableReason.NoMemoryInstance, physicalNodes);
-        }
-
-        if (nodes.Count > 1)
-        {
-            return GpuMemoryEvaluation.Unavailable(GpuUnavailableReason.MappingUnavailable, physicalNodes);
+            return GpuMemoryEvaluation.Unavailable(reason.Value, physicalNodes);
         }
 
         if (selected.Count != 1)
@@ -109,7 +64,7 @@ public static class GpuMemoryEvaluator
             return GpuMemoryEvaluation.Unavailable(GpuUnavailableReason.DuplicateInstance, physicalNodes);
         }
 
-        var (counterItem, _) = selected[0];
+        var counterItem = selected[0];
         if (!counterItem.Status.IsValidValue())
         {
             return GpuMemoryEvaluation.Unavailable(GpuUnavailableReason.InvalidStatus, physicalNodes);
@@ -123,15 +78,8 @@ public static class GpuMemoryEvaluator
         return GpuMemoryEvaluation.Available((ulong)counterItem.ValueBytes, physicalNodes);
     }
 
-    private static uint[] SortedNodes(HashSet<uint> nodes)
-    {
-        if (nodes.Count == 0)
-        {
-            return Array.Empty<uint>();
-        }
-
-        var ordered = nodes.ToArray();
-        Array.Sort(ordered);
-        return ordered;
-    }
+    private static (GpuLuid Luid, uint PhysicalNode, GpuMemoryCounterItem Row)? TryParse(GpuMemoryCounterItem item) =>
+        GpuMemoryInstanceParser.TryParse(item.InstanceName, out var instance)
+            ? (instance.Luid, instance.PhysicalNode, item)
+            : null;
 }

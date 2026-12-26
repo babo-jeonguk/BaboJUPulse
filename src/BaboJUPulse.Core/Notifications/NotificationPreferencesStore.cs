@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.IO;
 using BaboJUPulse.Core.Preferences;
 
 namespace BaboJUPulse.Core.Notifications;
@@ -58,10 +56,11 @@ public sealed record NotificationPreferencesStoreResult(NotificationPreferencesS
 /// </summary>
 public sealed class NotificationPreferencesStore
 {
-    public const int MaximumFileBytes = 64 * 1024;
+    public const int MaximumFileBytes = VerifiedPreferenceFile.MaximumFileBytes;
 
-    private readonly string _filePath;
-    private readonly IPreferenceFileSystem _fileSystem;
+    private const string PreferenceName = "notification";
+
+    private readonly VerifiedPreferenceFile _file;
 
     public NotificationPreferencesStore()
         : this(DefaultFilePath)
@@ -77,21 +76,20 @@ public sealed class NotificationPreferencesStore
         string filePath,
         IPreferenceFileSystem fileSystem)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        ArgumentNullException.ThrowIfNull(fileSystem);
-        _filePath = Path.GetFullPath(filePath);
-        _fileSystem = fileSystem;
+        _file = new VerifiedPreferenceFile(
+            filePath,
+            fileSystem,
+            PreferenceName,
+            static text => NotificationPreferencesValidator.Parse(text).Status == NotificationPreferencesParseStatus.Valid);
     }
 
-    public string FilePath => _filePath;
+    public string FilePath => _file.FilePath;
 
-    public static string DefaultFilePath => CreateDefaultPath();
+    public static string DefaultFilePath => VerifiedPreferenceFile.GetDefaultPath(PreferenceName);
 
     public async Task<NotificationPreferencesLoadResult> LoadAsync(CancellationToken cancellationToken)
     {
-        var read = await _fileSystem
-            .ReadAllTextAsync(_filePath, MaximumFileBytes, cancellationToken)
-            .ConfigureAwait(false);
+        var read = await _file.ReadAsync(cancellationToken).ConfigureAwait(false);
         if (read.Status == PreferenceFileReadStatus.Missing)
         {
             return new NotificationPreferencesLoadResult(
@@ -127,112 +125,18 @@ public sealed class NotificationPreferencesStore
     {
         ArgumentNullException.ThrowIfNull(preferences);
 
-        string? temporaryPath = null;
-        try
-        {
-            temporaryPath = CreateTemporaryPath();
-            var json = NotificationPreferencesValidator.Serialize(preferences);
-            if (NotificationPreferencesValidator.Parse(json).Status != NotificationPreferencesParseStatus.Valid)
-            {
-                return NotificationPreferencesStoreResult.StorageFailure;
-            }
-
-            await _fileSystem
-                .WriteAllTextAsync(temporaryPath, json, cancellationToken)
-                .ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var readBack = await _fileSystem
-                .ReadAllTextAsync(temporaryPath, MaximumFileBytes, cancellationToken)
-                .ConfigureAwait(false);
-            if (readBack.Status != PreferenceFileReadStatus.Success ||
-                NotificationPreferencesValidator.Parse(readBack.Text).Status !=
-                    NotificationPreferencesParseStatus.Valid)
-            {
-                return NotificationPreferencesStoreResult.StorageFailure;
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            _fileSystem.MoveReplace(temporaryPath, _filePath);
-            temporaryPath = null;
-            return NotificationPreferencesStoreResult.Success;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            return NotificationPreferencesStoreResult.StorageFailure;
-        }
-        finally
-        {
-            if (temporaryPath is not null)
-            {
-                TryDelete(temporaryPath);
-            }
-        }
+        var replaced = await _file
+            .TryReplaceAsync(() => NotificationPreferencesValidator.Serialize(preferences), cancellationToken)
+            .ConfigureAwait(false);
+        return replaced ? NotificationPreferencesStoreResult.Success : NotificationPreferencesStoreResult.StorageFailure;
     }
 
     /// <summary>
     /// Explicitly resets notifications to the all-off missing-file state. The prior bytes
     /// are removed only by this user-approved action.
     /// </summary>
-    public Task<NotificationPreferencesStoreResult> ResetAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            _fileSystem.Delete(_filePath);
-            return Task.FromResult(NotificationPreferencesStoreResult.Success);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            return Task.FromResult(NotificationPreferencesStoreResult.StorageFailure);
-        }
-    }
-
-    private string CreateTemporaryPath()
-    {
-        var directory = Path.GetDirectoryName(_filePath) ??
-            throw new InvalidOperationException("The notification preference directory is unavailable.");
-        _fileSystem.CreateDirectory(directory);
-        return Path.Combine(
-            directory,
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"{Path.GetFileName(_filePath)}.{Guid.NewGuid():N}.tmp"));
-    }
-
-    private void TryDelete(string path)
-    {
-        try
-        {
-            _fileSystem.Delete(path);
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-        }
-    }
-
-    private static bool IsExpectedStorageFailure(Exception exception) =>
-        exception is IOException or
-            UnauthorizedAccessException or
-            NotSupportedException or
-            System.Security.SecurityException;
-
-    private static string CreateDefaultPath()
-    {
-        var localApplicationData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (string.IsNullOrWhiteSpace(localApplicationData))
-        {
-            throw new InvalidOperationException("The local application data directory is unavailable.");
-        }
-
-        return Path.Combine(localApplicationData, "BaboJUPulse", "notification-preferences.json");
-    }
+    public Task<NotificationPreferencesStoreResult> ResetAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(_file.TryReset(cancellationToken)
+            ? NotificationPreferencesStoreResult.Success
+            : NotificationPreferencesStoreResult.StorageFailure);
 }

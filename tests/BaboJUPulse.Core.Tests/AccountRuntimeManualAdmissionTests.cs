@@ -238,12 +238,15 @@ public sealed class AccountRuntimeManualAdmissionTests
         Assert.NotNull(result.State);
         Assert.False(result.State.IsEnabled);
         Assert.NotEqual(QuotaRefreshStatus.Refreshing, result.State.Status);
+        Assert.NotNull(result.Retained);
+        Assert.Same(result.Retained, result.State.Observation);
     }
 }
 
 internal sealed record LocalInvalidationResult(
     bool InvalidationCompleted,
     bool RequestAdmitted,
+    QuotaObservation? Retained,
     QuotaAccountState? State);
 
 internal static class LocalInvalidationScenario
@@ -252,6 +255,8 @@ internal static class LocalInvalidationScenario
     {
         using var fixture = LocalInvalidationFixture.Create();
         await BoundedWait.ForAsync(fixture.ActivateAsync(), "the account activation");
+        Assert.True(fixture.Runtime.TryRequestRowRefresh(out _));
+        var retained = (await RuntimeManualWaits.WaitForObservationAsync(fixture.Runtime)).Observation;
         fixture.Time.BlockNextGetUtcNow();
         var requestTask = Task.Run(() => fixture.Runtime.TryRequestRowRefresh(out _));
         Task? invalidation = null;
@@ -278,7 +283,7 @@ internal static class LocalInvalidationScenario
         await BoundedWait.ForAsync(invalidation, "the local invalidation to complete under the held gate");
         var requestAdmitted = await BoundedWait.ForAsync(requestTask, "the old lifecycle request rejection");
         var state = await BoundedWait.ForAsync(freshness, "the freshness read");
-        return new LocalInvalidationResult(invalidationCompleted, requestAdmitted, state);
+        return new LocalInvalidationResult(invalidationCompleted, requestAdmitted, retained, state);
     }
 }
 

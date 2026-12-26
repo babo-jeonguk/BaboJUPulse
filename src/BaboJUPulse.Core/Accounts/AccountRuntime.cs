@@ -339,28 +339,23 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     /// Stops the previous coordinator and confirms that its outstanding read has actually
     /// completed before a replacement may start. A timed-out stop is given one bounded,
     /// cancellable grace to finish; otherwise activation is deferred and this runtime
-    /// publishes that explicit state without starting the replacement.
+    /// publishes that explicit state without starting the replacement. A coordinator that
+    /// did not finish stays attached, because its retained observation is still shown.
     /// </summary>
     private async Task<bool> StopPreviousCoordinatorAsync(
         QuotaRefreshCoordinator previousCoordinator,
         CancellationToken cancellationToken)
     {
         var stopResult = await previousCoordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
-        if (stopResult.Outcome == QuotaRefreshShutdownOutcome.TimedOut)
+        if (stopResult.Outcome == QuotaRefreshShutdownOutcome.TimedOut &&
+            !await QuotaRetiredReads.WaitForActualEndAsync(
+                previousCoordinator.Completion,
+                _policy.ActivationCompletionGrace,
+                _timeProvider,
+                cancellationToken).ConfigureAwait(false))
         {
-            using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var completion = previousCoordinator.Completion;
-            var grace = Task.Delay(_policy.ActivationCompletionGrace, _timeProvider, waitCancellation.Token);
-            var finished = await Task.WhenAny(completion, grace).ConfigureAwait(false);
-            if (finished != completion)
-            {
-                await waitCancellation.CancelAsync().ConfigureAwait(false);
-                cancellationToken.ThrowIfCancellationRequested();
-                PublishActivationDeferred();
-                return false;
-            }
-
-            QuotaCoordinatorOwnership.ObserveCompletion(completion);
+            PublishActivationDeferred();
+            return false;
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -592,15 +587,15 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         if (coordinator is not null)
         {
             var stopResult = await coordinator.StopAsync(ShutdownGrace).ConfigureAwait(false);
-            if (stopResult.Outcome == QuotaRefreshShutdownOutcome.TimedOut)
+            timedOut = stopResult.Outcome == QuotaRefreshShutdownOutcome.TimedOut;
+            if (timedOut)
             {
-                timedOut = true;
-                _retiredReads.Add(coordinator);
+                _retiredReads.Add(coordinator.Completion);
             }
-            else
-            {
-                coordinator.Dispose();
-            }
+
+            // After a stop, this only closes the handle. The read keeps its lease and
+            // provider until it ends.
+            coordinator.Dispose();
         }
 
         _publish(null, false);
@@ -631,7 +626,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 _stopTask ??= stopTask;
             }
 
-            QuotaCoordinatorOwnership.DisposeAfterCompletion(coordinator);
+            coordinator.Dispose();
         }
     }
 

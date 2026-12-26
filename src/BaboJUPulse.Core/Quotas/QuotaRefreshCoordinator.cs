@@ -7,15 +7,8 @@ namespace BaboJUPulse.Core.Quotas;
 /// late result after the account is stopped. A provider-specific detail does not cross
 /// this boundary.
 /// </summary>
-public sealed class QuotaRefreshCoordinator : IDisposable
+public sealed partial class QuotaRefreshCoordinator : IDisposable
 {
-    private enum ManualPhase
-    {
-        Idle,
-        Reserved,
-        Executing,
-    }
-
     private QuotaAccount _account;
     private readonly string _providerId;
     private readonly QuotaRefreshPolicy _policy;
@@ -26,11 +19,9 @@ public sealed class QuotaRefreshCoordinator : IDisposable
     private readonly Action<QuotaAccountState> _publish;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly Func<double> _jitterSample;
-    private readonly QuotaRefreshStateStore _state = new();
     private readonly QuotaProviderReadExecutor _reader;
     private readonly QuotaRefreshLifetime _lifetime;
     private readonly object _gate = new();
-    private ManualPhase _manualPhase;
     private bool _started;
     private bool _stopRequested;
     private bool _disposed;
@@ -164,7 +155,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             }
             else
             {
-                _state.SetInitialStatus(QuotaRefreshStatus.NotChecked);
+                _status = QuotaRefreshStatus.NotChecked;
                 _lifetime.Start(WaitForManualAsync);
             }
 
@@ -188,21 +179,13 @@ public sealed class QuotaRefreshCoordinator : IDisposable
 
         lock (_gate)
         {
-            if (!_started || _stopRequested || _state.IsSuspended)
+            if (!CanStartReadLocked())
             {
                 return false;
             }
 
-            var now = _timeProvider.GetUtcNow();
             if (trigger is QuotaRefreshTrigger.Manual or QuotaRefreshTrigger.PopupOpen &&
-                !_state.CanManualRefresh(now, _policy.MinimumManualRefreshAge))
-            {
-                return false;
-            }
-
-            if (_state.IsRefreshInFlight ||
-                _reader.IsOutstandingReadActive ||
-                _manualPhase != ManualPhase.Idle)
+                !IsManualWindowOpenLocked(_timeProvider.GetUtcNow()))
             {
                 return false;
             }
@@ -232,19 +215,13 @@ public sealed class QuotaRefreshCoordinator : IDisposable
 
         lock (_gate)
         {
-            if (!_started ||
-                _stopRequested ||
-                _manualPhase != ManualPhase.Idle ||
-                _state.IsSuspended ||
-                _state.IsRefreshInFlight ||
-                _reader.IsOutstandingReadActive)
+            if (!CanStartReadLocked())
             {
                 return false;
             }
 
             var now = _timeProvider.GetUtcNow();
-            if (!_state.CanManualRefresh(now, _policy.MinimumManualRefreshAge) ||
-                !stillCurrent())
+            if (!IsManualWindowOpenLocked(now) || !stillCurrent())
             {
                 return false;
             }
@@ -271,7 +248,11 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         }
     }
 
-    internal QuotaObservation? ReadRetainedObservation() => _state.ReadRetainedObservation();
+    /// <summary>
+    /// The last accepted observation alone, read without the gate. The account runtime asks
+    /// for it while it holds its own gate and while a publication may hold this one.
+    /// </summary>
+    internal QuotaObservation? ReadRetainedObservation() => _observation;
 
     /// <summary>
     /// The refresh loop completion. It completes only after any outstanding provider
@@ -334,7 +315,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
                     continue;
                 }
 
-                await ReadAndCompleteAsync(manual: true, cancellationToken).ConfigureAwait(false);
+                await ReadAndCompleteAsync(cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -356,9 +337,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             }
 
             _manualPhase = ManualPhase.Executing;
-            var now = _timeProvider.GetUtcNow();
-            _ = _state.MarkRefreshing(_account, now, _policy.StaleAfter);
-            PublishCurrentLocked(now);
+            BeginReadLocked(_timeProvider.GetUtcNow());
             return true;
         }
     }
@@ -370,7 +349,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             while (!cancellationToken.IsCancellationRequested)
             {
                 await _reader.WaitForOutstandingReadAsync().ConfigureAwait(false);
-                if (_state.IsSuspended)
+                if (IsSuspended())
                 {
                     await _lifetime.WaitForSuspendedAsync(cancellationToken).ConfigureAwait(false);
                     continue;
@@ -382,7 +361,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
                     break;
                 }
 
-                var delay = _state.NextRefreshAt is { } next
+                var delay = ReadNextRefreshAt() is { } next
                     ? next - _timeProvider.GetUtcNow()
                     : TimeSpan.Zero;
                 if (delay <= TimeSpan.Zero)
@@ -412,14 +391,29 @@ public sealed class QuotaRefreshCoordinator : IDisposable
                 return;
             }
 
-            _ = _state.MarkRefreshing(_account, attemptAt, _policy.StaleAfter);
-            PublishCurrentLocked(attemptAt);
+            BeginReadLocked(attemptAt);
         }
 
-        await ReadAndCompleteAsync(manual: false, cancellationToken).ConfigureAwait(false);
+        await ReadAndCompleteAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task ReadAndCompleteAsync(bool manual, CancellationToken cancellationToken)
+    private bool IsSuspended()
+    {
+        lock (_gate)
+        {
+            return _suspended;
+        }
+    }
+
+    private DateTimeOffset? ReadNextRefreshAt()
+    {
+        lock (_gate)
+        {
+            return _nextRefreshAt;
+        }
+    }
+
+    private async Task ReadAndCompleteAsync(CancellationToken cancellationToken)
     {
         var settled = false;
         try
@@ -427,7 +421,7 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             var result = await _reader.ReadAsync(_account, cancellationToken).ConfigureAwait(false);
             if (cancellationToken.IsCancellationRequested)
             {
-                FinishAbandonedAttempt(manual);
+                FinishAbandonedAttempt();
                 settled = true;
                 return;
             }
@@ -437,37 +431,12 @@ public sealed class QuotaRefreshCoordinator : IDisposable
             {
                 if (_stopRequested)
                 {
-                    AbandonLocked(manual);
+                    AbandonReadLocked();
                     settled = true;
                     return;
                 }
 
-                if (result.Observation is { } observation)
-                {
-                    _ = _state.ApplySuccess(
-                        _account,
-                        observation,
-                        now,
-                        _policy,
-                        _jitterSample,
-                        _policy.StaleAfter);
-                }
-                else
-                {
-                    _ = _state.ApplyFailure(
-                        _account,
-                        result.FailureOrDefault,
-                        now,
-                        _policy,
-                        _jitterSample,
-                        _policy.StaleAfter);
-                }
-
-                if (manual && _manualPhase == ManualPhase.Executing)
-                {
-                    _manualPhase = ManualPhase.Idle;
-                }
-
+                CompleteReadLocked(result, now);
                 settled = true;
                 PublishCurrentLocked(now);
             }
@@ -476,59 +445,23 @@ public sealed class QuotaRefreshCoordinator : IDisposable
         {
             if (!settled)
             {
-                FinishAbandonedAttempt(manual);
+                FinishAbandonedAttempt();
             }
 
             throw;
         }
     }
 
-    private void FinishAbandonedAttempt(bool manual)
+    private void FinishAbandonedAttempt()
     {
         lock (_gate)
         {
-            AbandonLocked(manual);
+            AbandonReadLocked();
             if (!_stopRequested && !_disposed)
             {
                 PublishCurrentLocked(_timeProvider.GetUtcNow());
             }
         }
-    }
-
-    private void AbandonLocked(bool manual)
-    {
-        _state.MarkReadFinished();
-        if (manual && _manualPhase == ManualPhase.Executing)
-        {
-            _manualPhase = ManualPhase.Idle;
-        }
-    }
-
-    private QuotaAccountState SnapshotLocked(DateTimeOffset now)
-    {
-        var state = _state.GetState(_account, now, _policy.StaleAfter);
-        if (_isExplicitManual && _manualPhase != ManualPhase.Idle)
-        {
-            state = state with
-            {
-                Status = QuotaRefreshStatus.Refreshing,
-                CanRequestManualRefresh = false,
-            };
-        }
-
-        var canRequest = _started &&
-            !_stopRequested &&
-            !state.IsSuspended &&
-            !_state.IsRefreshInFlight &&
-            !_reader.IsOutstandingReadActive &&
-            _manualPhase == ManualPhase.Idle &&
-            _state.CanManualRefresh(now, _policy.MinimumManualRefreshAge);
-        return state with
-        {
-            CanRequestManualRefresh = canRequest,
-            IsNotificationEligible = _allowsNotifications,
-            IsExplicitManual = _isExplicitManual,
-        };
     }
 
     private void PublishCurrentLocked(DateTimeOffset now)

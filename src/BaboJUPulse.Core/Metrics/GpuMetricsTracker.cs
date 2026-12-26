@@ -44,11 +44,8 @@ public sealed class GpuMetricsTracker
     private GpuMetricsReading ObserveSuccess(GpuAcquisitionResult result)
     {
         var selection = GpuAdapterSelector.Select(result.Adapters);
-        if (selection.Status != GpuAdapterSelectionStatus.Selected)
+        if (selection.UnavailableReason is { } reason)
         {
-            var reason = selection.Status == GpuAdapterSelectionStatus.NoHardwareAdapter
-                ? GpuUnavailableReason.NoHardwareAdapter
-                : GpuUnavailableReason.MultipleHardwareAdapters;
             return UnsupportedAll(reason);
         }
 
@@ -65,18 +62,16 @@ public sealed class GpuMetricsTracker
             return UnsupportedAll(GpuUnavailableReason.SnapshotInvalidated);
         }
 
-        return ObserveSelected(selection, adapter, result);
+        return ObserveSelected(adapter, result);
     }
 
-    private GpuMetricsReading ObserveSelected(
-        GpuAdapterSelection selection,
-        GpuAdapterDescriptor adapter,
-        GpuAcquisitionResult result)
+    private GpuMetricsReading ObserveSelected(GpuAdapterDescriptor adapter, GpuAcquisitionResult result)
     {
+        var attribution = new GpuCounterAttribution(adapter.Luid, result.Adapters);
         var evaluations = new GpuEvaluations(
-            GpuEngineEvaluator.Evaluate(selection, result.Adapters, result.Engine),
-            GpuMemoryEvaluator.Evaluate(selection, result.Adapters, result.Dedicated),
-            GpuMemoryEvaluator.Evaluate(selection, result.Adapters, result.Shared));
+            GpuEngineEvaluator.EvaluateSelected(attribution, result.Engine),
+            GpuMemoryEvaluator.EvaluateSelected(attribution, result.Dedicated),
+            GpuMemoryEvaluator.EvaluateSelected(attribution, result.Shared));
 
         var mappingFailure = ResolvePhysicalNode(evaluations);
         if (mappingFailure is not null)

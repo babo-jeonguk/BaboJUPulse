@@ -1,6 +1,5 @@
 using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
@@ -15,21 +14,26 @@ public sealed class AccountOrderApplyPreviewTests
             [CoordinatorEnvironment.First, CoordinatorEnvironment.Second],
             draft.AccountOrderIds);
         var list = CreatePreviewList(environment, draft);
-        environment.AccountOrderPublished = order => list.ApplyAccountOrder(order);
+        var preview = new SettingsAccountOrderPreview(list, static () => false);
+        preview.Show(draft.AccountOrderIds);
+        AccountListPreviewSupport.AssertOrder(
+            list,
+            CoordinatorEnvironment.Second,
+            CoordinatorEnvironment.First,
+            CoordinatorEnvironment.Third);
+        environment.AccountOrderPublished = list.ApplyAccountOrder;
         environment.Snapshot = CreateNonAuthoritativeSnapshot();
         environment.FailDisplayWrites();
 
         var failed = await environment.ApplyAsync(draft);
-        if (!failed.AccountApplied)
-        {
-            list.ClearAccountOrderPreview();
-        }
+        Assert.Equal(failed.Announcement, preview.CompleteApply(failed, static () => true));
 
         await AssertFailedAttemptAsync(environment, draft, list, failed);
 
         environment.AllowDisplayWrites();
         var retry = await environment.ApplyAsync(draft);
 
+        Assert.Equal(retry.Announcement, preview.CompleteApply(retry, static () => true));
         await AssertRetryAsync(environment, draft, list, retry);
     }
 
@@ -52,38 +56,16 @@ public sealed class AccountOrderApplyPreviewTests
         CoordinatorEnvironment environment,
         SettingsDraft draft)
     {
-        var list = new AccountListViewModel();
-        AddAccount(list, CoordinatorEnvironment.First, "first");
-        AddAccount(list, CoordinatorEnvironment.Second, "second");
-        AddAccount(list, CoordinatorEnvironment.Third, "third");
+        var list = AccountListPreviewSupport.CreateList(
+            CoordinatorEnvironment.First,
+            CoordinatorEnvironment.Second,
+            CoordinatorEnvironment.Third);
         list.ApplyAccountOrder(environment.AppliedDisplay.AccountOrder);
         Assert.Equal(
             [CoordinatorEnvironment.First, CoordinatorEnvironment.Second, CoordinatorEnvironment.Third],
             list.Items.Select(item => item.AccountId.Value));
         Assert.True(draft.MoveAccountUp(CoordinatorEnvironment.Second));
-        list.PreviewAccountOrder(draft.AccountOrderIds);
-        Assert.Equal(
-            [CoordinatorEnvironment.Second, CoordinatorEnvironment.First, CoordinatorEnvironment.Third],
-            list.Items.Select(item => item.AccountId.Value));
         return list;
-    }
-
-    private static void AddAccount(
-        AccountListViewModel list,
-        Guid accountId,
-        string alias)
-    {
-        var state = new QuotaAccountState
-        {
-            Account = new QuotaAccount(
-                new QuotaAccountId(accountId),
-                new ProviderId("codex"),
-                alias,
-                QuotaAuthorizationKind.DelegatedProviderLogin),
-            Status = QuotaRefreshStatus.Ready,
-            CanRequestManualRefresh = true,
-        };
-        list.Update(new QuotaAccountId(accountId), state, isEnabled: true);
     }
 
     private static AccountOrderSnapshot CreateNonAuthoritativeSnapshot() =>
@@ -113,6 +95,7 @@ public sealed class AccountOrderApplyPreviewTests
         Assert.Equal(
             [CoordinatorEnvironment.Second, CoordinatorEnvironment.First],
             draft.AccountOrderIds);
+        Assert.True(draft.HasAccountSectionError);
         var persisted = await environment.LoadPersistedDisplayAsync();
         Assert.Equal(
             [CoordinatorEnvironment.Unknown, CoordinatorEnvironment.First, CoordinatorEnvironment.Second],
@@ -149,6 +132,8 @@ public sealed class AccountOrderApplyPreviewTests
         Assert.Equal(
             [CoordinatorEnvironment.Second, CoordinatorEnvironment.First, CoordinatorEnvironment.Third],
             draft.AccountOrderIds);
+        Assert.False(list.HasAccountOrderPreview);
+        Assert.False(draft.HasAccountSectionError);
         Assert.False(draft.IsAccountSectionPending);
         Assert.False(draft.IsDirty);
     }

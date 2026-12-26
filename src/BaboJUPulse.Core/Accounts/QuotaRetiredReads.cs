@@ -1,35 +1,31 @@
-using BaboJUPulse.Core.Quotas;
-
 namespace BaboJUPulse.Core.Accounts;
 
 /// <summary>
-/// Keeps ownership of a coordinator whose stop timed out until its outstanding read
-/// actually completes. A new enrollment or activation must wait through this boundary,
-/// so a retired read cannot overlap a replacement read for the single-account scope.
+/// Remembers the reads that outlived the bounded stop of an already detached coordinator,
+/// so this Account can report them and wait for them before it starts another read. It does
+/// not own their resources: the stopped coordinator releases those when its read ends.
 /// </summary>
 internal sealed class QuotaRetiredReads
 {
     private readonly object _gate = new();
-    private readonly List<QuotaRefreshCoordinator> _coordinators = [];
+    private readonly List<Task> _reads = [];
 
-    internal void Add(QuotaRefreshCoordinator coordinator)
+    /// <summary>
+    /// Adds the actual completion of a detached coordinator, not its bounded stop result.
+    /// </summary>
+    internal void Add(Task completion)
     {
-        ArgumentNullException.ThrowIfNull(coordinator);
+        ArgumentNullException.ThrowIfNull(completion);
         lock (_gate)
         {
-            _coordinators.Add(coordinator);
+            _reads.Add(completion);
         }
 
-        _ = coordinator.Completion.ContinueWith(
-            completed =>
+        _ = completion.ContinueWith(
+            finished =>
             {
-                _ = completed.Exception;
-                lock (_gate)
-                {
-                    _coordinators.Remove(coordinator);
-                }
-
-                coordinator.Dispose();
+                _ = finished.Exception;
+                Remove([finished]);
             },
             CancellationToken.None,
             TaskContinuationOptions.ExecuteSynchronously,
@@ -41,67 +37,69 @@ internal sealed class QuotaRetiredReads
     /// wait for a bounded grace and is used by a collection that keeps a removed runtime
     /// alive until its owned work ends.
     /// </summary>
-    internal Task Completion
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _coordinators.Count == 0
-                    ? Task.CompletedTask
-                    : Task.WhenAll(_coordinators.Select(coordinator => coordinator.Completion));
-            }
-        }
-    }
+    internal Task Completion => Task.WhenAll(Snapshot());
 
     internal async Task<bool> WaitAsync(
         TimeSpan grace,
         TimeProvider timeProvider,
         CancellationToken cancellationToken)
     {
-        QuotaRefreshCoordinator[] retired;
-        lock (_gate)
-        {
-            retired = [.. _coordinators];
-        }
-
+        var retired = Snapshot();
         if (retired.Length == 0)
         {
             return true;
         }
 
-        using var waitCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var completion = Task.WhenAll(retired.Select(coordinator => coordinator.Completion));
-        var timeout = Task.Delay(grace, timeProvider, waitCancellation.Token);
-        var finished = await Task.WhenAny(completion, timeout).ConfigureAwait(false);
-        if (finished != completion)
+        if (!await WaitForActualEndAsync(Task.WhenAll(retired), grace, timeProvider, cancellationToken)
+            .ConfigureAwait(false))
         {
-            await waitCancellation.CancelAsync().ConfigureAwait(false);
-            cancellationToken.ThrowIfCancellationRequested();
             return false;
         }
 
-        Observe(completion);
-        lock (_gate)
-        {
-            foreach (var coordinator in retired)
-            {
-                _coordinators.Remove(coordinator);
-            }
-        }
-
-        foreach (var coordinator in retired)
-        {
-            coordinator.Dispose();
-        }
-
+        Remove(retired);
         return true;
     }
 
-    private static void Observe(Task task) =>
-        _ = task.ContinueWith(
-            static completed => _ = completed.Exception,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
+    /// <summary>
+    /// Whether the read ended within the grace, whatever its result was. Cancellation
+    /// throws only while the read is still running, and it never cancels the read.
+    /// </summary>
+    internal static async Task<bool> WaitForActualEndAsync(
+        Task completion,
+        TimeSpan grace,
+        TimeProvider timeProvider,
+        CancellationToken cancellationToken)
+    {
+        using var graceCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var timeout = Task.Delay(grace, timeProvider, graceCancellation.Token);
+        var finished = await Task.WhenAny(completion, timeout).ConfigureAwait(false);
+        await graceCancellation.CancelAsync().ConfigureAwait(false);
+        if (finished == completion)
+        {
+            _ = completion.Exception;
+            return true;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        return false;
+    }
+
+    private Task[] Snapshot()
+    {
+        lock (_gate)
+        {
+            return [.. _reads];
+        }
+    }
+
+    private void Remove(Task[] finished)
+    {
+        lock (_gate)
+        {
+            foreach (var read in finished)
+            {
+                _ = _reads.Remove(read);
+            }
+        }
+    }
 }

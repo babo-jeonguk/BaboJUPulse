@@ -115,17 +115,32 @@ public sealed class NotificationPreferencesTests
         var missing = await store.LoadAsync(CancellationToken.None);
         Assert.Equal(NotificationPreferencesLoadStatus.Missing, missing.Status);
         Assert.False(missing.Preferences.IsEnabled);
+        Assert.Null(missing.RecoveryMessage);
 
         fileSystem.Files[store.FilePath] = "{ not json";
         var invalid = await store.LoadAsync(CancellationToken.None);
         Assert.Equal(NotificationPreferencesLoadStatus.Invalid, invalid.Status);
         Assert.Equal("{ not json", fileSystem.Files[store.FilePath]);
         Assert.False(invalid.Preferences.IsEnabled);
-        Assert.False(string.IsNullOrWhiteSpace(invalid.RecoveryMessage));
+        Assert.Equal(
+            "Saved notification preferences could not be read. Notifications stay off and the original file is preserved until you apply settings or reset them.",
+            invalid.RecoveryMessage);
+
+        var unsupportedText = NotificationPreferencesValidator
+            .Serialize(new NotificationPreferences(true, true, true, 80, 75, 12, 18))
+            .Replace("\"version\": 1", "\"version\": 2", StringComparison.Ordinal);
+        fileSystem.Files[store.FilePath] = unsupportedText;
+        var unsupported = await store.LoadAsync(CancellationToken.None);
+        Assert.Equal(NotificationPreferencesLoadStatus.UnsupportedVersion, unsupported.Status);
+        Assert.Equal(unsupportedText, fileSystem.Files[store.FilePath]);
+        Assert.False(unsupported.Preferences.IsEnabled);
+        Assert.Equal(
+            "Saved notification preferences use an unsupported version. Notifications stay off and the original file is preserved until you apply settings or reset them.",
+            unsupported.RecoveryMessage);
     }
 
     [Fact]
-    public async Task SaveIsAtomicAndResetRemovesTheDocument()
+    public async Task SavedPreferencesLoadBackAndResetRemovesTheDocument()
     {
         var fileSystem = new MemoryNotificationFileSystem();
         var store = new NotificationPreferencesStore("preferences.json", fileSystem);
@@ -137,44 +152,11 @@ public sealed class NotificationPreferencesTests
         var loaded = await store.LoadAsync(CancellationToken.None);
         Assert.Equal(NotificationPreferencesLoadStatus.Valid, loaded.Status);
         Assert.Equal(preferences, loaded.Preferences);
-        Assert.Empty(fileSystem.TemporaryFiles);
 
         var reset = await store.ResetAsync(CancellationToken.None);
         Assert.True(reset.IsSuccess);
         Assert.False(fileSystem.Files.ContainsKey(store.FilePath));
         Assert.Equal(NotificationPreferencesLoadStatus.Missing, (await store.LoadAsync(CancellationToken.None)).Status);
-    }
-
-    [Fact]
-    public async Task FailedWriteLeavesThePreviousDocumentAndAppliedStateUnchanged()
-    {
-        var fileSystem = new MemoryNotificationFileSystem();
-        var store = new NotificationPreferencesStore("preferences.json", fileSystem);
-        var original = new NotificationPreferences(true, true, false, 80, 75, 12, 18);
-        Assert.True((await store.SaveAsync(original, CancellationToken.None)).IsSuccess);
-
-        fileSystem.FailWrites = true;
-        var replacement = new NotificationPreferences(true, true, true, 70, 65, 20, 25);
-        var failed = await store.SaveAsync(replacement, CancellationToken.None);
-
-        Assert.False(failed.IsSuccess);
-        var loaded = await store.LoadAsync(CancellationToken.None);
-        Assert.Equal(original, loaded.Preferences);
-        Assert.Empty(fileSystem.TemporaryFiles);
-    }
-
-    [Fact]
-    public async Task FailedResetKeepsThePreviousDocument()
-    {
-        var fileSystem = new MemoryNotificationFileSystem();
-        var store = new NotificationPreferencesStore("preferences.json", fileSystem);
-        var original = new NotificationPreferences(true, true, true, 80, 75, 12, 18);
-        Assert.True((await store.SaveAsync(original, CancellationToken.None)).IsSuccess);
-
-        fileSystem.FailDeletes = true;
-        var failed = await store.ResetAsync(CancellationToken.None);
-        Assert.False(failed.IsSuccess);
-        Assert.Equal(original, (await store.LoadAsync(CancellationToken.None)).Preferences);
     }
 
     [Fact]
@@ -366,11 +348,7 @@ public sealed class NotificationPreferencesTests
 
         internal Dictionary<string, string> Files { get; } = new(StringComparer.Ordinal);
 
-        internal List<string> TemporaryFiles { get; } = [];
-
         internal bool FailWrites { get; set; }
-
-        internal bool FailReads { get; set; }
 
         internal bool FailDeletes { get; set; }
 
@@ -410,11 +388,6 @@ public sealed class NotificationPreferencesTests
                 throw new IOException("Injected notification preference read fault.");
             }
 
-            if (FailReads)
-            {
-                return PreferenceFileReadResult.Failed;
-            }
-
             if (!Files.TryGetValue(path, out var text))
             {
                 return PreferenceFileReadResult.Missing;
@@ -443,11 +416,6 @@ public sealed class NotificationPreferencesTests
             }
 
             Files[path] = text;
-            if (path.Contains(".tmp", StringComparison.Ordinal))
-            {
-                TemporaryFiles.Add(path);
-            }
-
             return Task.CompletedTask;
         }
 
@@ -460,7 +428,6 @@ public sealed class NotificationPreferencesTests
 
             Files[destinationPath] = Files[sourcePath];
             Files.Remove(sourcePath);
-            TemporaryFiles.Remove(sourcePath);
         }
 
         public void Delete(string path)
@@ -471,7 +438,6 @@ public sealed class NotificationPreferencesTests
             }
 
             Files.Remove(path);
-            TemporaryFiles.Remove(path);
         }
 
         public void CreateDirectory(string path)

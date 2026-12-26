@@ -282,6 +282,10 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
         return _lifetime.StopAsync(grace, _timeProvider);
     }
 
+    /// <summary>
+    /// Stops like <see cref="StopAsync"/> without waiting: from here on the coordinator
+    /// accepts no request and publishes nothing.
+    /// </summary>
     public void Dispose()
     {
         if (_disposed)
@@ -292,6 +296,7 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
         lock (_gate)
         {
             _disposed = true;
+            _stopRequested = true;
             _manualPhase = ManualPhase.Idle;
         }
 
@@ -457,7 +462,7 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
         lock (_gate)
         {
             AbandonReadLocked();
-            if (!_stopRequested && !_disposed)
+            if (!_stopRequested)
             {
                 PublishCurrentLocked(_timeProvider.GetUtcNow());
             }

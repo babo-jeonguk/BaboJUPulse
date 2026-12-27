@@ -1,3 +1,5 @@
+using BaboJUPulse.Core.Operations;
+
 namespace BaboJUPulse.Core.Startup;
 
 public enum StartupRegistrationOperation
@@ -52,15 +54,7 @@ public sealed class StartupRegistrationOperationHost : IDisposable
 
     private readonly IStartupRegistrationStore _store;
     private readonly StartupRegistrationCommandResult _currentCommand;
-    private readonly SemaphoreSlim _operations = new(1, 1);
-    private readonly CancellationTokenSource _lifetime = new();
-    private readonly object _gate = new();
-    private readonly TaskCompletionSource _operationsDrained =
-        new(TaskCreationOptions.RunContinuationsAsynchronously);
-    private int _activeOperations;
-    private bool _acceptingOperations = true;
-    private bool _disposed;
-    private int _resourcesDisposed;
+    private readonly SerializedOperationEngine _engine = new();
 
     public StartupRegistrationOperationHost(
         IStartupRegistrationStore store,
@@ -77,16 +71,16 @@ public sealed class StartupRegistrationOperationHost : IDisposable
     /// The token is captured by the caller before disposal and cancelled when shutdown
     /// stops admission. Reading the token after <see cref="Dispose"/> is not supported.
     /// </summary>
-    public CancellationToken LifetimeToken => _lifetime.Token;
+    public CancellationToken LifetimeToken => _engine.LifetimeToken;
 
     /// <summary>
     /// Completes only after every admitted read, enable, disable, repair, or remove has
     /// actually ended. The bounded <see cref="StopAsync"/> result is not this completion.
     /// </summary>
-    public Task Completion => _operationsDrained.Task;
+    public Task Completion => _engine.Completion;
 
     public Task<StartupRegistrationSnapshot> ReadAsync(CancellationToken cancellationToken) =>
-        ExecuteAsync(ReadCoreAsync, cancellationToken);
+        _engine.ExecuteAsync(ReadCoreAsync, cancellationToken);
 
     public Task<StartupRegistrationOperationResult> EnableAsync(
         StartupRegistrationSnapshot expectedState,
@@ -125,78 +119,9 @@ public sealed class StartupRegistrationOperationHost : IDisposable
     /// not end within <paramref name="grace"/>; <see cref="Completion"/> still tracks their
     /// actual end so ownership is not released early.
     /// </summary>
-    public async Task<bool> StopAsync(TimeSpan grace)
-    {
-        Task drained;
-        lock (_gate)
-        {
-            _acceptingOperations = false;
-            TrySignalOperationsDrainedLocked();
-            drained = _operationsDrained.Task;
-        }
+    public Task<bool> StopAsync(TimeSpan grace) => _engine.StopAsync(grace);
 
-        if (drained.IsCompleted)
-        {
-            return false;
-        }
-
-        try
-        {
-            await _lifetime.CancelAsync().ConfigureAwait(false);
-        }
-        catch (ObjectDisposedException)
-        {
-            // A concurrent Dispose won the drain race and released the lifetime source.
-            return false;
-        }
-
-        if (drained.IsCompleted || grace <= TimeSpan.Zero)
-        {
-            return !drained.IsCompleted;
-        }
-
-        var completed = await Task
-            .WhenAny(drained, Task.Delay(grace))
-            .ConfigureAwait(false);
-        return completed != drained;
-    }
-
-    public void Dispose()
-    {
-        Task drained;
-        lock (_gate)
-        {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
-            _acceptingOperations = false;
-            TrySignalOperationsDrainedLocked();
-            drained = _operationsDrained.Task;
-        }
-
-        _lifetime.Cancel();
-        if (drained.IsCompleted)
-        {
-            DisposeResources();
-            return;
-        }
-
-        _ = drained.ContinueWith(
-            static (_, state) =>
-            {
-                if (state is StartupRegistrationOperationHost owner)
-                {
-                    owner.DisposeResources();
-                }
-            },
-            this,
-            CancellationToken.None,
-            TaskContinuationOptions.ExecuteSynchronously,
-            TaskScheduler.Default);
-    }
+    public void Dispose() => _engine.Dispose();
 
     private async Task<StartupRegistrationOperationResult> ExecuteOperationAsync(
         StartupRegistrationOperation operation,
@@ -207,7 +132,7 @@ public sealed class StartupRegistrationOperationHost : IDisposable
 
         try
         {
-            return await ExecuteAsync(
+            return await _engine.ExecuteAsync(
                 token => RunOperationAsync(operation, expectedState, token),
                 cancellationToken).ConfigureAwait(false);
         }
@@ -544,67 +469,6 @@ public sealed class StartupRegistrationOperationHost : IDisposable
         _ => StartupRegistrationFailure.StorageFailure,
     };
 
-    private async Task<T> ExecuteAsync<T>(
-        Func<CancellationToken, Task<T>> operation,
-        CancellationToken cancellationToken)
-    {
-        using var scope = BeginOperation(cancellationToken);
-        await _operations.WaitAsync(scope.Token).ConfigureAwait(false);
-        try
-        {
-            return await operation(scope.Token).ConfigureAwait(false);
-        }
-        finally
-        {
-            _operations.Release();
-        }
-    }
-
-    private OperationScope BeginOperation(CancellationToken cancellationToken)
-    {
-        lock (_gate)
-        {
-            if (_disposed || !_acceptingOperations)
-            {
-                throw new OperationCanceledException("Startup registration operations have stopped.");
-            }
-
-            var linked = CancellationTokenSource.CreateLinkedTokenSource(
-                _lifetime.Token,
-                cancellationToken);
-            _activeOperations++;
-            return new OperationScope(this, linked);
-        }
-    }
-
-    private void EndOperation()
-    {
-        lock (_gate)
-        {
-            _activeOperations--;
-            TrySignalOperationsDrainedLocked();
-        }
-    }
-
-    private void TrySignalOperationsDrainedLocked()
-    {
-        if (!_acceptingOperations && _activeOperations == 0)
-        {
-            _operationsDrained.TrySetResult();
-        }
-    }
-
-    private void DisposeResources()
-    {
-        if (Interlocked.Exchange(ref _resourcesDisposed, 1) != 0)
-        {
-            return;
-        }
-
-        _operations.Dispose();
-        _lifetime.Dispose();
-    }
-
     private enum MutationKind
     {
         None,
@@ -644,28 +508,5 @@ public sealed class StartupRegistrationOperationHost : IDisposable
                 string.Empty,
                 MutationKind.Delete,
                 StartupRegistrationStatus.Absent);
-    }
-
-    private sealed class OperationScope : IDisposable
-    {
-        private readonly CancellationTokenSource _linked;
-        private StartupRegistrationOperationHost? _owner;
-
-        internal OperationScope(
-            StartupRegistrationOperationHost owner,
-            CancellationTokenSource linked)
-        {
-            _owner = owner;
-            _linked = linked;
-        }
-
-        internal CancellationToken Token => _linked.Token;
-
-        public void Dispose()
-        {
-            var owner = Interlocked.Exchange(ref _owner, null);
-            owner?.EndOperation();
-            _linked.Dispose();
-        }
     }
 }

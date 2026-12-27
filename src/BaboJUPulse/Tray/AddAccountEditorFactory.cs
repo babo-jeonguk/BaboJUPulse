@@ -1,16 +1,18 @@
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Core.Quotas.ClaudeCode;
+using BaboJUPulse.Core.Quotas.Codex;
+using BaboJUPulse.Core.Quotas.OpenCodeGo;
 
 namespace BaboJUPulse.Tray;
 
+/// <summary>The one mapping from a **Provider** to its WPF editor.</summary>
 internal static class AddAccountEditorFactory
 {
     internal static IEnrollmentEditor? Create(ProviderId providerId) =>
-        providerId.Value switch
-        {
-            "codex" => new CodexEnrollmentEditor(isRebind: false),
-            "claude-code" => new ClaudeCodeEnrollmentEditor(),
-            "opencode-go" => new OpenCodeGoEnrollmentEditor(),
-            "antigravity" => new AntigravityEnrollmentEditor(),
-            _ => null,
-        };
+        providerId == CodexQuotaProvider.CodexProviderId ? new CodexEnrollmentEditor(isRebind: false)
+        : providerId == ClaudeCodeQuotaProvider.ClaudeCodeProviderId ? new ClaudeCodeEnrollmentEditor()
+        : providerId == OpenCodeGoProvider.ProviderId ? new OpenCodeGoEnrollmentEditor()
+        : providerId == AntigravityQuotaProvider.AntigravityProviderId ? new AntigravityEnrollmentEditor()
+        : null;
 }

@@ -1,0 +1,65 @@
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace BaboJUPulse.ArchitectureTests;
+
+/// <summary>
+/// ADR-0027: shared code asks the provider description. The dependency tests cannot see a
+/// comparison with a text literal, so this test does.
+/// </summary>
+[Trait("Category", "RepositoryPolicy")]
+public sealed class ProviderIdentifierLiteralTests
+{
+    private static readonly string[] ProviderIdentifiers = ["codex", "claude-code", "opencode-go", "antigravity"];
+
+    /// <summary>
+    /// The capture directories are named after two providers. Those are storage names, not a
+    /// decision about a provider.
+    /// </summary>
+    private const string CaptureDirectoryNames =
+        "src/BaboJUPulse.Core/Quotas/PassiveCapture/PassiveCaptureLayout.cs";
+
+    private static readonly string[] ProviderFolders =
+    [
+        "src/BaboJUPulse.Core/Quotas/Antigravity/",
+        "src/BaboJUPulse.Core/Quotas/ClaudeCode/",
+        "src/BaboJUPulse.Core/Quotas/Codex/",
+        "src/BaboJUPulse.Core/Quotas/OpenCodeGo/",
+    ];
+
+    [Fact]
+    public void SharedCodeContainsNoProviderIdentifierLiteral()
+    {
+        var failures = TrackedFiles.All()
+            .Where(path => path.StartsWith("src/", StringComparison.Ordinal) &&
+                path.EndsWith(".cs", StringComparison.Ordinal) &&
+                path != CaptureDirectoryNames &&
+                !ProviderFolders.Any(folder => path.StartsWith(folder, StringComparison.Ordinal)))
+            .SelectMany(path => ProviderIdentifierLiterals(path, TrackedFiles.ReadText(path)))
+            .ToArray();
+
+        Assert.True(
+            failures.Length == 0,
+            "Shared code must ask the provider description instead of naming a provider:" +
+                Environment.NewLine + string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public void LiteralDetectionSeesCodeButNotComments()
+    {
+        const string source = """
+            // "codex" in a comment is fine
+            var rule = id == "codex";
+            var pattern = id is "opencode-go" or "other";
+            var text = "codex.exe";
+            """;
+
+        Assert.Equal(["shared.cs:2", "shared.cs:3"], ProviderIdentifierLiterals("shared.cs", source));
+    }
+
+    private static IEnumerable<string> ProviderIdentifierLiterals(string path, string source) =>
+        CSharpSyntaxTree.ParseText(source).GetRoot().DescendantTokens()
+            .Where(token => token.IsKind(SyntaxKind.StringLiteralToken) &&
+                ProviderIdentifiers.Contains(token.ValueText))
+            .Select(token => $"{path}:{token.GetLocation().GetLineSpan().StartLinePosition.Line + 1}");
+}

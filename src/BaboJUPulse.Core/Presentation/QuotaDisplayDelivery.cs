@@ -3,14 +3,6 @@ using BaboJUPulse.Core.Quotas;
 namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
-/// Reads the authoritative current state for one local Account. A true result with a
-/// null state is a confirmed absence; false means the owner could not resolve the
-/// account transiently and the caller must retry later rather than removing or replaying
-/// an old payload.
-/// </summary>
-public delegate bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state);
-
-/// <summary>
 /// Hands quota state to the account rows: the result of one row refresh, a drained batch of
 /// changed accounts, and the periodic pass over the visible rows. It caches no quota state,
 /// only the ids it could not resolve, which the next reconciliation retries. Its caller runs
@@ -72,7 +64,7 @@ public sealed class QuotaDisplayDelivery
         ArgumentNullException.ThrowIfNull(dirtyAccountIds);
         foreach (var accountId in dirtyAccountIds)
         {
-            Reconcile(accountId, isVisible: false, publishVisible: null);
+            Reconcile(accountId, isVisible: false);
         }
     }
 
@@ -80,12 +72,10 @@ public sealed class QuotaDisplayDelivery
     /// Updates each row that is visible now once: with its current state, or with the state
     /// it already shows when the current one is unresolved, so that its windows still expire.
     /// Then it retries the unresolved accounts that had no row when it started.
-    /// <paramref name="publishVisible"/> receives each state found for a visible row right
-    /// after the row shows it; a row that only ages is not published. An exception from a read
-    /// or from the callback ends the pass, and the rows not visited yet are not aged. The quota
-    /// notice is checked first, against the selected state from before the reads.
+    /// An exception from a read ends the pass, and the rows not visited yet are not aged. The
+    /// quota notice is checked first, against the selected state from before the reads.
     /// </summary>
-    public void ReconcileVisible(Action<QuotaAccountId, QuotaAccountState>? publishVisible)
+    public void ReconcileVisible()
     {
         if (IsStopped())
         {
@@ -97,7 +87,7 @@ public sealed class QuotaDisplayDelivery
         var deferredOnly = DeferredExcept(visible);
         foreach (var accountId in visible)
         {
-            Reconcile(accountId, isVisible: true, publishVisible);
+            Reconcile(accountId, isVisible: true);
         }
 
         ReconcileDirty(deferredOnly);
@@ -129,10 +119,7 @@ public sealed class QuotaDisplayDelivery
         }
     }
 
-    private void Reconcile(
-        QuotaAccountId accountId,
-        bool isVisible,
-        Action<QuotaAccountId, QuotaAccountState>? publishVisible)
+    private void Reconcile(QuotaAccountId accountId, bool isVisible)
     {
         if (IsStopped())
         {
@@ -161,9 +148,5 @@ public sealed class QuotaDisplayDelivery
         }
 
         _viewModel.UpdateQuota(accountId, state, state?.IsEnabled == true);
-        if (isVisible && state is not null)
-        {
-            publishVisible?.Invoke(accountId, state);
-        }
     }
 }

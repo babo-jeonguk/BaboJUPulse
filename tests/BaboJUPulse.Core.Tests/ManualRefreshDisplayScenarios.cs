@@ -42,11 +42,6 @@ internal sealed record DisplayRowSnapshot(
     bool CanRefresh,
     bool IsRefreshing);
 
-internal sealed record QuotaPublicationRecord(
-    QuotaAccountId AccountId,
-    QuotaAccountState? State,
-    bool IsEnabled);
-
 internal sealed record ReplacementDisplayResult(
     DisplayRowSnapshot Row,
     bool IsExplicitManualReadRunning,
@@ -243,23 +238,6 @@ internal static class DisplayRefreshScenarios
         return result with { AutomaticRunning = fixture.ViewModel.IsExplicitManualReadRunning };
     }
 
-    internal static async Task<IReadOnlyList<QuotaPublicationRecord>> RunPublicationPayloadsAsync()
-    {
-        using var fixture = DisplayRuntimeFixture.Create();
-        fixture.Provider.ReturnsFailure(QuotaFailureKind.ProviderError);
-        await DisplayRuntimeActions.ActivateAsync(fixture);
-        fixture.Drain();
-        Assert.True(fixture.ClickExplicit(fixture.AccountId, out _));
-        await DisplayRuntimeWaits.WaitForRuntimeStatusAsync(
-            fixture,
-            fixture.AccountId,
-            QuotaRefreshStatus.ProviderError);
-        fixture.Drain();
-        _ = await DisplayRuntimeActions.RemoveRuntimeAsync(fixture);
-        fixture.Drain();
-        return fixture.Publications;
-    }
-
     private static DisplayRowSnapshot Snapshot(AccountListItemViewModel? row)
     {
         if (row is null)
@@ -286,8 +264,6 @@ internal sealed class DisplayRuntimeFixture : IDisposable
     private readonly TrayPopupViewModel _viewModel;
     private readonly LatestMetricPublicationBuffer _buffer = new();
     private readonly QuotaDisplayDelivery _display;
-    private readonly List<QuotaPublicationRecord> _publications = [];
-    private readonly object _gate = new();
 
     private DisplayRuntimeFixture()
     {
@@ -310,17 +286,6 @@ internal sealed class DisplayRuntimeFixture : IDisposable
 
     internal AccountRuntimeSet Set => _set;
 
-    internal IReadOnlyList<QuotaPublicationRecord> Publications
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return [.. _publications];
-            }
-        }
-    }
-
     internal static DisplayRuntimeFixture Create() => new();
 
     internal bool ClickExplicit(QuotaAccountId accountId, out QuotaAccountState? admission)
@@ -336,7 +301,7 @@ internal sealed class DisplayRuntimeFixture : IDisposable
 
     internal void Drain() => _display.ReconcileDirty(_buffer.Drain().DirtyQuotaAccounts);
 
-    internal void Tick() => _display.ReconcileVisible(publishVisible: null);
+    internal void Tick() => _display.ReconcileVisible();
 
     internal AccountListItemViewModel? Row(QuotaAccountId accountId) =>
         _viewModel.AccountList.Items.FirstOrDefault(item => item.AccountId == accountId);
@@ -362,17 +327,7 @@ internal sealed class DisplayRuntimeFixture : IDisposable
                     Account.Configuration.ProviderId,
                     () => Provider),
             ]),
-            PublishQuota);
-
-    private void PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
-    {
-        lock (_gate)
-        {
-            _publications.Add(new QuotaPublicationRecord(accountId, state, isEnabled));
-        }
-
-        InvalidateQuota(accountId);
-    }
+            (accountId, _, _) => InvalidateQuota(accountId));
 }
 
 internal static class DisplayRuntimeActions

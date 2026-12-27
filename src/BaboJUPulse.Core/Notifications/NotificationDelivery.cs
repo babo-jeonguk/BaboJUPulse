@@ -4,9 +4,14 @@ using BaboJUPulse.Core.Quotas;
 namespace BaboJUPulse.Core.Notifications;
 
 /// <summary>
-/// Owns local alert delivery from publication to the synchronous sink call. Publications,
-/// committed preferences, evaluation, and stop share one gate, so nothing can change
-/// between the evaluation of a candidate and its admission to the sink.
+/// Owns local alert delivery from publication to the synchronous sink call. Resource
+/// publications, committed preferences, evaluation, and stop share one gate, so none of them
+/// can run between the evaluation of a candidate and its admission to the sink.
+///
+/// Quota states are not published here. An evaluation reads them from their owner, and reads
+/// the candidate's Account again right before admission. That last read decides: an Account
+/// that changes after it can no longer take the alert back. The reads run under the gate and
+/// take the Account locks, so a caller must never call this module while it holds one.
 ///
 /// Alerts start with <see cref="NotificationPreferences.Default"/>, which is off, until
 /// preferences are applied. The host calls <see cref="Evaluate"/> on the thread that owns
@@ -23,6 +28,8 @@ public sealed class NotificationDelivery
 {
     private readonly INotificationSink _sink;
     private readonly TimeProvider _timeProvider;
+    private readonly Func<IReadOnlyList<QuotaAccountId>> _accountIds;
+    private readonly TryReadQuotaState _tryReadQuota;
     private readonly long _monotonicOrigin;
     private readonly NotificationPublications _publications = new(NotificationPreferences.Default);
     private readonly NotificationPolicy _policy = new(NotificationPreferences.Default);
@@ -31,13 +38,23 @@ public sealed class NotificationDelivery
     private int _rotation;
     private bool _stopped;
 
-    public NotificationDelivery(INotificationSink sink, TimeProvider timeProvider)
+    /// <param name="accountIds">The Accounts that exist now.</param>
+    /// <param name="tryReadQuota">Reads the current state of one of them.</param>
+    public NotificationDelivery(
+        INotificationSink sink,
+        TimeProvider timeProvider,
+        Func<IReadOnlyList<QuotaAccountId>> accountIds,
+        TryReadQuotaState tryReadQuota)
     {
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(accountIds);
+        ArgumentNullException.ThrowIfNull(tryReadQuota);
 
         _sink = sink;
         _timeProvider = timeProvider;
+        _accountIds = accountIds;
+        _tryReadQuota = tryReadQuota;
         _monotonicOrigin = timeProvider.GetTimestamp();
     }
 
@@ -80,18 +97,6 @@ public sealed class NotificationDelivery
         }
     }
 
-    /// <param name="state">The Account's current state, or null when the Account was removed.</param>
-    public void PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
-    {
-        lock (_gate)
-        {
-            if (!_stopped)
-            {
-                _publications.PublishQuota(accountId, state, isEnabled);
-            }
-        }
-    }
-
     /// <summary>
     /// Applies committed preferences. Every condition starts from a new baseline, so a new
     /// threshold or a newly enabled category does not replay history. The latest
@@ -112,7 +117,8 @@ public sealed class NotificationDelivery
     }
 
     /// <summary>
-    /// Evaluates the latest publications and submits at most one notification.
+    /// Evaluates the latest publications and the current quota states, and submits at most one
+    /// notification.
     /// </summary>
     public void Evaluate()
     {
@@ -123,9 +129,12 @@ public sealed class NotificationDelivery
                 return;
             }
 
+            // A quota read can wait for the Account, so the time is taken after it.
+            var quotas = ReadQuotas(_accountIds());
             var snapshot = _publications.CreateEvaluationSnapshot(
                 _timeProvider.GetUtcNow(),
-                CurrentMonotonicTicks());
+                CurrentMonotonicTicks(),
+                quotas);
             var allowSubmission = IsGlobalIntervalElapsed(snapshot.MonotonicTicks);
             var candidates = _policy.Evaluate(snapshot, allowSubmission);
             if (_stopped || !allowSubmission || candidates.Count == 0)
@@ -156,8 +165,8 @@ public sealed class NotificationDelivery
 
     /// <summary>
     /// Takes the next candidate in turn that is still valid now and counts the attempt. The
-    /// current publications are read again for each candidate because reading the clock can
-    /// let the same thread publish, apply preferences, or stop.
+    /// current state is read again for each candidate: the Account can change on another thread,
+    /// and reading the clock can let the same thread publish, apply preferences, or stop.
     /// </summary>
     private NotificationCandidate? SelectAdmissible(IReadOnlyList<NotificationCandidate> candidates)
     {
@@ -170,9 +179,11 @@ public sealed class NotificationDelivery
         for (var offset = 0; offset < ordered.Length; offset++)
         {
             var candidate = ordered[(start + offset) % ordered.Length];
+            var quotas = ReadQuotas(candidate.Key.AccountId is { } accountId ? [new QuotaAccountId(accountId)] : []);
             var current = _publications.CreateCurrentSnapshot(
                 _timeProvider.GetUtcNow(),
-                CurrentMonotonicTicks());
+                CurrentMonotonicTicks(),
+                quotas);
             if (_stopped)
             {
                 return null;
@@ -188,6 +199,13 @@ public sealed class NotificationDelivery
 
         return null;
     }
+
+    private List<NotificationQuotaSource> ReadQuotas(IReadOnlyList<QuotaAccountId> accountIds) =>
+    [
+        .. accountIds.Select(accountId => new NotificationQuotaSource(
+            accountId,
+            _tryReadQuota(accountId, out var state) ? state : null)),
+    ];
 
     private void Submit(NotificationCandidate candidate)
     {

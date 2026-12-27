@@ -20,7 +20,7 @@ internal static class AccountUiControllerFactory
 {
     internal static AccountUiController? TryCreate(
         TimeProvider timeProvider,
-        Action<QuotaAccountId, QuotaAccountState?, bool> publish,
+        Action<QuotaAccountId> quotaChanged,
         Action<NotificationPreferences> notificationPreferencesApplied,
         Action<Window> attachDialogTheme,
         TrayPopup popup,
@@ -34,7 +34,7 @@ internal static class AccountUiControllerFactory
         {
             var controller = CreateController(
                 timeProvider,
-                publish,
+                quotaChanged,
                 notificationPreferencesApplied,
                 attachDialogTheme,
                 popup,
@@ -64,7 +64,7 @@ internal static class AccountUiControllerFactory
 
     private static AccountUiController CreateController(
         TimeProvider timeProvider,
-        Action<QuotaAccountId, QuotaAccountState?, bool> publish,
+        Action<QuotaAccountId> quotaChanged,
         Action<NotificationPreferences> notificationPreferencesApplied,
         Action<Window> attachDialogTheme,
         TrayPopup popup,
@@ -84,7 +84,7 @@ internal static class AccountUiControllerFactory
             accountManager = AccountManagerFactory.CreateDefault(
                 timeProvider,
                 ownership,
-                publish,
+                (accountId, _, _) => quotaChanged(accountId),
                 ShowMessage);
             ownership = null;
             secondarySettings = new TraySecondarySettingsHost(

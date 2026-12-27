@@ -334,7 +334,7 @@ internal static class QuotaPresentationFixtures
 
     /// <summary>Runs one tick over the account rows while no current state can be read.</summary>
     internal static void TickWithoutCurrentState(TrayPopupViewModel viewModel) =>
-        new QuotaDisplayDelivery(viewModel, QuotaDisplayDelivery.NotReady).ReconcileVisible(publishVisible: null);
+        new QuotaDisplayDelivery(viewModel, QuotaDisplayDelivery.NotReady).ReconcileVisible();
 
     internal static QuotaObservation Observation(
         QuotaAuthorizationKind authorizationKind,

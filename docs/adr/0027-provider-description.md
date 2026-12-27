@@ -1,6 +1,6 @@
 # ADR-0027: One description for each provider
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-27
 - **Deciders:** Maintainer
 - **Related:** [Issue #154](https://github.com/babo-jeonguk/BaboJUPulse/issues/154), [Issue #149](https://github.com/babo-jeonguk/BaboJUPulse/issues/149), [ADR-0002](0002-static-analysis-and-architecture-enforcement.md), [ADR-0011](0011-concurrent-provider-accounts.md)

@@ -1,7 +1,5 @@
 using System.Windows;
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Tray;
 
@@ -14,13 +12,11 @@ internal static class AccountRemovalPrompt
     internal static bool Confirm(
         PulsePromptHost promptHost,
         Window owner,
-        AccountConfiguration configuration,
-        ProviderCatalog providers)
+        AccountRemovalPresentation removal)
     {
         ArgumentNullException.ThrowIfNull(promptHost);
         ArgumentNullException.ThrowIfNull(owner);
-        ArgumentNullException.ThrowIfNull(configuration);
-        var removal = AccountRemovalPresentation.Describe(configuration, providers);
+        ArgumentNullException.ThrowIfNull(removal);
         return promptHost.Confirm(
             owner,
             new PulsePromptMessage(

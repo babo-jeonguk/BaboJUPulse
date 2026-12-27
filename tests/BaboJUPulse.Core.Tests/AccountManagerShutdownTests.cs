@@ -9,8 +9,12 @@ public sealed class AccountManagerShutdownTests
         using var context = new AccountManagerTestContext(new ManagedReads { Block = true }, ownership, "codex");
         await StartReadAsync(context);
         var saveDuringRelease = Task.CompletedTask;
+        var rejectedAtRelease = false;
         ownership.OnRelease = () =>
+        {
             saveDuringRelease = context.Store.RemoveAsync(Guid.NewGuid(), CancellationToken.None);
+            rejectedAtRelease = saveDuringRelease.IsFaulted;
+        };
 
         context.Manager.Dispose();
         var releasedDuringRead = ownership.Released.IsCompleted;
@@ -18,6 +22,7 @@ public sealed class AccountManagerShutdownTests
         await ownership.Released.WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.False(releasedDuringRead);
+        Assert.True(rejectedAtRelease);
         await Assert.ThrowsAsync<ObjectDisposedException>(() => saveDuringRelease);
     }
 

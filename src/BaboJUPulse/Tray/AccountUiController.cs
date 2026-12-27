@@ -330,27 +330,13 @@ internal sealed class AccountActionHost
             provider).ConfigureAwait(true);
     }
 
-    internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
-    {
-        if (_accountManager.GetConfiguration(accountId) is not { } configuration)
-        {
-            _showMessage("This account is no longer available.");
-            return;
-        }
-
-        if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration, _accountManager.Providers))
-        {
-            return;
-        }
-
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return;
-        }
-
-        await _feedback.RunAsync(
-            () => _accountManager.RemoveAsync(accountId, cancellationToken)).ConfigureAwait(true);
-    }
+    internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken) =>
+        _feedback.Show(await AccountRemoval.RunAsync(
+            _accountManager,
+            accountId,
+            _showMessage,
+            removal => AccountRemovalPrompt.Confirm(_promptHost, _popup, removal),
+            cancellationToken).ConfigureAwait(true));
 
     internal bool Refresh(QuotaAccountId accountId, out QuotaAccountState? explicitAdmission)
     {

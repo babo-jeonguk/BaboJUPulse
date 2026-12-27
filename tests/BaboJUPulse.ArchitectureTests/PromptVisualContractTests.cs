@@ -396,7 +396,6 @@ public sealed class PromptVisualContractTests
         Assert.Contains("owner,", removal, StringComparison.Ordinal);
         Assert.Contains("PulsePromptTone.Caution", removal, StringComparison.Ordinal);
         Assert.Contains("\"Remove account\"", removal, StringComparison.Ordinal);
-        Assert.Contains("AccountRemovalPresentation.Describe(configuration, providers)", removal, StringComparison.Ordinal);
         Assert.Contains("new PulsePromptEffect(\"Deleted\", removal.DeletedText, IsDestructive: true)", removal, StringComparison.Ordinal);
         Assert.Contains("new PulsePromptEffect(\"Kept\", removal.KeptText, IsDestructive: false)", removal, StringComparison.Ordinal);
     }
@@ -436,32 +435,8 @@ public sealed class PromptVisualContractTests
         var dispose = SettingsContractSyntax.MethodText(accountUi, "Dispose");
         AssertOrdered(dispose, "_promptHost.Stop();", "lock (_lifetimeGate)");
         var remove = SettingsContractSyntax.MethodText(accountUi, "RemoveAsync");
-        // An account that no longer resolves is explained, never confirmed or removed.
-        AssertOrdered(
-            remove,
-            "if (_accountManager.GetConfiguration(accountId) is not { } configuration)",
-            "_showMessage(\"This account is no longer available.\");");
-        AssertOrdered(
-            remove,
-            "_showMessage(\"This account is no longer available.\");",
-            "return;");
-        AssertOrdered(
-            remove,
-            "return;",
-            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration, _accountManager.Providers))");
-        AssertOrdered(
-            remove,
-            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration, _accountManager.Providers))",
-            "if (cancellationToken.IsCancellationRequested)");
-        AssertOrdered(
-            remove,
-            "if (cancellationToken.IsCancellationRequested)",
-            "_feedback.RunAsync(");
-        AssertOrdered(
-            remove,
-            "_feedback.RunAsync(",
-            "_accountManager.RemoveAsync(accountId, cancellationToken)");
-        Assert.Contains("return;", remove, StringComparison.Ordinal);
+        Assert.Contains("AccountRemoval.RunAsync(", remove, StringComparison.Ordinal);
+        Assert.Contains("AccountRemovalPrompt.Confirm(_promptHost, _popup, removal)", remove, StringComparison.Ordinal);
     }
 
     private static void AssertReplacementActionRetainsDecisionBeforeRemoval()

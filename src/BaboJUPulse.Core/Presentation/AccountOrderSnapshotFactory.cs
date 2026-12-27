@@ -1,22 +1,31 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Preferences;
-using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
-namespace BaboJUPulse.Accounts;
+namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
 /// Maps the local **Account Collection** load result to the compact ordering surface.
 /// Invalid or ambiguously owned collections remain non-authoritative so absent
 /// identifiers are preserved rather than treated as confirmed removals.
 /// </summary>
-internal static class AccountOrderSnapshotFactory
+public static class AccountOrderSnapshotFactory
 {
-    internal static AccountOrderSnapshot Create(LocalAccountLoadResult load, ProviderCatalog providers)
+    /// <summary>
+    /// Reads configured accounts for the display-order settings surface. This is a
+    /// non-provider local read and never activates, binds, or edits an Account.
+    /// </summary>
+    public static async Task<AccountOrderSnapshot> ReadAsync(
+        AccountManager accounts,
+        CancellationToken cancellationToken)
     {
-        ArgumentNullException.ThrowIfNull(load);
-        ArgumentNullException.ThrowIfNull(providers);
+        ArgumentNullException.ThrowIfNull(accounts);
+        var load = await accounts.ReadSavedCollectionAsync(cancellationToken).ConfigureAwait(false);
+        return Create(load, accounts.Providers);
+    }
 
+    private static AccountOrderSnapshot Create(LocalAccountLoadResult load, ProviderCatalog providers)
+    {
         var accounts = load.Accounts
             .Select(account => new AccountOrderEntry(
                 account.AccountId,

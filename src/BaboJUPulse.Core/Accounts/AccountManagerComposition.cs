@@ -1,8 +1,6 @@
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Infrastructure;
 
-namespace BaboJUPulse.Accounts;
+namespace BaboJUPulse.Core.Accounts;
 
 internal sealed record AccountManagerComponents(
     LocalAccountStore Store,
@@ -12,6 +10,7 @@ internal sealed record AccountManagerComponents(
 
 internal sealed record AccountManagerInputs(
     LocalAccountStore Store,
+    IAccountKeyStore KeyStore,
     TimeProvider TimeProvider,
     ProviderCatalog Providers,
     IReadOnlyList<IQuotaProviderComposition> Compositions,
@@ -23,8 +22,12 @@ internal static class AccountManagerComposition
     internal static AccountManagerComponents Create(AccountManagerInputs inputs)
     {
         ArgumentNullException.ThrowIfNull(inputs);
+        if (inputs.Compositions.Count == 0)
+        {
+            throw new ArgumentException("At least one provider composition is required.", nameof(inputs));
+        }
 
-        var binding = new AccountBindingService(new WindowsAccountKeyStore(), inputs.TimeProvider);
+        var binding = new AccountBindingService(inputs.KeyStore, inputs.TimeProvider);
         var resolver = new QuotaProviderCompositionResolver(inputs.Compositions);
         var runtimes = CreateRuntimes(inputs, binding, resolver);
         var bindingWorkflow = CreateBindingWorkflow(inputs, binding, runtimes, resolver);

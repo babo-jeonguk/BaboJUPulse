@@ -1,5 +1,5 @@
 using System.Windows;
-using BaboJUPulse.Accounts;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
 
@@ -45,7 +45,7 @@ internal sealed class TraySecondarySettingsHost : IDisposable
             popup,
             viewModel,
             _sessionOwner.Sessions,
-            accountManager.LoadAccountOrderSnapshotAsync,
+            cancellationToken => AccountOrderSnapshotFactory.ReadAsync(accountManager, cancellationToken),
             _sessionOwner.CurrentExecutableFailureMessage,
             notificationPreferencesApplied,
             showMessage,

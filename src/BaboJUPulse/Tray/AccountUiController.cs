@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Threading;
-using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
@@ -68,19 +67,7 @@ internal sealed class AccountUiController : IDisposable
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
         await _secondarySettings.LoadAsync(linked.Token).ConfigureAwait(true);
-        var load = await _accountManager.LoadAsync(linked.Token).ConfigureAwait(true);
-        if (load.IsReadOnly)
-        {
-            _viewModel.ShowQuotaUnavailable(AccountManager.ReadOnlyCollectionRecoveryMessage);
-        }
-        else if (load.Accounts.Count == 0)
-        {
-            _viewModel.ShowQuotaUnavailable("No accounts configured. Add an account to monitor provider quota.");
-        }
-        else
-        {
-            _viewModel.ClearAccountCollectionNotice();
-        }
+        _viewModel.ShowLoadedCollection(await _accountManager.LoadAsync(linked.Token).ConfigureAwait(true));
     }
 
     internal async Task<bool> StopAsync()

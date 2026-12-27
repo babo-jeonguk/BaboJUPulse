@@ -1,3 +1,5 @@
+using BaboJUPulse.Core.Operations;
+
 namespace BaboJUPulse.Core.Preferences;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace BaboJUPulse.Core.Preferences;
 public sealed class DisplayPreferencesOperationHost : IDisposable
 {
     private readonly DisplayPreferencesStore _store;
-    private readonly PreferenceOperationEngine _engine = new();
+    private readonly SerializedOperationEngine _engine = new();
 
     public DisplayPreferencesOperationHost()
         : this(new DisplayPreferencesStore())

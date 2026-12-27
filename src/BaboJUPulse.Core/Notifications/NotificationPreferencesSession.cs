@@ -27,72 +27,36 @@ public sealed record NotificationPreferencesCommitResult(
 public sealed class NotificationPreferencesSession
 {
     private readonly NotificationPreferencesOperationHost _operations;
-    private readonly object _gate = new();
-    private readonly PreferenceSettingsAdmission _settingsAdmission = new();
-    private Task<NotificationPreferencesLoadResult>? _loadTask;
-    private NotificationPreferences _applied = NotificationPreferences.Default;
-    private bool _loadRecorded;
-    private bool _accepting = true;
+    private readonly PreferenceSession<NotificationPreferences, NotificationPreferencesLoadResult> _session;
 
     public NotificationPreferencesSession(NotificationPreferencesOperationHost operations)
     {
         ArgumentNullException.ThrowIfNull(operations);
         _operations = operations;
+        _session = new(
+            operations.LoadAsync,
+            result => result.Preferences,
+            new NotificationPreferencesLoadResult(
+                NotificationPreferences.Default,
+                NotificationPreferencesLoadStatus.Invalid));
     }
 
-    public NotificationPreferences Applied
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _applied;
-            }
-        }
-    }
+    public NotificationPreferences Applied => _session.Applied;
 
-    public bool IsAccepting
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _accepting;
-            }
-        }
-    }
+    public bool IsAccepting => _session.IsAccepting;
 
     public Task<NotificationPreferencesLoadResult> LoadAsync(CancellationToken cancellationToken) =>
-        AwaitLoadAsync(cancellationToken);
+        _session.LoadAsync(cancellationToken);
 
     /// <summary>
     /// Waits for the shared initial load, then admits one settings session. A concurrent
     /// request returns false without creating a second draft or re-applying the startup
     /// load over a later committed preference.
     /// </summary>
-    public async Task<bool> TryBeginSettingsAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            _ = await AwaitLoadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
+    public Task<bool> TryBeginSettingsAsync(CancellationToken cancellationToken) =>
+        _session.TryBeginSettingsAsync(cancellationToken);
 
-        lock (_gate)
-        {
-            if (!_accepting)
-            {
-                return false;
-            }
-        }
-
-        return _settingsAdmission.TryBegin();
-    }
-
-    public void EndSettings() => _settingsAdmission.End();
+    public void EndSettings() => _session.EndSettings();
 
     /// <summary>
     /// Commits one explicit settings result admitted after the initial load has been
@@ -108,157 +72,26 @@ public sealed class NotificationPreferencesSession
     {
         ArgumentNullException.ThrowIfNull(preferences);
 
-        lock (_gate)
-        {
-            if (!_accepting || !_loadRecorded)
+        var commit = await _session.CommitAsync(
+            async (_, token) =>
             {
-                return CurrentLocked(NotificationPreferencesCommitOutcome.Canceled);
-            }
-        }
-
-        NotificationPreferencesStoreResult result;
-        try
-        {
-            result = resetRequested
-                ? await _operations.ResetAsync(cancellationToken).ConfigureAwait(false)
-                : await _operations.SaveAsync(preferences, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return Current(NotificationPreferencesCommitOutcome.Canceled);
-        }
-
-        if (!IsAccepting)
-        {
-            return Current(NotificationPreferencesCommitOutcome.Canceled);
-        }
-
-        if (!result.IsSuccess)
-        {
-            return Current(NotificationPreferencesCommitOutcome.Retry);
-        }
-
-        var applied = resetRequested ? NotificationPreferences.Default : preferences;
-        lock (_gate)
-        {
-            if (!_accepting)
+                var result = resetRequested
+                    ? await _operations.ResetAsync(token).ConfigureAwait(false)
+                    : await _operations.SaveAsync(preferences, token).ConfigureAwait(false);
+                return !result.IsSuccess ? null
+                    : resetRequested ? NotificationPreferences.Default
+                    : preferences;
+            },
+            cancellationToken).ConfigureAwait(false);
+        return new NotificationPreferencesCommitResult(
+            commit.Outcome switch
             {
-                return CurrentLocked(NotificationPreferencesCommitOutcome.Canceled);
-            }
-
-            _applied = applied;
-            return new NotificationPreferencesCommitResult(
-                NotificationPreferencesCommitOutcome.Applied,
-                applied);
-        }
+                PreferenceCommitOutcome.Applied => NotificationPreferencesCommitOutcome.Applied,
+                PreferenceCommitOutcome.Retry => NotificationPreferencesCommitOutcome.Retry,
+                _ => NotificationPreferencesCommitOutcome.Canceled,
+            },
+            commit.Applied);
     }
 
-    public void Stop()
-    {
-        lock (_gate)
-        {
-            _accepting = false;
-        }
-    }
-
-    private async Task<NotificationPreferencesLoadResult> AwaitLoadAsync(CancellationToken cancellationToken)
-    {
-        var load = GetOrStartLoad(cancellationToken);
-        var completed = false;
-        NotificationPreferencesLoadResult result;
-        try
-        {
-            result = await load.ConfigureAwait(false);
-            completed = true;
-        }
-        finally
-        {
-            if (!completed)
-            {
-                ClearFailedLoad(load);
-            }
-        }
-
-        RecordLoadOnce(result.Preferences);
-        return result;
-    }
-
-    private Task<NotificationPreferencesLoadResult> GetOrStartLoad(CancellationToken cancellationToken)
-    {
-        lock (_gate)
-        {
-            if (!_accepting)
-            {
-                throw new OperationCanceledException("Notification preference operations have stopped.");
-            }
-
-            if (_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted)
-            {
-                _loadTask = LoadWithFallbackAsync(cancellationToken);
-            }
-
-            return _loadTask;
-        }
-    }
-
-    private async Task<NotificationPreferencesLoadResult> LoadWithFallbackAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await _operations.LoadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            return new NotificationPreferencesLoadResult(
-                NotificationPreferences.Default,
-                NotificationPreferencesLoadStatus.Invalid);
-        }
-    }
-
-    private void ClearFailedLoad(Task<NotificationPreferencesLoadResult> load)
-    {
-        lock (_gate)
-        {
-            if (ReferenceEquals(_loadTask, load) && _accepting)
-            {
-                _loadTask = null;
-            }
-        }
-    }
-
-    private void RecordLoadOnce(NotificationPreferences preferences)
-    {
-        lock (_gate)
-        {
-            if (!_accepting || _loadRecorded)
-            {
-                return;
-            }
-
-            _applied = preferences;
-            _loadRecorded = true;
-        }
-    }
-
-    private static bool IsExpectedStorageFailure(Exception exception) =>
-        exception is IOException or
-            UnauthorizedAccessException or
-            InvalidOperationException or
-            NotSupportedException or
-            System.Security.SecurityException;
-
-    private NotificationPreferencesCommitResult Current(NotificationPreferencesCommitOutcome outcome)
-    {
-        lock (_gate)
-        {
-            return CurrentLocked(outcome);
-        }
-    }
-
-    private NotificationPreferencesCommitResult CurrentLocked(NotificationPreferencesCommitOutcome outcome) =>
-        new(outcome, _applied);
+    public void Stop() => _session.Stop();
 }

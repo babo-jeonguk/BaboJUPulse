@@ -314,6 +314,30 @@ public sealed class DisplayPreferencesSessionControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task StopWhileAResetOrderIsPreparedDoesNotPublishTheDefaults()
+    {
+        var original = Preferences(Guid.NewGuid());
+        await SavePreferencesAsync(original);
+        using var host = CreateHost();
+        var session = new DisplayPreferencesSessionController(host);
+        Assert.True(await session.TryBeginSettingsAsync(CancellationToken.None));
+        var draft = new DisplayPreferencesDraft(session.Applied, []);
+        draft.ResetToDefaults([]);
+        var accounts = new StopAfterResetAccounts(Accounts(Guid.NewGuid()), session, _filePath);
+
+        var result = await session.CommitAsync(
+            draft,
+            new AccountOrderSnapshot(accounts, IsAuthoritative: true),
+            CancellationToken.None);
+
+        Assert.False(session.IsAccepting);
+        Assert.False(File.Exists(_filePath));
+        Assert.Equal(DisplayPreferencesCommitOutcome.Canceled, result.Outcome);
+        Assert.Equal(original.AccountOrder, result.AccountOrder);
+        Assert.Equal(original.AccountOrder, session.Applied.AccountOrder);
+    }
+
+    [Fact]
     public async Task RetryableSaveFailureKeepsAppliedStateAndTheEditedDraft()
     {
         using var fileSystem = CreateFailingWriteFileSystem();

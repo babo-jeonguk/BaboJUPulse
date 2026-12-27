@@ -41,14 +41,11 @@ internal sealed class AccountEnrollmentCoordinator
         }
 
         Providers = compositions
-            .Select(composition => new AccountProviderChoice(
-                composition.ProviderId,
-                FormatDisplayName(composition.ProviderId),
-                FormatDetail(composition.ProviderId)))
+            .Select(composition => composition.ProviderId)
             .ToArray();
     }
 
-    internal IReadOnlyList<AccountProviderChoice> Providers { get; }
+    internal IReadOnlyList<ProviderId> Providers { get; }
 
     internal Task<AccountOperationResult> EnrollAsync(
         ProviderId providerId,
@@ -86,22 +83,4 @@ internal sealed class AccountEnrollmentCoordinator
     private static Task<AccountOperationResult> Unsupported() =>
         Task.FromResult(AccountOperationResult.ProviderFailure(
             new QuotaReadFailure(QuotaFailureKind.Unsupported)));
-
-    private static string FormatDisplayName(ProviderId providerId) => providerId.Value switch
-    {
-        "antigravity" => "Antigravity (unverified local context)",
-        "claude-code" => "Claude Code",
-        "codex" => "Codex",
-        "opencode-go" => "OpenCode Go",
-        _ => providerId.Value,
-    };
-
-    private static string FormatDetail(ProviderId providerId) => providerId.Value switch
-    {
-        "antigravity" => "One account in this release. Antigravity documents one shared local sign-in and settings file, so independent concurrent account contexts are not available.",
-        "claude-code" => "Multiple accounts are allowed. Each requires a distinct existing Claude Code configuration directory.",
-        "codex" => "Multiple accounts are allowed. Each requires a distinct existing Codex home.",
-        "opencode-go" => "Multiple accounts are allowed. Each requires its own key.",
-        _ => "One account in this release.",
-    };
 }

@@ -26,69 +26,36 @@ public sealed record DisplayPreferencesCommitResult(
 public sealed class DisplayPreferencesSessionController
 {
     private readonly DisplayPreferencesOperationHost _operations;
-    private readonly PreferenceSettingsAdmission _settingsAdmission = new();
-    private readonly object _gate = new();
-    private Task<DisplayPreferencesLoadResult>? _loadTask;
-    private DisplayPreferences _applied = DisplayPreferences.Default;
-    private bool _loadRecorded;
-    private bool _accepting = true;
+    private readonly PreferenceSession<DisplayPreferences, DisplayPreferencesLoadResult> _session;
 
     public DisplayPreferencesSessionController(DisplayPreferencesOperationHost operations)
     {
         ArgumentNullException.ThrowIfNull(operations);
         _operations = operations;
+        _session = new(
+            operations.LoadAsync,
+            result => result.Preferences,
+            new DisplayPreferencesLoadResult(
+                DisplayPreferences.Default,
+                DisplayPreferencesLoadStatus.Invalid));
     }
 
-    public DisplayPreferences Applied
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _applied;
-            }
-        }
-    }
+    public DisplayPreferences Applied => _session.Applied;
 
-    public bool IsAccepting
-    {
-        get
-        {
-            lock (_gate)
-            {
-                return _accepting;
-            }
-        }
-    }
+    public bool IsAccepting => _session.IsAccepting;
 
     public Task<DisplayPreferencesLoadResult> LoadAsync(CancellationToken cancellationToken) =>
-        AwaitLoadAsync(cancellationToken);
+        _session.LoadAsync(cancellationToken);
 
     /// <summary>
     /// Waits for the shared initial load, then admits one settings session. A concurrent
     /// request returns false without creating a second draft or re-applying the startup
     /// load over a later committed preference.
     /// </summary>
-    public async Task<bool> TryBeginSettingsAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            _ = await AwaitLoadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return false;
-        }
+    public Task<bool> TryBeginSettingsAsync(CancellationToken cancellationToken) =>
+        _session.TryBeginSettingsAsync(cancellationToken);
 
-        if (!IsAccepting)
-        {
-            return false;
-        }
-
-        return _settingsAdmission.TryBegin();
-    }
-
-    public void EndSettings() => _settingsAdmission.End();
+    public void EndSettings() => _session.EndSettings();
 
     /// <summary>
     /// Commits one draft admitted after the initial load has been published. A commit
@@ -105,184 +72,44 @@ public sealed class DisplayPreferencesSessionController
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        lock (_gate)
-        {
-            if (!_accepting || !_loadRecorded)
-            {
-                return CurrentLocked(DisplayPreferencesCommitOutcome.Canceled);
-            }
-        }
-
-        var applied = Applied;
-        var built = draft.Build(
-            applied.AccountOrder,
-            snapshot.Accounts,
-            snapshot.IsAuthoritative);
         var deleteOnReset = draft.ResetRequested && snapshot.IsAuthoritative;
-        DisplayPreferencesStoreResult result;
-        try
-        {
-            result = deleteOnReset
-                ? await _operations.ResetAsync(cancellationToken).ConfigureAwait(false)
-                : await _operations.SaveAsync(built, cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            return Current(DisplayPreferencesCommitOutcome.Canceled);
-        }
-
-        if (!IsAccepting)
-        {
-            return Current(DisplayPreferencesCommitOutcome.Canceled);
-        }
-
-        if (!result.IsSuccess)
-        {
-            return Current(DisplayPreferencesCommitOutcome.Retry);
-        }
-
-        if (deleteOnReset)
-        {
-            var defaultOrder = AccountOrderReconciler.Reconcile(
-                [],
-                [],
-                snapshot.Accounts.Select(account => account.AccountId).ToArray(),
-                configuredAccountsAuthoritative: true);
-            return SetApplied(
-                DisplayPreferences.Default,
-                defaultOrder,
-                DisplayPreferencesCommitOutcome.Applied);
-        }
-
-        return SetApplied(
-            built,
-            built.AccountOrder,
-            DisplayPreferencesCommitOutcome.Applied);
-    }
-
-    public void Stop()
-    {
-        lock (_gate)
-        {
-            _accepting = false;
-        }
-    }
-
-    private async Task<DisplayPreferencesLoadResult> AwaitLoadAsync(CancellationToken cancellationToken)
-    {
-        var load = GetOrStartLoad(cancellationToken);
-        var completed = false;
-        DisplayPreferencesLoadResult result;
-        try
-        {
-            result = await load.ConfigureAwait(false);
-            completed = true;
-        }
-        finally
-        {
-            if (!completed)
+        var commit = await _session.CommitAsync(
+            async (applied, token) =>
             {
-                ClearFailedLoad(load);
-            }
-        }
-
-        RecordLoadOnce(result.Preferences);
-        return result;
+                var built = draft.Build(
+                    applied.AccountOrder,
+                    snapshot.Accounts,
+                    snapshot.IsAuthoritative);
+                var result = deleteOnReset
+                    ? await _operations.ResetAsync(token).ConfigureAwait(false)
+                    : await _operations.SaveAsync(built, token).ConfigureAwait(false);
+                return !result.IsSuccess ? null
+                    : deleteOnReset ? DisplayPreferences.Default
+                    : built;
+            },
+            cancellationToken).ConfigureAwait(false);
+        return commit.Outcome switch
+        {
+            PreferenceCommitOutcome.Applied => new DisplayPreferencesCommitResult(
+                DisplayPreferencesCommitOutcome.Applied,
+                commit.Applied,
+                deleteOnReset ? DefaultOrder(snapshot) : commit.Applied.AccountOrder),
+            PreferenceCommitOutcome.Retry => Unchanged(DisplayPreferencesCommitOutcome.Retry, commit.Applied),
+            _ => Unchanged(DisplayPreferencesCommitOutcome.Canceled, commit.Applied),
+        };
     }
 
-    private Task<DisplayPreferencesLoadResult> GetOrStartLoad(CancellationToken cancellationToken)
-    {
-        lock (_gate)
-        {
-            if (!_accepting)
-            {
-                throw new OperationCanceledException("Display preference operations have stopped.");
-            }
+    public void Stop() => _session.Stop();
 
-            if (_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted)
-            {
-                _loadTask = LoadWithFallbackAsync(cancellationToken);
-            }
+    private static IReadOnlyList<Guid> DefaultOrder(AccountOrderSnapshot snapshot) =>
+        AccountOrderReconciler.Reconcile(
+            [],
+            [],
+            snapshot.Accounts.Select(account => account.AccountId).ToArray(),
+            configuredAccountsAuthoritative: true);
 
-            return _loadTask;
-        }
-    }
-
-    private async Task<DisplayPreferencesLoadResult> LoadWithFallbackAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            return await _operations.LoadAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
-        {
-            return new DisplayPreferencesLoadResult(
-                DisplayPreferences.Default,
-                DisplayPreferencesLoadStatus.Invalid);
-        }
-    }
-
-    private void ClearFailedLoad(Task<DisplayPreferencesLoadResult> load)
-    {
-        lock (_gate)
-        {
-            if (ReferenceEquals(_loadTask, load) && _accepting)
-            {
-                _loadTask = null;
-            }
-        }
-    }
-
-    private void RecordLoadOnce(DisplayPreferences preferences)
-    {
-        lock (_gate)
-        {
-            if (!_accepting || _loadRecorded)
-            {
-                return;
-            }
-
-            _applied = preferences;
-            _loadRecorded = true;
-        }
-    }
-
-    private static bool IsExpectedStorageFailure(Exception exception) =>
-        exception is IOException or
-            UnauthorizedAccessException or
-            InvalidOperationException or
-            NotSupportedException or
-            System.Security.SecurityException;
-
-    private DisplayPreferencesCommitResult SetApplied(
-        DisplayPreferences preferences,
-        IReadOnlyList<Guid> accountOrder,
-        DisplayPreferencesCommitOutcome outcome)
-    {
-        lock (_gate)
-        {
-            if (!_accepting)
-            {
-                return CurrentLocked(DisplayPreferencesCommitOutcome.Canceled);
-            }
-
-            _applied = preferences;
-            return new DisplayPreferencesCommitResult(outcome, preferences, accountOrder);
-        }
-    }
-
-    private DisplayPreferencesCommitResult Current(DisplayPreferencesCommitOutcome outcome)
-    {
-        lock (_gate)
-        {
-            return CurrentLocked(outcome);
-        }
-    }
-
-    private DisplayPreferencesCommitResult CurrentLocked(DisplayPreferencesCommitOutcome outcome) =>
-        new(outcome, _applied, _applied.AccountOrder);
+    private static DisplayPreferencesCommitResult Unchanged(
+        DisplayPreferencesCommitOutcome outcome,
+        DisplayPreferences applied) =>
+        new(outcome, applied, applied.AccountOrder);
 }

@@ -833,14 +833,6 @@ public sealed class SettingsSurfaceContractTests
             StringComparison.Ordinal);
         Assert.Contains("EvictFailedLoad(load);", initialLoad, StringComparison.Ordinal);
 
-        var displaySession = TrackedFiles.ReadText(
-            "src/BaboJUPulse.Core/Preferences/DisplayPreferencesSessionController.cs");
-        Assert.Contains(
-            "_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted",
-            displaySession,
-            StringComparison.Ordinal);
-        Assert.Contains("ClearFailedLoad(load);", displaySession, StringComparison.Ordinal);
-
         var sharedSession = TrackedFiles.ReadText(
             "src/BaboJUPulse.Core/Preferences/PreferenceSession.cs");
         Assert.Contains(

@@ -4,6 +4,7 @@ using BaboJUPulse.Core.Quotas.Antigravity;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
+using BaboJUPulse.Infrastructure;
 using BaboJUPulse.Infrastructure.Antigravity;
 
 namespace BaboJUPulse.Accounts;
@@ -26,23 +27,25 @@ internal static class AccountManagerFactory
     {
         ArgumentNullException.ThrowIfNull(ownership);
 
-        var filePath = LocalAccountStore.DefaultFilePath;
-        var store = new LocalAccountStore(filePath, providers);
+        LocalAccountStore? store = null;
         try
         {
-            return new AccountManager(
+            store = new LocalAccountStore(LocalAccountStore.DefaultFilePath, providers);
+            var manager = new AccountManager(
                 store,
+                new WindowsAccountKeyStore(),
                 timeProvider,
                 providers,
                 CreateCompositions(timeProvider),
                 publish,
                 showMessage,
                 ownership);
+            store = null;
+            return manager;
         }
-        catch
+        finally
         {
-            store.Dispose();
-            throw;
+            store?.Dispose();
         }
     }
 

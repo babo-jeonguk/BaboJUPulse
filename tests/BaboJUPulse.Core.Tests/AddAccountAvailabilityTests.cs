@@ -6,7 +6,7 @@ namespace BaboJUPulse.Core.Tests;
 
 public sealed class AddAccountAvailabilityTests
 {
-    private const string ReadOnlyMessage = "The saved account collection needs recovery.";
+    private const string ReadOnlyMessage = "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.";
     private const string LimitMessage =
         "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
 
@@ -90,7 +90,7 @@ public sealed class AddAccountAvailabilityTests
         var availability = Project(Load(record));
 
         Assert.Equal(4, availability.Options.Count);
-        AssertOption(availability, Antigravity, canSelect: false, reason: AddAccountAvailabilityProjector.AlreadyAddedReason);
+        AssertOption(availability, Antigravity, canSelect: false, reason: "Already added");
         AssertOption(availability, Codex, canSelect: true, reason: string.Empty);
         Assert.DoesNotContain(
             availability.Options,
@@ -111,10 +111,10 @@ public sealed class AddAccountAvailabilityTests
 
         Assert.Equal(LimitMessage, occupied.StatusMessage);
         Assert.False(occupied.IsReadOnlyCollection);
-        AssertOption(occupied, Codex, canSelect: false, reason: AddAccountAvailabilityProjector.AccountLimitReason);
-        AssertOption(occupied, Claude, canSelect: false, reason: AddAccountAvailabilityProjector.AccountLimitReason);
-        AssertOption(occupied, OpenCode, canSelect: false, reason: AddAccountAvailabilityProjector.AccountLimitReason);
-        AssertOption(occupied, Antigravity, canSelect: false, reason: AddAccountAvailabilityProjector.AlreadyAddedReason);
+        AssertOption(occupied, Codex, canSelect: false, reason: "Limit of 32 accounts reached");
+        AssertOption(occupied, Claude, canSelect: false, reason: "Limit of 32 accounts reached");
+        AssertOption(occupied, OpenCode, canSelect: false, reason: "Limit of 32 accounts reached");
+        AssertOption(occupied, Antigravity, canSelect: false, reason: "Already added");
 
         var full = new LocalAccountLoadResult(
             accounts.Append(CreateAccount("claude-code")).ToArray(),
@@ -127,7 +127,7 @@ public sealed class AddAccountAvailabilityTests
         Assert.All(noAntigravity.Options, option =>
         {
             Assert.False(option.CanSelect);
-            Assert.Equal(AddAccountAvailabilityProjector.AccountLimitReason, option.Reason);
+            Assert.Equal("Limit of 32 accounts reached", option.Reason);
         });
     }
 
@@ -158,10 +158,10 @@ public sealed class AddAccountAvailabilityTests
             {
                 Assert.False(option.CanSelect);
                 Assert.Equal(
-                    AddAccountAvailabilityProjector.ReadOnlyCollectionReason,
+                    "Account collection unavailable",
                     option.Reason);
                 Assert.NotEqual(
-                    AddAccountAvailabilityProjector.AccountLimitReason,
+                    "Limit of 32 accounts reached",
                     option.Reason);
             });
         }
@@ -173,12 +173,10 @@ public sealed class AddAccountAvailabilityTests
         var availability = AddAccountAvailabilityProjector.Project(
             EmptyLoad(),
             TestProviders.Catalog,
-            [Codex, Claude, OpenCode],
-            ReadOnlyMessage,
-            LimitMessage);
+            [Codex, Claude, OpenCode]);
 
         Assert.Equal(4, availability.Options.Count);
-        AssertOption(availability, Antigravity, canSelect: false, reason: AddAccountAvailabilityProjector.ProviderUnavailableReason);
+        AssertOption(availability, Antigravity, canSelect: false, reason: "Provider unavailable");
         Assert.DoesNotContain(
             availability.Options,
             option => option.ProviderId == new ProviderId("custom-provider"));
@@ -193,8 +191,8 @@ public sealed class AddAccountAvailabilityTests
         var failedRemovalKeepsRecord = Project(Load(record));
         var afterSuccessfulRemoval = Project(EmptyLoad());
 
-        AssertOption(beforeRemoval, Antigravity, canSelect: false, reason: AddAccountAvailabilityProjector.AlreadyAddedReason);
-        AssertOption(failedRemovalKeepsRecord, Antigravity, canSelect: false, reason: AddAccountAvailabilityProjector.AlreadyAddedReason);
+        AssertOption(beforeRemoval, Antigravity, canSelect: false, reason: "Already added");
+        AssertOption(failedRemovalKeepsRecord, Antigravity, canSelect: false, reason: "Already added");
         AssertOption(afterSuccessfulRemoval, Antigravity, canSelect: true, reason: string.Empty);
     }
 
@@ -202,9 +200,7 @@ public sealed class AddAccountAvailabilityTests
         AddAccountAvailabilityProjector.Project(
             load,
             TestProviders.Catalog,
-            [Codex, Claude, OpenCode, Antigravity],
-            ReadOnlyMessage,
-            LimitMessage);
+            [Codex, Claude, OpenCode, Antigravity]);
 
     private static LocalAccountLoadResult EmptyLoad() => new([], [], false, false);
 

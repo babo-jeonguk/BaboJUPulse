@@ -1,7 +1,6 @@
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
 
-namespace BaboJUPulse.Accounts;
+namespace BaboJUPulse.Core.Accounts;
 
 /// <summary>
 /// Selects the explicit provider composition for enrollment and rebind. It is the host's
@@ -40,9 +39,9 @@ internal sealed class AccountEnrollmentCoordinator
                     reservations));
         }
 
-        Providers = compositions
+        Providers = Array.AsReadOnly(compositions
             .Select(composition => composition.ProviderId)
-            .ToArray();
+            .ToArray());
     }
 
     internal IReadOnlyList<ProviderId> Providers { get; }

@@ -69,18 +69,34 @@ public static class AddAccountAvailabilityProjector
     public const string ReadOnlyCollectionReason = "Account collection unavailable";
     public const string ProviderUnavailableReason = "Provider unavailable";
 
-    public static AddAccountAvailability Project(
+    internal const string ReadOnlyCollectionRecoveryMessage =
+        "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.";
+
+    private const string AccountLimitMessage =
+        "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
+
+    /// <summary>
+    /// Reads one coherent availability snapshot for the Add account window from the
+    /// current local **Account Collection** and the supported providers. It never enables
+    /// a provider from a stale list or mutates local state.
+    /// </summary>
+    public static async Task<AddAccountAvailability> ReadAsync(
+        AccountManager accounts,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(accounts);
+        var load = await accounts.ReadSavedCollectionAsync(cancellationToken).ConfigureAwait(false);
+        return Project(load, accounts.Providers, accounts.SupportedProviders);
+    }
+
+    internal static AddAccountAvailability Project(
         LocalAccountLoadResult load,
         ProviderCatalog providers,
-        IReadOnlyList<ProviderId> supportedProviders,
-        string readOnlyRecoveryMessage,
-        string accountLimitMessage)
+        IReadOnlyList<ProviderId> supportedProviders)
     {
         ArgumentNullException.ThrowIfNull(load);
         ArgumentNullException.ThrowIfNull(providers);
         ArgumentNullException.ThrowIfNull(supportedProviders);
-        ArgumentException.ThrowIfNullOrWhiteSpace(readOnlyRecoveryMessage);
-        ArgumentException.ThrowIfNullOrWhiteSpace(accountLimitMessage);
 
         var supported = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < supportedProviders.Count; index++)
@@ -96,9 +112,9 @@ public static class AddAccountAvailabilityProjector
 
         var atAccountLimit = load.Accounts.Count >= LocalAccountStore.MaximumEnrollmentSlots;
         var statusMessage = load.IsReadOnly
-            ? readOnlyRecoveryMessage
+            ? ReadOnlyCollectionRecoveryMessage
             : atAccountLimit
-                ? accountLimitMessage
+                ? AccountLimitMessage
                 : null;
         var options = new AddAccountProviderOption[providers.Providers.Count];
         for (var index = 0; index < options.Length; index++)

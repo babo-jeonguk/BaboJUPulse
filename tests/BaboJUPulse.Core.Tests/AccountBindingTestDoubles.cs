@@ -40,7 +40,7 @@ internal sealed class FakeQuotaProviderComposition : IQuotaProviderComposition
 
     internal int EnrollCalls => Volatile.Read(ref _enrollCalls);
 
-    public ProviderId ProviderId { get; } = new("fake");
+    public ProviderId ProviderId { get; init; } = new("fake");
 
     public Task<QuotaEnrollmentResult> EnrollAsync(
         AccountEnrollmentRequest request,

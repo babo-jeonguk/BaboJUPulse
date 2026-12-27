@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Metrics;
 using BaboJUPulse.Core.Quotas;
 
@@ -137,6 +138,24 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         if (wasSelected || AccountList.SelectedAccount is not null)
         {
             ReconcileQuotaNoticeWithSelection();
+        }
+    }
+
+    /// <summary>Explains a loaded **Account Collection** that needs recovery or is empty.</summary>
+    public void ShowLoadedCollection(LocalAccountLoadResult load)
+    {
+        ArgumentNullException.ThrowIfNull(load);
+        if (load.IsReadOnly)
+        {
+            ShowQuotaUnavailable(AddAccountAvailabilityProjector.ReadOnlyCollectionRecoveryMessage);
+        }
+        else if (load.Accounts.Count == 0)
+        {
+            ShowQuotaUnavailable("No accounts configured. Add an account to monitor provider quota.");
+        }
+        else
+        {
+            ClearAccountCollectionNotice();
         }
     }
 

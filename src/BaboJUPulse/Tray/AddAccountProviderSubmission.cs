@@ -197,13 +197,13 @@ internal sealed class AddAccountProviderSubmission
         {
             editor.HandleSubmissionFailure();
             return AddAccountSubmissionResult.CleanupIncomplete(
-                AccountOperationFeedback.Describe(AccountOperationResult.CleanupIncomplete));
+                AccountOperationNotice.Describe(AccountOperationResult.CleanupIncomplete));
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
             editor.HandleSubmissionFailure();
             return AddAccountSubmissionResult.Failed(
-                AccountOperationFeedback.Describe(AccountOperationResult.StorageFailure));
+                AccountOperationNotice.Describe(AccountOperationResult.StorageFailure));
         }
     }
 }

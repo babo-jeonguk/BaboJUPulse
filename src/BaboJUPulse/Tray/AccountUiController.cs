@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Threading;
-using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
@@ -68,19 +67,7 @@ internal sealed class AccountUiController : IDisposable
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
         await _secondarySettings.LoadAsync(linked.Token).ConfigureAwait(true);
-        var load = await _accountManager.LoadAsync(linked.Token).ConfigureAwait(true);
-        if (load.IsReadOnly)
-        {
-            _viewModel.ShowQuotaUnavailable(AccountManager.ReadOnlyCollectionRecoveryMessage);
-        }
-        else if (load.Accounts.Count == 0)
-        {
-            _viewModel.ShowQuotaUnavailable("No accounts configured. Add an account to monitor provider quota.");
-        }
-        else
-        {
-            _viewModel.ClearAccountCollectionNotice();
-        }
+        _viewModel.ShowLoadedCollection(await _accountManager.LoadAsync(linked.Token).ConfigureAwait(true));
     }
 
     internal async Task<bool> StopAsync()
@@ -343,27 +330,14 @@ internal sealed class AccountActionHost
             provider).ConfigureAwait(true);
     }
 
-    internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
-    {
-        if (_accountManager.GetConfiguration(accountId) is not { } configuration)
-        {
-            _showMessage("This account is no longer available.");
-            return;
-        }
-
-        if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration, _accountManager.Providers))
-        {
-            return;
-        }
-
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return;
-        }
-
-        await _feedback.RunAsync(
-            () => _accountManager.RemoveAsync(accountId, cancellationToken)).ConfigureAwait(true);
-    }
+    internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken) =>
+        await AccountRemoval.RunAsync(
+            _accountManager,
+            accountId,
+            _showMessage,
+            removal => AccountRemovalPrompt.Confirm(_promptHost, _popup, removal),
+            _feedback.Show,
+            cancellationToken).ConfigureAwait(true);
 
     internal bool Refresh(QuotaAccountId accountId, out QuotaAccountState? explicitAdmission)
     {

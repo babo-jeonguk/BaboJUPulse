@@ -1,6 +1,4 @@
-using BaboJUPulse.Core.Accounts;
-
-namespace BaboJUPulse.Accounts;
+namespace BaboJUPulse.Core.Accounts;
 
 /// <summary>
 /// Keeps application-lifetime collection ownership and owned runtime resources alive

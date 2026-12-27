@@ -1,5 +1,5 @@
 using System.Windows;
-using BaboJUPulse.Accounts;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 
 namespace BaboJUPulse.Tray;
@@ -91,8 +91,8 @@ internal sealed class AccountAddFlowHost : IAddAccountFlowHost
 
     public async Task<AddAccountAvailability> GetAvailabilityAsync(
         CancellationToken cancellationToken) =>
-        await _accountManager
-            .GetAddAccountAvailabilityAsync(cancellationToken)
+        await AddAccountAvailabilityProjector
+            .ReadAsync(_accountManager, cancellationToken)
             .ConfigureAwait(true);
 
     public async Task<AddAccountSubmissionResult> SubmitAsync(

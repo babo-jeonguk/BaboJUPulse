@@ -102,7 +102,7 @@ internal static class AccountRuntimeStopCompletionScenario
         throw new TimeoutException("The runtime created by admitted work was not stopped.");
     }
 
-    private static AccountRuntimeSet CreateSet(
+    internal static AccountRuntimeSet CreateSet(
         QuotaAccount account,
         QuotaRefreshFakeProvider provider,
         ProviderOperationLimiter limiter) =>
@@ -115,7 +115,7 @@ internal static class AccountRuntimeStopCompletionScenario
             static (_, _, _) => { },
             operationLimiter: limiter);
 
-    private static QuotaRefreshFakeProvider CreateBlockingProvider(QuotaAccount account)
+    internal static QuotaRefreshFakeProvider CreateBlockingProvider(QuotaAccount account)
     {
         var provider = new QuotaRefreshFakeProvider(
             account.ProviderId,

@@ -18,7 +18,7 @@ internal static class AddAccountResultMapper
                 : AddAccountSubmissionResult.CommittedWithoutAccountId();
         }
 
-        var message = AccountOperationFeedback.Describe(result, provider);
+        var message = AccountOperationNotice.Describe(result, provider);
         return result.IsCleanupIncomplete
             ? AddAccountSubmissionResult.CleanupIncomplete(message)
             : AddAccountSubmissionResult.Failed(message);

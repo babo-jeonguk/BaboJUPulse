@@ -1,23 +1,14 @@
-using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Preferences;
-using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
-namespace BaboJUPulse.Accounts;
+namespace BaboJUPulse.Core.Accounts;
 
 /// <summary>
 /// Facade for the local **Account Collection**. Enrollment, composition resolution,
 /// local settings, and every running refresh runtime are separate modules; lifecycle
 /// commands target one explicit **QuotaAccountId** and never an alias or list index.
 /// </summary>
-internal sealed class AccountManager : IDisposable
+public sealed class AccountManager : IDisposable
 {
-    internal const string ReadOnlyCollectionRecoveryMessage =
-        "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.";
-
-    internal const string AccountLimitMessage =
-        "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
-
     private readonly LocalAccountStore _store;
     private readonly AccountRuntimeSet _runtimes;
     private readonly AccountEnrollmentCoordinator _enrollment;
@@ -26,8 +17,9 @@ internal sealed class AccountManager : IDisposable
     private readonly IDisposable? _ownership;
     private bool _disposed;
 
-    internal AccountManager(
+    public AccountManager(
         LocalAccountStore store,
+        IAccountKeyStore keyStore,
         TimeProvider timeProvider,
         ProviderCatalog providers,
         IReadOnlyList<IQuotaProviderComposition> compositions,
@@ -36,20 +28,17 @@ internal sealed class AccountManager : IDisposable
         IDisposable? ownership = null)
     {
         ArgumentNullException.ThrowIfNull(store);
+        ArgumentNullException.ThrowIfNull(keyStore);
         ArgumentNullException.ThrowIfNull(timeProvider);
         ArgumentNullException.ThrowIfNull(providers);
         ArgumentNullException.ThrowIfNull(compositions);
         ArgumentNullException.ThrowIfNull(publish);
         ArgumentNullException.ThrowIfNull(showMessage);
 
-        if (compositions.Count == 0)
-        {
-            throw new ArgumentException("At least one provider composition is required.", nameof(compositions));
-        }
-
         var components = AccountManagerComposition.Create(
             new AccountManagerInputs(
                 store,
+                keyStore,
                 timeProvider,
                 providers,
                 compositions,
@@ -64,93 +53,75 @@ internal sealed class AccountManager : IDisposable
         _ownership = ownership;
     }
 
-    internal ProviderCatalog Providers { get; }
+    public ProviderCatalog Providers { get; }
 
-    internal AccountRefreshControl Refresh => _refresh;
+    public AccountRefreshControl Refresh => _refresh;
+
+    /// <summary>The providers that can enroll an **Account** in this application.</summary>
+    public IReadOnlyList<ProviderId> SupportedProviders => _enrollment.Providers;
 
     /// <summary>
-    /// Reads one coherent availability snapshot for the Add account window from the
-    /// current local **Account Collection** and the supported provider compositions. The
-    /// projection shares provider-local reservation policy and reason logic in Core; it
-    /// never enables a provider from a stale list or mutates local state.
+    /// Reads the saved **Account Collection** once. It never calls a provider and never
+    /// activates, binds, or edits an **Account**.
     /// </summary>
-    internal async Task<AddAccountAvailability> GetAddAccountAvailabilityAsync(
-        CancellationToken cancellationToken)
-    {
-        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        return AddAccountAvailabilityProjector.Project(
-            load,
-            Providers,
-            _enrollment.Providers,
-            ReadOnlyCollectionRecoveryMessage,
-            AccountLimitMessage);
-    }
+    public Task<LocalAccountLoadResult> ReadSavedCollectionAsync(CancellationToken cancellationToken) =>
+        _store.LoadAsync(cancellationToken);
 
-    internal AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>
+    public AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>
         _runtimes.TryGet(accountId, out var runtime) ? runtime.Configuration : null;
 
     /// <summary>The Accounts that exist now. A runtime without an Account yet is left out.</summary>
-    internal IReadOnlyList<QuotaAccountId> AccountIds =>
+    public IReadOnlyList<QuotaAccountId> AccountIds =>
         [.. _runtimes.Runtimes.Select(runtime => runtime.Account).OfType<QuotaAccount>().Select(account => account.AccountId)];
 
-    internal bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state) =>
+    public bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state) =>
         _runtimes.TryReadCurrentState(accountId, out state);
 
-    internal Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken) =>
+    /// <summary>Loads the saved **Account Collection** and starts its enabled **Accounts**.</summary>
+    public Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken) =>
         _settings.LoadAsync(cancellationToken);
 
-    /// <summary>
-    /// Reads configured accounts for the display-order settings surface. This is a
-    /// non-provider local read and never activates, binds, or edits an Account.
-    /// </summary>
-    internal async Task<AccountOrderSnapshot> LoadAccountOrderSnapshotAsync(
-        CancellationToken cancellationToken)
-    {
-        var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        return AccountOrderSnapshotFactory.Create(load, Providers);
-    }
-
-    internal Task<AccountOperationResult> EnrollAsync(
+    public Task<AccountOperationResult> EnrollAsync(
         ProviderId providerId,
         AccountEnrollmentRequest request,
         CancellationToken cancellationToken) =>
         _enrollment.EnrollAsync(providerId, request, cancellationToken);
 
-    internal Task<AccountOperationResult> EnrollAsync(
+    public Task<AccountOperationResult> EnrollAsync(
         ProviderId providerId,
         AccountEnrollmentRequest request,
         ReadOnlyMemory<byte> providerSecret,
         CancellationToken cancellationToken) =>
         _enrollment.EnrollAsync(providerId, request, providerSecret, cancellationToken);
 
-    internal Task<AccountOperationResult> RebindAsync(
+    public Task<AccountOperationResult> RebindAsync(
         QuotaAccountId accountId,
         AccountEnrollmentRequest request,
         CancellationToken cancellationToken) =>
         _enrollment.RebindAsync(accountId, request, cancellationToken);
 
-    internal Task<AccountOperationResult> EnableAsync(
+    public Task<AccountOperationResult> EnableAsync(
         QuotaAccountId accountId,
         CancellationToken cancellationToken) =>
         _settings.EnableAsync(accountId, cancellationToken);
 
-    internal Task<AccountOperationResult> DisableAsync(
+    public Task<AccountOperationResult> DisableAsync(
         QuotaAccountId accountId,
         CancellationToken cancellationToken) =>
         _settings.DisableAsync(accountId, cancellationToken);
 
-    internal Task<AccountOperationResult> UpdateAliasAsync(
+    public Task<AccountOperationResult> UpdateAliasAsync(
         QuotaAccountId accountId,
         string alias,
         CancellationToken cancellationToken) =>
         _settings.UpdateAliasAsync(accountId, alias, cancellationToken);
 
-    internal Task<AccountOperationResult> RemoveAsync(
+    public Task<AccountOperationResult> RemoveAsync(
         QuotaAccountId accountId,
         CancellationToken cancellationToken) =>
         _settings.RemoveAsync(accountId, cancellationToken);
 
-    internal Task<bool> StopAsync() => _runtimes.StopAllAsync();
+    public Task<bool> StopAsync() => _runtimes.StopAllAsync();
 
     public void Dispose()
     {

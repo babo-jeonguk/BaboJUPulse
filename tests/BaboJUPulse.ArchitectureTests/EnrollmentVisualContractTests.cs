@@ -26,8 +26,8 @@ public sealed class EnrollmentVisualContractTests
 
     private static readonly string[] RowRefreshCallerPaths =
     [
+        "src/BaboJUPulse.Core/Accounts/AccountRefreshControl.cs",
         "src/BaboJUPulse.Core/Accounts/AccountRuntime.cs",
-        "src/BaboJUPulse/Accounts/AccountRefreshControl.cs",
         "src/BaboJUPulse/Tray/AccountUiController.cs",
     ];
 
@@ -525,14 +525,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("Clipboard", coordinator, StringComparison.Ordinal);
         Assert.DoesNotContain("System.Windows", coordinator, StringComparison.Ordinal);
 
-        var availability = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/AddAccountAvailability.cs");
-        var accountManager = TrackedFiles.ReadText("src/BaboJUPulse/Accounts/AccountManager.cs");
-        Assert.Contains("AddAccountAvailabilityProjector.Project", accountManager, StringComparison.Ordinal);
-        Assert.Contains("GetAddAccountAvailabilityAsync", accountManager, StringComparison.Ordinal);
-        Assert.Contains("Already added", availability, StringComparison.Ordinal);
-        Assert.Contains("Limit of 32 accounts reached", availability, StringComparison.Ordinal);
-        Assert.Contains("Account collection unavailable", availability, StringComparison.Ordinal);
-        Assert.Contains("providers.Providers[index]", availability, StringComparison.Ordinal);
+        var accountManager = TrackedFiles.ReadText("src/BaboJUPulse.Core/Accounts/AccountManager.cs");
         Assert.DoesNotContain("GetAvailableProvidersAsync", accountManager, StringComparison.Ordinal);
     }
 
@@ -808,7 +801,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("window.ShowDialog();", host, StringComparison.Ordinal);
         Assert.Contains("if (_activeInvocation)", host, StringComparison.Ordinal);
         Assert.Contains("_showAccountCollectionNotice(status);", host, StringComparison.Ordinal);
-        Assert.Contains("GetAddAccountAvailabilityAsync(cancellationToken)", host, StringComparison.Ordinal);
+        Assert.Contains(".ReadAsync(_accountManager, cancellationToken)", host, StringComparison.Ordinal);
 
         var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
         Assert.Contains("_attachDialogTheme(dialog);", flow, StringComparison.Ordinal);
@@ -865,7 +858,7 @@ public sealed class EnrollmentVisualContractTests
             StringComparison.Ordinal);
         Assert.DoesNotContain("ShowDialog()", MethodBody(accountUi, "bool Refresh"), StringComparison.Ordinal);
 
-        var refreshControl = TrackedFiles.ReadText("src/BaboJUPulse/Accounts/AccountRefreshControl.cs");
+        var refreshControl = TrackedFiles.ReadText("src/BaboJUPulse.Core/Accounts/AccountRefreshControl.cs");
         Assert.Equal(1, CountOccurrences(refreshControl, ".TryRequestRowRefresh("));
         var callers = TrackedFiles.All()
             .Where(path =>

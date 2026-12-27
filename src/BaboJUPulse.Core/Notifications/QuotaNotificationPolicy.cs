@@ -117,7 +117,6 @@ internal sealed class QuotaNotificationPolicy
                 candidate.Key,
                 identity,
                 out var observedAt,
-                out _,
                 out var remaining) ||
             observedAt != candidate.EvaluatedAt)
         {
@@ -178,7 +177,7 @@ internal sealed class QuotaNotificationPolicy
             var presentWindowKeys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var window in observation.Windows)
             {
-                if (window.ValueKind == QuotaWindowValueKind.Percent)
+                if (window.RemainingPercent.HasValue)
                 {
                     presentWindowKeys.Add(window.Key);
                 }
@@ -189,18 +188,15 @@ internal sealed class QuotaNotificationPolicy
 
         foreach (var window in observation.Windows)
         {
-            if (window.ValueKind == QuotaWindowValueKind.Percent)
-            {
-                EvaluateWindow(
-                    account,
-                    window,
-                    observation.ObservedAt,
-                    isNewContent,
-                    now,
-                    monotonicTicks,
-                    allowSubmission,
-                    candidates);
-            }
+            EvaluateWindow(
+                account,
+                window,
+                observation.ObservedAt,
+                isNewContent,
+                now,
+                monotonicTicks,
+                allowSubmission,
+                candidates);
         }
     }
 
@@ -214,24 +210,23 @@ internal sealed class QuotaNotificationPolicy
         bool allowSubmission,
         List<NotificationCandidate> candidates)
     {
+        if (window.RemainingPercent is not decimal remaining)
+        {
+            return;
+        }
+
         var key = NotificationConditionKey.ForQuota(
             account.AccountId.Value,
             account.ProviderId.Value,
             window.Key);
 
-        if (window.ResetsAt is { } resetsAt && resetsAt <= now)
+        if (window.IsExpiredAt(now))
         {
             if (_conditions.TryGetValue(key, out var expired))
             {
                 expired.LastObservedAt = observedAt;
             }
 
-            return;
-        }
-
-        var remaining = QuotaNotificationMessageFactory.RemainingPercent(window);
-        if (remaining < 0m || remaining > QuotaWindow.MaximumPercent)
-        {
             return;
         }
 

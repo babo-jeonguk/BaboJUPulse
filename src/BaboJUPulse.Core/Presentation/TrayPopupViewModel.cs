@@ -217,11 +217,13 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         HasAccountCollectionNotice = false;
     }
 
-    public void RefreshFreshness()
+    /// <summary>
+    /// Ages the system metrics and the tray text built from them. The account rows age in
+    /// <see cref="QuotaDisplayDelivery.ReconcileVisible"/>.
+    /// </summary>
+    public void RefreshMetricFreshness()
     {
         Metrics.RefreshFreshness();
-        AccountList.Refresh();
-        ReconcileQuotaNoticeWithSelection();
         TrayText = Metrics.BuildTrayText();
     }
 
@@ -249,7 +251,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         HasQuotaNotice = false;
     }
 
-    private void ReconcileQuotaNoticeWithSelection()
+    internal void ReconcileQuotaNoticeWithSelection()
     {
         if (AccountList.SelectedState is not { Observation: null } state ||
             state.Status is QuotaRefreshStatus.Waiting or

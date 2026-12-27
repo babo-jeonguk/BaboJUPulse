@@ -69,7 +69,7 @@ public sealed class MetricVisualStateTests
         var ram = Row(viewModel, DisplayMetricId.RamUsage);
 
         time.Advance(Expiry - TimeSpan.FromTicks(1));
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
         AssertMeter(cpu, 7.5d);
         Assert.Equal(MetricVisualState.Current, cpu.VisualState);
         Assert.False(cpu.ShowInlineStatus);
@@ -79,7 +79,7 @@ public sealed class MetricVisualStateTests
         Assert.Equal("BaboJUPulse  CPU 7.5%  RAM 25.0%  GPU n/a", viewModel.TrayText);
 
         time.Advance(TimeSpan.FromTicks(1));
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
         Assert.False(cpu.HasMeter);
         Assert.Null(cpu.MeterPercent);
         Assert.Equal(MetricVisualState.Stale, cpu.VisualState);
@@ -199,7 +199,7 @@ public sealed class MetricVisualStateTests
         viewModel.UpdateRam(Ram(4, 16));
 
         time.Advance(Expiry);
-        viewModel.RefreshFreshness();
+        viewModel.RefreshMetricFreshness();
 
         Assert.Equal(
             DisplayMetricIds.DefaultOrder,

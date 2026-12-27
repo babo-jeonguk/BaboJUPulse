@@ -133,7 +133,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
     }
 
     [Fact]
-    public void RefreshExpiresOpenCodeGoMonthlyAtTheReportedResetTime()
+    public void AnUpdateExpiresOpenCodeGoMonthlyAtTheReportedResetTime()
     {
         var time = new ManualTimeProvider(Start);
         var list = new AccountListViewModel(time);
@@ -143,7 +143,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         var item = Assert.Single(list.Items);
 
         time.Advance(TimeSpan.FromHours(1));
-        list.Refresh();
+        list.Update(state.Account.AccountId, state, isEnabled: true);
 
         Assert.False(item.ShowTwinMeters);
         Assert.True(item.ShowMonthlyQuota);

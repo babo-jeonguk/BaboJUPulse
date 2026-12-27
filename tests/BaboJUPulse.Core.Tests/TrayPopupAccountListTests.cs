@@ -134,7 +134,7 @@ public sealed class TrayPopupAccountListTests
             State(secondId, "second", "provider-b", QuotaRefreshStatus.Ready, isStale: true),
             true);
 
-        viewModel.RefreshFreshness();
+        QuotaPresentationFixtures.TickWithoutCurrentState(viewModel);
 
         Assert.Equal("Current", viewModel.AccountList.Items[0].StatusText);
         Assert.Equal("Stale", viewModel.AccountList.Items[1].StatusText);
@@ -158,7 +158,7 @@ public sealed class TrayPopupAccountListTests
         Assert.NotEqual(first.DisplayAlias, secondAlias);
 
         viewModel.UpdateQuota(firstId, OpenCodeGoState(firstId, monthlyUsed: null), isEnabled: true);
-        viewModel.RefreshFreshness();
+        QuotaPresentationFixtures.TickWithoutCurrentState(viewModel);
 
         Assert.False(Assert.IsType<MonthlyQuotaMeter>(first.MonthlyQuota).HasMeter);
         Assert.Equal(25d, second.MonthlyQuota?.UsedPercent);
@@ -183,8 +183,8 @@ public sealed class TrayPopupAccountListTests
 
         viewModel.ShowQuotaNotice("A transient account action notice.");
         viewModel.ShowQuotaUnavailable(message);
-        viewModel.RefreshFreshness();
-        viewModel.RefreshFreshness();
+        QuotaPresentationFixtures.TickWithoutCurrentState(viewModel);
+        QuotaPresentationFixtures.TickWithoutCurrentState(viewModel);
 
         Assert.True(viewModel.HasAccountCollectionNotice);
         Assert.Equal(message, viewModel.AccountCollectionNoticeText);
@@ -224,7 +224,7 @@ public sealed class TrayPopupAccountListTests
             accountId,
             State(accountId, "existing", "codex", QuotaRefreshStatus.Ready),
             isEnabled: true);
-        viewModel.RefreshFreshness();
+        QuotaPresentationFixtures.TickWithoutCurrentState(viewModel);
 
         Assert.True(viewModel.HasAccountCollectionNotice);
         Assert.Equal(
@@ -238,7 +238,7 @@ public sealed class TrayPopupAccountListTests
         var viewModel = CreateViewModel();
 
         viewModel.ShowQuotaNotice("The account was removed.");
-        viewModel.RefreshFreshness();
+        QuotaPresentationFixtures.TickWithoutCurrentState(viewModel);
 
         Assert.False(viewModel.HasQuotaNotice);
         Assert.Empty(viewModel.QuotaNoticeText);

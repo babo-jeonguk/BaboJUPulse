@@ -13,11 +13,9 @@ internal static class QuotaNotificationLookup
         NotificationConditionKey key,
         long? identity,
         out DateTimeOffset observedAt,
-        out QuotaWindow? window,
         out decimal remaining)
     {
         observedAt = default;
-        window = null;
         remaining = 0m;
 
         if (key.AccountId is not { } accountId ||
@@ -43,18 +41,13 @@ internal static class QuotaNotificationLookup
 
             foreach (var candidate in observation.Windows)
             {
-                if (candidate.ValueKind == QuotaWindowValueKind.Percent &&
-                    string.Equals(candidate.Key, windowKey, StringComparison.Ordinal))
+                // An elapsed reset instant is not current eligible evidence.
+                if (string.Equals(candidate.Key, windowKey, StringComparison.Ordinal) &&
+                    !candidate.IsExpiredAt(snapshot.Now) &&
+                    candidate.RemainingPercent is decimal remainingPercent)
                 {
-                    if (candidate.ResetsAt is { } resetsAt && resetsAt <= snapshot.Now)
-                    {
-                        // An elapsed reset instant is not current eligible evidence.
-                        continue;
-                    }
-
                     observedAt = observation.ObservedAt;
-                    window = candidate;
-                    remaining = QuotaNotificationMessageFactory.RemainingPercent(candidate);
+                    remaining = remainingPercent;
                     return true;
                 }
             }

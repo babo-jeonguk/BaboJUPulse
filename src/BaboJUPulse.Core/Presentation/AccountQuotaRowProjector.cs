@@ -97,7 +97,7 @@ internal static class AccountQuotaRowProjector
         var secondary = FormatSlot(
             selection.Secondary, FormatWindowLabel(selection.Secondary, SecondaryDefaultLabel), allowMeters, now);
         var hasCurrentWindow = allowMeters &&
-            percentWindows.Any(window => !QuotaWindowView.IsResetPassed(window, now));
+            percentWindows.Any(window => !window.IsExpiredAt(now));
         return new AccountQuotaMeterProjection(hasCurrentWindow, primary, secondary, MonthlyQuota: null);
     }
 
@@ -124,7 +124,7 @@ internal static class AccountQuotaRowProjector
         }
 
         var view = QuotaWindowView.From(window, now);
-        if (!view.HasMeter)
+        if (window.IsExpiredAt(now))
         {
             return new MonthlyQuotaMeter(
                 MonthlyLabel, null, "Expired", PresentationTone.Stale, $"Monthly quota expired. {view.ResetText}");
@@ -140,7 +140,7 @@ internal static class AccountQuotaRowProjector
         var result = new List<QuotaWindow>(windows.Count);
         foreach (var window in windows)
         {
-            if (window.ValueKind == QuotaWindowValueKind.Percent)
+            if (window.UsedPercent.HasValue)
             {
                 result.Add(window);
             }
@@ -246,26 +246,22 @@ internal static class AccountQuotaRowProjector
             return new AccountQuotaMeterSlot(label, null, EmptySlotText, PresentationTone.Stale);
         }
 
-        if (QuotaWindowView.IsResetPassed(window, now))
+        if (window.IsExpiredAt(now))
         {
             return new AccountQuotaMeterSlot(label, null, "Expired", PresentationTone.Stale);
         }
 
-        if (!allowMeters || window.ValueKind != QuotaWindowValueKind.Percent)
+        if (!allowMeters || window.UsedPercentAsDouble is not double used)
         {
             return new AccountQuotaMeterSlot(label, null, EmptySlotText, PresentationTone.Stale);
         }
 
-        var used = window.Direction == QuotaWindowDirection.Consumed
-            ? (double)window.Value
-            : 100d - (double)window.Value;
-        var normalized = MetricPercentage.Normalize(used) ?? 0d;
-        var percentText = string.Create(CultureInfo.CurrentCulture, $"{Math.Round(normalized):0}%");
+        var percentText = string.Create(CultureInfo.CurrentCulture, $"{Math.Round(used):0}%");
         return new AccountQuotaMeterSlot(
             label,
-            normalized,
+            used,
             percentText,
-            UsageColorScale.GetTone(normalized));
+            UsageColorScale.GetTone(used));
     }
 
     private static string FormatWindowLabel(QuotaWindow? window, string fallback)

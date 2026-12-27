@@ -86,12 +86,29 @@ public sealed class QuotaMeterTests
             StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AnUnknownDirectionHasNoReadableValueInTheTooltip()
+    [Theory]
+    [InlineData("99.499999999999999", 0.5d, "0%", PresentationTone.Normal, "0.5")]
+    [InlineData("99.9", 0.09999999999999432d, "0%", PresentationTone.Normal, "0.1")]
+    [InlineData("15.0000000000000072", 85d, "85%", PresentationTone.Critical, "85")]
+    public void ARemainingReadingIsConvertedBeforeItIsSubtracted(
+        string remaining,
+        double expected,
+        string expectedText,
+        PresentationTone expectedTone,
+        string expectedTooltipUsed)
     {
-        var row = RowFor(PercentWindow(23m, (QuotaWindowDirection)99));
+        var row = RowFor(PercentWindow(
+            decimal.Parse(remaining, CultureInfo.InvariantCulture),
+            QuotaWindowDirection.Remaining));
 
-        Assert.Contains("Weekly: Used amount unavailable", row.TooltipText, StringComparison.Ordinal);
+        Assert.Equal(expected, row.SecondaryUsedPercent);
+        Assert.Equal(expectedText, row.SecondaryPercentText);
+        Assert.Equal(expectedTone, row.SecondaryTone);
+        var tooltipUsed = decimal.Parse(expectedTooltipUsed, CultureInfo.InvariantCulture);
+        Assert.Contains(
+            string.Create(CultureInfo.CurrentCulture, $"Weekly: {tooltipUsed:0.#}% used"),
+            row.TooltipText,
+            StringComparison.Ordinal);
     }
 
     [Theory]

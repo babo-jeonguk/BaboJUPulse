@@ -50,11 +50,6 @@ internal static class QuotaNotificationMessageFactory
             observedAt);
     }
 
-    internal static decimal RemainingPercent(QuotaWindow window) =>
-        window.Direction == QuotaWindowDirection.Remaining
-            ? window.Value
-            : QuotaWindow.MaximumPercent - window.Value;
-
     private static string WindowLabel(QuotaWindow window) =>
         string.IsNullOrWhiteSpace(window.Label) ? "a quota window" : window.Label;
 }

@@ -174,22 +174,17 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         RaiseExplicitManualRunningIfChanged(wasRunning);
     }
 
-    public void Refresh()
+    /// <summary>
+    /// Shows the state a row already has again, so that a window whose reset time has passed
+    /// expires on screen. It neither adds a row nor changes the selection.
+    /// </summary>
+    internal void RefreshCachedRow(QuotaAccountId accountId)
     {
-        var wasRunning = IsExplicitManualReadRunning;
-        foreach (var item in Items)
+        var item = Items.FirstOrDefault(candidate => candidate.AccountId == accountId);
+        if (item is not null && _states.TryGetValue(accountId.Value, out var state))
         {
-            var key = item.AccountId.Value;
-            if (!_states.TryGetValue(key, out var state))
-            {
-                continue;
-            }
-
-            item.Update(state, _enabled[key]);
+            item.Update(state, _enabled[accountId.Value]);
         }
-
-        RefreshDisambiguators();
-        RaiseExplicitManualRunningIfChanged(wasRunning);
     }
 
     private void RaiseExplicitManualRunningIfChanged(bool wasRunning)

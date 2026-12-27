@@ -125,7 +125,7 @@ internal sealed class TrayUiUpdater
             return;
         }
 
-        _viewModel.RefreshFreshness();
+        _viewModel.RefreshMetricFreshness();
         _quotaDelivery.ReconcileVisible(
             (accountId, state) => _notifications?.PublishQuota(accountId, state, state.IsEnabled));
         UpdateTooltip();

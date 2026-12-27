@@ -72,7 +72,7 @@ public sealed class DisplayPreferencesSessionController
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        var deleteOnReset = draft.ResetRequested && snapshot.IsAuthoritative;
+        IReadOnlyList<Guid>? defaultOrder = null;
         var commit = await _session.CommitAsync(
             async (applied, token) =>
             {
@@ -80,12 +80,22 @@ public sealed class DisplayPreferencesSessionController
                     applied.AccountOrder,
                     snapshot.Accounts,
                     snapshot.IsAuthoritative);
-                var result = deleteOnReset
-                    ? await _operations.ResetAsync(token).ConfigureAwait(false)
-                    : await _operations.SaveAsync(built, token).ConfigureAwait(false);
-                return !result.IsSuccess ? null
-                    : deleteOnReset ? DisplayPreferences.Default
-                    : built;
+                if (!draft.ResetRequested || !snapshot.IsAuthoritative)
+                {
+                    var saved = await _operations.SaveAsync(built, token).ConfigureAwait(false);
+                    return saved.IsSuccess ? built : null;
+                }
+
+                var reset = await _operations.ResetAsync(token).ConfigureAwait(false);
+                if (!reset.IsSuccess)
+                {
+                    return null;
+                }
+
+                // The session publishes the defaults when this returns, so the order that
+                // is presented with them must be ready first.
+                defaultOrder = DefaultOrder(snapshot);
+                return DisplayPreferences.Default;
             },
             cancellationToken).ConfigureAwait(false);
         return commit.Outcome switch
@@ -93,7 +103,7 @@ public sealed class DisplayPreferencesSessionController
             PreferenceCommitOutcome.Applied => new DisplayPreferencesCommitResult(
                 DisplayPreferencesCommitOutcome.Applied,
                 commit.Applied,
-                deleteOnReset ? DefaultOrder(snapshot) : commit.Applied.AccountOrder),
+                defaultOrder ?? commit.Applied.AccountOrder),
             PreferenceCommitOutcome.Retry => Unchanged(DisplayPreferencesCommitOutcome.Retry, commit.Applied),
             _ => Unchanged(DisplayPreferencesCommitOutcome.Canceled, commit.Applied),
         };

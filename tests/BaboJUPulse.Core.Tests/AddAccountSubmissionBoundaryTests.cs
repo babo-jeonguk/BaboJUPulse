@@ -31,7 +31,7 @@ public sealed class AddAccountSubmissionBoundaryTests
         accounts.Provider.Answer = answer.Task;
 
         var run = caller.Start(() => form.SubmitAsync(accounts));
-        answer.SetResult(KeyProviderComposition.Failure);
+        answer.SetResult(KeyProviderComposition.Failure(QuotaFailureKind.Transient));
         await run;
 
         Assert.Equal(1, form.Resets);
@@ -45,12 +45,15 @@ public sealed class AddAccountSubmissionBoundaryTests
             AddAccountSubmission.ResultOf(AccountOperationResult.Success));
 
     [Fact]
-    public void AFailureUsesTheSentenceOfItsProvider() =>
+    public async Task AFailureUsesTheSentenceOfItsProvider()
+    {
+        using var accounts = new KeyAccountTestContext("claude-code");
+        accounts.Provider.Fail(QuotaFailureKind.AuthRequired);
+
         Assert.Equal(
             AddAccountSubmissionResult.Failed("Sign in to Claude Code with this folder."),
-            AddAccountSubmission.ResultOf(
-                AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.AuthRequired)),
-                ClaudeCodeDescription.Value));
+            await new SubmissionTestForm().SubmitAsync(accounts));
+    }
 
     private static Task<AddAccountSubmissionResult> SubmitWithoutKeyAsync(
         AccountManager accounts,

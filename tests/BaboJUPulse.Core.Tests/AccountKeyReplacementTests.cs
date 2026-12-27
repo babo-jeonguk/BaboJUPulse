@@ -1,4 +1,5 @@
 using System.Text;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
@@ -71,6 +72,22 @@ public sealed class AccountKeyReplacementTests : IDisposable
             [
                 "confirm with 1 account",
                 "notice: The local account configuration or protected credential could not be updated.",
+            ],
+            _steps);
+    }
+
+    [Fact]
+    public async Task ARemovalWithAFailedCleanupShowsItsNoticeAndAsksForNoKey()
+    {
+        var old = await _context.EnrollAsync("Work", "old-key");
+        _context.Provider.Cleanup = Task.FromException<bool>(new AccountCleanupException("secret"));
+
+        await ReplaceAsync(old, () => true, NewKey);
+
+        Assert.Equal(
+            [
+                "confirm with 1 account",
+                "notice: The account operation did not clean up all local or protected state. Retry removal before re-enrolling, and follow the provider guidance if retry cannot complete.",
             ],
             _steps);
     }

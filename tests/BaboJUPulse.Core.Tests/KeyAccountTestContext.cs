@@ -14,9 +14,9 @@ internal sealed class KeyAccountTestContext : IDisposable
     private readonly AccountBindingTestContext _binding = new();
     private readonly ManagedReads _reads = new();
 
-    internal KeyAccountTestContext()
+    internal KeyAccountTestContext(string? providerId = null)
     {
-        Provider = new KeyProviderComposition(_reads.CreateComposition(OpenCodeGoProvider.ProviderId.Value));
+        Provider = new KeyProviderComposition(_reads.CreateComposition(providerId ?? OpenCodeGoProvider.ProviderId.Value));
         Manager = ManagedReads.CreateManager(_binding, [Provider], ownership: null);
     }
 
@@ -48,7 +48,7 @@ internal sealed class KeyAccountTestContext : IDisposable
 
 /// <summary>A provider that records each key it receives and answers as told.</summary>
 internal sealed class KeyProviderComposition(FakeQuotaProviderComposition inner)
-    : IProviderSecretComposition, IUserSuppliedKeyEnrollment
+    : IProviderSecretComposition, IUserSuppliedKeyEnrollment, IProviderLocalStateCleanup
 {
     private readonly List<string> _keys = [];
 
@@ -59,10 +59,13 @@ internal sealed class KeyProviderComposition(FakeQuotaProviderComposition inner)
 
     public ProviderId ProviderId => inner.ProviderId;
 
-    internal static QuotaEnrollmentResult Failure { get; } =
-        QuotaEnrollmentResult.Failed(new QuotaReadFailure(QuotaFailureKind.Transient));
+    /// <summary>The answer of a removal that asks for the provider's own cleanup.</summary>
+    internal Task<bool> Cleanup { get; set; } = Task.FromResult(true);
 
-    internal void Fail() => Answer = Task.FromResult(Failure);
+    internal static QuotaEnrollmentResult Failure(QuotaFailureKind kind) =>
+        QuotaEnrollmentResult.Failed(new QuotaReadFailure(kind));
+
+    internal void Fail(QuotaFailureKind kind = QuotaFailureKind.Transient) => Answer = Task.FromResult(Failure(kind));
 
     internal void Throw(Exception exception) => Answer = Task.FromException<QuotaEnrollmentResult>(exception);
 
@@ -85,6 +88,11 @@ internal sealed class KeyProviderComposition(FakeQuotaProviderComposition inner)
         AccountEnrollmentRequest request,
         CancellationToken cancellationToken) =>
         throw new InvalidOperationException("This provider needs a key.");
+
+    public Task<bool> RemoveLocalStateAsync(
+        IReadOnlyDictionary<string, string> providerSettings,
+        CancellationToken cancellationToken) =>
+        Cleanup;
 
     public IQuotaProvider CreateProvider(
         AccountConfiguration configuration,

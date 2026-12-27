@@ -1,7 +1,6 @@
 using System.Text;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
 
 namespace BaboJUPulse.Core.Tests;
@@ -32,7 +31,7 @@ internal sealed class SubmissionTestForm
         CancellationToken cancellationToken = default) =>
         AddAccountSubmission.RunAsync(
             context.Manager,
-            OpenCodeGoProvider.ProviderId,
+            context.Provider.ProviderId,
             new OpenCodeGoEnrollmentInput(Alias, () => string.Empty),
             new EnrollmentKeySource(() => HasKey ? _key : null, "Enter the key."),
             Reset,

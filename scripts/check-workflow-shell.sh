@@ -31,10 +31,8 @@ fi
 
 files=(
     scripts/workflow/common.sh
-    scripts/workflow/cleanup.sh
     scripts/workflow/merge.sh
     scripts/workflow/validate.sh
-    scripts/workflow/workspace.sh
     scripts/test-workflow.sh
 )
 

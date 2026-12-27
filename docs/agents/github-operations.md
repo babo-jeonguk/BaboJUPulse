@@ -43,7 +43,7 @@ Authoritative for repository operations and external publication. It does not de
 - Merge with a merge commit. Squash and rebase merges are disabled; head branches are deleted after merge. Auto-merge is enabled. Use `scripts/workflow/merge.sh` with the explicit verified final SHA. The script passes that original SHA to `--match-head-commit`; never substitute a value fetched immediately before merging.
 - Required approvals are `0` because the repository has one maintainer. Administrators are subject to branch protection.
 - Do not change merge strategy, repository visibility, licensing, approval requirements, required checks, or branch protection without explicit maintainer authorization.
-- Local `main`, remote branches, and worktrees are synchronized and cleaned up after merge by [PR merge](pr-merge.md) and `scripts/workflow/cleanup.sh`. The GitHub settings describe server-side branch deletion, not the complete local cleanup.
+- Local `main`, remote branches, and worktrees are synchronized and cleaned up after merge as described in [PR merge](pr-merge.md#6-clean-up-local-work). The GitHub settings describe server-side branch deletion, not the complete local cleanup.
 - Do not make a PR's review record depend on a local report or an inaccessible artifact.
 
 ## Artifact ownership

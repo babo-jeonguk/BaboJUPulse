@@ -21,67 +21,34 @@ Keep each issue's changes isolated, reproducible, and easy to review. The defaul
 
 ## Procedure
 
-### 1. Run the workspace preflight
-
-From the source checkout:
+### 1. Check for existing work
 
 ```bash
-scripts/workflow/workspace.sh prepare \
-  --issue <number> \
-  --branch <type>/<short-name> \
-  --slug <short-name>
+git fetch origin
+git worktree list
+git branch --all --list '*<short-name>*'
 ```
 
-The script verifies the GitHub repository, reads the issue and its readiness label, refreshes `origin/main`, captures the base SHA, and detects an existing local branch, remote branch, or worktree. It is read-only and never creates a workspace. It prints:
+If a worktree or branch for the issue exists, use it instead of creating a duplicate. If its worktree is dirty, inspect and preserve the content before continuing.
 
-- `base_sha`, `branch`, `slug`, and `mode`
-- `action=create`, `action=reuse`, or `action=attach`
-- any existing worktree and Paseo workspace
-- whether the existing worktree is clean
-
-Use `--repository <owner/name>` when the working copy's remote is not the target repository. If the script reports `action=reuse`, stop: use the existing workspace instead of creating a duplicate. If it reports a dirty worktree, inspect and preserve the content before continuing.
-
-A shell script does not have direct access to an agent's Paseo MCP tools. The script performs the deterministic preflight and produces the parameters; the agent performs the workspace operation. The preflight requires `jq` for Paseo JSON parsing and fails explicitly when it is unavailable.
-
-### 2. Create or reuse the Paseo workspace
-
-Prefer the Paseo MCP workspace operation exposed by the installed Paseo daemon. Pass the repository, issue, `origin/main` base, branch, slug, and worktree isolation from the preflight output. Do not invent MCP tool names or arguments; inspect the available tools for the installed version.
-
-When the session exposes only the Paseo CLI, the verified command is:
-
-```bash
-paseo workspace create \
-  --isolation worktree \
-  --mode branch-off \
-  --new-branch <type>/<short-name> \
-  --worktree-slug <short-name> \
-  --base origin/main \
-  --title "Issue #<number>: <title>" \
-  --path <source-checkout>
-```
-
-Use `--mode checkout-branch --branch <name>` when the preflight reported `action=attach`. When it reported `requires_tracking_branch=yes`, create the local tracking branch before attaching the workspace.
-
-The installed Paseo version inspected for this procedure is `0.17.3`. Re-check `paseo --version` and the official [worktree documentation](https://paseo.sh/docs/worktrees) before relying on a command from another version. A plain Git worktree is an acceptable fallback when Paseo is unavailable:
+### 2. Create the worktree
 
 ```bash
 git worktree add ../BaboJUPulse-<short-name> -b <type>/<short-name> origin/main
 ```
 
-Paseo is an internal convenience. External contributors are not required to use it.
+A Paseo workspace with worktree isolation does the same and is an internal convenience. Use the operation that the installed version exposes, with `origin/main` as the base. External contributors are not required to use it.
 
-### 3. Verify the workspace
+### 3. Verify the worktree
 
 From the new worktree:
 
 ```bash
-scripts/workflow/workspace.sh verify \
-  --issue <number> \
-  --branch <type>/<short-name> \
-  --base <base-sha>
+git status --short --branch
+git merge-base HEAD origin/main
 ```
 
-The script verifies the worktree root, repository, branch, base ancestry, current `origin/main` ancestry, and a clean working tree. If it fails, fix the workspace state; do not begin implementation on a worktree that does not correspond to the issue.
+The branch matches the issue, the merge base is current `origin/main`, and nothing is modified. Do not begin implementation on a worktree that does not correspond to the issue.
 
 Record the issue number, branch name, and base commit in the issue. These are shareable and self-contained. Keep the actual local worktree path, Paseo workspace identifier, session information, and other machine-specific details in private local working notes, not in published issue text. A bare `.scratch/` convention mention is allowed; a concrete artifact below it is not. Do not create a separate workspace report.
 

@@ -15,8 +15,7 @@
 #   --require-check <name>     Add a required check name (repeatable; the default
 #                              set is build, documentation, and pr-text).
 #
-# Branch deletion is not part of this command; cleanup.sh verifies ancestry
-# before deleting anything.
+# Branch deletion is not part of this command.
 #
 # Exit codes: 0 ready/merged, 1 blocked or failed, 2 usage error.
 set -euo pipefail

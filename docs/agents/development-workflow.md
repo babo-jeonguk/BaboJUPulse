@@ -31,7 +31,7 @@ Follow the stage table below. Use the stage document for the current stage; do n
 | Stage | Procedure | Entry | Required output |
 | --- | --- | --- | --- |
 | 1. Specification and issue | [Issue tracker](issue-tracker.md), [triage labels](triage-labels.md), [domain guidance](domain.md) | A problem or idea worth acting on | An issue with a clear specification, acceptance criteria, canonical domain terms, and triage to a ready state |
-| 2. Workspace preparation | [Workspace](workspace.md) | A ready issue | One issue-specific worktree and branch based on current `origin/main`, verified by `scripts/workflow/workspace.sh` |
+| 2. Workspace preparation | [Workspace](workspace.md) | A ready issue | One issue-specific worktree and branch based on current `origin/main` |
 | 3. Slice-based implementation | [Implementation](implementation.md) | A verified workspace and an unambiguous issue | Coherent commits, tests, and verification evidence for every acceptance criterion; a passing local validation; a draft PR with CI started |
 | 4. Independent review | [Code review](code-review.md) | Complete implementation, evidence, and a draft PR; CI may still be running | A [review report](templates/review-report.md) naming the exact reviewed commit |
 | 4a. Remediation | [Review remediation](review-remediation.md) | Blocking review findings | Corrected commits, evidence, and re-review approval keyed to finding IDs |
@@ -50,7 +50,7 @@ The linked issue is closed with a merge reference or a recorded disposition, the
 
 1. **Do not implement before the issue is ready.** A bug or feature report is input, not an implementation contract. The issue needs testable acceptance criteria, canonical domain terms, and triage before implementation starts. A maintainer may authorize an urgent exception; record the exception in the issue.
 2. **One issue maps to one worktree, one branch, and one pull request by default.** Use one branch per coherent issue. If a change genuinely spans issues, link them and explain the grouping in the issue; do not merge unrelated work to reduce overhead. Do not create a workspace report or a per-stage report collection.
-3. **Base new work on current `origin/main`.** Run `scripts/workflow/workspace.sh prepare` before creating a workspace, then verify the result with `workspace.sh verify`. Reuse a matching existing workspace rather than creating a duplicate.
+3. **Base new work on current `origin/main`.** Follow [Workspace](workspace.md). Reuse a matching existing workspace rather than creating a duplicate.
 4. **Implement in slices, not one unreviewable dump.** Each slice starts from a clean commit and needs a purpose, boundaries, dependencies, domain terms, and verification that satisfies the testability rules in [Coding standards](../../CODING_STANDARDS.md). The implementation agent may delegate selected slices sequentially to fresh-context subagents under [Implementation](implementation.md#optional-slice-delegation). Direct and delegated slices obey the same completion contract.
 5. **Complete each slice before starting the next.** Run its focused tests, inspect the diff, and commit only that slice.
 6. **Validate locally, push, and open a draft PR before the review.** Pass `scripts/workflow/validate.sh changed` on the commit being pushed. The draft starts CI, and CI and the review then run at the same time. Local scope and CI ownership are in [Quality gates](quality-gates.md#local-validation-before-a-push).
@@ -59,7 +59,7 @@ The linked issue is closed with a merge reference or a recorded disposition, the
 9. **A PR is not approved because an earlier commit passed.** If the head commit changes, the review and the affected verification must be repeated. A documentation-only delta is the only exception, and it must be proven from the complete approved-to-final diff and recorded with its validation result.
 10. **Perform and record the documentation freshness review before merging.** Use the diff and issue to inspect only the documents that may be stale. Update affected documentation; do not rewrite historical ADRs silently. The detailed procedure and record format are in [PR merge](pr-merge.md#3-perform-the-documentation-freshness-review).
 11. **Merge only when every [merge entry criterion](pr-merge.md#entry-criteria) holds for the final head.** Use `scripts/workflow/merge.sh inspect` with the explicit verified SHA, then `merge.sh execute` only after inspection passes. Preserve the repository's merge strategy and branch protection. Never replace the verified SHA with a value fetched immediately before merging.
-12. **Clean up after the merge.** Use `scripts/workflow/cleanup.sh inspect` and then `execute` from a stable worktree. Verify the merge, remote branch deletion, local `main` synchronization, workspace and worktree removal, and local branch deletion. Retain anything that cannot be removed safely and report why.
+12. **Clean up after the merge.** Follow [PR merge](pr-merge.md#6-clean-up-local-work). Verify the merge, remote branch deletion, local `main` synchronization, workspace and worktree removal, and local branch deletion. Retain anything that cannot be removed safely and report why.
 13. **Do not treat agent instructions or local hooks as server-side enforcement.** Branch protection, CI, and maintainer review are the trust boundary.
 14. **Use the established domain language.** Consult [GLOSSARY.md](../../GLOSSARY.md) and [domain guidance](domain.md) when specifying, implementing, or reviewing behavior. Resolve a material ambiguity before implementation; do not invent a provider relationship to complete a model.
 
@@ -101,11 +101,11 @@ At an escalation point, stop, summarize the disputed finding and evidence, and a
 ## References
 
 - [Issue tracker](issue-tracker.md), [triage labels](triage-labels.md), and [domain guidance](domain.md) for stage 1.
-- [Workspace](workspace.md) for stage 2 and `scripts/workflow/workspace.sh`.
+- [Workspace](workspace.md) for stage 2.
 - [Implementation](implementation.md) for stage 3 and optional slice delegation.
 - [Code review](code-review.md), the [review report template](templates/review-report.md), and [review remediation](review-remediation.md) for stage 4.
 - [Pull request](pull-request.md) for stage 5, including the Summary and Merge Danger guidance.
-- [PR merge](pr-merge.md) for stage 6, including documentation freshness, `scripts/workflow/merge.sh`, and `scripts/workflow/cleanup.sh`.
+- [PR merge](pr-merge.md) for stage 6, including documentation freshness, `scripts/workflow/merge.sh`, and local cleanup.
 - [Quality gates](quality-gates.md) and [Development](../development.md#documentation-validation) for documentation validation policy and commands.
 - [Development](../development.md#workflow-scripts) for script usage and tests.
 - [GLOSSARY.md](../../GLOSSARY.md) for product terminology.

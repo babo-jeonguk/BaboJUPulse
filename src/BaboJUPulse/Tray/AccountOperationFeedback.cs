@@ -20,18 +20,12 @@ internal sealed class AccountOperationFeedback
         _promptHost = promptHost;
     }
 
-    internal async Task RunAsync(
+    internal Task RunAsync(
         Func<Task<AccountOperationResult>> operation,
         ProviderDescription? provider = null) =>
-        Show(await AccountOperationNotice.RunAsync(operation, provider).ConfigureAwait(true));
+        AccountOperationNotice.RunAsync(operation, Show, provider);
 
-    internal void Show(AccountOperationNotice? notice)
-    {
-        if (notice is null)
-        {
-            return;
-        }
-
+    internal void Show(AccountOperationNotice notice) =>
         _promptHost.ShowNotice(
             _popup,
             new PulsePromptMessage(
@@ -40,5 +34,4 @@ internal sealed class AccountOperationFeedback
                 notice.IsInformation
                     ? PulsePromptTone.Information
                     : PulsePromptTone.Caution));
-    }
 }

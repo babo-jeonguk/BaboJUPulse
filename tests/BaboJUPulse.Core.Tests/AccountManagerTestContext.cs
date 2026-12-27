@@ -43,6 +43,17 @@ internal sealed class AccountManagerTestContext : IDisposable
         return result.AccountId ?? throw new InvalidOperationException("Enrollment did not return its account.");
     }
 
+    internal async Task MarkCleanupPendingAsync(QuotaAccountId accountId)
+    {
+        var saved = (await Store.LoadAsync(CancellationToken.None)).Accounts
+            .Single(account => account.AccountId == accountId.Value);
+        var pending = saved with
+        {
+            PendingCleanupTargets = [AccountKeyTarget.Create(saved.ProviderId, saved.AccountId, saved.BindingKeyId)],
+        };
+        Assert.True((await Store.UpdateAsync(pending, CancellationToken.None)).IsSuccess);
+    }
+
     internal static AccountEnrollmentRequest Request(string alias) =>
         new(alias, consentGranted: true, new Dictionary<string, string>(StringComparer.Ordinal));
 

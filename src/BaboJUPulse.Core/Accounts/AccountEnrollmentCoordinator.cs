@@ -39,9 +39,9 @@ internal sealed class AccountEnrollmentCoordinator
                     reservations));
         }
 
-        Providers = compositions
+        Providers = Array.AsReadOnly(compositions
             .Select(composition => composition.ProviderId)
-            .ToArray();
+            .ToArray());
     }
 
     internal IReadOnlyList<ProviderId> Providers { get; }

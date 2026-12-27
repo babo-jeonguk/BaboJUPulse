@@ -89,7 +89,7 @@ public sealed class AccountOperationNoticeTests
     {
         Assert.Null(await RunAsync(AccountOperationResult.Success));
         Assert.Null(await RunAsync(AccountOperationResult.SuccessFor(QuotaAccountId.New())));
-        Assert.Null(await AccountOperationNotice.RunAsync(() => throw new OperationCanceledException("secret")));
+        Assert.Null(await TextAfterAsync(new OperationCanceledException("secret")));
     }
 
     [Fact]
@@ -103,11 +103,110 @@ public sealed class AccountOperationNoticeTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => TextAfterAsync(new InvalidOperationException()));
     }
 
-    private static Task<AccountOperationNotice?> RunAsync(
-        AccountOperationResult result,
-        ProviderDescription? provider = null) =>
-        AccountOperationNotice.RunAsync(() => Task.FromResult(result), provider);
+    [Fact]
+    public async Task AFailureToShowTheNoticeIsHandledLikeAFailureOfTheOperation()
+    {
+        Assert.Equal(["The provider did not respond. Try again later."], await ShownWhenShowingFailsAsync(new OperationCanceledException()));
+        Assert.Equal(
+            ["The provider did not respond. Try again later.", StorageText],
+            await ShownWhenShowingFailsAsync(new UnauthorizedAccessException()));
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => ShownWhenShowingFailsAsync(new InvalidOperationException()));
+    }
 
-    private static async Task<string?> TextAfterAsync(Exception exception) =>
-        (await AccountOperationNotice.RunAsync(() => Task.FromException<AccountOperationResult>(exception)))?.Text;
+    [Fact]
+    public async Task ASecondFailureToShowIsNotRetried()
+    {
+        var calls = 0;
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => AccountOperationNotice.RunAsync(
+            () => Task.FromResult(AccountOperationResult.StorageFailure),
+            _ =>
+            {
+                calls++;
+                throw new UnauthorizedAccessException();
+            }));
+
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task TheNoticeIsShownInTheContextOfTheCaller()
+    {
+        var context = new MarkedContext();
+        var operation = new TaskCompletionSource<AccountOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        SynchronizationContext? shownIn = null;
+
+        var run = context.Start(() => AccountOperationNotice.RunAsync(
+            () => operation.Task,
+            _ => shownIn = SynchronizationContext.Current));
+        operation.SetResult(AccountOperationResult.StorageFailure);
+        await run;
+
+        Assert.Same(context, shownIn);
+    }
+
+    private static async Task<IReadOnlyList<string>> ShownWhenShowingFailsAsync(Exception exception)
+    {
+        var shown = new List<string>();
+        await AccountOperationNotice.RunAsync(
+            () => Task.FromResult(AccountOperationResult.ProviderFailure(new QuotaReadFailure(QuotaFailureKind.Transient))),
+            notice =>
+            {
+                shown.Add(notice.Text);
+                if (shown.Count == 1)
+                {
+                    throw exception;
+                }
+            });
+        return shown;
+    }
+
+    private static async Task<AccountOperationNotice?> RunAsync(
+        AccountOperationResult result,
+        ProviderDescription? provider = null)
+    {
+        var shown = new List<AccountOperationNotice>();
+        await AccountOperationNotice.RunAsync(() => Task.FromResult(result), shown.Add, provider);
+        return shown.SingleOrDefault();
+    }
+
+    private static async Task<string?> TextAfterAsync(Exception exception)
+    {
+        var shown = new List<AccountOperationNotice>();
+        await AccountOperationNotice.RunAsync(() => Task.FromException<AccountOperationResult>(exception), shown.Add);
+        return shown.SingleOrDefault()?.Text;
+    }
+
+    /// <summary>Runs posted work on the thread pool with itself as the current context.</summary>
+    private sealed class MarkedContext : SynchronizationContext
+    {
+        internal Task Start(Func<Task> action)
+        {
+            var previous = Current;
+            SetSynchronizationContext(this);
+            try
+            {
+                return action();
+            }
+            finally
+            {
+                SetSynchronizationContext(previous);
+            }
+        }
+
+        public override void Post(SendOrPostCallback d, object? state) =>
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                SetSynchronizationContext(this);
+                try
+                {
+                    d(state);
+                }
+                finally
+                {
+                    SetSynchronizationContext(null);
+                }
+            });
+    }
 }

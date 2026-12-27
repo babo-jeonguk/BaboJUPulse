@@ -5,77 +5,102 @@ namespace BaboJUPulse.Core.Tests;
 
 public sealed class AccountRemovalTests
 {
+    private readonly List<string> _explanations = [];
+    private readonly List<AccountRemovalPresentation> _questions = [];
+    private readonly List<string> _notices = [];
+
     [Fact]
-    public async Task AMissingAccountIsExplainedAndNeverConfirmed()
+    public async Task ASavedAccountThatIsNotLoadedIsExplainedAndNeitherConfirmedNorRemoved()
     {
+        using var previous = new AccountManagerTestContext("codex");
+        var accountId = await previous.EnrollAsync("codex", "Work");
         using var context = new AccountManagerTestContext("codex");
-        var messages = new List<string>();
+        File.Copy(previous.Store.FilePath, context.Store.FilePath);
 
-        var notice = await AccountRemoval.RunAsync(
-            context.Manager,
-            QuotaAccountId.New(),
-            messages.Add,
-            _ => throw new InvalidOperationException("A missing account must not be confirmed."),
-            CancellationToken.None);
+        await RemoveAsync(context, accountId, () => true, CancellationToken.None);
 
-        Assert.Null(notice);
-        Assert.Equal(["This account is no longer available."], messages);
+        Assert.Equal(["This account is no longer available."], _explanations);
+        Assert.Empty(_questions);
+        Assert.Empty(_notices);
+        Assert.Equal([accountId.Value], await SavedAsync(context));
+        Assert.Empty(context.Manager.AccountIds);
     }
 
     [Theory]
-    [InlineData(false, false, true)]
-    [InlineData(true, true, true)]
-    [InlineData(true, false, false)]
-    public async Task OnlyAConfirmedAndUncanceledRemovalRemovesTheAccount(
-        bool confirmed,
-        bool canceledDuringTheQuestion,
-        bool stillSaved)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyAConfirmedRemovalRemovesTheAccount(bool confirmed)
+    {
+        using var context = new AccountManagerTestContext("codex");
+        var accountId = await context.EnrollAsync("codex", "Work");
+
+        await RemoveAsync(context, accountId, () => confirmed, CancellationToken.None);
+
+        Assert.Equal(
+            [new AccountRemovalPresentation("Work", "Codex", "Local settings and credentials", "Your Codex sign-in")],
+            _questions);
+        Assert.Empty(_explanations);
+        Assert.Empty(_notices);
+        Assert.Equal(confirmed ? [] : [accountId.Value], await SavedAsync(context));
+    }
+
+    [Fact]
+    public async Task AShutdownDuringTheQuestionStartsNoRemovalAndShowsNothing()
     {
         using var context = new AccountManagerTestContext("codex");
         using var cancellation = new CancellationTokenSource();
         var accountId = await context.EnrollAsync("codex", "Work");
-        AccountRemovalPresentation? shown = null;
+        var stopping = Task.CompletedTask;
 
-        var notice = await AccountRemoval.RunAsync(
-            context.Manager,
+        await RemoveAsync(
+            context,
             accountId,
-            _ => throw new InvalidOperationException("An existing account needs no explanation."),
-            removal =>
+            () =>
             {
-                shown = removal;
-                if (canceledDuringTheQuestion)
-                {
-                    cancellation.Cancel();
-                }
-
-                return confirmed;
+                stopping = context.Manager.StopAsync();
+                cancellation.Cancel();
+                return true;
             },
             cancellation.Token);
+        await stopping;
 
-        Assert.Null(notice);
-        Assert.Equal(
-            new AccountRemovalPresentation("Work", "Codex", "Local settings and credentials", "Your Codex sign-in"),
-            shown);
-        var saved = await context.Manager.ReadSavedCollectionAsync(CancellationToken.None);
-        Assert.Equal(stillSaved, saved.Accounts.Count == 1);
+        Assert.Single(_questions);
+        Assert.Empty(_notices);
+        Assert.Equal([accountId.Value], await SavedAsync(context));
     }
 
     [Fact]
-    public async Task AFailedRemovalReturnsItsNotice()
+    public async Task AFailedRemovalShowsItsNotice()
     {
         using var context = new AccountManagerTestContext("codex");
         var accountId = await context.EnrollAsync("codex", "Work");
         context.WriteUnreadableStore();
 
-        var notice = await AccountRemoval.RunAsync(
-            context.Manager,
-            accountId,
-            _ => { },
-            _ => true,
-            CancellationToken.None);
+        await RemoveAsync(context, accountId, () => true, CancellationToken.None);
 
         Assert.Equal(
-            "The local account configuration or protected credential could not be updated.",
-            notice?.Text);
+            ["The local account configuration or protected credential could not be updated."],
+            _notices);
     }
+
+    private Task RemoveAsync(
+        AccountManagerTestContext context,
+        QuotaAccountId accountId,
+        Func<bool> answer,
+        CancellationToken cancellationToken) =>
+        AccountRemoval.RunAsync(
+            context.Manager,
+            accountId,
+            _explanations.Add,
+            removal =>
+            {
+                _questions.Add(removal);
+                return answer();
+            },
+            notice => _notices.Add(notice.Text),
+            cancellationToken);
+
+    private static async Task<Guid[]> SavedAsync(AccountManagerTestContext context) =>
+        [.. (await context.Manager.ReadSavedCollectionAsync(CancellationToken.None)).Accounts
+            .Select(account => account.AccountId)];
 }

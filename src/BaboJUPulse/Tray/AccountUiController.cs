@@ -331,12 +331,13 @@ internal sealed class AccountActionHost
     }
 
     internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken) =>
-        _feedback.Show(await AccountRemoval.RunAsync(
+        await AccountRemoval.RunAsync(
             _accountManager,
             accountId,
             _showMessage,
             removal => AccountRemovalPrompt.Confirm(_promptHost, _popup, removal),
-            cancellationToken).ConfigureAwait(true));
+            _feedback.Show,
+            cancellationToken).ConfigureAwait(true);
 
     internal bool Refresh(QuotaAccountId accountId, out QuotaAccountState? explicitAdmission)
     {

@@ -9,30 +9,32 @@ namespace BaboJUPulse.Core.Presentation;
 /// </summary>
 public static class AccountRemoval
 {
-    public static async Task<AccountOperationNotice?> RunAsync(
+    public static Task RunAsync(
         AccountManager accounts,
         QuotaAccountId accountId,
         Action<string> explain,
         Func<AccountRemovalPresentation, bool> confirm,
+        Action<AccountOperationNotice> show,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(accounts);
         ArgumentNullException.ThrowIfNull(explain);
         ArgumentNullException.ThrowIfNull(confirm);
+        ArgumentNullException.ThrowIfNull(show);
         if (accounts.GetConfiguration(accountId) is not { } configuration)
         {
             explain("This account is no longer available.");
-            return null;
+            return Task.CompletedTask;
         }
 
         if (!confirm(AccountRemovalPresentation.Describe(configuration, accounts.Providers)) ||
             cancellationToken.IsCancellationRequested)
         {
-            return null;
+            return Task.CompletedTask;
         }
 
-        return await AccountOperationNotice
-            .RunAsync(() => accounts.RemoveAsync(accountId, cancellationToken))
-            .ConfigureAwait(false);
+        return AccountOperationNotice.RunAsync(
+            () => accounts.RemoveAsync(accountId, cancellationToken),
+            show);
     }
 }

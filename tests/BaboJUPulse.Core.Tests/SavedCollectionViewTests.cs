@@ -48,17 +48,18 @@ public sealed class SavedCollectionViewTests
         var first = await context.EnrollAsync("codex", "Work");
         var second = await context.EnrollAsync("claude-code", "Home");
         Assert.True((await context.Manager.DisableAsync(second, CancellationToken.None)).IsSuccess);
+        await context.MarkCleanupPendingAsync(second);
 
         var order = await AccountOrderSnapshotFactory.ReadAsync(context.Manager, CancellationToken.None);
 
         Assert.True(order.IsAuthoritative);
         Assert.Equal(
             [
-                (first.Value, "Codex", "Work", true),
-                (second.Value, "Claude Code (unverified local context)", "Home", false),
+                (first.Value, "Codex", "Work", true, false),
+                (second.Value, "Claude Code (unverified local context)", "Home", false, true),
             ],
             order.Accounts
-                .Select(account => (account.AccountId, account.ProviderName, account.Alias, account.Enabled))
+                .Select(account => (account.AccountId, account.ProviderName, account.Alias, account.Enabled, account.IsRecoverable))
                 .ToArray());
     }
 

@@ -11,36 +11,42 @@ namespace BaboJUPulse.Core.Presentation;
 public sealed record AccountOperationNotice(string Text, bool IsInformation)
 {
     /// <summary>
-    /// Runs one operation. A success and a cancellation need no notice and return null.
-    /// An expected local failure becomes a notice, and any other exception propagates.
+    /// Runs one operation and shows its notice in the caller's context. A success and a
+    /// cancellation show nothing. An expected local failure of the operation, or of showing
+    /// its notice, becomes a notice, and any other exception propagates.
     /// </summary>
-    public static async Task<AccountOperationNotice?> RunAsync(
+    public static async Task RunAsync(
         Func<Task<AccountOperationResult>> operation,
+        Action<AccountOperationNotice> show,
         ProviderDescription? provider = null)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        ArgumentNullException.ThrowIfNull(show);
         try
         {
-            return From(await operation().ConfigureAwait(false), provider);
+            var result = await operation().ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                show(From(result, provider));
+            }
         }
         catch (OperationCanceledException)
         {
-            return null;
         }
         catch (AccountCleanupException)
         {
-            return From(AccountOperationResult.CleanupIncomplete);
+            show(From(AccountOperationResult.CleanupIncomplete));
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {
-            return From(AccountOperationResult.StorageFailure);
+            show(From(AccountOperationResult.StorageFailure));
         }
     }
 
-    private static AccountOperationNotice? From(
+    private static AccountOperationNotice From(
         AccountOperationResult result,
         ProviderDescription? provider = null) =>
-        result.IsSuccess ? null : new(Describe(result, provider), result.IsDeferredActivation);
+        new(Describe(result, provider), result.IsDeferredActivation);
 
     public static string Describe(AccountOperationResult result, ProviderDescription? provider = null)
     {

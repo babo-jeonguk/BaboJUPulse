@@ -69,10 +69,10 @@ public static class AddAccountAvailabilityProjector
     public const string ReadOnlyCollectionReason = "Account collection unavailable";
     public const string ProviderUnavailableReason = "Provider unavailable";
 
-    public const string ReadOnlyCollectionRecoveryMessage =
+    internal const string ReadOnlyCollectionRecoveryMessage =
         "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.";
 
-    public const string AccountLimitMessage =
+    private const string AccountLimitMessage =
         "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
 
     /// <summary>
@@ -89,7 +89,7 @@ public static class AddAccountAvailabilityProjector
         return Project(load, accounts.Providers, accounts.SupportedProviders);
     }
 
-    public static AddAccountAvailability Project(
+    internal static AddAccountAvailability Project(
         LocalAccountLoadResult load,
         ProviderCatalog providers,
         IReadOnlyList<ProviderId> supportedProviders)

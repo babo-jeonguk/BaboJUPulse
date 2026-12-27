@@ -136,7 +136,7 @@ scripts/workflow/merge.sh execute \
 
 Do not replace the expected SHA with a newly fetched value when the inspection reports a mismatch. A merge command that fetches the head immediately before merging can adopt a commit that the existing review never covered; that is the gap this procedure closes. If the head changed, return to [Code review](code-review.md) and the verification in this document before attempting another merge.
 
-The script uses a merge commit, does not use `--admin`, and never deletes a branch; `merge.sh` has no branch-deletion option. Let [cleanup](#6-run-post-merge-cleanup) delete a branch only after it verifies the merged history and the actual remote state. A repository-level automatic branch-deletion setting may already have removed the remote branch, so cleanup inspects the remote result instead of assuming the branch still exists. Do not bypass branch protection, force-push, or merge an unreviewed implementation commit. If `--match-head-commit` is unavailable or a merge queue requires different handling, stop and record why.
+The script uses a merge commit, does not use `--admin`, and never deletes a branch; `merge.sh` has no branch-deletion option. GitHub deletes the remote head branch after the merge. Do not bypass branch protection, force-push, or merge an unreviewed implementation commit. If `--match-head-commit` is unavailable or a merge queue requires different handling, stop and record why.
 
 ### 5. Verify the merge result
 
@@ -156,41 +156,26 @@ Confirm:
 - The linked issue was closed by the merge. If GitHub did not close it, comment with the merge reference and close it manually.
 - The issue state reflects the actual outcome, including any deferred acceptance criterion.
 
-### 6. Run post-merge cleanup
+### 6. Clean up local work
 
-Run cleanup from a worktree that will remain after the issue worktree is removed, normally the main checkout. Do not run it from inside the worktree that will be archived; archiving stops that workspace's agents and terminals.
-
-Inspect first:
+Local worktrees and branches belong to whoever created them. The repository has no script for them. Run these from the main checkout, one at a time, and stop at the first failure:
 
 ```bash
-scripts/workflow/cleanup.sh inspect \
-  --pr <number> \
-  --verified-sha <final-head-sha> \
-  --branch <branch> \
-  --workspace-id <workspace-id> \
-  --worktree <worktree-path> \
-  --main-worktree <main-worktree-path>
+git fetch origin --prune
+git merge --ff-only --no-overwrite-ignore origin/main
+git worktree list
+git -C <worktree-path> merge-base --is-ancestor HEAD origin/main
+git -C <worktree-path> status --short --ignored --untracked-files=all
+git worktree remove <worktree-path>
+git branch -d <branch>
 ```
 
-Then execute the same inputs without `inspect` when the reported state is safe. Omit the optional identifiers when they can be discovered; the script accepts them to make the intended resources explicit. If the only ignored content is fully reproducible build output, add `--remove-build-output` explicitly. It removes only recognized generated files under `bin`, `obj`, and `TestResults`, plus top-level `.binlog` files; a mixed or unrecognized file retains the whole worktree, so notes, logs, and other meaningful local artifacts are never removed merely because of their directory.
-
-The script verifies and performs these steps:
-
-1. Repository identity. The GitHub repository selected by `gh` must match every effective local `origin` fetch and push destination returned by `git remote get-url --all origin` and `git remote get-url --push --all origin`. URL rewrites are resolved by Git rather than reproduced by the script. Cleanup binds GitHub CLI operations to that repository, compares Git common directories rather than directory names, and verifies the main worktree belongs to the same Git repository before any mutation. An unparseable remote, multiple destinations that disagree, a mismatched repository, or an unavailable identity check stops cleanup before deletion.
-2. The PR is merged, its merge commit is on `origin/main`, and the supplied verified head, when provided, is included in merged history. A successful PR state alone is not proof of content.
-3. The local branch tip is read before workspace removal and must be an ancestor of the updated `origin/main`. If it contains unmerged commits, the workspace, worktree, and branch are all retained and the cleanup is reported as blocked. A clean worktree is not evidence that its commits are merged. A fork PR or an unverified head repository skips this local ownership inference entirely.
-4. The remote branch exists only for this repository, its fetched tip equals the exact SHA used for the deletion lease and is contained in `origin/main`, and no concurrent update has replaced it. It deletes with that lease. It never deletes a fork branch, an unrelated branch, or a branch with unmerged commits.
-5. Local `main` belongs to the same Git repository, is clean, and is an ancestor of `origin/main`, then fast-forwards with `--ff-only`. It never resets, stashes, or overwrites local work. This independently safe synchronization still runs for a fork PR or an unverified head repository.
-6. The issue worktree belongs to the same Git repository, is on the PR head branch, has no tracked or untracked content that would be lost, and is not a subdirectory of another worktree. Any ignored content retains the worktree unless `--remove-build-output` explicitly requests removal and every entry is fully reproducible. A failed tracked, untracked, or ignored-content query blocks removal instead of being read as clean. It refuses a mismatched branch or another worktree, and the script is not running inside the target.
-7. The Paseo workspace is archived only after its `cwd` matches the verified worktree and Git state establishes the repository and branch association. An explicitly supplied workspace ID is not sufficient evidence by itself. If the worktree directory is absent, archiving is allowed only when a stale Git registration still ties that exact path to the intended branch; otherwise the workspace is retained and the operation is reported as blocked. A failed workspace or agent query, a duplicate or ambiguous identity, a running or unrelated agent, an agent from another workspace inside the target path, or incomplete agent state also retains the workspace. After archiving, cleanup verifies that the workspace is gone.
-8. Cleanup then removes requested reproducible build output, removes the Git worktree when it is still registered, prunes stale registrations, and verifies the directory state. A failed output-status query retains the worktree.
-9. The merged local branch is not checked out elsewhere, is still contained in `origin/main` at deletion time, and is deleted with `git branch -d`, never `-D`. The branch must equal the PR head branch; `main`, the PR base, and any unrelated branch are rejected before any destructive step. If an earlier cleanup step is blocked, the local branch is retained rather than partially cleaning up the workspace.
-
-For a fork PR or an unverified `headRepositoryOwner`/`headRepository`, cleanup does not infer local branch, worktree, or Paseo workspace ownership from the head branch name. Those resources are retained by default with an `external_fork` reason, even when an identically named local branch is already merged. The fork's remote branch is never deleted. The result reports the retained resources accurately instead of claiming a complete cleanup.
-
-Cleanup requires `jq` for Paseo JSON parsing. A malformed, truncated, non-array, duplicate-identity, or control-character-bearing record is a query failure, not an empty list. The installed Paseo version inspected for this procedure is `0.17.3`. `paseo workspace ls --json` exposes the workspace ID, working directory, project name, and isolation, but not the Git branch or repository; the script therefore verifies ownership through the workspace `cwd` and actual Git worktree registration. Agent state is read with `paseo ls --json --all --background`. In this Paseo version, archiving a Paseo-owned worktree workspace stops and archives its owned agents and terminals, removes the Paseo-owned worktree directory when no other active workspace references it, and does not delete the Git branch. Verify `paseo --version` and the archive behavior for a different installed version before relying on it.
-
-Cleanup is safe, idempotent, and resumable. An already deleted branch or removed worktree is reported as absent, not as a misleading failure. Repeating an already completed step must not delete different work. A blocked workspace step does not require repeating an already successful PR merge or remote check; rerunning cleanup after the cause is resolved continues from the actual state. If a step cannot proceed safely, the script reports the exact blocked step and retains the affected resource. Do not force-remove a dirty worktree, force-delete an unmerged branch, archive a workspace whose ownership is not established, or use a destructive Git command to make cleanup succeed. A successful result is not reported while a required cleanup step remains blocked.
+- The list must show the main checkout on `main` at the commit of `origin/main`, and the worktree on the branch of the pull request. Keep a worktree that shows another branch or a detached HEAD.
+- When `git merge-base` fails, the worktree has commits that are not on `main`. Keep it.
+- Read every file in the status. `git worktree remove` refuses modified and untracked files, but it deletes ignored files without asking. Continue only when each ignored file is build output that can be built again.
+- Do not add `--force`, and do not use `git branch -D`.
+- If the worktree belongs to a Paseo workspace, do the same checks and then archive the workspace instead of removing its directory. Do not archive one that still has a running agent.
+- Never delete a fork's branch or a branch or worktree of someone else.
 
 ### 7. Record completion
 
@@ -203,9 +188,7 @@ Completion
 - Linked issue: #<number>, <closed/open and reason>
 - Remote branch: <deleted / retained and why>
 - Local main: <synchronized to origin/main at sha / not updated and why>
-- Paseo workspace: <archived / retained and why>
-- Git worktree: <removed / retained and why>
-- Local branch: <deleted / retained and why>
+- Worktree and local branch: <removed / retained and why>
 - Retained artifacts: <none or item and reason>
 ```
 
@@ -242,7 +225,7 @@ The completion record belongs in the issue or PR; do not create a separate devel
 - Merging before required checks pass on the final head.
 - Merging a head that differs from the verified head, or replacing the verified SHA with a value fetched immediately before the merge.
 - Omitting `--match-head-commit` without a recorded reason.
-- Using `merge.sh` to delete a branch, or adding another branch-deletion path that bypasses cleanup's ancestry and repository checks.
+- Using `merge.sh` to delete a branch.
 - Treating a documentation-only commit as a documentation-only pull request for CI purposes.
 - Recording a documentation-only delta without inspecting the complete approved-to-final diff.
 - Reclassifying a substantive policy, contract, security, or quality-gate change as harmless because its file extension is `.md`.
@@ -272,4 +255,3 @@ The completion record belongs in the issue or PR; do not create a separate devel
 - GitHub CLI: [`gh pr merge`](https://cli.github.com/manual/gh_pr_merge) and [`gh pr checks`](https://cli.github.com/manual/gh_pr_checks).
 - GitHub: [troubleshooting required status checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks).
 - Git: [worktree](https://git-scm.com/docs/git-worktree), [merge](https://git-scm.com/docs/git-merge), [merge-base](https://git-scm.com/docs/git-merge-base), and [branch](https://git-scm.com/docs/git-branch).
-- Paseo: workspace management commands verified against the installed version.

@@ -183,7 +183,7 @@ gh pr ready <number>
 
 The required check is `build`. It passes only when two parallel jobs on `windows-latest` succeeded: `checks` runs the public-content and formatting gates, and `test` runs the build, all tests, repository-policy tests, and helper publishing. CodeQL and dependency review are advisory unless the maintainer says otherwise.
 
-The separate `documentation` workflow runs the documentation checker, its synthetic tests, the public-content tests, ShellCheck over the scoped workflow scripts, and the workflow-script tests. It installs the pinned ShellCheck release and requires `jq`. It is not a branch-protection required check, but [PR merge](pr-merge.md#entry-criteria) requires it. Do not add path filters that could leave a required check pending.
+The separate `documentation` workflow runs the documentation checker, its synthetic tests, the public-content tests, ShellCheck over the scoped workflow scripts, and the workflow-script tests. It installs the pinned ShellCheck release. It is not a branch-protection required check, but [PR merge](pr-merge.md#entry-criteria) requires it. Do not add path filters that could leave a required check pending.
 
 Use the read-only merge inspection to confirm the mechanical PR state before requesting merge:
 

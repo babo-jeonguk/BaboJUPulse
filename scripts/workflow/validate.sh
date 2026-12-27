@@ -131,7 +131,6 @@ check_public_content() {
 }
 
 check_workflow() {
-    workflow_require_command jq
     bash scripts/check-workflow-shell.sh
     bash scripts/test-workflow.sh
 }

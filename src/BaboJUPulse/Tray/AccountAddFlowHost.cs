@@ -51,7 +51,7 @@ internal sealed class AccountAddFlowHost : IAddAccountFlowHost
             _reportedReadOnlyMessage = null;
             var window = new AddAccountWindow(
                 this,
-                new AddAccountProviderSubmission(_accountManager),
+                _accountManager,
                 linked.Token)
             {
                 Owner = _owner,

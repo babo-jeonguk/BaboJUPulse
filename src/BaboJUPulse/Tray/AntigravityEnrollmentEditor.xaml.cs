@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
@@ -52,27 +53,22 @@ internal sealed partial class AntigravityEnrollmentEditor : UserControl, IEnroll
 
     public void FreezeForSubmission() => _support.FreezeForSubmission();
 
-    public bool Validate(IEnrollmentFeedback feedback)
+    public EnrollmentInput Input => new AntigravityEnrollmentInput(Alias, ExecutablePath);
+
+    public EnrollmentKeySource? KeySource => null;
+
+    public FrameworkElement ControlOf(EnrollmentInputField field) => field switch
     {
-        ArgumentNullException.ThrowIfNull(feedback);
-        return EnrollmentDialogInput.ValidateAntigravity(
-            Alias,
-            ExecutablePath,
-            HasConsent,
-            AliasTextBox,
-            ExecutablePathTextBox,
-            ConsentCheckBox,
-            feedback);
-    }
+        EnrollmentInputField.ExecutablePath => ExecutablePathTextBox,
+        EnrollmentInputField.Consent => ConsentCheckBox,
+        _ => AliasTextBox,
+    };
 
     public void HandleSubmissionFailure()
     {
     }
 
     public FrameworkElement? FocusInitial() => AliasTextBox;
-
-    public EnrollmentEditorSubmission CaptureSubmission() =>
-        new AntigravityEnrollmentSubmission(Alias, ExecutablePath);
 
     public void Dispose()
     {

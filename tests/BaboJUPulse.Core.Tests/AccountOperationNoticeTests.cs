@@ -133,7 +133,7 @@ public sealed class AccountOperationNoticeTests
     [Fact]
     public async Task TheNoticeIsShownInTheContextOfTheCaller()
     {
-        var context = new MarkedContext();
+        var context = new MarkedSynchronizationContext();
         var operation = new TaskCompletionSource<AccountOperationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         SynchronizationContext? shownIn = null;
 
@@ -176,37 +176,5 @@ public sealed class AccountOperationNoticeTests
         var shown = new List<AccountOperationNotice>();
         await AccountOperationNotice.RunAsync(() => Task.FromException<AccountOperationResult>(exception), shown.Add);
         return shown.SingleOrDefault()?.Text;
-    }
-
-    /// <summary>Runs posted work on the thread pool with itself as the current context.</summary>
-    private sealed class MarkedContext : SynchronizationContext
-    {
-        internal Task Start(Func<Task> action)
-        {
-            var previous = Current;
-            SetSynchronizationContext(this);
-            try
-            {
-                return action();
-            }
-            finally
-            {
-                SetSynchronizationContext(previous);
-            }
-        }
-
-        public override void Post(SendOrPostCallback d, object? state) =>
-            ThreadPool.QueueUserWorkItem(_ =>
-            {
-                SetSynchronizationContext(this);
-                try
-                {
-                    d(state);
-                }
-                finally
-                {
-                    SetSynchronizationContext(null);
-                }
-            });
     }
 }

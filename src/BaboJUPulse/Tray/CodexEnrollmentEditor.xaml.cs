@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
@@ -81,29 +82,23 @@ internal sealed partial class CodexEnrollmentEditor : UserControl, IEnrollmentEd
 
     public void FreezeForSubmission() => _support.FreezeForSubmission();
 
-    public bool Validate(IEnrollmentFeedback feedback)
+    public EnrollmentInput Input => new CodexEnrollmentInput(Alias, ExecutablePath, CodexHome);
+
+    public EnrollmentKeySource? KeySource => null;
+
+    public FrameworkElement ControlOf(EnrollmentInputField field) => field switch
     {
-        ArgumentNullException.ThrowIfNull(feedback);
-        return EnrollmentDialogInput.ValidateCodex(
-            Alias,
-            ExecutablePath,
-            CodexHome,
-            HasConsent,
-            AliasTextBox,
-            ExecutablePathTextBox,
-            CodexHomeTextBox,
-            ConsentCheckBox,
-            feedback);
-    }
+        EnrollmentInputField.ExecutablePath => ExecutablePathTextBox,
+        EnrollmentInputField.ContextDirectory => CodexHomeTextBox,
+        EnrollmentInputField.Consent => ConsentCheckBox,
+        _ => AliasTextBox,
+    };
 
     public void HandleSubmissionFailure()
     {
     }
 
     public FrameworkElement? FocusInitial() => ExecutablePathTextBox;
-
-    public EnrollmentEditorSubmission CaptureSubmission() =>
-        new CodexEnrollmentSubmission(Alias, ExecutablePath, CodexHome);
 
     public void Dispose()
     {

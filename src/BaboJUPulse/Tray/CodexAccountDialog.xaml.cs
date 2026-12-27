@@ -62,7 +62,7 @@ public partial class CodexAccountDialog : Window, IDisposable
     private void OnConfirmRequested(object? sender, EventArgs e)
     {
         Shell.ClearError();
-        if (!_editor.Validate(Shell))
+        if (!EnrollmentDialogInput.Validate(_editor, Shell))
         {
             UpdateFooter();
             return;

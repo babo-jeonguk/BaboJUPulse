@@ -1,4 +1,5 @@
 using System.Windows;
+using BaboJUPulse.Core.Accounts;
 
 namespace BaboJUPulse.Tray;
 
@@ -14,15 +15,15 @@ public partial class AddAccountWindow : Window
 
     internal AddAccountWindow(
         AccountAddFlowHost host,
-        AddAccountProviderSubmission submission,
+        AccountManager accountManager,
         CancellationToken lifetimeToken)
     {
         ArgumentNullException.ThrowIfNull(host);
-        ArgumentNullException.ThrowIfNull(submission);
+        ArgumentNullException.ThrowIfNull(accountManager);
         InitializeComponent();
         DialogWorkArea.AttachCentered(this);
         SettingsFocusCues.Attach(this);
-        _controller = new AddAccountWindowController(this, host, submission, lifetimeToken);
+        _controller = new AddAccountWindowController(this, host, accountManager, lifetimeToken);
     }
 
     internal AddAccountBody Body

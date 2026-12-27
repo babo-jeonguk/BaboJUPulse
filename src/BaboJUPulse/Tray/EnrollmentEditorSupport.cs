@@ -1,48 +1,10 @@
 using System.Windows;
 using System.Windows.Controls;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Tray;
-
-internal abstract record EnrollmentEditorSubmission(string Alias);
-
-internal sealed record CodexEnrollmentSubmission(
-    string Alias,
-    string ExecutablePath,
-    string? CodexHome) : EnrollmentEditorSubmission(Alias);
-
-internal sealed record ClaudeCodeEnrollmentSubmission(
-    string Alias,
-    string ConfigDirectory) : EnrollmentEditorSubmission(Alias);
-
-/// <summary>
-/// Moves the entered key out of its control into a new buffer. The caller owns the buffer
-/// and must zero it.
-/// </summary>
-internal delegate bool TryCopyEnrollmentKey(out byte[] key);
-
-/// <summary>
-/// The key is not part of the captured input. It stays in the mounted control until
-/// <see cref="TryCopyKey"/> runs for the admitted submission.
-/// </summary>
-internal sealed record OpenCodeGoEnrollmentSubmission : EnrollmentEditorSubmission
-{
-    private readonly TryCopyEnrollmentKey _copyKey;
-
-    internal OpenCodeGoEnrollmentSubmission(string alias, TryCopyEnrollmentKey copyKey)
-        : base(alias)
-    {
-        ArgumentNullException.ThrowIfNull(copyKey);
-        _copyKey = copyKey;
-    }
-
-    internal bool TryCopyKey(out byte[] key) => _copyKey(out key);
-}
-
-internal sealed record AntigravityEnrollmentSubmission(
-    string Alias,
-    string ExecutablePath) : EnrollmentEditorSubmission(Alias);
 
 internal interface IEnrollmentEditor : IDisposable
 {
@@ -64,13 +26,17 @@ internal interface IEnrollmentEditor : IDisposable
 
     void FreezeForSubmission();
 
-    bool Validate(IEnrollmentFeedback feedback);
+    /// <summary>The values that are entered now.</summary>
+    EnrollmentInput Input { get; }
+
+    FrameworkElement ControlOf(EnrollmentInputField field);
 
     void HandleSubmissionFailure();
 
     FrameworkElement? FocusInitial();
 
-    EnrollmentEditorSubmission CaptureSubmission();
+    /// <summary>The entered key, for a provider that needs one.</summary>
+    EnrollmentKeySource? KeySource { get; }
 }
 
 /// <summary>

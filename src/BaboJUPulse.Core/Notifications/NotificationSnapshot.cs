@@ -16,20 +16,15 @@ internal sealed record NotificationResourceObservation(
     bool ContinuityInterrupted = false);
 
 /// <summary>
-/// One Account's current published quota state for notification evaluation. The policy
-/// requires an enabled, unsuspended, current Ready observation with no failure; it never
-/// calls a provider or changes the account record.
+/// One listed Account with the quota state its owner reported for this evaluation. A null
+/// state is no evidence for an alert, and no reason to forget one: the read could not be
+/// resolved, or the Account is just being removed and is not listed next time.
 /// </summary>
-internal sealed record NotificationQuotaSource(
-    QuotaAccount Account,
-    bool IsEnabled,
-    QuotaAccountState? State)
-{
-}
+internal sealed record NotificationQuotaSource(QuotaAccountId AccountId, QuotaAccountState? State);
 
 /// <summary>
-/// One bounded evaluation input assembled from the latest published readings and quota
-/// states. It contains no sampling history, provider payload, account alias, or formatted
+/// One bounded evaluation input assembled from the latest published readings and the current
+/// quota states. It contains no sampling history, provider payload, account alias, or formatted
 /// presentation string.
 /// </summary>
 internal sealed record NotificationSnapshot

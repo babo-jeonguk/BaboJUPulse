@@ -67,6 +67,15 @@ The first version of this decision incorrectly called the immediate-delivery fla
 
 The implementation now sets both documented flags for these time-sensitive observations, keeps no retry queue, and treats shell submission acceptance as distinct from delivery. Actual Windows display, suppression, and quiet-time behavior remain a runtime gate; the synthetic adapter test only verifies the documented flag and buffer contract.
 
+### Quota states are read, not published (2026-12-27)
+
+This changes where a **Quota Alert** gets its state ([Issue #146](https://github.com/babo-jeonguk/BaboJUPulse/issues/146)). The conditions above first worked on copies: each **Account** published its state, and a source set ordered the copies with a generation fence, a lifecycle version, and a receipt rule. While an Account was being disabled, the copy was still the low state until the disabled state was published, so an evaluation in between could raise an alert for a disabled Account.
+
+- `NotificationDelivery` now lists the existing Accounts at each evaluation and reads each state from the runtime that owns it. It reads the candidate's Account again immediately before sink admission. A read can wait for the Account, so expiry and the intervals use the time after it. The source set, its generation fence, its version comparison, and its receipt rule are removed.
+- These statements above are superseded: the bounded generation fence, the source set's rejection of an in-flight read, and the rule that an identical passive receipt becomes eligible again only when its local receipt is genuinely newer. A state that its owner reports as current and Ready is eligible. An unchanged content time still does not duplicate an alert.
+- A read that cannot be resolved raises nothing and keeps the condition state.
+- The last read decides. An Account that is disabled after that read can still get the alert that was admitted with it.
+
 ## Alternatives considered
 
 ### Packaged or unpackaged toast notifications with COM activation

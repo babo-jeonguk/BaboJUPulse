@@ -11,8 +11,8 @@ namespace BaboJUPulse.Tray;
 /// into a bounded buffer and asks for one drain; the drain and the freshness tick run
 /// on the dispatcher. Stopping the updater suppresses a queued drain and further
 /// publications before the tray resources are released. <see cref="QuotaDisplayDelivery"/>
-/// decides what each account row shows; notifications keep receiving the full stamped
-/// publications through <see cref="NotificationDelivery"/>.
+/// decides what each account row shows. <see cref="NotificationDelivery"/> receives the metric
+/// readings here and reads the quota states itself.
 /// </summary>
 internal sealed class TrayUiUpdater
 {
@@ -100,14 +100,17 @@ internal sealed class TrayUiUpdater
         }
     }
 
-    public void PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled)
+    /// <summary>
+    /// Marks one Account as changed. It can run under the Account's locks, so it only schedules
+    /// the read.
+    /// </summary>
+    public void InvalidateQuota(QuotaAccountId accountId)
     {
         if (_stopped || _dispatcher.HasShutdownStarted)
         {
             return;
         }
 
-        _notifications?.PublishQuota(accountId, state, isEnabled);
         if (_publications.InvalidateQuota(accountId))
         {
             ScheduleDrain();
@@ -126,8 +129,7 @@ internal sealed class TrayUiUpdater
         }
 
         _viewModel.RefreshMetricFreshness();
-        _quotaDelivery.ReconcileVisible(
-            (accountId, state) => _notifications?.PublishQuota(accountId, state, state.IsEnabled));
+        _quotaDelivery.ReconcileVisible();
         UpdateTooltip();
         _notifications?.Evaluate();
     }

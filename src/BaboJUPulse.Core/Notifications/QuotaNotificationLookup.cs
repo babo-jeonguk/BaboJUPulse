@@ -27,10 +27,9 @@ internal static class QuotaNotificationLookup
 
         foreach (var source in snapshot.Quotas)
         {
-            if (source.Account.AccountId.Value != accountId ||
-                source.Account.ProviderId.Value != providerId ||
-                !source.IsEnabled ||
-                source.State is not { } state ||
+            if (source.AccountId.Value != accountId ||
+                source.State is not { IsEnabled: true } state ||
+                state.Account.ProviderId.Value != providerId ||
                 state.RuntimeGeneration != identity ||
                 !IsEligible(state) ||
                 state.Observation is not { } observation ||

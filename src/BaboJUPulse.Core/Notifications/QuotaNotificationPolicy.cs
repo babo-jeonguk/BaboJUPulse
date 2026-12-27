@@ -61,10 +61,15 @@ internal sealed class QuotaNotificationPolicy
         var activeAccounts = new HashSet<Guid>();
         foreach (var source in snapshot.Quotas)
         {
-            var accountId = source.Account.AccountId.Value;
+            var accountId = source.AccountId.Value;
             activeAccounts.Add(accountId);
 
-            if (!source.IsEnabled || source.State is not { } state)
+            if (source.State is not { } state)
+            {
+                continue;
+            }
+
+            if (!state.IsEnabled)
             {
                 RemoveAccount(accountId);
                 continue;
@@ -89,7 +94,7 @@ internal sealed class QuotaNotificationPolicy
             }
 
             EvaluateObservation(
-                source.Account,
+                state.Account,
                 observation,
                 snapshot.Now,
                 snapshot.MonotonicTicks,

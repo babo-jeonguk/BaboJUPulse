@@ -923,32 +923,44 @@ public sealed class NotificationPolicyTests
     [Fact]
     public void DisabledLocalLifecycleStateDiscardsPolicyConditionState()
     {
-        var sources = new QuotaNotificationSourceSet();
-        sources.Publish(
-            Account.AccountId,
-            State(Start, [LowWindow()], identity: Generation(5)),
-            isEnabled: true);
         var policy = Policy(quotaAlerts: true);
-
-        var enabled = new NotificationSnapshot(
-            Start, null, null, null, null, null, sources.ActiveSources);
-        var candidate = Assert.Single(policy.Evaluate(enabled, allowSubmission: true));
-        policy.Accept(candidate, Start, Start.UtcTicks);
+        var low = State(Start, [LowWindow()], identity: Generation(5));
+        var candidate = Assert.Single(Evaluate(policy, SnapshotWithState(Start, low), Start));
+        Accept(policy, candidate, Start);
         Assert.Equal(1, policy.ConditionCount);
 
-        sources.Publish(
-            Account.AccountId,
-            State(Start, [LowWindow()], identity: null) with
-            {
-                IsSuspended = true,
-                Status = QuotaRefreshStatus.Waiting,
-            },
-            isEnabled: false);
-
-        var disabled = new NotificationSnapshot(
-            Start.AddSeconds(30), null, null, null, null, null, sources.ActiveSources);
-        Assert.Empty(policy.Evaluate(disabled, allowSubmission: true));
+        var later = Start.AddSeconds(30);
+        Assert.Empty(Evaluate(
+            policy,
+            SnapshotWithState(
+                later,
+                low with { IsSuspended = true, Status = QuotaRefreshStatus.Waiting, RuntimeGeneration = null },
+                enabled: false),
+            later));
         Assert.Equal(0, policy.ConditionCount);
+    }
+
+    [Fact]
+    public void AnUnresolvedAccountRaisesNothingAndKeepsItsFiredCondition()
+    {
+        var policy = Policy(quotaAlerts: true);
+        var low = State(Start, [LowWindow()], identity: Generation(1));
+        Accept(policy, Assert.Single(Evaluate(policy, SnapshotWithState(Start, low), Start)), Start);
+
+        // Six minutes is longer than the per-condition cooldown, so only the kept condition
+        // can keep the continuing breach silent.
+        for (var second = 30; second < 360; second += 30)
+        {
+            Assert.Empty(policy.Evaluate(
+                new NotificationSnapshot(
+                    Start.AddSeconds(second), null, null, null, null, null,
+                    [new NotificationQuotaSource(Account.AccountId, State: null)]),
+                allowSubmission: true));
+        }
+
+        var resolved = Start.AddSeconds(360);
+        Assert.Empty(Evaluate(policy, SnapshotWithState(resolved, low), resolved));
+        Assert.Equal(1, policy.ConditionCount);
     }
 
     [Fact]
@@ -1122,7 +1134,7 @@ public sealed class NotificationPolicyTests
         long? monotonicTicks = null) =>
         new(
             now, null, null, null, null, null,
-            [new NotificationQuotaSource(account ?? Account, enabled, state)],
+            [QuotaSource(state with { Account = account ?? Account, IsEnabled = enabled })],
             monotonicTicks);
 
     private static QuotaWindow LowWindow() => new(
@@ -1153,7 +1165,10 @@ public sealed class NotificationPolicyTests
         QuotaAccount account,
         long? identity,
         params QuotaWindow[] windows) =>
-        new(account, true, State(Start, windows, identity: identity));
+        QuotaSource(State(Start, windows, identity: identity) with { Account = account, IsEnabled = true });
+
+    private static NotificationQuotaSource QuotaSource(QuotaAccountState state) =>
+        new(state.Account.AccountId, state);
 
     private static QuotaAccountState State(
         DateTimeOffset observedAt,

@@ -53,7 +53,7 @@ public sealed class QuotaDisplayDeliveryTests
         display.Delivery.PresentRowRefresh(row, admitted: true, explicitAdmission: null);
         display.Hide(row.AccountId);
         display.Reads.Clear();
-        display.Delivery.ReconcileVisible(publishVisible: null);
+        display.Delivery.ReconcileVisible();
 
         Assert.Empty(display.Reads);
     }
@@ -74,7 +74,7 @@ public sealed class QuotaDisplayDeliveryTests
 
         display.Hide(row.AccountId);
         display.Reads.Clear();
-        display.Delivery.ReconcileVisible(publishVisible: null);
+        display.Delivery.ReconcileVisible();
         Assert.Equal([row.AccountId], display.Reads);
     }
 
@@ -99,7 +99,7 @@ public sealed class QuotaDisplayDeliveryTests
     }
 
     [Fact]
-    public void ATickVisitsVisibleRowsInOrderThenPendingAccountsAndPublishesOnlyVisibleStates()
+    public void ATickVisitsVisibleRowsInOrderThenPendingAccounts()
     {
         var display = new DisplayHarness();
         var ready = display.AddRow(QuotaRefreshStatus.NotChecked);
@@ -115,20 +115,14 @@ public sealed class QuotaDisplayDeliveryTests
         display.Source[removed.AccountId] = null;
         display.Source[pending] = DisplayHarness.Manual(pending, QuotaRefreshStatus.Ready);
         display.Reads.Clear();
-        var published = new List<(QuotaAccountId Id, string RowStatus, int ReadsSoFar)>();
 
-        display.Delivery.ReconcileVisible((id, state) =>
-        {
-            Assert.Same(display.Source[id], state);
-            published.Add((id, display.Row(id).StatusText, display.Reads.Count));
-        });
+        display.Delivery.ReconcileVisible();
 
         Assert.Equal(
             [ready.AccountId, disabled.AccountId, unresolved.AccountId, removed.AccountId, pending],
             display.Reads);
-        Assert.Equal(
-            [(ready.AccountId, "Current (unverified)", 1), (disabled.AccountId, "Disabled", 2)],
-            published);
+        Assert.Equal("Current (unverified)", ready.StatusText);
+        Assert.Equal("Disabled", disabled.StatusText);
         Assert.Equal(
             [ready.AccountId, disabled.AccountId, unresolved.AccountId, pending],
             display.ViewModel.AccountList.Items.Select(item => item.AccountId));
@@ -142,8 +136,8 @@ public sealed class QuotaDisplayDeliveryTests
         display.Delivery.ReconcileDirty([pending]);
         display.Source[pending] = null;
 
-        display.Delivery.ReconcileVisible(publishVisible: null);
-        display.Delivery.ReconcileVisible(publishVisible: null);
+        display.Delivery.ReconcileVisible();
+        display.Delivery.ReconcileVisible();
 
         Assert.Equal([pending, pending], display.Reads);
         Assert.Empty(display.ViewModel.AccountList.Items);
@@ -160,7 +154,7 @@ public sealed class QuotaDisplayDeliveryTests
         display.Delivery.StopReconciliation();
         display.Delivery.StopReconciliation();
         display.Delivery.ReconcileDirty([row.AccountId]);
-        display.Delivery.ReconcileVisible((_, _) => Assert.Fail("A stopped display must not publish."));
+        display.Delivery.ReconcileVisible();
 
         Assert.Empty(display.Reads);
         Assert.Equal("Not checked", row.StatusText);

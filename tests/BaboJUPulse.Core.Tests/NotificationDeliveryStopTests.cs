@@ -11,11 +11,11 @@ public sealed class NotificationDeliveryStopTests
     public void StopIsFinalForEveryOperation()
     {
         var harness = new NotificationDeliveryHarness();
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m));
 
         harness.Delivery.Stop();
         harness.Delivery.Stop();
-        harness.PublishQuota(First, generation: 2, ("Primary", 95m));
+        harness.SetQuota(First, generation: 2, ("Primary", 95m));
         harness.PublishCpu(95);
         harness.Delivery.ApplyPreferences(AllAlertsOn());
 
@@ -31,14 +31,14 @@ public sealed class NotificationDeliveryStopTests
 
         Assert.Equal(0, harness.Evaluate());
 
-        Assert.True(harness.Clock.AdmissionWasRead);
+        Assert.True(harness.Clock.ActionRan);
     }
 
     [Fact]
     public void StopFromInsideTheSinkReturnsAndPreventsTheNextSubmission()
     {
         var harness = new NotificationDeliveryHarness();
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
         harness.Sink.OnPublish = () =>
         {
             harness.Delivery.Stop();
@@ -57,7 +57,7 @@ public sealed class NotificationDeliveryStopTests
     public async Task AnotherThreadWaitsUntilTheActiveSinkCallReturns(string operation)
     {
         var harness = new NotificationDeliveryHarness();
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
         using var release = new ManualResetEventSlim();
         var entered = NewSignal();
         var calling = NewSignal();

@@ -11,7 +11,7 @@ public sealed class NotificationDeliveryTests
     public void AlertsStayOffUntilPreferencesAreApplied()
     {
         var harness = new NotificationDeliveryHarness(enableAlerts: false);
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m));
         Assert.Equal(0, harness.Evaluate());
 
         harness.Delivery.ApplyPreferences(AllAlertsOn());
@@ -123,20 +123,60 @@ public sealed class NotificationDeliveryTests
     [Theory]
     [InlineData("disabled")]
     [InlineData("removed")]
+    [InlineData("unresolved")]
     [InlineData("newer generation")]
     [InlineData("newer observation")]
     public void AQuotaChangeKnownBeforeAdmissionRejectsTheOldCandidate(string change)
     {
         var harness = new NotificationDeliveryHarness();
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m));
-        harness.Clock.RunDuringNextAdmission(() => ChangeQuota(harness, change));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m));
+        harness.RunBeforeTheAdmissionQuotaRead(() => ChangeQuota(harness, change));
 
         Assert.Equal(0, harness.Evaluate());
-        Assert.True(harness.Clock.AdmissionWasRead);
+        Assert.True(harness.QuotaReadActionRan);
 
         // A rejected candidate is not an attempt, so current evidence alerts at once.
         harness.Clock.Advance(TimeSpan.FromSeconds(1));
-        harness.PublishQuota(First, generation: 3, ("Primary", 95m));
+        harness.SetQuota(First, generation: 3, ("Primary", 95m));
+        Assert.Equal(1, harness.Evaluate());
+    }
+
+    [Fact]
+    public void AWindowThatResetsWhileAdmissionWaitsForItsStateIsNotSubmitted()
+    {
+        var harness = new NotificationDeliveryHarness();
+        harness.Clock.Advance(TimeSpan.FromMinutes(59));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m));
+        harness.RunBeforeTheAdmissionQuotaRead(() => harness.Clock.Advance(TimeSpan.FromMinutes(1)));
+
+        Assert.Equal(0, harness.Evaluate());
+        Assert.True(harness.QuotaReadActionRan);
+    }
+
+    [Fact]
+    public void TheGlobalIntervalStartsAfterAdmissionWaitedForItsState()
+    {
+        var harness = new NotificationDeliveryHarness();
+        harness.SetQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
+        harness.RunBeforeTheAdmissionQuotaRead(() => harness.Clock.Advance(TimeSpan.FromSeconds(30)));
+        Assert.Equal(1, harness.Evaluate());
+        Assert.True(harness.QuotaReadActionRan);
+
+        Assert.Equal(0, harness.EvaluateAfter(29.9));
+        Assert.Equal(1, harness.EvaluateAfter(0.1));
+    }
+
+    [Fact]
+    public void AStatePublishedWhileAnEvaluationWaitsForItIsEvaluatedAtOnce()
+    {
+        var harness = new NotificationDeliveryHarness();
+        harness.SetQuota(First, generation: 1, ("Primary", 40m));
+        harness.RunBeforeTheNextQuotaRead(() =>
+        {
+            harness.Clock.Advance(TimeSpan.FromSeconds(1));
+            harness.SetQuota(First, generation: 1, ("Primary", 95m));
+        });
+
         Assert.Equal(1, harness.Evaluate());
     }
 
@@ -152,7 +192,7 @@ public sealed class NotificationDeliveryTests
         });
 
         Assert.Equal(0, harness.Evaluate());
-        Assert.True(harness.Clock.AdmissionWasRead);
+        Assert.True(harness.Clock.ActionRan);
 
         harness.Clock.Advance(TimeSpan.FromSeconds(5));
         harness.SustainUntilTheNextEvaluation(() => harness.PublishCpu(95));
@@ -163,32 +203,46 @@ public sealed class NotificationDeliveryTests
     public void ACandidateRejectedAtAdmissionGivesItsTurnToAValidOne()
     {
         var harness = new NotificationDeliveryHarness();
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m));
-        harness.PublishQuota(Second, generation: 1, ("Weekly", 95m));
-        harness.Clock.RunDuringNextAdmission(() => ChangeQuota(harness, "removed"));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m));
+        harness.SetQuota(Second, generation: 1, ("Weekly", 95m));
+        harness.RunBeforeTheAdmissionQuotaRead(() => ChangeQuota(harness, "removed"));
 
         Assert.Equal(1, harness.Evaluate());
 
         Assert.Contains("Weekly", harness.Sink.Messages[0].Body, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void IdenticalPassiveReceiptBecomesEligibleWithoutADuplicateAlert()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheSameReceiptCountsAgainAfterAFailureButAlertsOnlyOnce(bool alertedBeforeTheFailure)
     {
         var harness = new NotificationDeliveryHarness();
-        var receivedAt = Start.AddHours(-1);
-        PublishPassive(harness, harness.PassiveState(receivedAt, 95m));
-        Assert.Equal(1, harness.Evaluate());
+        var ready = harness.PassiveState(Start.AddHours(-1), 95m);
+        if (alertedBeforeTheFailure)
+        {
+            harness.Quotas[First.AccountId] = ready;
+        }
+        else
+        {
+            // The alert of another Account starts the global interval, so this one waits.
+            harness.SetQuota(Second, generation: 1, ("Weekly", 95m));
+        }
 
-        PublishPassive(harness, harness.PassiveState(receivedAt, 95m) with
+        Assert.Equal(1, harness.Evaluate());
+        harness.Quotas[First.AccountId] = ready;
+        Assert.Equal(0, harness.EvaluateAfter(1));
+
+        harness.Quotas[First.AccountId] = ready with
         {
             IsSuspended = true,
             Status = QuotaRefreshStatus.TransientFailure,
             Failure = new QuotaReadFailure(QuotaFailureKind.Transient),
-        });
+        };
         Assert.Equal(0, harness.EvaluateAfter(30));
 
-        PublishPassive(harness, harness.PassiveState(receivedAt, 95m));
+        harness.Quotas[First.AccountId] = ready;
+        Assert.Equal(alertedBeforeTheFailure ? 0 : 1, harness.EvaluateAfter(1));
         Assert.Equal(0, harness.EvaluateAfter(30));
     }
 
@@ -205,7 +259,7 @@ public sealed class NotificationDeliveryTests
             "unavailable" => NotificationDeliveryResult.Unavailable,
             _ => throw new InvalidOperationException("Injected notification sink failure."),
         };
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
 
         Assert.Equal(1, harness.Evaluate());
         Assert.Equal(0, harness.EvaluateAfter(29.9));
@@ -222,7 +276,7 @@ public sealed class NotificationDeliveryTests
         var harness = new NotificationDeliveryHarness();
         var failure = new IOException("Injected unexpected sink failure.");
         harness.Sink.OnPublish = () => throw failure;
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
 
         Assert.Same(failure, Assert.Throws<IOException>(harness.Delivery.Evaluate));
 
@@ -233,7 +287,7 @@ public sealed class NotificationDeliveryTests
     public void SimultaneousConditionsUseDeterministicFairRotation()
     {
         var harness = new NotificationDeliveryHarness();
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m), ("Tertiary", 93m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m), ("Tertiary", 93m));
 
         Assert.Equal(1, harness.Evaluate());
         Assert.Equal(1, harness.EvaluateAfter(40));
@@ -250,14 +304,14 @@ public sealed class NotificationDeliveryTests
     public void AWallClockChangeDoesNotOpenTheGlobalInterval(int wallClockSeconds)
     {
         var harness = new NotificationDeliveryHarness();
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
         Assert.Equal(1, harness.Evaluate());
 
         harness.Clock.MoveWallClock(TimeSpan.FromSeconds(wallClockSeconds));
         Assert.Equal(0, harness.EvaluateAfter(1));
 
         harness.Clock.Advance(TimeSpan.FromSeconds(29));
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m), ("Secondary", 94m));
         Assert.Equal(1, harness.Evaluate());
     }
 
@@ -265,7 +319,7 @@ public sealed class NotificationDeliveryTests
     public void ReapplyingPreferencesStartsNewBaselinesButKeepsTheGlobalInterval()
     {
         var harness = new NotificationDeliveryHarness();
-        harness.PublishQuota(First, generation: 1, ("Primary", 95m));
+        harness.SetQuota(First, generation: 1, ("Primary", 95m));
         Assert.Equal(1, harness.Evaluate());
 
         harness.Delivery.ApplyPreferences(AllAlertsOn());
@@ -298,31 +352,23 @@ public sealed class NotificationDeliveryTests
         switch (change)
         {
             case "disabled":
-                harness.Delivery.PublishQuota(
-                    First.AccountId,
-                    harness.State(First, generation: null, now, ("Primary", 95m)) with
-                    {
-                        IsSuspended = true,
-                        Status = QuotaRefreshStatus.Waiting,
-                    },
-                    isEnabled: false);
+                harness.Quotas[First.AccountId] =
+                    harness.State(First, generation: null, now, ("Primary", 95m)) with { IsEnabled = false };
                 break;
             case "removed":
-                harness.Delivery.PublishQuota(First.AccountId, state: null, isEnabled: false);
+                Assert.True(harness.Quotas.Remove(First.AccountId));
+                break;
+            case "unresolved":
+                harness.Quotas[First.AccountId] = null;
                 break;
             case "newer generation":
-                harness.Delivery.PublishQuota(
-                    First.AccountId,
-                    harness.State(First, generation: 2, now.AddMinutes(-5), ("Primary", 95m)),
-                    isEnabled: true);
+                harness.Quotas[First.AccountId] =
+                    harness.State(First, generation: 2, now.AddMinutes(-5), ("Primary", 95m));
                 break;
             default:
                 harness.Clock.Advance(TimeSpan.FromSeconds(1));
-                harness.PublishQuota(First, generation: 1, ("Primary", 95m));
+                harness.SetQuota(First, generation: 1, ("Primary", 95m));
                 break;
         }
     }
-
-    private static void PublishPassive(NotificationDeliveryHarness harness, QuotaAccountState state) =>
-        harness.Delivery.PublishQuota(First.AccountId, state, isEnabled: true);
 }

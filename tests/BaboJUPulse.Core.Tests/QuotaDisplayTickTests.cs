@@ -22,7 +22,7 @@ public sealed class QuotaDisplayTickTests
             }
         };
 
-        display.Delivery.ReconcileVisible(publishVisible: null);
+        display.Delivery.ReconcileVisible();
 
         Assert.Equal(["25%"], shown);
     }
@@ -38,7 +38,7 @@ public sealed class QuotaDisplayTickTests
         display.Delivery.ReconcileDirty([row.AccountId]);
         Assert.Equal("68%", row.PrimaryPercentText);
 
-        display.Delivery.ReconcileVisible((_, _) => Assert.Fail("A row that only ages must not be published."));
+        display.Delivery.ReconcileVisible();
         Assert.Equal("Expired", row.PrimaryPercentText);
         Assert.False(row.ShowTwinMeters);
         Assert.Same(row, Assert.Single(display.ViewModel.AccountList.Items));
@@ -55,7 +55,7 @@ public sealed class QuotaDisplayTickTests
         display.Unresolved.Add(row.AccountId);
         display.Time.Advance(TimeSpan.FromHours(1));
 
-        display.Delivery.ReconcileVisible((_, _) => Assert.Fail("A row that only ages must not be published."));
+        display.Delivery.ReconcileVisible();
 
         Assert.Same(row, Assert.Single(display.ViewModel.AccountList.Items));
         Assert.Equal("Expired", row.PrimaryPercentText);
@@ -67,25 +67,25 @@ public sealed class QuotaDisplayTickTests
         display.Hide(row.AccountId);
         display.Unresolved.Clear();
         display.Reads.Clear();
-        display.Delivery.ReconcileVisible((_, _) => Assert.Fail("An account without a row must not be published."));
+        display.Delivery.ReconcileVisible();
 
         Assert.Equal([row.AccountId], display.Reads);
         Assert.Equal("25%", display.Row(row.AccountId).PrimaryPercentText);
     }
 
     [Fact]
-    public void ATickKeepsItsRowsAndOrderWhenACallbackChangesTheList()
+    public void ATickKeepsItsRowsAndOrderWhenTheListChangesDuringIt()
     {
         var display = new DisplayHarness();
         var first = display.AddWindowRow(used: 68m);
         var second = display.AddWindowRow(used: 68m);
         var third = display.AddWindowRow(used: 68m);
         var added = QuotaAccountId.New();
+        display.ReplaceWindow(first, used: 25m);
         display.Reads.Clear();
-
-        display.Delivery.ReconcileVisible((id, _) =>
+        first.PropertyChanged += (_, args) =>
         {
-            if (id == first.AccountId)
+            if (args.PropertyName == nameof(AccountListItemViewModel.PrimaryPercentText))
             {
                 display.ReplaceWindow(second, used: 25m);
                 display.ViewModel.UpdateQuota(
@@ -93,7 +93,9 @@ public sealed class QuotaDisplayTickTests
                 display.ViewModel.AccountList.ApplyAccountOrder(
                     [added.Value, third.AccountId.Value, second.AccountId.Value, first.AccountId.Value]);
             }
-        });
+        };
+
+        display.Delivery.ReconcileVisible();
 
         Assert.Equal([first.AccountId, second.AccountId, third.AccountId], display.Reads);
         Assert.Equal("25%", second.PrimaryPercentText);
@@ -116,7 +118,7 @@ public sealed class QuotaDisplayTickTests
         display.ViewModel.ShowQuotaNotice("The account was updated.");
         display.Source[selected.AccountId] = null;
 
-        display.Delivery.ReconcileVisible(publishVisible: null);
+        display.Delivery.ReconcileVisible();
 
         Assert.Same(successor, display.ViewModel.AccountList.SelectedAccount);
         Assert.Equal(stays, display.ViewModel.HasQuotaNotice);
@@ -133,7 +135,7 @@ public sealed class QuotaDisplayTickTests
         display.Reads.Clear();
 
         display.Delivery.StopReconciliation();
-        display.Delivery.ReconcileVisible(publishVisible: null);
+        display.Delivery.ReconcileVisible();
 
         Assert.Empty(display.Reads);
         Assert.Equal("68%", row.PrimaryPercentText);
@@ -155,15 +157,13 @@ public sealed class QuotaDisplayTickTests
             }
         };
 
-        display.Delivery.ReconcileVisible(publishVisible: null);
+        display.Delivery.ReconcileVisible();
 
         Assert.Same(kept, Assert.Single(display.ViewModel.AccountList.Items));
     }
 
-    [Theory]
-    [InlineData(false, "68%")]
-    [InlineData(true, "25%")]
-    public void AFailureEndsTheTickWithoutAgeingTheLaterRows(bool failsInCallback, string expectedSecond)
+    [Fact]
+    public void AFailedReadEndsTheTickWithoutAgeingTheLaterRows()
     {
         var display = new DisplayHarness();
         var first = display.AddWindowRow(used: 68m);
@@ -174,23 +174,20 @@ public sealed class QuotaDisplayTickTests
         display.Source.Remove(last.AccountId);
         display.Time.Advance(TimeSpan.FromHours(1));
         display.Reads.Clear();
-        display.OnRead = id => FailOnSecond(id, !failsInCallback);
-
-        Assert.Throws<InvalidOperationException>(
-            () => display.Delivery.ReconcileVisible((id, _) => FailOnSecond(id, failsInCallback)));
-
-        Assert.Equal([first.AccountId, second.AccountId], display.Reads);
-        Assert.Equal("25%", first.PrimaryPercentText);
-        Assert.Equal(expectedSecond, second.PrimaryPercentText);
-        Assert.Equal("68%", last.PrimaryPercentText);
-
-        void FailOnSecond(QuotaAccountId id, bool fails)
+        display.OnRead = id =>
         {
-            if (fails && id == second.AccountId)
+            if (id == second.AccountId)
             {
                 throw new InvalidOperationException("Synthetic failure.");
             }
-        }
+        };
+
+        Assert.Throws<InvalidOperationException>(display.Delivery.ReconcileVisible);
+
+        Assert.Equal([first.AccountId, second.AccountId], display.Reads);
+        Assert.Equal("25%", first.PrimaryPercentText);
+        Assert.Equal("68%", second.PrimaryPercentText);
+        Assert.Equal("68%", last.PrimaryPercentText);
     }
 
     [Theory]
@@ -214,8 +211,8 @@ public sealed class QuotaDisplayTickTests
         display.Reads.Clear();
         display.OnRead = _ => display.Delivery.StopReconciliation();
 
-        display.Delivery.ReconcileVisible((_, _) => Assert.Fail("A stopped display must not publish."));
-        display.Delivery.ReconcileVisible((_, _) => Assert.Fail("A stopped display must not publish."));
+        display.Delivery.ReconcileVisible();
+        display.Delivery.ReconcileVisible();
 
         Assert.Equal([row.AccountId], display.Reads);
         Assert.Equal("68%", row.PrimaryPercentText);

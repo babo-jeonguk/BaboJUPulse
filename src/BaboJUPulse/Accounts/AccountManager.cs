@@ -95,6 +95,10 @@ internal sealed class AccountManager : IDisposable
     internal AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>
         _runtimes.TryGet(accountId, out var runtime) ? runtime.Configuration : null;
 
+    /// <summary>The Accounts that exist now. A runtime without an Account yet is left out.</summary>
+    internal IReadOnlyList<QuotaAccountId> AccountIds =>
+        [.. _runtimes.Runtimes.Select(runtime => runtime.Account).OfType<QuotaAccount>().Select(account => account.AccountId)];
+
     internal bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state) =>
         _runtimes.TryReadCurrentState(accountId, out state);
 

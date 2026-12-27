@@ -86,7 +86,7 @@ public partial class App : System.Windows.Application, IDisposable
     {
         _accountUiController = AccountUiControllerFactory.TryCreate(
             _timeProvider,
-            (accountId, state, isEnabled) => _uiUpdater?.PublishQuota(accountId, state, isEnabled),
+            accountId => _uiUpdater?.InvalidateQuota(accountId),
             preferences => _notifications?.ApplyPreferences(preferences),
             _themeRuntime.AttachDialog,
             popup,
@@ -128,7 +128,7 @@ public partial class App : System.Windows.Application, IDisposable
         }
 
         _trayIcon = new TrayIconHost(OpenPopup, ExitApplication, NotifySystemThemeChanged);
-        _notifications = _trayIcon.CreateNotificationDelivery(_timeProvider);
+        _notifications = NotificationDeliveryFactory.Create(_trayIcon, _timeProvider, _accountUiController);
         _uiUpdater = new TrayUiUpdater(
             _viewModel,
             _trayIcon,

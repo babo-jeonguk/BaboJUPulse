@@ -1,11 +1,11 @@
 using BaboJUPulse.Core.Metrics;
-using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Notifications;
 
 /// <summary>
-/// Bounded latest-publication state for alert delivery. It keeps one current reading per resource, one continuity marker per resource, and one reconciled
-/// quota source per Account. A resource publication at or above the current high
+/// Bounded latest-publication state for Resource Alerts. It keeps one current reading and one
+/// continuity marker per resource. Quota states are not kept here; their owner is read for
+/// each snapshot. A resource publication at or above the current high
 /// threshold continues the candidate streak; an unavailable, non-finite, below-threshold,
 /// or out-of-order publication marks that a hidden interruption happened before the next
 /// evaluation snapshot. The marker breaks an incomplete dwell but never rearms a fired
@@ -15,7 +15,6 @@ namespace BaboJUPulse.Core.Notifications;
 /// </summary>
 internal sealed class NotificationPublications
 {
-    private readonly QuotaNotificationSourceSet _quotas = new();
     private readonly ResourcePublication _cpu = new();
     private readonly ResourcePublication _ram = new();
     private readonly ResourcePublication _gpuUtilization = new();
@@ -68,12 +67,8 @@ internal sealed class NotificationPublications
             _preferences.ResourceHighPercent);
     }
 
-    internal void PublishQuota(QuotaAccountId accountId, QuotaAccountState? state, bool isEnabled) =>
-        _quotas.Publish(accountId, state, isEnabled);
-
     internal void Clear()
     {
-        _quotas.Clear();
         _cpu.Clear();
         _ram.Clear();
         _gpuUtilization.Clear();
@@ -85,19 +80,26 @@ internal sealed class NotificationPublications
     /// Builds the snapshot for one policy evaluation and consumes any continuity
     /// interruptions observed since the previous evaluation.
     /// </summary>
-    internal NotificationSnapshot CreateEvaluationSnapshot(DateTimeOffset now, long monotonicTicks) =>
-        CreateSnapshot(now, monotonicTicks, consumeContinuity: true);
+    internal NotificationSnapshot CreateEvaluationSnapshot(
+        DateTimeOffset now,
+        long monotonicTicks,
+        IReadOnlyList<NotificationQuotaSource> quotas) =>
+        CreateSnapshot(now, monotonicTicks, quotas, consumeContinuity: true);
 
     /// <summary>
     /// Builds a detached view of the current publications for delivery-time revalidation
     /// without consuming an interruption that the policy has not evaluated yet.
     /// </summary>
-    internal NotificationSnapshot CreateCurrentSnapshot(DateTimeOffset now, long monotonicTicks) =>
-        CreateSnapshot(now, monotonicTicks, consumeContinuity: false);
+    internal NotificationSnapshot CreateCurrentSnapshot(
+        DateTimeOffset now,
+        long monotonicTicks,
+        IReadOnlyList<NotificationQuotaSource> quotas) =>
+        CreateSnapshot(now, monotonicTicks, quotas, consumeContinuity: false);
 
     private NotificationSnapshot CreateSnapshot(
         DateTimeOffset now,
         long monotonicTicks,
+        IReadOnlyList<NotificationQuotaSource> quotas,
         bool consumeContinuity) =>
         new(
             now,
@@ -106,7 +108,7 @@ internal sealed class NotificationPublications
             _gpuUtilization.CreateObservation(consumeContinuity),
             _dedicatedGpuMemory.CreateObservation(consumeContinuity),
             _gpuAdapterLabel,
-            _quotas.ActiveSources,
+            quotas,
             monotonicTicks);
 
     private sealed class ResourcePublication

@@ -65,11 +65,11 @@ public sealed class TrayQuotaNoticeTests
             });
 
         viewModel.ShowQuotaNotice(Notice);
-        delivery.ReconcileVisible(publishVisible: null);
+        delivery.ReconcileVisible();
         AssertNotice(viewModel, stays: false);
 
         viewModel.ShowQuotaNotice(Notice);
-        delivery.ReconcileVisible(publishVisible: null);
+        delivery.ReconcileVisible();
         AssertNotice(viewModel, stays: true);
     }
 

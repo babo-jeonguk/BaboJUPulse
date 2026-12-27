@@ -5,17 +5,24 @@ using BaboJUPulse.Core.Quotas;
 namespace BaboJUPulse.Core.Tests;
 
 /// <summary>
-/// Drives the production delivery module with a scripted clock and a recording sink.
+/// Drives the production delivery module with a scripted clock, settable quota states, and a
+/// recording sink.
 /// </summary>
 internal sealed class NotificationDeliveryHarness
 {
+    private Action? _beforeQuotaRead;
+
     internal static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
     internal static readonly QuotaAccount First = CreateAccount("11111111-1111-1111-1111-111111111111");
     internal static readonly QuotaAccount Second = CreateAccount("22222222-2222-2222-2222-222222222222");
 
-    internal NotificationDeliveryHarness(bool enableAlerts = true)
+    /// <param name="tryReadQuota">
+    /// Reads the quota states from their real owner. <see cref="Quotas"/> then only names the
+    /// Accounts to ask for.
+    /// </param>
+    internal NotificationDeliveryHarness(bool enableAlerts = true, TryReadQuotaState? tryReadQuota = null)
     {
-        Delivery = new NotificationDelivery(Sink, Clock);
+        Delivery = new NotificationDelivery(Sink, Clock, () => [.. Quotas.Keys], tryReadQuota ?? TryReadQuota);
         if (enableAlerts)
         {
             Delivery.ApplyPreferences(AllAlertsOn());
@@ -27,6 +34,9 @@ internal sealed class NotificationDeliveryHarness
     internal NotificationScriptedSink Sink { get; } = new();
 
     internal NotificationDelivery Delivery { get; }
+
+    /// <summary>The Accounts that exist. A null state is one that cannot be resolved now.</summary>
+    internal Dictionary<QuotaAccountId, QuotaAccountState?> Quotas { get; } = [];
 
     internal static NotificationPreferences AllAlertsOn(int resourceHighPercent = 90) =>
         new(
@@ -70,11 +80,11 @@ internal sealed class NotificationDeliveryHarness
         }
     }
 
-    internal void PublishQuota(
+    internal void SetQuota(
         QuotaAccount account,
         long? generation,
         params (string Label, decimal Consumed)[] windows) =>
-        Delivery.PublishQuota(account.AccountId, State(account, generation, Clock.Now, windows), isEnabled: true);
+        Quotas[account.AccountId] = State(account, generation, Clock.Now, windows);
 
     internal QuotaAccountState State(
         QuotaAccount account,
@@ -93,6 +103,7 @@ internal sealed class NotificationDeliveryHarness
                 bankedResets: null,
                 planLabel: null),
             Status = QuotaRefreshStatus.Ready,
+            IsEnabled = true,
             RuntimeGeneration = generation,
         };
 
@@ -107,8 +118,26 @@ internal sealed class NotificationDeliveryHarness
                 Clock.Now,
                 Windows([("Primary", consumed)])),
             Status = QuotaRefreshStatus.Ready,
+            IsEnabled = true,
             RuntimeGeneration = 1,
         };
+
+    /// <summary>Runs while the next evaluation waits for its first quota read.</summary>
+    internal void RunBeforeTheNextQuotaRead(Action action) => _beforeQuotaRead = action;
+
+    /// <summary>Runs while the admission of the next candidate waits for its quota read.</summary>
+    internal void RunBeforeTheAdmissionQuotaRead(Action action) =>
+        Clock.RunDuringNextEvaluation(() => _beforeQuotaRead = action);
+
+    internal bool QuotaReadActionRan => Clock.ActionRan && _beforeQuotaRead is null;
+
+    private bool TryReadQuota(QuotaAccountId accountId, out QuotaAccountState? state)
+    {
+        var action = _beforeQuotaRead;
+        _beforeQuotaRead = null;
+        action?.Invoke();
+        return !Quotas.TryGetValue(accountId, out state) || state is not null;
+    }
 
     private static QuotaWindow[] Windows((string Label, decimal Consumed)[] windows) =>
     [
@@ -132,12 +161,12 @@ internal sealed class NotificationDeliveryHarness
 
 /// <summary>
 /// A wall clock and a monotonic clock that move separately. One action can run while
-/// delivery reads the time for the admission of its first candidate.
+/// delivery reads the time for its evaluation or for the admission of its first candidate.
 /// </summary>
 internal sealed class NotificationScriptedClock(DateTimeOffset start) : TimeProvider
 {
-    private Action? _duringAdmission;
-    private int _readsUntilAdmission;
+    private Action? _duringRead;
+    private int _readsUntilAction;
     private long _timestamp;
 
     internal DateTimeOffset Now { get; private set; } = start;
@@ -148,16 +177,16 @@ internal sealed class NotificationScriptedClock(DateTimeOffset start) : TimeProv
 
     public override DateTimeOffset GetUtcNow()
     {
-        if (_duringAdmission is { } action && --_readsUntilAdmission == 0)
+        if (_duringRead is { } action && --_readsUntilAction == 0)
         {
-            _duringAdmission = null;
+            _duringRead = null;
             action();
         }
 
         return Now;
     }
 
-    internal bool AdmissionWasRead => _duringAdmission is null;
+    internal bool ActionRan => _duringRead is null;
 
     internal void Advance(TimeSpan duration)
     {
@@ -167,11 +196,15 @@ internal sealed class NotificationScriptedClock(DateTimeOffset start) : TimeProv
 
     internal void MoveWallClock(TimeSpan offset) => Now += offset;
 
+    internal void RunDuringNextEvaluation(Action action) => RunDuringRead(1, action);
+
     /// <summary>The next evaluation reads the time once for itself and then for admission.</summary>
-    internal void RunDuringNextAdmission(Action action)
+    internal void RunDuringNextAdmission(Action action) => RunDuringRead(2, action);
+
+    private void RunDuringRead(int read, Action action)
     {
-        _duringAdmission = action;
-        _readsUntilAdmission = 2;
+        _duringRead = action;
+        _readsUntilAction = read;
     }
 }
 

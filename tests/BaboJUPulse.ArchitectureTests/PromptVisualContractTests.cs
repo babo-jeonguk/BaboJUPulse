@@ -396,7 +396,7 @@ public sealed class PromptVisualContractTests
         Assert.Contains("owner,", removal, StringComparison.Ordinal);
         Assert.Contains("PulsePromptTone.Caution", removal, StringComparison.Ordinal);
         Assert.Contains("\"Remove account\"", removal, StringComparison.Ordinal);
-        Assert.Contains("AccountRemovalPresentation.Describe(configuration)", removal, StringComparison.Ordinal);
+        Assert.Contains("AccountRemovalPresentation.Describe(configuration, providers)", removal, StringComparison.Ordinal);
         Assert.Contains("new PulsePromptEffect(\"Deleted\", removal.DeletedText, IsDestructive: true)", removal, StringComparison.Ordinal);
         Assert.Contains("new PulsePromptEffect(\"Kept\", removal.KeptText, IsDestructive: false)", removal, StringComparison.Ordinal);
     }
@@ -448,10 +448,10 @@ public sealed class PromptVisualContractTests
         AssertOrdered(
             remove,
             "return;",
-            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration))");
+            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration, _accountManager.Providers))");
         AssertOrdered(
             remove,
-            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration))",
+            "if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration, _accountManager.Providers))",
             "if (cancellationToken.IsCancellationRequested)");
         AssertOrdered(
             remove,

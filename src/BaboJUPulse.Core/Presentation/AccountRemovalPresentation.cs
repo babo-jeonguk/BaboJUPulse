@@ -15,13 +15,13 @@ public sealed record AccountRemovalPresentation(
 {
     private const string KeptStatusLine = "Your statusLine command · remove it yourself";
 
-    public static AccountRemovalPresentation Describe(AccountConfiguration configuration)
+    public static AccountRemovalPresentation Describe(
+        AccountConfiguration configuration,
+        ProviderCatalog providers)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        var providerName = EnrollmentPresentation.Describe(
-            new ProviderId(configuration.ProviderId),
-            configuration.ProviderId,
-            string.Empty).DisplayName;
+        ArgumentNullException.ThrowIfNull(providers);
+        var providerName = providers.NameOf(configuration.ProviderId);
         var (deleted, kept) = configuration.AuthorizationKind switch
         {
             QuotaAuthorizationKind.UserSuppliedKey =>

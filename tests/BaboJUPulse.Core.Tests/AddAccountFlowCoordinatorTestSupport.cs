@@ -372,18 +372,16 @@ internal sealed class InvocationScenario : IDisposable
             {
             CreateOption(
                 Codex,
-                "Codex",
                 codexEnabled,
                 codexEnabled
                     ? string.Empty
                     : codexReason.Length > 0
                         ? codexReason
                         : reason),
-            CreateOption(Claude, "Claude Code", claudeEnabled, claudeEnabled ? string.Empty : reason),
-            CreateOption(OpenCode, "OpenCode Go", openCodeEnabled, openCodeEnabled ? string.Empty : reason),
+            CreateOption(Claude, claudeEnabled, claudeEnabled ? string.Empty : reason),
+            CreateOption(OpenCode, openCodeEnabled, openCodeEnabled ? string.Empty : reason),
             CreateOption(
                 Antigravity,
-                "Antigravity",
                 antigravity,
                 antigravity ? string.Empty : antigravityReason ?? reason),
             };
@@ -392,9 +390,8 @@ internal sealed class InvocationScenario : IDisposable
 
         private static AddAccountProviderOption CreateOption(
             ProviderId providerId,
-            string displayName,
             bool canSelect,
             string reason) =>
-            new(providerId, EnrollmentPresentation.Describe(providerId, displayName, "detail"), canSelect, reason);
+            new(providerId, EnrollmentPresentation.Describe(TestProviders.Catalog.Describe(providerId)), canSelect, reason);
     }
 }

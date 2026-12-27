@@ -29,6 +29,7 @@ internal sealed class AccountManager : IDisposable
     internal AccountManager(
         LocalAccountStore store,
         TimeProvider timeProvider,
+        ProviderCatalog providers,
         IReadOnlyList<IQuotaProviderComposition> compositions,
         Action<QuotaAccountId, QuotaAccountState?, bool> publish,
         Action<string> showMessage,
@@ -36,6 +37,7 @@ internal sealed class AccountManager : IDisposable
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(providers);
         ArgumentNullException.ThrowIfNull(compositions);
         ArgumentNullException.ThrowIfNull(publish);
         ArgumentNullException.ThrowIfNull(showMessage);
@@ -49,9 +51,11 @@ internal sealed class AccountManager : IDisposable
             new AccountManagerInputs(
                 store,
                 timeProvider,
+                providers,
                 compositions,
                 publish,
                 showMessage));
+        Providers = providers;
         _store = store;
         _runtimes = components.Runtimes;
         _enrollment = components.Enrollment;
@@ -59,6 +63,8 @@ internal sealed class AccountManager : IDisposable
         _refresh = new AccountRefreshControl(_runtimes);
         _ownership = ownership;
     }
+
+    internal ProviderCatalog Providers { get; }
 
     internal AccountRefreshControl Refresh => _refresh;
 
@@ -74,6 +80,7 @@ internal sealed class AccountManager : IDisposable
         var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
         return AddAccountAvailabilityProjector.Project(
             load,
+            Providers,
             _enrollment.Providers,
             ReadOnlyCollectionRecoveryMessage,
             AccountLimitMessage);
@@ -100,7 +107,7 @@ internal sealed class AccountManager : IDisposable
         CancellationToken cancellationToken)
     {
         var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        return AccountOrderSnapshotFactory.Create(load);
+        return AccountOrderSnapshotFactory.Create(load, Providers);
     }
 
     internal Task<AccountOperationResult> EnrollAsync(

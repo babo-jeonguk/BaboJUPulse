@@ -33,19 +33,28 @@ internal sealed class AddAccountProviderSubmission
         ArgumentNullException.ThrowIfNull(editor);
         var providerId = editor.ProviderId;
         var submission = editor.CaptureSubmission();
-        return providerId.Value switch
+        if (providerId == CodexQuotaProvider.CodexProviderId)
         {
-            "codex" => await SubmitCodexAsync(providerId, editor, submission, cancellationToken)
-                .ConfigureAwait(true),
-            "claude-code" => await SubmitClaudeAsync(providerId, editor, submission, cancellationToken)
-                .ConfigureAwait(true),
-            "antigravity" => await SubmitAntigravityAsync(providerId, editor, submission, cancellationToken)
-                .ConfigureAwait(true),
-            "opencode-go" => await SubmitOpenCodeAsync(providerId, editor, submission, cancellationToken)
-                .ConfigureAwait(true),
-            _ => AddAccountSubmissionResult.NoEligibleTarget(
-                "The selected provider is not supported for Add account."),
-        };
+            return await SubmitCodexAsync(providerId, editor, submission, cancellationToken).ConfigureAwait(true);
+        }
+
+        if (providerId == ClaudeCodeQuotaProvider.ClaudeCodeProviderId)
+        {
+            return await SubmitClaudeAsync(providerId, editor, submission, cancellationToken).ConfigureAwait(true);
+        }
+
+        if (providerId == AntigravityQuotaProvider.AntigravityProviderId)
+        {
+            return await SubmitAntigravityAsync(providerId, editor, submission, cancellationToken).ConfigureAwait(true);
+        }
+
+        if (providerId == OpenCodeGoProvider.ProviderId)
+        {
+            return await SubmitOpenCodeAsync(providerId, editor, submission, cancellationToken).ConfigureAwait(true);
+        }
+
+        return AddAccountSubmissionResult.NoEligibleTarget(
+            "The selected provider is not supported for Add account.");
     }
 
     private async Task<AddAccountSubmissionResult> SubmitCodexAsync(
@@ -162,7 +171,7 @@ internal sealed class AddAccountProviderSubmission
         }
     }
 
-    private static async Task<AddAccountSubmissionResult> SubmitCoreAsync(
+    private async Task<AddAccountSubmissionResult> SubmitCoreAsync(
         ProviderId providerId,
         IEnrollmentEditor editor,
         Func<CancellationToken, Task<AccountOperationResult>> enroll,
@@ -171,7 +180,7 @@ internal sealed class AddAccountProviderSubmission
         try
         {
             var result = await enroll(cancellationToken).ConfigureAwait(true);
-            var mapped = AddAccountResultMapper.Map(result, providerId);
+            var mapped = AddAccountResultMapper.Map(result, _accountManager.Providers.Describe(providerId));
             if (mapped.Outcome != AddAccountSubmissionOutcome.Committed)
             {
                 editor.HandleSubmissionFailure();

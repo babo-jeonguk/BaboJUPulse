@@ -270,7 +270,7 @@ internal sealed class DisplayRuntimeFixture : IDisposable
         Account = TestAccount.Create("antigravity", "Manual");
         AccountId = new QuotaAccountId(Account.Configuration.AccountId);
         Provider = RuntimeManualSupport.CreateProvider(Account.Configuration);
-        _viewModel = new TrayPopupViewModel(_time, TimeSpan.FromSeconds(3));
+        _viewModel = TestProviders.Popup(_time, TimeSpan.FromSeconds(3));
         _set = CreateSet();
         _display = new QuotaDisplayDelivery(_viewModel, _set.TryReadCurrentState);
         _ = _set.GetOrCreate(Account.Configuration);

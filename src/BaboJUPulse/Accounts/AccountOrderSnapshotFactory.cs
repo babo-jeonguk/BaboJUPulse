@@ -12,14 +12,15 @@ namespace BaboJUPulse.Accounts;
 /// </summary>
 internal static class AccountOrderSnapshotFactory
 {
-    internal static AccountOrderSnapshot Create(LocalAccountLoadResult load)
+    internal static AccountOrderSnapshot Create(LocalAccountLoadResult load, ProviderCatalog providers)
     {
         ArgumentNullException.ThrowIfNull(load);
+        ArgumentNullException.ThrowIfNull(providers);
 
         var accounts = load.Accounts
             .Select(account => new AccountOrderEntry(
                 account.AccountId,
-                ProviderDisplayName.Format(new ProviderId(account.ProviderId)),
+                providers.Describe(new ProviderId(account.ProviderId)).AccountLabel,
                 account.Alias,
                 account.Enabled,
                 account.PendingCleanupTargets is { Count: > 0 }))

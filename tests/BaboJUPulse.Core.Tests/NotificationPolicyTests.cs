@@ -159,11 +159,11 @@ public sealed class NotificationPolicyTests
     public void DisabledCategoriesAndGlobalOffProduceNoCandidates()
     {
         var allOff = new NotificationPreferences(false, true, true, 90, 85, 10, 15);
-        var policy = new NotificationPolicy(allOff);
+        var policy = TestProviders.Policy(allOff);
         Assert.Empty(BurnInCpu(policy, value: 99));
 
         var resourcesOff = new NotificationPreferences(true, false, true, 90, 85, 10, 15);
-        policy = new NotificationPolicy(resourcesOff);
+        policy = TestProviders.Policy(resourcesOff);
         Assert.Empty(BurnInCpu(policy, value: 99));
     }
 
@@ -498,7 +498,7 @@ public sealed class NotificationPolicyTests
     public void BoundedQuotaStateOverflowDoesNotFabricateCandidates()
     {
         var options = new NotificationPolicyOptions(maximumQuotaConditions: 1);
-        var policy = new NotificationPolicy(
+        var policy = TestProviders.Policy(
             new NotificationPreferences(true, false, true, 90, 85, 10, 15),
             options);
         var first = new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
@@ -1025,7 +1025,7 @@ public sealed class NotificationPolicyTests
     }
 
     private static NotificationPolicy Policy(bool resourceAlerts = false, bool quotaAlerts = false) =>
-        new(Preferences(resourceAlerts, quotaAlerts));
+        TestProviders.Policy(Preferences(resourceAlerts, quotaAlerts));
 
     private static NotificationPreferences Preferences(bool resourceAlerts = false, bool quotaAlerts = false) =>
         new(

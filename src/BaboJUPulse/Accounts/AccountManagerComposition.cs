@@ -13,6 +13,7 @@ internal sealed record AccountManagerComponents(
 internal sealed record AccountManagerInputs(
     LocalAccountStore Store,
     TimeProvider TimeProvider,
+    ProviderCatalog Providers,
     IReadOnlyList<IQuotaProviderComposition> Compositions,
     Action<QuotaAccountId, QuotaAccountState?, bool> Publish,
     Action<string> ShowMessage);
@@ -81,7 +82,7 @@ internal static class AccountManagerComposition
             bindingWorkflow,
             inputs.Compositions,
             runtimes.OperationLimiter,
-            new AccountEnrollmentReservations());
+            new AccountEnrollmentReservations(inputs.Providers));
 
     private static Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>>
         CreateLocalStateCleanup(QuotaProviderCompositionResolver resolver) =>

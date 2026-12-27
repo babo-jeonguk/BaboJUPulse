@@ -11,7 +11,7 @@ public sealed class ManualRefreshStaleProgressTests
         using var scenario = new QuotaRefreshScenario(
             explicitManual: true,
             minimumManualMinutes: 2);
-        var viewModel = new TrayPopupViewModel(scenario.Time, TimeSpan.FromSeconds(3));
+        var viewModel = TestProviders.Popup(scenario.Time, TimeSpan.FromSeconds(3));
         scenario.StartScenario();
         viewModel.UpdateQuota(scenario.Account.AccountId, scenario.GetState(), isEnabled: true);
         var row = viewModel.AccountList.Items.Single();

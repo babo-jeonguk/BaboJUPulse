@@ -115,7 +115,7 @@ internal sealed class RebindContextEnvironment : IDisposable
 {
     private readonly AccountStoreTestSupport.TempStore _store = new();
     private readonly CodexContextComposition _composition = new();
-    private readonly AccountEnrollmentReservations _reservations = new();
+    private readonly AccountEnrollmentReservations _reservations = TestProviders.Reservations();
     private readonly ScriptedAccountActivation _activation = new();
     private readonly AccountBindingService _binding;
     private AccountRuntimeSet _runtimes;

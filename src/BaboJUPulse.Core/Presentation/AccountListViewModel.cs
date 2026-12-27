@@ -13,13 +13,16 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
     private readonly Dictionary<Guid, QuotaAccountState> _states = [];
     private readonly Dictionary<Guid, bool> _enabled = [];
     private readonly List<Guid> _accountOrder = [];
+    private readonly ProviderCatalog _providers;
     private readonly TimeProvider _timeProvider;
     private List<Guid>? _previewOrder;
     private List<Guid>? _previewBaselineOrder;
     private AccountListItemViewModel? _selectedAccount;
 
-    public AccountListViewModel(TimeProvider? timeProvider = null)
+    public AccountListViewModel(ProviderCatalog providers, TimeProvider? timeProvider = null)
     {
+        ArgumentNullException.ThrowIfNull(providers);
+        _providers = providers;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -160,7 +163,7 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         _enabled[key] = isEnabled;
         if (item is null)
         {
-            item = new AccountListItemViewModel(accountId, _timeProvider);
+            item = new AccountListItemViewModel(accountId, _providers, _timeProvider);
             Items.Insert(FindInsertIndex(key), item);
         }
 

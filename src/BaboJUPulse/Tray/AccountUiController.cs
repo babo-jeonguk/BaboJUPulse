@@ -335,12 +335,12 @@ internal sealed class AccountActionHost
 
     internal async Task EnableAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
     {
-        var providerId = _accountManager.GetConfiguration(accountId) is { } configuration
-            ? new ProviderId(configuration.ProviderId)
-            : (ProviderId?)null;
+        var provider = _accountManager.GetConfiguration(accountId) is { } configuration
+            ? _accountManager.Providers.Describe(new ProviderId(configuration.ProviderId))
+            : null;
         await _feedback.RunAsync(
             () => _accountManager.EnableAsync(accountId, cancellationToken),
-            providerId).ConfigureAwait(true);
+            provider).ConfigureAwait(true);
     }
 
     internal async Task RemoveAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
@@ -351,7 +351,7 @@ internal sealed class AccountActionHost
             return;
         }
 
-        if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration))
+        if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration, _accountManager.Providers))
         {
             return;
         }

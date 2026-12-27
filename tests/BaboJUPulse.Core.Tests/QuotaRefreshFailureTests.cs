@@ -133,7 +133,7 @@ public sealed class QuotaRefreshFailureTests
 
     private static AccountListItemViewModel RowFor(QuotaAccountState state, DateTimeOffset now)
     {
-        var row = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(now));
+        var row = TestProviders.Row(state.Account.AccountId, now);
         row.Update(state, isEnabled: true);
         return row;
     }

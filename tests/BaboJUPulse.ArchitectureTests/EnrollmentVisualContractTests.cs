@@ -341,42 +341,6 @@ public sealed class EnrollmentVisualContractTests
     }
 
     [Fact]
-    public void PresentationCatalogKeepsFullNamesFixedOrderAndNeutralSafetyCopy()
-    {
-        var expectedNames = new[] { "Codex", "Claude Code", "OpenCode Go", "Antigravity" };
-        var ids = new[]
-        {
-            new ProviderId("codex"),
-            new ProviderId("claude-code"),
-            new ProviderId("opencode-go"),
-            new ProviderId("antigravity"),
-        };
-        Assert.Equal(
-            ids,
-            AddAccountAvailabilityProjector.OrderedProviderIds.ToArray());
-        var presentations = ids
-            .Select(id => EnrollmentPresentation.Describe(id, id.Value, "detail"))
-            .ToArray();
-        Assert.Equal(
-            expectedNames,
-            presentations.Select(presentation => presentation.DisplayName).ToArray());
-
-        var styles = XDocument.Parse(ReadTrayXaml("EnrollmentStyles.xaml"));
-        var icons = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Themes/Icons.xaml"));
-        var geometryKeys = GeometryKeys(styles)
-            .Concat(GeometryKeys(icons))
-            .ToHashSet(StringComparer.Ordinal);
-        foreach (var presentation in presentations)
-        {
-            Assert.Contains(presentation.ProviderIconKey, geometryKeys);
-            foreach (var fact in presentation.Facts)
-            {
-                Assert.Contains(fact.IconKey, geometryKeys);
-            }
-        }
-    }
-
-    [Fact]
     public void EditorsAreCompactInlineControlsWithFullAccessibilityAndVisibleSafety()
     {
         var specs = new (string Editor, string Provider, string RequiredField, string ConsentBound, string[] Labels)[]
@@ -568,7 +532,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("Already added", availability, StringComparison.Ordinal);
         Assert.Contains("Limit of 32 accounts reached", availability, StringComparison.Ordinal);
         Assert.Contains("Account collection unavailable", availability, StringComparison.Ordinal);
-        Assert.Contains("OrderedProviderIds", availability, StringComparison.Ordinal);
+        Assert.Contains("providers.Providers[index]", availability, StringComparison.Ordinal);
         Assert.DoesNotContain("GetAvailableProvidersAsync", accountManager, StringComparison.Ordinal);
     }
 
@@ -617,7 +581,7 @@ public sealed class EnrollmentVisualContractTests
 
         var submission = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountProviderSubmission.cs");
         Assert.Contains("AddAccountResultMapper", submission, StringComparison.Ordinal);
-        Assert.Contains("AddAccountResultMapper.Map(result, providerId)", submission, StringComparison.Ordinal);
+        Assert.Contains("AddAccountResultMapper.Map(result, _accountManager.Providers.Describe(providerId))", submission, StringComparison.Ordinal);
         Assert.Contains("AddAccountSubmissionResult.Cancelled()", submission, StringComparison.Ordinal);
         Assert.Contains("AccountCleanupException", submission, StringComparison.Ordinal);
         Assert.Contains("AccountBindingService.IsExpectedLocalFailure", submission, StringComparison.Ordinal);
@@ -966,13 +930,6 @@ public sealed class EnrollmentVisualContractTests
     private static XElement FindKeyedElement(XDocument document, string key) =>
         document.Descendants().Single(element =>
             element.Attribute(XName.Get("Key", XamlNamespace))?.Value == key);
-
-    private static IEnumerable<string> GeometryKeys(XDocument document) =>
-        document.Descendants()
-            .Where(element => element.Name.LocalName == "Geometry")
-            .Select(element => element.Attribute(XName.Get("Key", XamlNamespace))?.Value)
-            .Where(key => !string.IsNullOrEmpty(key))
-            .Select(key => key ?? string.Empty);
 
     private static string? Named(XElement element) =>
         element.Attribute(XName.Get("Name", XamlNamespace))?.Value;

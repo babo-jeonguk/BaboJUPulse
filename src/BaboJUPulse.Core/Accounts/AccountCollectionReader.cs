@@ -26,18 +26,18 @@ internal static class AccountCollectionReader
         encoderShouldEmitUTF8Identifier: false,
         throwOnInvalidBytes: true);
 
-    internal static LocalAccountLoadResult Read(AccountFileReadResult read) =>
+    internal static LocalAccountLoadResult Read(AccountFileReadResult read, ProviderCatalog providers) =>
         read.Status switch
         {
             AccountFileReadStatus.Missing => LocalAccountLoadResult.Missing,
             AccountFileReadStatus.TooLarge => Unreadable(),
-            AccountFileReadStatus.Success => Parse(read.Text),
+            AccountFileReadStatus.Success => Parse(read.Text, providers),
             _ => Unreadable(),
         };
 
     private static LocalAccountLoadResult Unreadable() => new([], [], true, false);
 
-    private static LocalAccountLoadResult Parse(string text)
+    private static LocalAccountLoadResult Parse(string text, ProviderCatalog providers)
     {
         if (!HasNoDuplicateProperties(text))
         {
@@ -63,8 +63,8 @@ internal static class AccountCollectionReader
 
             return version switch
             {
-                LegacyVersion => ParseLegacy(root),
-                AccountCollectionFile.CurrentVersion => ParseCollection(root),
+                LegacyVersion => ParseLegacy(root, providers),
+                AccountCollectionFile.CurrentVersion => ParseCollection(root, providers),
                 _ => Unreadable(),
             };
         }
@@ -86,7 +86,7 @@ internal static class AccountCollectionReader
             element.TryGetInt32(out version);
     }
 
-    private static LocalAccountLoadResult ParseLegacy(JsonElement root)
+    private static LocalAccountLoadResult ParseLegacy(JsonElement root, ProviderCatalog providers)
     {
         if (!root.TryGetProperty("account", out var accountElement) ||
             accountElement.ValueKind != JsonValueKind.Object)
@@ -107,10 +107,10 @@ internal static class AccountCollectionReader
                 true);
         }
 
-        return Validate([record], isLegacyVersion2: true);
+        return Validate([record], providers, isLegacyVersion2: true);
     }
 
-    private static LocalAccountLoadResult ParseCollection(JsonElement root)
+    private static LocalAccountLoadResult ParseCollection(JsonElement root, ProviderCatalog providers)
     {
         if (!root.TryGetProperty("accounts", out var accountsElement) ||
             accountsElement.ValueKind != JsonValueKind.Array)
@@ -139,7 +139,7 @@ internal static class AccountCollectionReader
             records.Add(record);
         }
 
-        var validated = Validate(records, isLegacyVersion2: false);
+        var validated = Validate(records, providers, isLegacyVersion2: false);
         return problems.Count == 0
             ? validated
             : new LocalAccountLoadResult(
@@ -168,6 +168,7 @@ internal static class AccountCollectionReader
 
     private static LocalAccountLoadResult Validate(
         List<AccountConfiguration> records,
+        ProviderCatalog providers,
         bool isLegacyVersion2)
     {
         var problems = new List<AccountCollectionProblem>();
@@ -186,7 +187,7 @@ internal static class AccountCollectionReader
             .Select(group => group.Key)
             .ToHashSet();
         var duplicateProviders = records
-            .Where(record => !ProviderEnrollmentPolicy.AllowsMultipleAccounts(record.ProviderId))
+            .Where(record => !providers.AllowsMultipleAccounts(record.ProviderId))
             .GroupBy(record => record.ProviderId, StringComparer.Ordinal)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)

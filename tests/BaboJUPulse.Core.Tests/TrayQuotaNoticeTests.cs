@@ -143,7 +143,7 @@ public sealed class TrayQuotaNoticeTests
     }
 
     private static TrayPopupViewModel CreateViewModel() =>
-        new(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
+        TestProviders.Popup(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
 
     private static QuotaAccountState Publish(TrayPopupViewModel viewModel, QuotaAccountState state)
     {

@@ -43,7 +43,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         }
 
         var state = OpenCodeGoState([.. windows]);
-        var item = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        var item = TestProviders.Row(state.Account.AccountId, Start);
         item.Update(state, isEnabled: true);
 
         Assert.Equal(expectedPrimary.HasValue || expectedSecondary.HasValue || expectedMonthly.HasValue, item.ShowTwinMeters);
@@ -72,7 +72,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         PresentationTone expectedTone)
     {
         var state = OpenCodeGoState(MonthlyWindow(used));
-        var item = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        var item = TestProviders.Row(state.Account.AccountId, Start);
         item.Update(state, isEnabled: true);
 
         var monthly = Assert.IsType<MonthlyQuotaMeter>(item.MonthlyQuota);
@@ -92,7 +92,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
     {
         var window = MonthlyWindow((decimal)value, Start.AddDays(2), direction);
         var state = OpenCodeGoState(window);
-        var item = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        var item = TestProviders.Row(state.Account.AccountId, Start);
         item.Update(state, isEnabled: true);
 
         var monthly = Assert.IsType<MonthlyQuotaMeter>(item.MonthlyQuota);
@@ -110,7 +110,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
             "monthly", "Monthly", QuotaWindowDirection.Consumed, QuotaWindowValueKind.Amount, 15m, "units",
             Start.AddDays(2), duration: null);
         var go = OpenCodeGoState(amount);
-        var goRow = new AccountListItemViewModel(go.Account.AccountId, new ManualTimeProvider(Start));
+        var goRow = TestProviders.Row(go.Account.AccountId, Start);
         goRow.Update(go, isEnabled: true);
 
         Assert.False(goRow.ShowTwinMeters);
@@ -121,7 +121,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         Assert.DoesNotContain("15 units", goRow.TooltipText, StringComparison.Ordinal);
 
         var other = TestState("codex", "OpenCode Go", [MonthlyWindow(65m)]);
-        var otherRow = new AccountListItemViewModel(other.Account.AccountId, new ManualTimeProvider(Start));
+        var otherRow = TestProviders.Row(other.Account.AccountId, Start);
         otherRow.Update(other, isEnabled: true);
 
         Assert.True(otherRow.ShowTwinMeters);
@@ -136,7 +136,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
     public void AnUpdateExpiresOpenCodeGoMonthlyAtTheReportedResetTime()
     {
         var time = new ManualTimeProvider(Start);
-        var list = new AccountListViewModel(time);
+        var list = CreateList(time);
         var window = MonthlyWindow(95m, Start.AddHours(1));
         var state = OpenCodeGoState(window);
         list.Update(state.Account.AccountId, state, isEnabled: true);
@@ -163,7 +163,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
     {
         var window = MonthlyWindow(95m, Start.AddDays(2));
         var state = OpenCodeGoState(window);
-        var item = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        var item = TestProviders.Row(state.Account.AccountId, Start);
         item.Update(state, isEnabled: true);
         var notifications = TrackNotifications(item);
         var withoutMonthly = removeObservation ? null : CreateObservation(state.Account, []);
@@ -198,7 +198,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
     {
         var window = MonthlyWindow(95m, Start.AddDays(2));
         var state = OpenCodeGoState(window);
-        var item = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        var item = TestProviders.Row(state.Account.AccountId, Start);
         item.Update(state, isEnabled: true);
 
         item.Update(state with { Status = status, IsStale = isStale }, isEnabled);
@@ -223,7 +223,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
     {
         var window = MonthlyWindow(95m, Start);
         var state = OpenCodeGoState(window) with { IsSuspended = isSuspended };
-        var item = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        var item = TestProviders.Row(state.Account.AccountId, Start);
 
         item.Update(state, isEnabled);
 
@@ -298,4 +298,6 @@ public sealed class OpenCodeGoAccountQuotaRowTests
         TimeSpan duration,
         DateTimeOffset resetsAt) =>
         new(key, label, direction, QuotaWindowValueKind.Percent, value, null, resetsAt, duration);
+
+    private static AccountListViewModel CreateList(ManualTimeProvider time) => TestProviders.List(time);
 }

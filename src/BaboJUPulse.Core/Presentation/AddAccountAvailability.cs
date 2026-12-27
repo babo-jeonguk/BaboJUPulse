@@ -57,9 +57,10 @@ public sealed record AddAccountAvailability(
 }
 
 /// <summary>
-/// Projects one coherent reason-bearing four-item provider catalog from a single local
-/// collection read. It shares the provider-local policy and never infers "Already added"
-/// from a missing or filtered list. Unknown providers are not appended as extra tiles.
+/// Projects one coherent reason-bearing option for each described provider, in catalog
+/// order, from a single local collection read. It shares the provider-local policy and
+/// never infers "Already added" from a missing or filtered list. Unknown providers are not
+/// appended as extra tiles.
 /// </summary>
 public static class AddAccountAvailabilityProjector
 {
@@ -68,30 +69,15 @@ public static class AddAccountAvailabilityProjector
     public const string ReadOnlyCollectionReason = "Account collection unavailable";
     public const string ProviderUnavailableReason = "Provider unavailable";
 
-    private const string CodexProviderId = "codex";
-    private const string ClaudeCodeProviderId = "claude-code";
-    private const string OpenCodeGoProviderId = "opencode-go";
-    private const string AntigravityProviderId = "antigravity";
-
-    private static readonly ProviderId Codex = new(CodexProviderId);
-    private static readonly ProviderId Claude = new(ClaudeCodeProviderId);
-    private static readonly ProviderId OpenCodeGo = new(OpenCodeGoProviderId);
-    private static readonly ProviderId Antigravity = new(AntigravityProviderId);
-
-    /// <summary>
-    /// Stable visible order for the four supported provider choices. The order is product
-    /// presentation, not enrollment eligibility or persisted collection order.
-    /// </summary>
-    public static IReadOnlyList<ProviderId> OrderedProviderIds { get; } =
-        Array.AsReadOnly([Codex, Claude, OpenCodeGo, Antigravity]);
-
     public static AddAccountAvailability Project(
         LocalAccountLoadResult load,
+        ProviderCatalog providers,
         IReadOnlyList<ProviderId> supportedProviders,
         string readOnlyRecoveryMessage,
         string accountLimitMessage)
     {
         ArgumentNullException.ThrowIfNull(load);
+        ArgumentNullException.ThrowIfNull(providers);
         ArgumentNullException.ThrowIfNull(supportedProviders);
         ArgumentException.ThrowIfNullOrWhiteSpace(readOnlyRecoveryMessage);
         ArgumentException.ThrowIfNullOrWhiteSpace(accountLimitMessage);
@@ -108,19 +94,19 @@ public static class AddAccountAvailabilityProjector
             occupiedProviders.Add(load.Accounts[index].ProviderId);
         }
 
-        var atAccountLimit = load.Accounts.Count >= ProviderEnrollmentPolicy.MaximumAccounts;
+        var atAccountLimit = load.Accounts.Count >= LocalAccountStore.MaximumEnrollmentSlots;
         var statusMessage = load.IsReadOnly
             ? readOnlyRecoveryMessage
             : atAccountLimit
                 ? accountLimitMessage
                 : null;
-        var options = new AddAccountProviderOption[OrderedProviderIds.Count];
-        for (var index = 0; index < OrderedProviderIds.Count; index++)
+        var options = new AddAccountProviderOption[providers.Providers.Count];
+        for (var index = 0; index < options.Length; index++)
         {
-            var providerId = OrderedProviderIds[index];
+            var provider = providers.Providers[index];
             var canSelect = false;
             var reason = string.Empty;
-            if (!supported.Contains(providerId.Value))
+            if (!supported.Contains(provider.ProviderId.Value))
             {
                 reason = ProviderUnavailableReason;
             }
@@ -128,8 +114,8 @@ public static class AddAccountAvailabilityProjector
             {
                 reason = ReadOnlyCollectionReason;
             }
-            else if (providerId == Antigravity &&
-                     occupiedProviders.Contains(AntigravityProviderId))
+            else if (!provider.AllowsMultipleAccounts &&
+                     occupiedProviders.Contains(provider.ProviderId.Value))
             {
                 reason = AlreadyAddedReason;
             }
@@ -143,11 +129,8 @@ public static class AddAccountAvailabilityProjector
             }
 
             options[index] = new AddAccountProviderOption(
-                providerId,
-                EnrollmentPresentation.Describe(
-                    providerId,
-                    DisplayFallbackName(providerId),
-                    string.Empty),
+                provider.ProviderId,
+                EnrollmentPresentation.Describe(provider),
                 canSelect,
                 reason);
         }
@@ -157,10 +140,4 @@ public static class AddAccountAvailabilityProjector
             statusMessage,
             load.IsReadOnly);
     }
-
-    private static string DisplayFallbackName(ProviderId providerId) =>
-        providerId == Codex ? "Codex"
-        : providerId == Claude ? "Claude Code"
-        : providerId == OpenCodeGo ? "OpenCode Go"
-        : "Antigravity";
 }

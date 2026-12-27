@@ -9,6 +9,7 @@ namespace BaboJUPulse.Core.Presentation;
 /// </summary>
 public sealed class AccountListItemViewModel : INotifyPropertyChanged
 {
+    private readonly ProviderCatalog _providers;
     private readonly TimeProvider _timeProvider;
     private string _alias = string.Empty;
     private string _displayAlias = string.Empty;
@@ -42,9 +43,14 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
     private string _windowsText = string.Empty;
     private string _lastSyncText = string.Empty;
 
-    public AccountListItemViewModel(QuotaAccountId accountId, TimeProvider? timeProvider = null)
+    public AccountListItemViewModel(
+        QuotaAccountId accountId,
+        ProviderCatalog providers,
+        TimeProvider? timeProvider = null)
     {
+        ArgumentNullException.ThrowIfNull(providers);
         AccountId = accountId;
+        _providers = providers;
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
@@ -268,6 +274,7 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(state);
         var projection = AccountQuotaRowProjector.Project(
             state,
+            _providers.Describe(state.Account.ProviderId),
             isEnabled,
             _timeProvider.GetUtcNow());
         Alias = state.Account.Alias;

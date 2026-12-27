@@ -15,10 +15,7 @@ internal sealed partial class AntigravityEnrollmentEditor : UserControl, IEnroll
     public AntigravityEnrollmentEditor()
     {
         InitializeComponent();
-        Presentation = EnrollmentPresentation.Describe(
-            AntigravityQuotaProvider.AntigravityProviderId,
-            "Antigravity",
-            "CLI sign-in not verified");
+        Presentation = EnrollmentPresentation.Describe(AntigravityDescription.Value);
         DataContext = Presentation;
         _support = new EnrollmentEditorSupport(OnEditorInputChanged, ConsentCheckBox);
         _support.AttachText(AliasTextBox);
@@ -34,7 +31,7 @@ internal sealed partial class AntigravityEnrollmentEditor : UserControl, IEnroll
 
     public event EventHandler? InputChanged;
 
-    public ProviderId ProviderId => AntigravityQuotaProvider.AntigravityProviderId;
+    public ProviderId ProviderId => Presentation.ProviderId;
 
     public ProviderEnrollmentPresentation Presentation { get; }
 

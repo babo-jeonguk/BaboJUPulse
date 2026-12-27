@@ -21,10 +21,7 @@ internal sealed partial class CodexEnrollmentEditor : UserControl, IEnrollmentEd
     {
         InitializeComponent();
         _isRebind = isRebind;
-        var basePresentation = EnrollmentPresentation.Describe(
-            CodexQuotaProvider.CodexProviderId,
-            "Codex",
-            "Local app-server");
+        var basePresentation = EnrollmentPresentation.Describe(CodexDescription.Value);
         Presentation = isRebind
             ? basePresentation with { Consent = RebindConsent }
             : basePresentation;
@@ -53,7 +50,7 @@ internal sealed partial class CodexEnrollmentEditor : UserControl, IEnrollmentEd
 
     public event EventHandler? InputChanged;
 
-    public ProviderId ProviderId => CodexQuotaProvider.CodexProviderId;
+    public ProviderId ProviderId => Presentation.ProviderId;
 
     public ProviderEnrollmentPresentation Presentation { get; }
 

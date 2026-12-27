@@ -332,8 +332,8 @@ public sealed class LocalAccountStoreTests
     public async Task ConcurrentStoreInstancesCannotLoseEachOthersAccounts()
     {
         using var temp = new AccountStoreTestSupport.TempStore();
-        using var firstStore = new LocalAccountStore(temp.Store.FilePath);
-        using var secondStore = new LocalAccountStore(temp.Store.FilePath);
+        using var firstStore = new LocalAccountStore(temp.Store.FilePath, TestProviders.Catalog);
+        using var secondStore = new LocalAccountStore(temp.Store.FilePath, TestProviders.Catalog);
 
         var codex = temp.CreateConfiguration("codex", "Codex");
         var openCode = temp.CreateConfiguration("opencode-go", "OpenCode");
@@ -359,6 +359,7 @@ public sealed class LocalAccountStoreTests
 
         using var failing = new LocalAccountStore(
             temp.Store.FilePath,
+            TestProviders.Catalog,
             new AccountStoreTestSupport.FailingFileSystem());
         var result = await failing.AddAsync(
             temp.CreateConfiguration("opencode-go", "Second"),
@@ -444,7 +445,7 @@ internal static class AccountStoreTestSupport
                 "BaboJUPulseAccountTests",
                 Guid.NewGuid().ToString("N"));
             System.IO.Directory.CreateDirectory(Directory);
-            Store = new LocalAccountStore(Path.Combine(Directory, "accounts.json"));
+            Store = new LocalAccountStore(Path.Combine(Directory, "accounts.json"), TestProviders.Catalog);
         }
 
         internal string Directory { get; }

@@ -19,6 +19,7 @@ internal static class AccountManagerFactory
 
     internal static AccountManager CreateDefault(
         TimeProvider timeProvider,
+        ProviderCatalog providers,
         AccountCollectionOwner ownership,
         Action<QuotaAccountId, QuotaAccountState?, bool> publish,
         Action<string> showMessage)
@@ -26,12 +27,13 @@ internal static class AccountManagerFactory
         ArgumentNullException.ThrowIfNull(ownership);
 
         var filePath = LocalAccountStore.DefaultFilePath;
-        var store = new LocalAccountStore(filePath);
+        var store = new LocalAccountStore(filePath, providers);
         try
         {
             return new AccountManager(
                 store,
                 timeProvider,
+                providers,
                 CreateCompositions(timeProvider),
                 publish,
                 showMessage,

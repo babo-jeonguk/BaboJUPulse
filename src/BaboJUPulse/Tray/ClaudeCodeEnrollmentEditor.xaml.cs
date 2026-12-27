@@ -15,10 +15,7 @@ internal sealed partial class ClaudeCodeEnrollmentEditor : UserControl, IEnrollm
     public ClaudeCodeEnrollmentEditor()
     {
         InitializeComponent();
-        Presentation = EnrollmentPresentation.Describe(
-            ClaudeCodeQuotaProvider.ClaudeCodeProviderId,
-            "Claude Code",
-            "Local claude.exe");
+        Presentation = EnrollmentPresentation.Describe(ClaudeCodeDescription.Value);
         DataContext = Presentation;
         _support = new EnrollmentEditorSupport(OnEditorInputChanged, ConsentCheckBox);
         _support.AttachText(ConfigDirectoryTextBox);
@@ -34,7 +31,7 @@ internal sealed partial class ClaudeCodeEnrollmentEditor : UserControl, IEnrollm
 
     public event EventHandler? InputChanged;
 
-    public ProviderId ProviderId => ClaudeCodeQuotaProvider.ClaudeCodeProviderId;
+    public ProviderId ProviderId => Presentation.ProviderId;
 
     public ProviderEnrollmentPresentation Presentation { get; }
 

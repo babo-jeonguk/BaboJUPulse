@@ -353,7 +353,7 @@ public sealed class MetricVisualStateTests
     }
 
     private static TrayPopupViewModel CreateViewModel(ManualTimeProvider time) =>
-        new(time, Expiry);
+        TestProviders.Popup(time, Expiry);
 
     private static MetricRowViewModel Row(TrayPopupViewModel viewModel, DisplayMetricId id) =>
         viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == id);

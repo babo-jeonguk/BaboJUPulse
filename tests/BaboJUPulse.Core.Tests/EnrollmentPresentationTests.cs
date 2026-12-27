@@ -1,4 +1,3 @@
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
@@ -14,26 +13,26 @@ public sealed class EnrollmentPresentationTests
     [Fact]
     public void ProjectsApprovedSurfaceFactsAndNeutralNoticesByStableProviderId()
     {
-        var codex = EnrollmentPresentation.Describe(Codex, "verbose codex display", "verbose detail");
+        var codex = Describe(Codex);
         Assert.Equal("Codex", codex.DisplayName);
         Assert.Equal("Local app-server", codex.RowSubline);
         Assert.False(codex.HasNotice);
         Assert.Equal(string.Empty, codex.NoticeTitle);
         Assert.Equal(string.Empty, codex.NoticeSupport);
         Assert.Equal("Multiple accounts", codex.CardinalityPill);
-        var claude = EnrollmentPresentation.Describe(Claude, "verbose", "verbose");
+        var claude = Describe(Claude);
         Assert.Equal("Claude Code", claude.DisplayName);
         Assert.Equal("Local claude.exe", claude.RowSubline);
         Assert.False(claude.HasNotice);
         Assert.Equal("Multiple accounts", claude.CardinalityPill);
         AssertNotice(
-            EnrollmentPresentation.Describe(OpenCode, "verbose", "verbose"),
+            Describe(OpenCode),
             "OpenCode Go",
             "Workspace not verified",
             "Alias is not identity",
             "Multiple accounts");
         AssertNotice(
-            EnrollmentPresentation.Describe(Antigravity, "verbose", "verbose"),
+            Describe(Antigravity),
             "Antigravity",
             "CLI sign-in not verified",
             "Current sign-in only",
@@ -45,8 +44,8 @@ public sealed class EnrollmentPresentationTests
     {
         foreach (var providerId in new[] { Codex, Claude, OpenCode, Antigravity })
         {
-            var presentation = EnrollmentPresentation.Describe(providerId, providerId.Value, "detail");
-            var expected = ProviderEnrollmentPolicy.AllowsMultipleAccounts(providerId.Value)
+            var presentation = Describe(providerId);
+            var expected = TestProviders.Catalog.AllowsMultipleAccounts(providerId.Value)
                 ? "Multiple accounts"
                 : "One account";
             Assert.Equal(expected, presentation.CardinalityPill);
@@ -93,17 +92,16 @@ public sealed class EnrollmentPresentationTests
         AssertConsent(Antigravity, "inspect this executable now", "run its fixed quota command once each time I select Refresh");
         Assert.DoesNotContain(
             "I confirm",
-            EnrollmentPresentation.Describe(Antigravity, "verbose", "verbose").Consent,
+            Describe(Antigravity).Consent,
             StringComparison.Ordinal);
     }
 
     [Fact]
     public void FallbackPresentationRemainsNeutralAndExplicit()
     {
-        var fallbackId = new ProviderId("custom-provider");
-        var fallback = EnrollmentPresentation.Describe(fallbackId, "Custom Provider", "Custom detail");
-        Assert.Equal("Custom Provider", fallback.DisplayName);
-        Assert.Equal("Custom detail", fallback.RowSubline);
+        var fallback = Describe(new ProviderId("custom-provider"));
+        Assert.Equal("custom-provider", fallback.DisplayName);
+        Assert.Equal("One account in this release.", fallback.RowSubline);
         Assert.False(fallback.HasNotice);
         Assert.Equal("One account", fallback.CardinalityPill);
         Assert.Empty(fallback.Facts);
@@ -163,6 +161,9 @@ public sealed class EnrollmentPresentationTests
         Assert.True(rebind.CanConfirm);
     }
 
+    private static ProviderEnrollmentPresentation Describe(ProviderId providerId) =>
+        EnrollmentPresentation.Describe(TestProviders.Catalog.Describe(providerId));
+
     private static void AssertNotice(
         ProviderEnrollmentPresentation presentation,
         string displayName,
@@ -180,7 +181,7 @@ public sealed class EnrollmentPresentationTests
 
     private static void AssertFacts(ProviderId providerId, params (string Label, string Text)[] expected)
     {
-        var facts = EnrollmentPresentation.Describe(providerId, "verbose", "verbose").Facts;
+        var facts = Describe(providerId).Facts;
         Assert.InRange(facts.Count, 1, 5);
         Assert.All(facts, fact =>
         {
@@ -196,7 +197,7 @@ public sealed class EnrollmentPresentationTests
 
     private static void AssertConsent(ProviderId providerId, params string[] expected)
     {
-        var consent = EnrollmentPresentation.Describe(providerId, "verbose", "verbose").Consent;
+        var consent = Describe(providerId).Consent;
         Assert.StartsWith("I consent to ", consent, StringComparison.Ordinal);
         Assert.DoesNotContain(". ", consent, StringComparison.Ordinal);
         foreach (var text in expected)

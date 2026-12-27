@@ -8,7 +8,7 @@ internal static class AddAccountResultMapper
 {
     internal static AddAccountSubmissionResult Map(
         AccountOperationResult result,
-        ProviderId providerId)
+        ProviderDescription provider)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (result.IsSuccess)
@@ -18,7 +18,7 @@ internal static class AddAccountResultMapper
                 : AddAccountSubmissionResult.CommittedWithoutAccountId();
         }
 
-        var message = AccountOperationFeedback.Describe(result, providerId);
+        var message = AccountOperationFeedback.Describe(result, provider);
         return result.IsCleanupIncomplete
             ? AddAccountSubmissionResult.CleanupIncomplete(message)
             : AddAccountSubmissionResult.Failed(message);

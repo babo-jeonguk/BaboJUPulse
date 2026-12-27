@@ -246,7 +246,7 @@ public sealed class TrayPopupAccountListTests
     }
 
     private static TrayPopupViewModel CreateViewModel() =>
-        new(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
+        TestProviders.Popup(new ManualTimeProvider(Start), TimeSpan.FromSeconds(3));
 
     private static QuotaAccountState OpenCodeGoState(QuotaAccountId id, decimal? monthlyUsed)
     {

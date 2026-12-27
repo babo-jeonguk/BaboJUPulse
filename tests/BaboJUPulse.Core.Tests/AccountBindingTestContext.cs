@@ -15,7 +15,7 @@ internal sealed class AccountBindingTestContext : IDisposable
             "BaboJUPulseBindingTests",
             Guid.NewGuid().ToString("N"));
         System.IO.Directory.CreateDirectory(Directory);
-        Store = new LocalAccountStore(Path.Combine(Directory, "accounts.json"));
+        Store = new LocalAccountStore(Path.Combine(Directory, "accounts.json"), TestProviders.Catalog);
         KeyStore = keyStore ?? new InMemoryAccountKeyStore();
         Keys = KeyStore as InMemoryAccountKeyStore ?? new InMemoryAccountKeyStore();
         Activation = new RecordingAccountActivation();

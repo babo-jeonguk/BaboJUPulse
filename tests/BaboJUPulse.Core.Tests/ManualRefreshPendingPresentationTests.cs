@@ -111,7 +111,7 @@ public sealed class ManualRefreshPendingPresentationTests
     public void ViewModelNotifiesRunningOnlyForEnabledUnsuspendedExplicitRefreshing()
     {
         var time = new ManualTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
-        var viewModel = new TrayPopupViewModel(time, TimeSpan.FromSeconds(3));
+        var viewModel = TestProviders.Popup(time, TimeSpan.FromSeconds(3));
         var accountId = QuotaAccountId.New();
         var changes = new List<string?>();
         viewModel.PropertyChanged += (_, args) => changes.Add(args.PropertyName);

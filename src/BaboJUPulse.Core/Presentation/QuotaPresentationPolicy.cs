@@ -8,8 +8,6 @@ namespace BaboJUPulse.Core.Presentation;
 /// </summary>
 internal static class QuotaPresentationPolicy
 {
-    private static readonly ProviderId Codex = new("codex");
-
     internal static bool CanShowCurrentMeters(QuotaAccountState state, bool isEnabled)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -78,9 +76,13 @@ internal static class QuotaPresentationPolicy
         };
     }
 
-    internal static string FormatCompactAccountStatus(QuotaAccountState state, bool isEnabled)
+    internal static string FormatCompactAccountStatus(
+        QuotaAccountState state,
+        ProviderDescription provider,
+        bool isEnabled)
     {
         ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(provider);
         if (IsDisabledWithoutFailure(state, isEnabled))
         {
             return "Disabled";
@@ -120,9 +122,7 @@ internal static class QuotaPresentationPolicy
                 state.IsExplicitManual &&
                 state.Failure?.Kind == QuotaFailureKind.ExecutableRejected
                     ? "Re-add account"
-                    : state.Account.ProviderId == ClaudeCodeFailureText.ClaudeCode
-                        ? "Claude Code not found"
-                        : "Unsupported",
+                    : provider.UnsupportedStatus ?? "Unsupported",
             QuotaRefreshStatus.TransientFailure =>
                 state.IsExplicitManual ? "Refresh failed" : "Retrying",
             QuotaRefreshStatus.Malformed => "Malformed",
@@ -131,7 +131,7 @@ internal static class QuotaPresentationPolicy
             QuotaRefreshStatus.ActivationDeferred => "Deferred",
             QuotaRefreshStatus.Deferred => "Paused",
             QuotaRefreshStatus.ContextUnavailable =>
-                ClaudeCodeFailureText.NeedsAddAgain(state) ? "Re-add account" : "Context unavailable",
+                AccountFailureText.NeedsAddAgain(state, provider) ? "Re-add account" : "Context unavailable",
             QuotaRefreshStatus.NoSubscriptionQuota => "No subscription quota",
             QuotaRefreshStatus.ProviderError => "Provider error",
             _ => "Unavailable",
@@ -168,11 +168,11 @@ internal static class QuotaPresentationPolicy
             state.IsExplicitManual;
     }
 
-    /// <summary>Only Codex can confirm that a new sign-in belongs to the same account.</summary>
-    internal static bool CanRebind(QuotaAccountState state)
+    internal static bool CanRebind(QuotaAccountState state, ProviderDescription provider)
     {
         ArgumentNullException.ThrowIfNull(state);
-        return state.Account.ProviderId == Codex &&
+        ArgumentNullException.ThrowIfNull(provider);
+        return provider.CanConfirmSameAccount &&
             state.Account.AuthorizationKind == QuotaAuthorizationKind.DelegatedProviderLogin &&
             !state.IsExplicitManual;
     }

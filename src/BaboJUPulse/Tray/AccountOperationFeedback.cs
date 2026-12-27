@@ -23,12 +23,12 @@ internal sealed class AccountOperationFeedback
 
     internal async Task RunAsync(
         Func<Task<AccountOperationResult>> operation,
-        ProviderId? providerId = null)
+        ProviderDescription? provider = null)
     {
         ArgumentNullException.ThrowIfNull(operation);
         try
         {
-            Show(await operation().ConfigureAwait(true), providerId);
+            Show(await operation().ConfigureAwait(true), provider);
         }
         catch (OperationCanceledException)
         {
@@ -43,7 +43,7 @@ internal sealed class AccountOperationFeedback
         }
     }
 
-    internal void Show(AccountOperationResult result, ProviderId? providerId = null)
+    internal void Show(AccountOperationResult result, ProviderDescription? provider = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (result.IsSuccess)
@@ -55,13 +55,13 @@ internal sealed class AccountOperationFeedback
             _popup,
             new PulsePromptMessage(
                 "Account operation",
-                Describe(result, providerId),
+                Describe(result, provider),
                 result.IsDeferredActivation
                     ? PulsePromptTone.Information
                     : PulsePromptTone.Caution));
     }
 
-    internal static string Describe(AccountOperationResult result, ProviderId? providerId = null)
+    internal static string Describe(AccountOperationResult result, ProviderDescription? provider = null)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (result.IsCleanupIncomplete)
@@ -84,9 +84,9 @@ internal sealed class AccountOperationFeedback
             return "The local account binding is missing. Rebind, replace the key, or remove the account.";
         }
 
-        return providerId is { } provider &&
-            ClaudeCodeFailureText.Describe(provider, result.Failure?.Kind) is { } claudeCode
-            ? claudeCode
+        return provider is not null &&
+            AccountFailureText.Describe(provider, result.Failure?.Kind) is { } providerText
+            ? providerText
             : DescribeQuotaFailure(result.Failure);
     }
 

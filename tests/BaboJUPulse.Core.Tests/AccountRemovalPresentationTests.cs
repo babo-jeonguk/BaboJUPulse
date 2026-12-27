@@ -12,6 +12,9 @@ public sealed class AccountRemovalPresentationTests
     [InlineData("claude-code", QuotaAuthorizationKind.LocalCapture, "Claude Code", "captured quota", "statusLine command")]
     [InlineData("antigravity", QuotaAuthorizationKind.LocalCapture, "Antigravity", "captured quota", "statusLine command")]
     [InlineData("antigravity", QuotaAuthorizationKind.DelegatedProviderLogin, "Antigravity", "credentials", "Antigravity sign-in")]
+    [InlineData(" codex ", QuotaAuthorizationKind.DelegatedProviderLogin, "Codex", "credentials", "Your Codex sign-in")]
+    [InlineData("custom", QuotaAuthorizationKind.DelegatedProviderLogin, "custom", "credentials", "Your custom sign-in")]
+    [InlineData(" custom ", QuotaAuthorizationKind.DelegatedProviderLogin, " custom ", "credentials", "Your  custom  sign-in")]
     public void StatesOnlyTheEffectsThatApplyToTheAccount(
         string providerId,
         QuotaAuthorizationKind authorizationKind,
@@ -19,7 +22,7 @@ public sealed class AccountRemovalPresentationTests
         string deleted,
         string kept)
     {
-        var removal = AccountRemovalPresentation.Describe(new AccountConfiguration
+        var configuration = new AccountConfiguration
         {
             AccountId = Guid.NewGuid(),
             ProviderId = providerId,
@@ -29,7 +32,8 @@ public sealed class AccountRemovalPresentationTests
             BindingFingerprint = "synthetic-fingerprint",
             AuthorizationKind = authorizationKind,
             ProviderSettings = new Dictionary<string, string>(StringComparer.Ordinal),
-        });
+        };
+        var removal = AccountRemovalPresentation.Describe(configuration, TestProviders.Catalog);
 
         Assert.Equal("Work", removal.AccountName);
         Assert.Equal(providerName, removal.ProviderName);

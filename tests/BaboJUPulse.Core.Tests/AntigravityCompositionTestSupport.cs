@@ -183,7 +183,7 @@ internal static class AntigravitySharedRuntimeFactory
                         composition.CreateLocalStateAsync(settings, cancellationToken))),
             composition,
             runtimes.OperationLimiter,
-            new AccountEnrollmentReservations());
+            TestProviders.Reservations());
 }
 
 internal sealed class AntigravityStateProbe

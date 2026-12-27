@@ -100,7 +100,7 @@ public sealed class AddAccountAvailabilityTests
     [Fact]
     public void FullCollectionShowsGlobalLimitAndRetainsKnownAntigravityReservationReason()
     {
-        var accounts = Enumerable.Range(0, ProviderEnrollmentPolicy.MaximumAccounts - 1)
+        var accounts = Enumerable.Range(0, LocalAccountStore.MaximumEnrollmentSlots - 1)
             .Select(index => CreateAccount("codex", alias: $"Synthetic {index}"))
             .ToArray();
         var withAntigravity = accounts
@@ -134,7 +134,7 @@ public sealed class AddAccountAvailabilityTests
     [Fact]
     public void ReadOnlyOrUnreadableCollectionBlocksAllProvidersWithRecoveryStatus()
     {
-        var accounts = Enumerable.Range(0, ProviderEnrollmentPolicy.MaximumAccounts)
+        var accounts = Enumerable.Range(0, LocalAccountStore.MaximumEnrollmentSlots)
             .Select(index => CreateAccount("codex", alias: $"Synthetic {index}"))
             .ToArray();
         var problems = new[]
@@ -172,6 +172,7 @@ public sealed class AddAccountAvailabilityTests
     {
         var availability = AddAccountAvailabilityProjector.Project(
             EmptyLoad(),
+            TestProviders.Catalog,
             [Codex, Claude, OpenCode],
             ReadOnlyMessage,
             LimitMessage);
@@ -200,7 +201,8 @@ public sealed class AddAccountAvailabilityTests
     private static AddAccountAvailability Project(LocalAccountLoadResult load) =>
         AddAccountAvailabilityProjector.Project(
             load,
-            AddAccountAvailabilityProjector.OrderedProviderIds,
+            TestProviders.Catalog,
+            [Codex, Claude, OpenCode, Antigravity],
             ReadOnlyMessage,
             LimitMessage);
 

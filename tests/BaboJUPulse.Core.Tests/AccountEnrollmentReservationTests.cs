@@ -38,7 +38,7 @@ public sealed class AccountEnrollmentReservationTests
     [Fact]
     public void PendingReservationsShareTheThirtyTwoAccountLimitAcrossProviders()
     {
-        var reservations = new AccountEnrollmentReservations();
+        var reservations = TestProviders.Reservations();
 
         Assert.True(reservations.TryReserve("codex", existingAccountCount: 31));
         Assert.False(reservations.TryReserve("opencode-go", existingAccountCount: 31));
@@ -50,7 +50,7 @@ public sealed class AccountEnrollmentReservationTests
     [Fact]
     public void SingleAccountProvidersRejectAConcurrentReservationUntilRelease()
     {
-        var reservations = new AccountEnrollmentReservations();
+        var reservations = TestProviders.Reservations();
 
         Assert.True(reservations.TryReserve("antigravity", existingAccountCount: 0));
         Assert.False(reservations.TryReserve("antigravity", existingAccountCount: 0));
@@ -166,7 +166,7 @@ internal sealed class MultiAccountEnrollmentEnvironment : IDisposable
             workflow,
             composition,
             runtimes.OperationLimiter,
-            new AccountEnrollmentReservations());
+            TestProviders.Reservations());
 
     internal Task<AccountOperationResult> EnrollAsync(string alias) =>
         _enrollment.EnrollAsync(
@@ -278,7 +278,7 @@ internal sealed class DifferentProviderEnvironment : IDisposable
         var secondComposition = new SuccessfulComposition("provider-b");
         var runtimes = CreateRuntimes(firstComposition, secondComposition);
         var workflow = new AccountBindingWorkflow(store.Store, binding, runtimes);
-        var reservations = new AccountEnrollmentReservations();
+        var reservations = TestProviders.Reservations();
         return new DifferentProviderEnvironment(
             store,
             runtimes,

@@ -205,7 +205,7 @@ public sealed class GpuMetricVisualStateTests
     }
 
     private static TrayPopupViewModel CreateViewModel(ManualTimeProvider time) =>
-        new(time, CpuRamExpiry, GpuExpiry);
+        TestProviders.Popup(time, CpuRamExpiry, GpuExpiry);
 
     private static MetricRowViewModel Row(TrayPopupViewModel viewModel, DisplayMetricId id) =>
         viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == id);

@@ -9,6 +9,7 @@ namespace BaboJUPulse.Core.Notifications;
 /// </summary>
 internal sealed class QuotaNotificationPolicy
 {
+    private readonly ProviderCatalog _providers;
     private readonly NotificationPolicyOptions _options;
     private readonly Dictionary<NotificationConditionKey, QuotaConditionState> _conditions = [];
     private readonly Dictionary<Guid, long?> _accountIdentities = [];
@@ -17,9 +18,11 @@ internal sealed class QuotaNotificationPolicy
 
     internal QuotaNotificationPolicy(
         NotificationPreferences preferences,
+        ProviderCatalog providers,
         NotificationPolicyOptions options)
     {
         _preferences = preferences;
+        _providers = providers;
         _options = options;
     }
 
@@ -261,7 +264,7 @@ internal sealed class QuotaNotificationPolicy
             {
                 candidates.Add(QuotaNotificationMessageFactory.CreateLow(
                     key,
-                    account,
+                    _providers.Describe(account.ProviderId),
                     window,
                     remaining,
                     observedAt));
@@ -292,7 +295,7 @@ internal sealed class QuotaNotificationPolicy
             {
                 candidates.Add(QuotaNotificationMessageFactory.CreateRecovery(
                     key,
-                    account,
+                    _providers.Describe(account.ProviderId),
                     window,
                     remaining,
                     observedAt));

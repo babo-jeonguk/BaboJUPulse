@@ -1,10 +1,17 @@
 using System.Globalization;
 using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.Presentation;
 
 namespace BaboJUPulse.Core.Tests;
 
 internal static class GpuTestSupport
 {
+    internal static TrayPopupViewModel Popup(
+        ManualTimeProvider time,
+        TimeSpan freshnessExpiry,
+        TimeSpan gpuFreshnessExpiry) =>
+        TestProviders.Popup(time, freshnessExpiry, gpuFreshnessExpiry);
+
     internal const ulong Mebibyte = 1024UL * 1024;
     internal const ulong Gibibyte = 1024UL * Mebibyte;
 

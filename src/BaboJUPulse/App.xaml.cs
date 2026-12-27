@@ -1,6 +1,7 @@
 using System.Windows;
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Infrastructure;
 using BaboJUPulse.Tray;
 
@@ -79,6 +80,7 @@ public partial class App : System.Windows.Application, IDisposable
     }
 
     private void CreateAccountUiController(
+        ProviderCatalog providers,
         TrayPopup popup,
         TrayPopupViewModel viewModel,
         out string accountFailureMessage,
@@ -86,6 +88,7 @@ public partial class App : System.Windows.Application, IDisposable
     {
         _accountUiController = AccountUiControllerFactory.TryCreate(
             _timeProvider,
+            providers,
             accountId => _uiUpdater?.InvalidateQuota(accountId),
             preferences => _notifications?.ApplyPreferences(preferences),
             _themeRuntime.AttachDialog,
@@ -101,7 +104,8 @@ public partial class App : System.Windows.Application, IDisposable
         _themeRuntime.Initialize();
         _themeInitialized = true;
 
-        var viewModel = new TrayPopupViewModel(_timeProvider, FreshnessExpiry, GpuFreshnessExpiry);
+        var providers = AccountUiControllerFactory.CreateProviderCatalog();
+        var viewModel = new TrayPopupViewModel(_timeProvider, providers, FreshnessExpiry, GpuFreshnessExpiry);
         _viewModel = viewModel;
         var popup = new TrayPopup
         {
@@ -115,6 +119,7 @@ public partial class App : System.Windows.Application, IDisposable
         // tray or monitoring host; an access or storage failure keeps the ordinary
         // tray-first failure presentation.
         CreateAccountUiController(
+            providers,
             popup,
             viewModel,
             out var accountFailureMessage,
@@ -128,7 +133,7 @@ public partial class App : System.Windows.Application, IDisposable
         }
 
         _trayIcon = new TrayIconHost(OpenPopup, ExitApplication, NotifySystemThemeChanged);
-        _notifications = NotificationDeliveryFactory.Create(_trayIcon, _timeProvider, _accountUiController);
+        _notifications = NotificationDeliveryFactory.Create(_trayIcon, _timeProvider, providers, _accountUiController);
         _uiUpdater = new TrayUiUpdater(
             _viewModel,
             _trayIcon,

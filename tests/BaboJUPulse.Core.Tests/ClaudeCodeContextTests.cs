@@ -257,6 +257,6 @@ public sealed class ClaudeCodeContextTests
                 bindingWorkflow,
                 composition,
                 runtimes.OperationLimiter,
-                new AccountEnrollmentReservations());
+                TestProviders.Reservations());
     }
 }

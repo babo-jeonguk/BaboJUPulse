@@ -11,12 +11,11 @@ internal static class QuotaNotificationMessageFactory
 {
     internal static NotificationCandidate CreateLow(
         NotificationConditionKey key,
-        QuotaAccount account,
+        ProviderDescription provider,
         QuotaWindow window,
         decimal remaining,
         DateTimeOffset observedAt)
     {
-        var provider = ProviderDisplayName.Format(account.ProviderId);
         var windowLabel = WindowLabel(window);
         var exhausted = remaining <= 0m;
         return new NotificationCandidate(
@@ -25,19 +24,18 @@ internal static class QuotaNotificationMessageFactory
             exhausted ? "Quota exhausted" : "Quota low",
             string.Create(
                 CultureInfo.CurrentCulture,
-                $"{provider}, {windowLabel}: {QuotaWindow.MaximumPercent - remaining:0.#}% used. This is an observation, not a guaranteed provider reset or banked reset."),
+                $"{provider.AccountLabel}, {windowLabel}: {QuotaWindow.MaximumPercent - remaining:0.#}% used. This is an observation, not a guaranteed provider reset or banked reset."),
             exhausted ? NotificationSeverity.Warning : NotificationSeverity.Info,
             observedAt);
     }
 
     internal static NotificationCandidate CreateRecovery(
         NotificationConditionKey key,
-        QuotaAccount account,
+        ProviderDescription provider,
         QuotaWindow window,
         decimal remaining,
         DateTimeOffset observedAt)
     {
-        var provider = ProviderDisplayName.Format(account.ProviderId);
         var windowLabel = WindowLabel(window);
         return new NotificationCandidate(
             key,
@@ -45,7 +43,7 @@ internal static class QuotaNotificationMessageFactory
             "Observed quota recovery",
             string.Create(
                 CultureInfo.CurrentCulture,
-                $"{provider}, {windowLabel}: {QuotaWindow.MaximumPercent - remaining:0.#}% used in a fresh observation. This is an observed recovery, not a guaranteed provider reset or new banked reset."),
+                $"{provider.AccountLabel}, {windowLabel}: {QuotaWindow.MaximumPercent - remaining:0.#}% used in a fresh observation. This is an observed recovery, not a guaranteed provider reset or new banked reset."),
             NotificationSeverity.Info,
             observedAt);
     }

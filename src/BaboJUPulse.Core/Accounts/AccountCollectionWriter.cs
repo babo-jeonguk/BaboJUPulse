@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Accounts;
 
@@ -21,11 +22,13 @@ internal static class AccountCollectionWriter
     internal static async Task<AccountStoreResult> CommitAsync(
         IAccountStoreFileSystem fileSystem,
         string filePath,
+        ProviderCatalog providers,
         IReadOnlyList<AccountConfiguration> records,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fileSystem);
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(providers);
         ArgumentNullException.ThrowIfNull(records);
 
         var temporaryPath = CreateTemporaryPath(fileSystem, filePath);
@@ -35,6 +38,7 @@ internal static class AccountCollectionWriter
                 fileSystem,
                 temporaryPath,
                 filePath,
+                providers,
                 records,
                 cancellationToken).ConfigureAwait(false);
         }
@@ -60,6 +64,7 @@ internal static class AccountCollectionWriter
         IAccountStoreFileSystem fileSystem,
         string temporaryPath,
         string filePath,
+        ProviderCatalog providers,
         IReadOnlyList<AccountConfiguration> records,
         CancellationToken cancellationToken)
     {
@@ -76,7 +81,7 @@ internal static class AccountCollectionWriter
                 .WriteAllTextAsync(temporaryPath, json, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (!await IsValidWrittenAsync(fileSystem, temporaryPath, records, cancellationToken)
+            if (!await IsValidWrittenAsync(fileSystem, temporaryPath, providers, records, cancellationToken)
                 .ConfigureAwait(false))
             {
                 return AccountStoreResult.StorageFailure;
@@ -98,13 +103,14 @@ internal static class AccountCollectionWriter
     private static async Task<bool> IsValidWrittenAsync(
         IAccountStoreFileSystem fileSystem,
         string temporaryPath,
+        ProviderCatalog providers,
         IReadOnlyList<AccountConfiguration> records,
         CancellationToken cancellationToken)
     {
         var readBack = await fileSystem
             .ReadAllTextAsync(temporaryPath, LocalAccountStore.MaximumFileBytes, cancellationToken)
             .ConfigureAwait(false);
-        return AccountCollectionReader.Read(readBack) is
+        return AccountCollectionReader.Read(readBack, providers) is
         { IsReadOnly: false, IsLegacyVersion2: false } validated &&
             validated.Accounts.Count == records.Count;
     }

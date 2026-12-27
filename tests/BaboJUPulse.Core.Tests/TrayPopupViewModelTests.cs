@@ -13,7 +13,7 @@ public sealed class TrayPopupViewModelTests
     public void StaleReadingKeepsOriginalObservationTimestamp()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
         viewModel.UpdateCpu(Cpu(7.5));
         viewModel.UpdateRam(Ram(4, 16));
 
@@ -31,7 +31,7 @@ public sealed class TrayPopupViewModelTests
     public void NewValidReadingRestoresFreshness()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
         viewModel.UpdateCpu(Cpu(7.5));
         viewModel.UpdateRam(Ram(4, 16));
 
@@ -53,7 +53,7 @@ public sealed class TrayPopupViewModelTests
     public void AvailableZeroIsFreshAndNotUnavailable()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
 
         viewModel.UpdateCpu(Cpu(0));
         viewModel.UpdateRam(Ram(0, 16));
@@ -67,7 +67,7 @@ public sealed class TrayPopupViewModelTests
     public void ExplicitFailureIsNotConflatedWithStaleData()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
         var sample = Cpu(7.5).Current;
         Assert.NotNull(sample);
 
@@ -87,7 +87,7 @@ public sealed class TrayPopupViewModelTests
     public void WarmUpAndUnsupportedRemainDistinctFromStaleAndFailure()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
 
         viewModel.UpdateCpu(CpuUtilizationReading.WarmingUp(null));
         Assert.Equal("Warming up", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
@@ -102,7 +102,7 @@ public sealed class TrayPopupViewModelTests
     public void DelayedDispatchCannotPresentAnOldSampleAsCurrent()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
         time.Advance(TimeSpan.FromSeconds(30));
 
         viewModel.UpdateCpu(Cpu(7.5));
@@ -115,7 +115,7 @@ public sealed class TrayPopupViewModelTests
     public void RefreshingUnchangedContentDoesNotRaisePropertyChanges()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
         viewModel.UpdateCpu(Cpu(7.5));
         viewModel.UpdateRam(Ram(4, 16));
         var trayText = viewModel.TrayText;
@@ -137,7 +137,7 @@ public sealed class TrayPopupViewModelTests
     public void BackwardWallClockChangeDoesNotExpireTheLatestSample()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
         viewModel.UpdateCpu(Cpu(7.5));
 
         time.SetUtcNow(Start - TimeSpan.FromHours(1));
@@ -151,7 +151,7 @@ public sealed class TrayPopupViewModelTests
     public void AnUpdateDoesNotAgeTheOtherMetricsUntilTheNextTick()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
         viewModel.UpdateCpu(Cpu(7.5));
         time.Advance(Expiry);
 
@@ -169,7 +169,7 @@ public sealed class TrayPopupViewModelTests
     [Fact]
     public void TheTooltipChangesOnceAfterTheRows()
     {
-        var viewModel = new TrayPopupViewModel(new ManualTimeProvider(Start), Expiry);
+        var viewModel = TestProviders.Popup(new ManualTimeProvider(Start), Expiry);
         var cpu = Row(viewModel, DisplayMetricId.CpuUtilization);
         var valuesAtTooltipChange = new List<string>();
         viewModel.PropertyChanged += (_, e) =>

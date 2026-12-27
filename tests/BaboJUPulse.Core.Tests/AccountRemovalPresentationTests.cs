@@ -12,6 +12,9 @@ public sealed class AccountRemovalPresentationTests
     [InlineData("claude-code", QuotaAuthorizationKind.LocalCapture, "Claude Code", "captured quota", "statusLine command")]
     [InlineData("antigravity", QuotaAuthorizationKind.LocalCapture, "Antigravity", "captured quota", "statusLine command")]
     [InlineData("antigravity", QuotaAuthorizationKind.DelegatedProviderLogin, "Antigravity", "credentials", "Antigravity sign-in")]
+    [InlineData(" codex ", QuotaAuthorizationKind.DelegatedProviderLogin, "Codex", "credentials", "Your Codex sign-in")]
+    [InlineData("custom", QuotaAuthorizationKind.DelegatedProviderLogin, "custom", "credentials", "Your custom sign-in")]
+    [InlineData(" custom ", QuotaAuthorizationKind.DelegatedProviderLogin, " custom ", "credentials", "Your  custom  sign-in")]
     public void StatesOnlyTheEffectsThatApplyToTheAccount(
         string providerId,
         QuotaAuthorizationKind authorizationKind,

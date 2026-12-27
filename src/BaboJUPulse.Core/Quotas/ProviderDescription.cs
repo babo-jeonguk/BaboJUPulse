@@ -37,8 +37,11 @@ public sealed class ProviderDescription
     public ProviderRowWindows? RowWindows { get; init; }
 
     /// <summary>The provider's own sentences. A missing kind uses the shared sentence.</summary>
-    public IReadOnlyDictionary<QuotaFailureKind, ProviderFailureText> FailureTexts { get; init; } =
-        ReadOnlyDictionary<QuotaFailureKind, ProviderFailureText>.Empty;
+    public IReadOnlyDictionary<QuotaFailureKind, ProviderFailureText> FailureTexts
+    {
+        get;
+        init => field = new Dictionary<QuotaFailureKind, ProviderFailureText>(value).AsReadOnly();
+    } = ReadOnlyDictionary<QuotaFailureKind, ProviderFailureText>.Empty;
 
     /// <summary>The row status when a read is unsupported, or null for the shared one.</summary>
     public string? UnsupportedStatus { get; init; }

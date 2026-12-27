@@ -10,5 +10,7 @@ public sealed record ProviderEnrollmentText(
     IReadOnlyList<EnrollmentFact> Facts,
     string Consent)
 {
+    public IReadOnlyList<EnrollmentFact> Facts { get; } = Array.AsReadOnly(Facts.ToArray());
+
     public ProviderNotice? Notice { get; init; }
 }

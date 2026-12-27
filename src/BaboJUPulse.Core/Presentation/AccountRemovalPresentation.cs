@@ -21,7 +21,7 @@ public sealed record AccountRemovalPresentation(
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(providers);
-        var providerName = providers.Describe(new ProviderId(configuration.ProviderId)).Name;
+        var providerName = providers.NameOf(configuration.ProviderId);
         var (deleted, kept) = configuration.AuthorizationKind switch
         {
             QuotaAuthorizationKind.UserSuppliedKey =>

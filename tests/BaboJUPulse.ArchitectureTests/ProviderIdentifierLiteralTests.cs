@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace BaboJUPulse.ArchitectureTests;
 
@@ -47,19 +48,28 @@ public sealed class ProviderIdentifierLiteralTests
     [Fact]
     public void LiteralDetectionSeesCodeButNotComments()
     {
-        const string source = """
+        const string source = """"
             // "codex" in a comment is fine
             var rule = id == "codex";
             var pattern = id is "opencode-go" or "other";
             var text = "codex.exe";
-            """;
+            var verbatim = @"antigravity";
+            var raw = new ProviderId("""claude-code""");
+            var rawLines = """
+                codex
+                """;
+            var longerRaw = """codex.exe""";
+            """";
 
-        Assert.Equal(["shared.cs:2", "shared.cs:3"], ProviderIdentifierLiterals("shared.cs", source));
+        Assert.Equal(
+            ["shared.cs:2", "shared.cs:3", "shared.cs:5", "shared.cs:6", "shared.cs:7"],
+            ProviderIdentifierLiterals("shared.cs", source));
     }
 
     private static IEnumerable<string> ProviderIdentifierLiterals(string path, string source) =>
-        CSharpSyntaxTree.ParseText(source).GetRoot().DescendantTokens()
-            .Where(token => token.IsKind(SyntaxKind.StringLiteralToken) &&
-                ProviderIdentifiers.Contains(token.ValueText))
-            .Select(token => $"{path}:{token.GetLocation().GetLineSpan().StartLinePosition.Line + 1}");
+        CSharpSyntaxTree.ParseText(source).GetRoot().DescendantNodes()
+            .OfType<LiteralExpressionSyntax>()
+            .Where(literal => literal.Kind() is SyntaxKind.StringLiteralExpression or SyntaxKind.Utf8StringLiteralExpression &&
+                ProviderIdentifiers.Contains(literal.Token.ValueText))
+            .Select(literal => $"{path}:{literal.GetLocation().GetLineSpan().StartLinePosition.Line + 1}");
 }

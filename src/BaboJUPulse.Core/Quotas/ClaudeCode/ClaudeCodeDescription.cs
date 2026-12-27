@@ -30,7 +30,7 @@ public static class ClaudeCodeDescription
             [QuotaFailureKind.ContextRequired] = AddAgain,
             [QuotaFailureKind.AccountMismatch] = AddAgain,
             [QuotaFailureKind.BindingUnavailable] = AddAgain,
-        }.AsReadOnly(),
+        },
         Enrollment = new ProviderEnrollmentText(
             "EnrollmentIcon.Claude",
             "Local claude.exe",

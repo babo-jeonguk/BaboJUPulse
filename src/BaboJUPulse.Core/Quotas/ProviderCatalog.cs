@@ -30,6 +30,12 @@ public sealed class ProviderCatalog
             ? provider
             : ProviderDescription.Unknown(providerId);
 
+    /// <summary>The name for a saved identifier. One that is not listed is shown exactly as it is stored.</summary>
+    public string NameOf(string savedProviderId) =>
+        _byId.TryGetValue(new ProviderId(savedProviderId).Value, out var provider)
+            ? provider.Name
+            : savedProviderId;
+
     /// <summary>
     /// Applies the rule to a saved identifier exactly as it is stored. An identifier that
     /// is not listed permits one **Account**.

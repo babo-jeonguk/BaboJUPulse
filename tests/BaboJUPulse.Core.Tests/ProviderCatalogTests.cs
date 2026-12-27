@@ -45,6 +45,26 @@ public sealed class ProviderCatalogTests
     }
 
     [Fact]
+    public void DescriptionKeepsItsFactsWhenTheInputsChange()
+    {
+        var sentence = new ProviderFailureText("Original");
+        var fact = new EnrollmentFact("Icon.Settings", "Runs", "Original");
+        var sentences = new Dictionary<QuotaFailureKind, ProviderFailureText> { [QuotaFailureKind.Transient] = sentence };
+        var facts = new List<EnrollmentFact> { fact };
+        var provider = new ProviderDescription(new ProviderId("custom"), "Custom")
+        {
+            FailureTexts = sentences,
+            Enrollment = new ProviderEnrollmentText("Icon.Settings", "Row", facts, "Consent"),
+        };
+
+        sentences[QuotaFailureKind.Transient] = new ProviderFailureText("Changed");
+        facts.Clear();
+
+        Assert.Same(sentence, provider.FailureTexts[QuotaFailureKind.Transient]);
+        Assert.Equal([fact], provider.Enrollment.Facts);
+    }
+
+    [Fact]
     public void RejectsTwoDescriptionsOfOneProvider()
     {
         var provider = new ProviderDescription(new ProviderId("same"), "Same");

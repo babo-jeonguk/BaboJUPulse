@@ -301,7 +301,7 @@ public sealed class AntigravityManualUsageParserTests
 
     private static AccountListItemViewModel Row(QuotaObservation observation)
     {
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        var item = TestProviders.Row(QuotaAccountId.New(), Start);
         item.Update(
             new QuotaAccountState
             {

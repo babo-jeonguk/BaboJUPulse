@@ -174,7 +174,7 @@ public sealed class QuotaMeterTests
 
     private static AccountListItemViewModel RowFor(QuotaAccountState state, bool isEnabled)
     {
-        var row = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        var row = TestProviders.Row(state.Account.AccountId, Start);
         row.Update(state, isEnabled);
         return row;
     }

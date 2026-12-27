@@ -56,7 +56,7 @@ public sealed class GpuTrayPopupViewModelTests
     public void GpuFreshnessIsIndependentFromCpuAndRam()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, CpuRamExpiry, GpuExpiry);
+        var viewModel = GpuTestSupport.Popup(time, CpuRamExpiry, GpuExpiry);
         viewModel.UpdateCpu(Cpu(7.5));
         viewModel.UpdateRam(Ram(4, 16));
         viewModel.UpdateGpu(GpuTestSupport.GpuAvailable(38.2));
@@ -216,7 +216,7 @@ public sealed class GpuTrayPopupViewModelTests
         viewModel.Metrics.VisibleMetrics.Single(metric => metric.Id == id);
 
     private static TrayPopupViewModel CreateViewModel() =>
-        new(new ManualTimeProvider(Start), CpuRamExpiry, GpuExpiry);
+        GpuTestSupport.Popup(new ManualTimeProvider(Start), CpuRamExpiry, GpuExpiry);
 
     private static CpuUtilizationReading Cpu(double percent) =>
         CpuUtilizationReading.Available(new CpuUtilizationSample(percent, Start));

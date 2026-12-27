@@ -166,7 +166,7 @@ public sealed class AccountOrderPreviewTests
 
     private static AccountListViewModel CreateList(params QuotaAccountId[] accountIds)
     {
-        var list = new AccountListViewModel(new ManualTimeProvider(Start));
+        var list = TestProviders.List(Start);
         foreach (var accountId in accountIds)
         {
             list.Update(accountId, State(accountId, accountId.Value.ToString("N")[..6]), isEnabled: true);

@@ -1,5 +1,6 @@
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Tray;
 
@@ -12,11 +13,12 @@ internal static class NotificationDeliveryFactory
     internal static NotificationDelivery Create(
         TrayIconHost trayIcon,
         TimeProvider timeProvider,
+        ProviderCatalog providers,
         AccountUiController? accounts)
     {
         var sink = new TrayIconNotificationSink(trayIcon);
         return accounts?.AccountManager is { } manager
-            ? new NotificationDelivery(sink, timeProvider, () => manager.AccountIds, manager.TryReadQuotaState)
-            : new NotificationDelivery(sink, timeProvider, () => [], QuotaDisplayDelivery.NotReady);
+            ? new NotificationDelivery(sink, timeProvider, providers, () => manager.AccountIds, manager.TryReadQuotaState)
+            : new NotificationDelivery(sink, timeProvider, providers, () => [], QuotaDisplayDelivery.NotReady);
     }
 }

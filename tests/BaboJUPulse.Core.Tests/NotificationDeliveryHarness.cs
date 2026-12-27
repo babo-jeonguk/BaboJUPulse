@@ -22,7 +22,7 @@ internal sealed class NotificationDeliveryHarness
     /// </param>
     internal NotificationDeliveryHarness(bool enableAlerts = true, TryReadQuotaState? tryReadQuota = null)
     {
-        Delivery = new NotificationDelivery(Sink, Clock, () => [.. Quotas.Keys], tryReadQuota ?? TryReadQuota);
+        Delivery = TestProviders.Delivery(Sink, Clock, () => [.. Quotas.Keys], tryReadQuota ?? TryReadQuota);
         if (enableAlerts)
         {
             Delivery.ApplyPreferences(AllAlertsOn());

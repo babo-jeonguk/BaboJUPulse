@@ -7,6 +7,10 @@ using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Core.Quotas.ClaudeCode;
+using BaboJUPulse.Core.Quotas.Codex;
+using BaboJUPulse.Core.Quotas.OpenCodeGo;
 
 namespace BaboJUPulse.Tray;
 
@@ -18,8 +22,19 @@ namespace BaboJUPulse.Tray;
 /// </summary>
 internal static class AccountUiControllerFactory
 {
+    /// <summary>The descriptions in the order of the Add account window.</summary>
+    internal static ProviderCatalog CreateProviderCatalog() =>
+        new(
+            [
+                CodexDescription.Value,
+                ClaudeCodeDescription.Value,
+                OpenCodeGoDescription.Value,
+                AntigravityDescription.Value,
+            ]);
+
     internal static AccountUiController? TryCreate(
         TimeProvider timeProvider,
+        ProviderCatalog providers,
         Action<QuotaAccountId> quotaChanged,
         Action<NotificationPreferences> notificationPreferencesApplied,
         Action<Window> attachDialogTheme,
@@ -34,6 +49,7 @@ internal static class AccountUiControllerFactory
         {
             var controller = CreateController(
                 timeProvider,
+                providers,
                 quotaChanged,
                 notificationPreferencesApplied,
                 attachDialogTheme,
@@ -64,6 +80,7 @@ internal static class AccountUiControllerFactory
 
     private static AccountUiController CreateController(
         TimeProvider timeProvider,
+        ProviderCatalog providers,
         Action<QuotaAccountId> quotaChanged,
         Action<NotificationPreferences> notificationPreferencesApplied,
         Action<Window> attachDialogTheme,
@@ -83,6 +100,7 @@ internal static class AccountUiControllerFactory
             ownership = AccountManagerFactory.AcquireOwnership();
             accountManager = AccountManagerFactory.CreateDefault(
                 timeProvider,
+                providers,
                 ownership,
                 (accountId, _, _) => quotaChanged(accountId),
                 ShowMessage);

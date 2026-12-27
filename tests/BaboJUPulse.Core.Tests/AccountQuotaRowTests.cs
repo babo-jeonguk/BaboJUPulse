@@ -12,7 +12,7 @@ public sealed class AccountQuotaRowTests
     public void TwinWindowsProjectConsumedAndRemainingValuesIntoUsedPercentSlots()
     {
         var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
+        var item = TestProviders.Row(QuotaAccountId.New(), time);
         var consumed = State(
             Window("5h", "5h", QuotaWindowDirection.Consumed, 68m, TimeSpan.FromHours(5), Start.AddHours(3)),
             Window("7d", "7d", QuotaWindowDirection.Consumed, 29m, TimeSpan.FromDays(7), Start.AddDays(5)));
@@ -50,7 +50,7 @@ public sealed class AccountQuotaRowTests
     public void SingleWindowLeavesTheOtherSlotExplicitlyMissing()
     {
         var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
+        var item = TestProviders.Row(QuotaAccountId.New(), time);
         var state = State(
             Window("5h", "5h", QuotaWindowDirection.Consumed, 40m, TimeSpan.FromHours(5), Start.AddHours(3)));
 
@@ -69,7 +69,7 @@ public sealed class AccountQuotaRowTests
     public void ExpiredWindowIsExplicitAndAloneDoesNotShowTwinMeters()
     {
         var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
+        var item = TestProviders.Row(QuotaAccountId.New(), time);
         var mixed = State(
             Window("5h", "5h", QuotaWindowDirection.Consumed, 68m, TimeSpan.FromHours(5), Start.AddMinutes(-1)),
             Window("7d", "7d", QuotaWindowDirection.Consumed, 29m, TimeSpan.FromDays(7), Start.AddDays(5)));
@@ -96,7 +96,7 @@ public sealed class AccountQuotaRowTests
     public void StaleDisabledAndAuthRequiredStatesHideTwinMeters()
     {
         var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
+        var item = TestProviders.Row(QuotaAccountId.New(), time);
         var windows = new[]
         {
             Window("5h", "5h", QuotaWindowDirection.Consumed, 68m, TimeSpan.FromHours(5), Start.AddHours(3)),
@@ -125,7 +125,7 @@ public sealed class AccountQuotaRowTests
     [Fact]
     public void CurrentRowTooltipShowsOnlyTheLimits()
     {
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        var item = TestProviders.Row(QuotaAccountId.New(), Start);
         QuotaWindow[] windows =
         [
             Window("5h", "5h", QuotaWindowDirection.Consumed, 68m, TimeSpan.FromHours(5), Start.AddHours(3)),
@@ -152,7 +152,7 @@ public sealed class AccountQuotaRowTests
         bool isEnabled,
         string expected)
     {
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        var item = TestProviders.Row(QuotaAccountId.New(), Start);
         var window = Window("5h", "5h", QuotaWindowDirection.Consumed, 68m, TimeSpan.FromHours(5), Start.AddHours(3));
 
         item.Update(CreateState(status: status, isStale: isStale, windows: [window]), isEnabled);
@@ -167,7 +167,7 @@ public sealed class AccountQuotaRowTests
     [Fact]
     public void AntigravitySignInFailureSaysWhatToDo()
     {
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        var item = TestProviders.Row(QuotaAccountId.New(), Start);
 
         item.Update(
             CreateState(
@@ -188,7 +188,7 @@ public sealed class AccountQuotaRowTests
     public void PerRowCapabilitiesFollowAuthorizationKindAndEnablement()
     {
         var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
+        var item = TestProviders.Row(QuotaAccountId.New(), time);
 
         item.Update(CreateState(canRequestManualRefresh: true), isEnabled: true);
         Assert.True(item.IsEnabled);
@@ -229,7 +229,7 @@ public sealed class AccountQuotaRowTests
         string expectedStatus,
         string expectedHelp)
     {
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        var item = TestProviders.Row(QuotaAccountId.New(), Start);
 
         item.Update(
             CreateState(
@@ -254,7 +254,7 @@ public sealed class AccountQuotaRowTests
         string expectedStatus,
         string expectedHelp)
     {
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        var item = TestProviders.Row(QuotaAccountId.New(), Start);
 
         item.Update(
             CreateState(
@@ -278,7 +278,7 @@ public sealed class AccountQuotaRowTests
         QuotaAuthorizationKind authorizationKind)
     {
         var time = new ManualTimeProvider(Start);
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), time);
+        var item = TestProviders.Row(QuotaAccountId.New(), time);
 
         item.Update(
             CreateState(
@@ -295,7 +295,7 @@ public sealed class AccountQuotaRowTests
     [Fact]
     public void RefreshTooltipUsesTryAgainLaterOnlyWhenWaitingHelps()
     {
-        var item = new AccountListItemViewModel(QuotaAccountId.New(), new ManualTimeProvider(Start));
+        var item = TestProviders.Row(QuotaAccountId.New(), Start);
 
         item.Update(CreateState(canRequestManualRefresh: true), isEnabled: true);
         Assert.Equal("Refresh quota", item.RefreshTooltip);
@@ -326,7 +326,7 @@ public sealed class AccountQuotaRowTests
     [Fact]
     public void OutcomePinSurvivesReprojectionAndPinsOnlyTheChosenRow()
     {
-        var list = new AccountListViewModel(new ManualTimeProvider(Start));
+        var list = TestProviders.List(Start);
         var firstId = QuotaAccountId.New();
         var secondId = QuotaAccountId.New();
         list.Update(firstId, CreateState(accountId: firstId, alias: "First"), isEnabled: true);
@@ -356,16 +356,6 @@ public sealed class AccountQuotaRowTests
         list.ClearOutcomePins();
         Assert.False(first.IsOutcomePinned);
         Assert.False(second.IsOutcomePinned);
-    }
-
-    [Theory]
-    [InlineData("codex", "Codex")]
-    [InlineData("claude-code", "Claude Code")]
-    [InlineData("opencode-go", "OpenCode Go")]
-    [InlineData("antigravity", "Antigravity")]
-    public void CompactProviderNamesStayCrisp(string providerId, string expected)
-    {
-        Assert.Equal(expected, ProviderDisplayName.FormatCompact(new ProviderId(providerId)));
     }
 
     private static string LastSyncAtStart() =>

@@ -70,7 +70,7 @@ public sealed class DisplayPreferencesPresentationTests
     public void FixedMetricsAgeNormallyWithoutVisibilityOrReorderState()
     {
         var time = new ManualTimeProvider(Start);
-        var viewModel = new TrayPopupViewModel(time, Expiry);
+        var viewModel = TestProviders.Popup(time, Expiry);
 
         viewModel.UpdateCpu(Cpu(7.5));
         viewModel.UpdateRam(Ram(4, 16));
@@ -177,7 +177,7 @@ public sealed class DisplayPreferencesPresentationTests
     }
 
     private static TrayPopupViewModel CreateViewModel() =>
-        new(new ManualTimeProvider(Start), Expiry);
+        TestProviders.Popup(new ManualTimeProvider(Start), Expiry);
 
     private static CpuUtilizationReading Cpu(double percent) =>
         CpuUtilizationReading.Available(new CpuUtilizationSample(percent, Start));

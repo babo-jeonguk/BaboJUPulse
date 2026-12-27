@@ -351,7 +351,7 @@ internal sealed class AccountActionHost
             return;
         }
 
-        if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration))
+        if (!AccountRemovalPrompt.Confirm(_promptHost, _popup, configuration, _accountManager.Providers))
         {
             return;
         }

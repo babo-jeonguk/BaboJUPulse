@@ -1,3 +1,5 @@
+using BaboJUPulse.Core.Quotas;
+
 namespace BaboJUPulse.Core.Notifications;
 
 /// <summary>
@@ -38,13 +40,15 @@ internal sealed class NotificationPolicy
 
     public NotificationPolicy(
         NotificationPreferences preferences,
+        ProviderCatalog providers,
         NotificationPolicyOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(preferences);
+        ArgumentNullException.ThrowIfNull(providers);
         _preferences = preferences;
         var effectiveOptions = options ?? NotificationPolicyOptions.Default;
         _resources = new ResourceNotificationPolicy(preferences, effectiveOptions);
-        _quotas = new QuotaNotificationPolicy(preferences, effectiveOptions);
+        _quotas = new QuotaNotificationPolicy(preferences, providers, effectiveOptions);
     }
 
     public int ConditionCount => _resources.ConditionCount + _quotas.ConditionCount;

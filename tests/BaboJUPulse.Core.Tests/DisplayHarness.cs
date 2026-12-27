@@ -8,7 +8,7 @@ internal sealed class DisplayHarness
 {
     internal DisplayHarness()
     {
-        ViewModel = new TrayPopupViewModel(Time, TimeSpan.FromSeconds(3));
+        ViewModel = TestProviders.Popup(Time, TimeSpan.FromSeconds(3));
         Delivery = new QuotaDisplayDelivery(ViewModel, TryRead);
     }
 

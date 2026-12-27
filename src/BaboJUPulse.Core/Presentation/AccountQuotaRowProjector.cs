@@ -45,10 +45,12 @@ internal static class AccountQuotaRowProjector
 
     internal static AccountQuotaRowProjection Project(
         QuotaAccountState state,
+        ProviderDescription provider,
         bool isEnabled,
         DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(provider);
 
         var authorizationKind = state.Account.AuthorizationKind;
         var isManual = state.IsExplicitManual;
@@ -64,8 +66,8 @@ internal static class AccountQuotaRowProjector
             ? ProjectOpenCodeGoMeters(percentWindows, allowMeters, now)
             : ProjectMeters(percentWindows, allowMeters, now);
         return new AccountQuotaRowProjection(
-            ProviderDisplayName.Format(state.Account.ProviderId),
-            ProviderDisplayName.FormatCompact(state.Account.ProviderId),
+            provider.AccountLabel,
+            provider.Name,
             QuotaPresentationPolicy.FormatCompactAccountStatus(state, isEnabled),
             QuotaPresentationPolicy.GetAccountStatusTone(state, isEnabled),
             QuotaPresentationPolicy.HasUnverifiedContext(state),

@@ -20,11 +20,12 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
 
     public TrayPopupViewModel(
         TimeProvider timeProvider,
+        ProviderCatalog providers,
         TimeSpan freshnessExpiry,
         TimeSpan? gpuFreshnessExpiry = null)
     {
         Metrics = new MetricPresentationViewModel(timeProvider, freshnessExpiry, gpuFreshnessExpiry);
-        AccountList = new AccountListViewModel(timeProvider);
+        AccountList = new AccountListViewModel(providers, timeProvider);
         FeedbackNotices = new ReadOnlyObservableCollection<TrayFeedbackNotice>(_feedbackNotices);
         _feedbackNotices.CollectionChanged += (_, _) =>
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasFeedbackNotices)));

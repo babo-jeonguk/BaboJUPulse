@@ -7,7 +7,7 @@ internal static class AccountListPreviewSupport
 {
     internal static AccountListViewModel CreateList(params Guid[] accountIds)
     {
-        var list = new AccountListViewModel();
+        var list = TestProviders.List();
         foreach (var accountId in accountIds)
         {
             var id = new QuotaAccountId(accountId);

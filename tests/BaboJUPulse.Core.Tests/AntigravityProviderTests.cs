@@ -145,7 +145,7 @@ public sealed class AntigravityProviderTests
     private static AccountListItemViewModel RowFor(QuotaObservation? observation)
     {
         var state = QuotaPresentationFixtures.State(QuotaRefreshStatus.Ready, observation: observation);
-        var row = new AccountListItemViewModel(state.Account.AccountId, new ManualTimeProvider(Start));
+        var row = TestProviders.Row(state.Account.AccountId, Start);
         row.Update(state, isEnabled: true);
         return row;
     }

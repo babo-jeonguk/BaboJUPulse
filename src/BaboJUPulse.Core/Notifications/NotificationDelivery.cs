@@ -32,7 +32,7 @@ public sealed class NotificationDelivery
     private readonly TryReadQuotaState _tryReadQuota;
     private readonly long _monotonicOrigin;
     private readonly NotificationPublications _publications = new(NotificationPreferences.Default);
-    private readonly NotificationPolicy _policy = new(NotificationPreferences.Default);
+    private readonly NotificationPolicy _policy;
     private readonly object _gate = new();
     private long? _lastAttemptTicks;
     private int _rotation;
@@ -43,11 +43,13 @@ public sealed class NotificationDelivery
     public NotificationDelivery(
         INotificationSink sink,
         TimeProvider timeProvider,
+        ProviderCatalog providers,
         Func<IReadOnlyList<QuotaAccountId>> accountIds,
         TryReadQuotaState tryReadQuota)
     {
         ArgumentNullException.ThrowIfNull(sink);
         ArgumentNullException.ThrowIfNull(timeProvider);
+        ArgumentNullException.ThrowIfNull(providers);
         ArgumentNullException.ThrowIfNull(accountIds);
         ArgumentNullException.ThrowIfNull(tryReadQuota);
 
@@ -55,6 +57,7 @@ public sealed class NotificationDelivery
         _timeProvider = timeProvider;
         _accountIds = accountIds;
         _tryReadQuota = tryReadQuota;
+        _policy = new NotificationPolicy(NotificationPreferences.Default, providers);
         _monotonicOrigin = timeProvider.GetTimestamp();
     }
 

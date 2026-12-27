@@ -33,7 +33,7 @@ public sealed class QuotaStatusPresentationTests
         string expectedLabel)
     {
         var state = State(status);
-        var item = new AccountListItemViewModel(state.Account.AccountId);
+        var item = TestProviders.Row(state.Account.AccountId);
 
         item.Update(state, isEnabled: true);
 
@@ -49,7 +49,7 @@ public sealed class QuotaStatusPresentationTests
         string expectedLabel)
     {
         var state = State(status, isStale: true);
-        var item = new AccountListItemViewModel(state.Account.AccountId);
+        var item = TestProviders.Row(state.Account.AccountId);
 
         item.Update(state, isEnabled: true);
 
@@ -62,7 +62,7 @@ public sealed class QuotaStatusPresentationTests
     {
         var readyDisabled = State(QuotaRefreshStatus.Ready);
         var stale = State(QuotaRefreshStatus.Ready, isStale: true);
-        var item = new AccountListItemViewModel(readyDisabled.Account.AccountId);
+        var item = TestProviders.Row(readyDisabled.Account.AccountId);
 
         item.Update(readyDisabled, isEnabled: false);
         Assert.Equal("Disabled", item.StatusText);
@@ -87,7 +87,7 @@ public sealed class QuotaStatusPresentationTests
         var automatic = State(
             QuotaRefreshStatus.TransientFailure,
             failure: new QuotaReadFailure(QuotaFailureKind.Transient));
-        var item = new AccountListItemViewModel(manual.Account.AccountId);
+        var item = TestProviders.Row(manual.Account.AccountId);
 
         item.Update(manual, isEnabled: true);
         Assert.Equal("Refresh failed", item.StatusText);
@@ -155,7 +155,7 @@ public sealed class QuotaStatusPresentationTests
             isExplicitManual: true,
             observation: StaleObservation(),
             lastAttemptAt: Start.AddMinutes(-1));
-        var item = new AccountListItemViewModel(state.Account.AccountId);
+        var item = TestProviders.Row(state.Account.AccountId);
 
         item.Update(state, isEnabled: true);
 
@@ -173,7 +173,7 @@ public sealed class QuotaStatusPresentationTests
         string expectedLabel,
         PresentationTone expectedTone)
     {
-        var item = new AccountListItemViewModel(state.Account.AccountId);
+        var item = TestProviders.Row(state.Account.AccountId);
         item.Update(state, isEnabled: true);
         Assert.Equal(expectedLabel, item.StatusText);
         Assert.Equal(expectedTone, item.StatusTone);
@@ -202,7 +202,7 @@ public sealed class QuotaStatusPresentationTests
             suspended: true,
             observation: StaleObservation(),
             lastAttemptAt: Start.AddMinutes(5));
-        var item = new AccountListItemViewModel(state.Account.AccountId);
+        var item = TestProviders.Row(state.Account.AccountId);
 
         item.Update(state, isEnabled: true);
 
@@ -229,7 +229,7 @@ public sealed class QuotaStatusPresentationTests
         var automatic = State(
             QuotaRefreshStatus.Unsupported,
             failure: failure);
-        var item = new AccountListItemViewModel(manual.Account.AccountId);
+        var item = TestProviders.Row(manual.Account.AccountId);
 
         item.Update(manual, isEnabled: true);
         Assert.Equal("Re-add account", item.StatusText);
@@ -258,7 +258,7 @@ public sealed class QuotaStatusPresentationTests
             observation: Observation(
                 QuotaAuthorizationKind.DelegatedProviderLogin,
                 bankedResets: null));
-        var item = new AccountListItemViewModel(localState.Account.AccountId);
+        var item = TestProviders.Row(localState.Account.AccountId);
 
         item.Update(localState, isEnabled: true);
         Assert.False(item.IsExplicitManual);
@@ -276,7 +276,7 @@ public sealed class QuotaStatusPresentationTests
     [Fact]
     public void DuplicateAliasesKeepDisambiguatorAndIdRouting()
     {
-        var list = new AccountListViewModel();
+        var list = TestProviders.List();
         var firstId = QuotaAccountId.New();
         var secondId = QuotaAccountId.New();
         var firstState = State(QuotaRefreshStatus.Ready, alias: "same-alias", accountId: firstId);

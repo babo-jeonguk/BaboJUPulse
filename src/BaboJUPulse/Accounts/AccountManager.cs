@@ -5,11 +5,6 @@ using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Accounts;
 
-public sealed record AccountProviderChoice(
-    ProviderId ProviderId,
-    string DisplayName,
-    string Detail);
-
 /// <summary>
 /// Facade for the local **Account Collection**. Enrollment, composition resolution,
 /// local settings, and every running refresh runtime are separate modules; lifecycle
@@ -67,8 +62,6 @@ internal sealed class AccountManager : IDisposable
 
     internal AccountRefreshControl Refresh => _refresh;
 
-    internal IReadOnlyList<AccountProviderChoice> Providers => _enrollment.Providers;
-
     /// <summary>
     /// Reads one coherent availability snapshot for the Add account window from the
     /// current local **Account Collection** and the supported provider compositions. The
@@ -79,15 +72,9 @@ internal sealed class AccountManager : IDisposable
         CancellationToken cancellationToken)
     {
         var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
-        var supportedProviders = new ProviderId[_enrollment.Providers.Count];
-        for (var index = 0; index < supportedProviders.Length; index++)
-        {
-            supportedProviders[index] = _enrollment.Providers[index].ProviderId;
-        }
-
         return AddAccountAvailabilityProjector.Project(
             load,
-            supportedProviders,
+            _enrollment.Providers,
             ReadOnlyCollectionRecoveryMessage,
             AccountLimitMessage);
     }

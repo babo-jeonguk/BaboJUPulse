@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Preferences;
+using BaboJUPulse.Core.Operations;
 
 namespace BaboJUPulse.Core.Notifications;
 
@@ -12,7 +12,7 @@ namespace BaboJUPulse.Core.Notifications;
 public sealed class NotificationPreferencesOperationHost : IDisposable
 {
     private readonly NotificationPreferencesStore _store;
-    private readonly PreferenceOperationEngine _engine = new();
+    private readonly SerializedOperationEngine _engine = new();
 
     public NotificationPreferencesOperationHost()
         : this(new NotificationPreferencesStore())

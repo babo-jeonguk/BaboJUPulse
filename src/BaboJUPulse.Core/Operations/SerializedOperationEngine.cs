@@ -1,12 +1,11 @@
-namespace BaboJUPulse.Core.Preferences;
+namespace BaboJUPulse.Core.Operations;
 
 /// <summary>
-/// The shared serialized-operation lifecycle used by non-secret preference documents. It
-/// admits one load, save, or reset at a time, stops admission at shutdown, cancels admitted
-/// work, and completes only when the admitted work actually ends. A bounded
-/// <see cref="StopAsync"/> timeout is not a completion claim.
+/// Runs admitted operations one at a time for the operation host that owns it. It stops
+/// admission at shutdown, cancels admitted work, and completes only when the admitted work
+/// actually ends. A bounded <see cref="StopAsync"/> timeout is not a completion claim.
 /// </summary>
-internal sealed class PreferenceOperationEngine : IDisposable
+internal sealed class SerializedOperationEngine : IDisposable
 {
     private readonly SemaphoreSlim _operations = new(1, 1);
     private readonly CancellationTokenSource _lifetime = new();
@@ -99,7 +98,7 @@ internal sealed class PreferenceOperationEngine : IDisposable
         _ = drained.ContinueWith(
             static (_, state) =>
             {
-                if (state is PreferenceOperationEngine owner)
+                if (state is SerializedOperationEngine owner)
                 {
                     owner.DisposeResources();
                 }
@@ -116,7 +115,7 @@ internal sealed class PreferenceOperationEngine : IDisposable
         {
             if (_disposed || !_acceptingOperations)
             {
-                throw new OperationCanceledException("Preference operations have stopped.");
+                throw new OperationCanceledException("Serialized operations have stopped.");
             }
 
             var linked = CancellationTokenSource.CreateLinkedTokenSource(
@@ -158,10 +157,10 @@ internal sealed class PreferenceOperationEngine : IDisposable
     private sealed class OperationScope : IDisposable
     {
         private readonly CancellationTokenSource _linked;
-        private PreferenceOperationEngine? _owner;
+        private SerializedOperationEngine? _owner;
 
         internal OperationScope(
-            PreferenceOperationEngine owner,
+            SerializedOperationEngine owner,
             CancellationTokenSource linked)
         {
             _owner = owner;

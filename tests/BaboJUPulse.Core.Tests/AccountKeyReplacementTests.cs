@@ -118,6 +118,38 @@ public sealed class AccountKeyReplacementTests : IDisposable
     }
 
     [Fact]
+    public async Task TheNewKeyIsKeptUntilThePendingEnrollmentIsCanceled()
+    {
+        var old = await _context.EnrollAsync("Work", "old-key");
+        var settle = _context.Provider.Hold();
+
+        var replacement = ReplaceAsync(old, () => true, NewKey);
+        await WaitForTheNewKeyAsync(replacement);
+        Assert.Equal("new-key", Encoding.UTF8.GetString(_key));
+        settle.SetCanceled(CancellationToken.None);
+        await replacement;
+
+        Assert.Equal(["confirm with 1 account", "ask opencode-go with 0 accounts"], _steps);
+        AssertTheNewKeyEnded();
+    }
+
+    [Fact]
+    public async Task AnUnexpectedFailurePropagatesAfterTheNewKeyIsZeroed()
+    {
+        var old = await _context.EnrollAsync("Work", "old-key");
+        var settle = _context.Provider.Hold();
+
+        var replacement = ReplaceAsync(old, () => true, NewKey);
+        await WaitForTheNewKeyAsync(replacement);
+        Assert.Equal("new-key", Encoding.UTF8.GetString(_key));
+        settle.SetException(new InvalidOperationException());
+        await Assert.ThrowsAsync<InvalidOperationException>(() => replacement);
+
+        Assert.Equal(["confirm with 1 account", "ask opencode-go with 0 accounts"], _steps);
+        AssertTheNewKeyEnded();
+    }
+
+    [Fact]
     public async Task OnlyAnAccountWithAUserSuppliedKeyIsReplaced()
     {
         using var other = new AccountManagerTestContext("codex");
@@ -152,6 +184,18 @@ public sealed class AccountKeyReplacementTests : IDisposable
     }
 
     public void Dispose() => _context.Dispose();
+
+    private async Task WaitForTheNewKeyAsync(Task replacement)
+    {
+        await _context.Provider.Entered;
+        Assert.False(replacement.IsCompleted);
+    }
+
+    private void AssertTheNewKeyEnded()
+    {
+        Assert.Equal(["old-key", "new-key"], _context.Provider.Keys);
+        Assert.All(_key, value => Assert.Equal(0, value));
+    }
 
     private KeyReplacementSubmission NewKey() => new(AccountManagerTestContext.Request("Personal"), _key);
 

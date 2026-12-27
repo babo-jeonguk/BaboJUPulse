@@ -5,7 +5,7 @@ namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
 /// The confirmed new key of an **Account** and the request that enrolls it. It owns the key
-/// buffer from the moment that the key dialog closes. Disposal zeroes the buffer.
+/// buffer from its construction, before the key dialog closes. Disposal zeroes the buffer.
 /// </summary>
 public sealed class KeyReplacementSubmission : IDisposable
 {

@@ -14,6 +14,9 @@ internal sealed class SubmissionTestForm
 
     internal bool HasKey { get; init; } = true;
 
+    /// <summary>The control throws after the key is already in its new buffer.</summary>
+    internal bool ClearingFails { get; init; }
+
     internal int Resets { get; private set; }
 
     internal SynchronizationContext? ResetContext { get; private set; }
@@ -33,7 +36,13 @@ internal sealed class SubmissionTestForm
             context.Manager,
             context.Provider.ProviderId,
             new OpenCodeGoEnrollmentInput(Alias, () => string.Empty),
-            new EnrollmentKeySource(() => HasKey ? _key : null, "Enter the key."),
+            new EnrollmentKeySource(TryTakeKey, "Enter the key."),
             Reset,
             cancellationToken);
+
+    private bool TryTakeKey(out byte[] key)
+    {
+        key = HasKey ? _key : [];
+        return ClearingFails ? throw new InvalidOperationException("The control was not cleared.") : HasKey;
+    }
 }

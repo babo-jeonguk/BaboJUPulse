@@ -510,7 +510,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("Trace.", editor, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", editor, StringComparison.Ordinal);
 
-        Assert.Contains("() => TryCopyKey(out var key) ? key : null,", editor, StringComparison.Ordinal);
+        Assert.Contains("new(TryCopyKey, OpenCodeGoEnrollmentInput.MissingKeyMessage);", editor, StringComparison.Ordinal);
         var submission = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/AddAccountSubmission.cs");
         Assert.DoesNotContain("Trace.", submission, StringComparison.Ordinal);
 

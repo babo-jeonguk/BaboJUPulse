@@ -74,6 +74,33 @@ public sealed class AddAccountSubmissionTests : IDisposable
     }
 
     [Fact]
+    public async Task AKeyThatLeftItsControlIsZeroedWhenClearingTheControlFails()
+    {
+        var form = new SubmissionTestForm { ClearingFails = true };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => form.SubmitAsync(_context));
+
+        Assert.Empty(_context.Provider.Keys);
+        AssertEnded(form, resets: 0);
+    }
+
+    [Fact]
+    public async Task TheKeyIsKeptUntilAPendingEnrollmentEnds()
+    {
+        var form = new SubmissionTestForm();
+        var settle = _context.Provider.Hold();
+
+        var submission = form.SubmitAsync(_context);
+        await _context.Provider.Entered;
+        Assert.False(form.KeyIsZeroed);
+        settle.SetCanceled(CancellationToken.None);
+
+        Assert.Equal(AddAccountSubmissionResult.Cancelled(), await submission);
+        Assert.Equal(["new-key"], _context.Provider.Keys);
+        AssertEnded(form, resets: 1);
+    }
+
+    [Fact]
     public async Task AMissingKeyStartsNoEnrollment()
     {
         var form = new SubmissionTestForm { HasKey = false };

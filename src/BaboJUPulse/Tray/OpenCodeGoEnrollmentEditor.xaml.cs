@@ -56,9 +56,7 @@ internal sealed partial class OpenCodeGoEnrollmentEditor : UserControl, IEnrollm
 
     public EnrollmentInput Input => new OpenCodeGoEnrollmentInput(Alias, () => KeyPasswordBox.Password);
 
-    public EnrollmentKeySource? KeySource => new(
-        () => TryCopyKey(out var key) ? key : null,
-        OpenCodeGoEnrollmentInput.MissingKeyMessage);
+    public EnrollmentKeySource? KeySource => new(TryCopyKey, OpenCodeGoEnrollmentInput.MissingKeyMessage);
 
     public FrameworkElement ControlOf(EnrollmentInputField field) => field switch
     {

@@ -5,10 +5,14 @@ using BaboJUPulse.Core.Quotas;
 namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
-/// The entered provider key of an open form. <paramref name="Take"/> moves the key out of
-/// its control into a new buffer, or returns null when the control is empty.
+/// Moves the entered key out of its control into a new buffer, or returns false when the
+/// control is empty. The buffer is assigned before the control is cleared, so the caller
+/// owns it, and must zero it, even when clearing the control throws.
 /// </summary>
-public sealed record EnrollmentKeySource(Func<byte[]?> Take, string MissingMessage);
+public delegate bool TryTakeEnrollmentKey(out byte[] key);
+
+/// <summary>The entered key of an open form, and the sentence for an empty control.</summary>
+public sealed record EnrollmentKeySource(TryTakeEnrollmentKey TryTake, string MissingMessage);
 
 /// <summary>
 /// Enrolls one **Account** from an admitted form and tells the Add account flow how it
@@ -18,7 +22,8 @@ public static class AddAccountSubmission
 {
     /// <summary>
     /// The key buffer is zeroed on every path. The form is reset, in the caller's context,
-    /// after every outcome except a committed **Account**.
+    /// before every returned result except a committed **Account**. An unexpected exception
+    /// propagates without a reset.
     /// </summary>
     public static async Task<AddAccountSubmissionResult> RunAsync(
         AccountManager accounts,
@@ -31,17 +36,22 @@ public static class AddAccountSubmission
         ArgumentNullException.ThrowIfNull(accounts);
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(resetForm);
-        byte[]? key = null;
+        byte[] key = [];
         try
         {
-            if (keySource is not null && (key = keySource.Take()) is null)
+            if (keySource is not null && !keySource.TryTake(out key))
             {
                 resetForm();
                 return AddAccountSubmissionResult.Failed(keySource.MissingMessage);
             }
 
-            return await EnrollAsync(accounts, providerId, input, key, resetForm, cancellationToken)
-                .ConfigureAwait(true);
+            return await EnrollAsync(
+                accounts,
+                providerId,
+                input,
+                keySource is null ? null : key,
+                resetForm,
+                cancellationToken).ConfigureAwait(true);
         }
         finally
         {

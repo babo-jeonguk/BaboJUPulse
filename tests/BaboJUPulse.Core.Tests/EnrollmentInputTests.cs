@@ -18,11 +18,17 @@ public sealed class EnrollmentInputTests : IDisposable
     private const string KeyCharacters =
         "The API key contains whitespace or control characters. Paste only the key value.";
 
-    private readonly string _folder = Directory.CreateTempSubdirectory("BaboJUPulseInput").FullName;
+    // Under the current directory, because a relative path cannot cross Windows drives.
+    private readonly string _folder = Path.Combine(
+        Directory.GetCurrentDirectory(),
+        "BaboJUPulseInput",
+        Guid.NewGuid().ToString("N"));
+
     private readonly string _executable;
 
     public EnrollmentInputTests()
     {
+        Directory.CreateDirectory(_folder);
         _executable = Path.Combine(_folder, "codex.EXE");
         File.WriteAllText(_executable, string.Empty);
     }
@@ -82,6 +88,19 @@ public sealed class EnrollmentInputTests : IDisposable
 
         AssertRejected(
             new CodexEnrollmentInput("Work", script, null),
+            EnrollmentInputField.ExecutablePath,
+            "Select a Windows-native .exe Codex executable.");
+    }
+
+    [Fact]
+    public void CodexReportsTheExecutableBeforeTheHome()
+    {
+        var script = Path.Combine(_folder, "codex.cmd");
+        File.WriteAllText(script, string.Empty);
+
+        AssertRejected(new CodexEnrollmentInput("Work", "none.exe", "none"), EnrollmentInputField.ExecutablePath, CodexPath);
+        AssertRejected(
+            new CodexEnrollmentInput("Work", script, "none"),
             EnrollmentInputField.ExecutablePath,
             "Select a Windows-native .exe Codex executable.");
     }
@@ -179,8 +198,12 @@ public sealed class EnrollmentInputTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 
-    private static string RelativeToHere(string path) =>
-        Path.GetRelativePath(Directory.GetCurrentDirectory(), path);
+    private static string RelativeToHere(string path)
+    {
+        var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), path);
+        Assert.False(Path.IsPathRooted(relative));
+        return relative;
+    }
 
     private static void AssertKeyRejected(string key, string message) =>
         AssertRejected(new OpenCodeGoEnrollmentInput("Work", () => key), EnrollmentInputField.Key, message);

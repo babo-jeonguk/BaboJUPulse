@@ -69,7 +69,7 @@ internal static class CodexSharedIntegrationScenario
                 bindingWorkflow,
                 composition,
                 runtimes.OperationLimiter,
-                new AccountEnrollmentReservations());
+                TestProviders.Reservations());
         }
 
         internal TempCodexHome Home { get; } = new("shared");

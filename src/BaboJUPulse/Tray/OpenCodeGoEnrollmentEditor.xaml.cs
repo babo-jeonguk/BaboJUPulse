@@ -13,10 +13,7 @@ internal sealed partial class OpenCodeGoEnrollmentEditor : UserControl, IEnrollm
     public OpenCodeGoEnrollmentEditor()
     {
         InitializeComponent();
-        Presentation = EnrollmentPresentation.Describe(
-            OpenCodeGoProvider.ProviderId,
-            "OpenCode Go",
-            "Workspace not verified");
+        Presentation = EnrollmentPresentation.Describe(OpenCodeGoDescription.Value);
         DataContext = Presentation;
         _support = new EnrollmentEditorSupport(OnEditorInputChanged, ConsentCheckBox);
         _support.AttachText(AliasTextBox);
@@ -25,7 +22,7 @@ internal sealed partial class OpenCodeGoEnrollmentEditor : UserControl, IEnrollm
 
     public event EventHandler? InputChanged;
 
-    public ProviderId ProviderId => OpenCodeGoProvider.ProviderId;
+    public ProviderId ProviderId => Presentation.ProviderId;
 
     public ProviderEnrollmentPresentation Presentation { get; }
 

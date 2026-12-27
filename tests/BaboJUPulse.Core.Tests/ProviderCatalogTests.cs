@@ -22,6 +22,16 @@ public sealed class ProviderCatalogTests
     public void AccountLabelsKeepTheUnverifiedContext(string providerId, string expected) =>
         Assert.Equal(expected, TestProviders.Catalog.Describe(new ProviderId(providerId)).AccountLabel);
 
+    [Theory]
+    [InlineData("codex", true)]
+    [InlineData("claude-code", true)]
+    [InlineData("opencode-go", true)]
+    [InlineData("antigravity", false)]
+    [InlineData("custom-provider", false)]
+    [InlineData(" codex", false)]
+    public void SeveralAccountsAreAllowedOnlyForAListedIdentifier(string savedProviderId, bool expected) =>
+        Assert.Equal(expected, TestProviders.Catalog.AllowsMultipleAccounts(savedProviderId));
+
     [Fact]
     public void UnlistedProviderIsNamedByItsIdentifier()
     {

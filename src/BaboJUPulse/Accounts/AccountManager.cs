@@ -51,6 +51,7 @@ internal sealed class AccountManager : IDisposable
             new AccountManagerInputs(
                 store,
                 timeProvider,
+                providers,
                 compositions,
                 publish,
                 showMessage));
@@ -79,6 +80,7 @@ internal sealed class AccountManager : IDisposable
         var load = await _store.LoadAsync(cancellationToken).ConfigureAwait(false);
         return AddAccountAvailabilityProjector.Project(
             load,
+            Providers,
             _enrollment.Providers,
             ReadOnlyCollectionRecoveryMessage,
             AccountLimitMessage);

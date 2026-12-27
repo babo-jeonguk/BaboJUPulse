@@ -27,7 +27,7 @@ internal static class AccountManagerFactory
         ArgumentNullException.ThrowIfNull(ownership);
 
         var filePath = LocalAccountStore.DefaultFilePath;
-        var store = new LocalAccountStore(filePath);
+        var store = new LocalAccountStore(filePath, providers);
         try
         {
             return new AccountManager(

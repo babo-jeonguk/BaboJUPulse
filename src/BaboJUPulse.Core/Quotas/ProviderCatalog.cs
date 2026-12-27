@@ -29,4 +29,14 @@ public sealed class ProviderCatalog
         _byId.TryGetValue(providerId.Value, out var provider)
             ? provider
             : ProviderDescription.Unknown(providerId);
+
+    /// <summary>
+    /// Applies the rule to a saved identifier exactly as it is stored. An identifier that
+    /// is not listed permits one **Account**.
+    /// </summary>
+    public bool AllowsMultipleAccounts(string savedProviderId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(savedProviderId);
+        return _byId.TryGetValue(savedProviderId, out var provider) && provider.AllowsMultipleAccounts;
+    }
 }

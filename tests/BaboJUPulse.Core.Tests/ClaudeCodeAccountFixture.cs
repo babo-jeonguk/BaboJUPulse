@@ -135,7 +135,7 @@ internal static class ClaudeCodeAccountWorkflows
             workflow,
             composition,
             runtimes.OperationLimiter,
-            new AccountEnrollmentReservations());
+            TestProviders.Reservations());
 }
 
 /// <summary>The latest published state of each account.</summary>

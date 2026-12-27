@@ -92,7 +92,7 @@ internal static class AdmissionCancellationScenario
 {
     internal static async Task<AdmissionCancellationResult> RunAsync()
     {
-        var reservations = new AccountEnrollmentReservations();
+        var reservations = TestProviders.Reservations();
         var firstLoadRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseFirstLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var canceledWorkEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -227,7 +227,7 @@ internal static class AdmissionSnapshotInterleavingScenario
             .ToArray();
         var staleLoad = new LocalAccountLoadResult(accounts, [], false, false);
         return new AdmissionSnapshotInterleavingState(
-            new AccountEnrollmentReservations(),
+            TestProviders.Reservations(),
             staleLoad,
             new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
             new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously),
@@ -242,7 +242,7 @@ internal static class AdmissionSnapshotInterleavingScenario
 internal sealed class EnrollmentAdmissionEnvironment : IDisposable
 {
     private readonly AccountStoreTestSupport.TempStore _store;
-    private readonly AccountEnrollmentReservations _reservations = new();
+    private readonly AccountEnrollmentReservations _reservations = TestProviders.Reservations();
     private readonly List<WorkflowComponents> _components = [];
 
     private EnrollmentAdmissionEnvironment(AccountStoreTestSupport.TempStore store)

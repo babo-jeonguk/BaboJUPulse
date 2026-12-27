@@ -1,3 +1,5 @@
+using BaboJUPulse.Core.Quotas;
+
 namespace BaboJUPulse.Core.Accounts;
 
 /// <summary>
@@ -11,11 +13,18 @@ namespace BaboJUPulse.Core.Accounts;
 /// </summary>
 public sealed class AccountEnrollmentReservations
 {
+    private readonly ProviderCatalog _providers;
     private readonly object _gate = new();
     private readonly Dictionary<string, int> _reserved = new(StringComparer.Ordinal);
     private readonly Queue<AdmissionWaiter> _admissionQueue = new();
     private bool _admissionHeld;
     private int _totalReserved;
+
+    public AccountEnrollmentReservations(ProviderCatalog providers)
+    {
+        ArgumentNullException.ThrowIfNull(providers);
+        _providers = providers;
+    }
 
     /// <summary>
     /// Reads the collection and reserves one slot inside one admission boundary, then
@@ -60,12 +69,12 @@ public sealed class AccountEnrollmentReservations
         {
             // A commit waiting behind this admission snapshot is still counted as
             // pending. That can reject conservatively, but it cannot exceed the bound.
-            if (load.Accounts.Count + _totalReserved >= ProviderEnrollmentPolicy.MaximumAccounts)
+            if (load.Accounts.Count + _totalReserved >= LocalAccountStore.MaximumEnrollmentSlots)
             {
                 return EnrollmentAdmissionResult.LimitReached(load);
             }
 
-            if (!ProviderEnrollmentPolicy.AllowsMultipleAccounts(providerId))
+            if (!_providers.AllowsMultipleAccounts(providerId))
             {
                 var providerAlreadyConfigured = load.Accounts.Any(account =>
                     string.Equals(account.ProviderId, providerId, StringComparison.Ordinal));
@@ -153,12 +162,12 @@ public sealed class AccountEnrollmentReservations
 
         lock (_gate)
         {
-            if (existingAccountCount + _totalReserved >= ProviderEnrollmentPolicy.MaximumAccounts)
+            if (existingAccountCount + _totalReserved >= LocalAccountStore.MaximumEnrollmentSlots)
             {
                 return false;
             }
 
-            if (!ProviderEnrollmentPolicy.AllowsMultipleAccounts(providerId) &&
+            if (!_providers.AllowsMultipleAccounts(providerId) &&
                 _reserved.ContainsKey(providerId))
             {
                 return false;

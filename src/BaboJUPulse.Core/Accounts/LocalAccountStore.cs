@@ -117,39 +117,40 @@ public sealed class LocalAccountStore : IDisposable
     /// including disabled and cleanup-incomplete records. The schema does not encode
     /// this implementation guard, and it is not a provider entitlement.
     /// </summary>
-    public const int MaximumEnrollmentSlots = ProviderEnrollmentPolicy.MaximumAccounts;
+    public const int MaximumEnrollmentSlots = 32;
 
     /// <summary>
     /// A larger parse bound lets the reader report an over-capacity collection as a
     /// read-only record problem instead of treating every oversized file as an
     /// unreadable envelope. It is not a product promise and never enables a write.
     /// </summary>
-    public const int MaximumParsedRecords = ProviderEnrollmentPolicy.MaximumAccounts * 2;
+    public const int MaximumParsedRecords = MaximumEnrollmentSlots * 2;
 
     public const int MaximumFileBytes = 256 * 1024;
 
     private static readonly TimeSpan CrossProcessLeaseTimeout = TimeSpan.FromSeconds(5);
 
     private readonly string _filePath;
+    private readonly ProviderCatalog _providers;
     private readonly IAccountStoreFileSystem _fileSystem;
     private readonly SemaphoreSlim _mutationGate = new(1, 1);
     private bool _disposed;
 
-    public LocalAccountStore()
-        : this(DefaultFilePath)
+    public LocalAccountStore(string filePath, ProviderCatalog providers)
+        : this(filePath, providers, PhysicalAccountStoreFileSystem.Instance)
     {
     }
 
-    public LocalAccountStore(string filePath)
-        : this(filePath, PhysicalAccountStoreFileSystem.Instance)
-    {
-    }
-
-    internal LocalAccountStore(string filePath, IAccountStoreFileSystem fileSystem)
+    internal LocalAccountStore(
+        string filePath,
+        ProviderCatalog providers,
+        IAccountStoreFileSystem fileSystem)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(providers);
         ArgumentNullException.ThrowIfNull(fileSystem);
         _filePath = Path.GetFullPath(filePath);
+        _providers = providers;
         _fileSystem = fileSystem;
     }
 
@@ -166,7 +167,7 @@ public sealed class LocalAccountStore : IDisposable
         var read = await _fileSystem
             .ReadAllTextAsync(_filePath, MaximumFileBytes, cancellationToken)
             .ConfigureAwait(false);
-        return AccountCollectionReader.Read(read);
+        return AccountCollectionReader.Read(read, _providers);
     }
 
     /// <summary>
@@ -213,7 +214,7 @@ public sealed class LocalAccountStore : IDisposable
                     return MutationResult.Rejected(AccountStoreOutcome.DuplicateAccountId);
                 }
 
-                if (!ProviderEnrollmentPolicy.AllowsMultipleAccounts(configuration.ProviderId) &&
+                if (!_providers.AllowsMultipleAccounts(configuration.ProviderId) &&
                     records.Any(record => string.Equals(
                         record.ProviderId,
                         configuration.ProviderId,
@@ -298,7 +299,7 @@ public sealed class LocalAccountStore : IDisposable
                     return MutationResult.Rejected(AccountStoreOutcome.Conflict);
                 }
 
-                if (!ProviderEnrollmentPolicy.AllowsMultipleAccounts(configuration.ProviderId) &&
+                if (!_providers.AllowsMultipleAccounts(configuration.ProviderId) &&
                     records.Where((_, candidate) => candidate != index).Any(record =>
                         string.Equals(record.ProviderId, configuration.ProviderId, StringComparison.Ordinal)))
                 {
@@ -432,7 +433,7 @@ public sealed class LocalAccountStore : IDisposable
         var read = await _fileSystem
             .ReadAllTextAsync(_filePath, MaximumFileBytes, cancellationToken)
             .ConfigureAwait(false);
-        return AccountCollectionReader.Read(read);
+        return AccountCollectionReader.Read(read, _providers);
     }
 
     private async Task<AccountStoreResult> ApplyAsync(
@@ -453,7 +454,7 @@ public sealed class LocalAccountStore : IDisposable
         }
 
         return await AccountCollectionWriter
-            .CommitAsync(_fileSystem, _filePath, result.Records, cancellationToken)
+            .CommitAsync(_fileSystem, _filePath, _providers, result.Records, cancellationToken)
             .ConfigureAwait(false);
     }
 

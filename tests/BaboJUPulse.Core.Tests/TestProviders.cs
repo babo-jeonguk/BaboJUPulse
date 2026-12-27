@@ -1,3 +1,4 @@
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
@@ -49,4 +50,6 @@ internal static class TestProviders
         Func<IReadOnlyList<QuotaAccountId>> accountIds,
         TryReadQuotaState tryReadQuota) =>
         new(sink, timeProvider, Catalog, accountIds, tryReadQuota);
+
+    internal static AccountEnrollmentReservations Reservations() => new(Catalog);
 }

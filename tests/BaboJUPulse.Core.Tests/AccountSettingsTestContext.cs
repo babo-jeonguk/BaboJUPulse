@@ -28,7 +28,7 @@ internal sealed class AccountSettingsTestContext : IDisposable
             Workflow,
             Composition,
             Runtimes.OperationLimiter,
-            new AccountEnrollmentReservations());
+            TestProviders.Reservations());
     }
 
     internal AccountBindingTestContext Binding { get; } = new();

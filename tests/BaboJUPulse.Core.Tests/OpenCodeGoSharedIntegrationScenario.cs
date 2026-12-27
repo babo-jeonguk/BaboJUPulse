@@ -278,7 +278,7 @@ internal static class OpenCodeGoSharedIntegrationScenario
                 new AccountBindingWorkflow(store.Store, binding, runtimes),
                 composition,
                 runtimes.OperationLimiter,
-                new AccountEnrollmentReservations());
+                TestProviders.Reservations());
 
         internal byte[] ReadKey(AccountConfiguration configuration) =>
             _binding.ReadKey(configuration) ??

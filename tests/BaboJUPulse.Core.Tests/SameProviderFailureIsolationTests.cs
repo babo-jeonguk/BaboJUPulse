@@ -173,7 +173,7 @@ internal static class SameProviderFailureIsolationFactory
                 new DeferredActivation()),
             composition,
             runtimes.OperationLimiter,
-            new AccountEnrollmentReservations());
+            TestProviders.Reservations());
 
     private sealed class DeferredActivation : IAccountActivation
     {

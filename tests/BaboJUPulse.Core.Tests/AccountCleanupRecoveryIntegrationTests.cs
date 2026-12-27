@@ -386,7 +386,7 @@ public sealed class AccountCleanupRecoveryIntegrationTests
                 workflow,
                 Composition,
                 runtimes.OperationLimiter,
-                new AccountEnrollmentReservations());
+                TestProviders.Reservations());
 
         public void Dispose()
         {

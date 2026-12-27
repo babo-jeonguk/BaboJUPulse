@@ -39,6 +39,9 @@ public sealed class ProviderCatalogTests
 
         Assert.Equal("custom-provider", unlisted.Name);
         Assert.Equal("custom-provider", unlisted.AccountLabel);
+        Assert.False(unlisted.AllowsMultipleAccounts);
+        Assert.False(unlisted.CanConfirmSameAccount);
+        Assert.Empty(unlisted.FailureTexts);
     }
 
     [Fact]

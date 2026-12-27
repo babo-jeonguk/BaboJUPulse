@@ -9,6 +9,7 @@ public static class CodexDescription
     public static ProviderDescription Value { get; } = new(CodexQuotaProvider.CodexProviderId, "Codex")
     {
         AllowsMultipleAccounts = true,
+        CanConfirmSameAccount = true,
         Enrollment = new ProviderEnrollmentText(
             "EnrollmentIcon.Codex",
             "Local app-server",

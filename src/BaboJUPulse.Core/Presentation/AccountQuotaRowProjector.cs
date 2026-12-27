@@ -40,8 +40,6 @@ internal static class AccountQuotaRowProjector
     private const string PrimaryDefaultLabel = "5h";
     private const string SecondaryDefaultLabel = "7d";
     private const string MonthlyLabel = "1mo";
-    private const string MonthlyWindowKey = "monthly";
-    private static readonly ProviderId OpenCodeGo = new("opencode-go");
 
     internal static AccountQuotaRowProjection Project(
         QuotaAccountState state,
@@ -62,13 +60,13 @@ internal static class AccountQuotaRowProjector
         var allowMeters = QuotaPresentationPolicy.CanShowCurrentMeters(state, isEnabled);
         var windows = observation?.Windows ?? [];
         var percentWindows = SelectPercentWindows(windows);
-        var meters = state.Account.ProviderId == OpenCodeGo
-            ? ProjectOpenCodeGoMeters(percentWindows, allowMeters, now)
+        var meters = provider.RowWindows is { } rowWindows
+            ? ProjectFixedMeters(percentWindows, rowWindows, allowMeters, now)
             : ProjectMeters(percentWindows, allowMeters, now);
         return new AccountQuotaRowProjection(
             provider.AccountLabel,
             provider.Name,
-            QuotaPresentationPolicy.FormatCompactAccountStatus(state, isEnabled),
+            QuotaPresentationPolicy.FormatCompactAccountStatus(state, provider, isEnabled),
             QuotaPresentationPolicy.GetAccountStatusTone(state, isEnabled),
             QuotaPresentationPolicy.HasUnverifiedContext(state),
             IsExplicitManual: isManual,
@@ -77,14 +75,14 @@ internal static class AccountQuotaRowProjector
             IsDisabled: !isEnabled,
             CanRefresh: canRefresh,
             RefreshTooltip: refreshTooltip,
-            CanRebind: QuotaPresentationPolicy.CanRebind(state),
+            CanRebind: QuotaPresentationPolicy.CanRebind(state, provider),
             CanReplaceKey: authorizationKind == QuotaAuthorizationKind.UserSuppliedKey,
             meters.ShowTwinMeters,
             meters.Primary,
             meters.Secondary,
             meters.MonthlyQuota,
-            ProjectFailureText(state, isEnabled),
-            ProjectWindowsText(windows, meters.MonthlyQuota, allowMeters, now),
+            ProjectFailureText(state, provider, isEnabled),
+            ProjectWindowsText(windows, meters.MonthlyQuota, provider.RowWindows?.Monthly, allowMeters, now),
             ProjectLastSyncText(observation));
     }
 
@@ -103,16 +101,17 @@ internal static class AccountQuotaRowProjector
         return new AccountQuotaMeterProjection(hasCurrentWindow, primary, secondary, MonthlyQuota: null);
     }
 
-    private static AccountQuotaMeterProjection ProjectOpenCodeGoMeters(
+    private static AccountQuotaMeterProjection ProjectFixedMeters(
         List<QuotaWindow> windows,
+        ProviderRowWindows keys,
         bool allowMeters,
         DateTimeOffset now)
     {
         var primary = FormatSlot(
-            windows.Find(window => window.Key == "rolling"), PrimaryDefaultLabel, allowMeters, now);
+            windows.Find(window => window.Key == keys.FiveHour), PrimaryDefaultLabel, allowMeters, now);
         var secondary = FormatSlot(
-            windows.Find(window => window.Key == "weekly"), SecondaryDefaultLabel, allowMeters, now);
-        var monthly = FormatMonthlySlot(windows.Find(window => window.Key == MonthlyWindowKey), allowMeters, now);
+            windows.Find(window => window.Key == keys.SevenDay), SecondaryDefaultLabel, allowMeters, now);
+        var monthly = FormatMonthlySlot(windows.Find(window => window.Key == keys.Monthly), allowMeters, now);
         var hasCurrentWindow = primary.UsedPercent.HasValue || secondary.UsedPercent.HasValue || monthly.HasMeter;
         return new AccountQuotaMeterProjection(hasCurrentWindow, primary, secondary, monthly);
     }
@@ -303,21 +302,25 @@ internal static class AccountQuotaRowProjector
         return string.IsNullOrWhiteSpace(window.Key) ? fallback : window.Key;
     }
 
-    private static string ProjectFailureText(QuotaAccountState state, bool isEnabled) =>
+    private static string ProjectFailureText(
+        QuotaAccountState state,
+        ProviderDescription provider,
+        bool isEnabled) =>
         state.IsExplicitManual && state.Status == QuotaRefreshStatus.AuthRequired
             ? "Sign in with agy, then remove this account and add it again."
-            : ClaudeCodeFailureText.DescribeState(state, isEnabled) ?? string.Empty;
+            : AccountFailureText.DescribeState(state, provider, isEnabled) ?? string.Empty;
 
     private static string ProjectWindowsText(
         IReadOnlyList<QuotaWindow> windows,
         MonthlyQuotaMeter? monthly,
+        string? monthlyKey,
         bool allowMeters,
         DateTimeOffset now)
     {
         var lines = new List<string>(windows.Count + 1);
         foreach (var window in windows)
         {
-            if (monthly is not null && window.Key == MonthlyWindowKey)
+            if (monthly is not null && window.Key == monthlyKey)
             {
                 continue;
             }

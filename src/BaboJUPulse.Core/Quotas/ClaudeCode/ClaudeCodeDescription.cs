@@ -7,10 +7,30 @@ namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 /// </summary>
 public static class ClaudeCodeDescription
 {
+    private static readonly ProviderFailureText ReadFailed = new("Couldn't read limits from Claude Code.");
+
+    private static readonly ProviderFailureText AddAgain =
+        new("Remove this account and add it again to read its limits.") { NeedsAddAgain = true };
+
     public static ProviderDescription Value { get; } = new(ClaudeCodeQuotaProvider.ClaudeCodeProviderId, "Claude Code")
     {
         AccountLabel = "Claude Code (unverified local context)",
         AllowsMultipleAccounts = true,
+        UnsupportedStatus = "Claude Code not found",
+        FailureTexts = new Dictionary<QuotaFailureKind, ProviderFailureText>
+        {
+            [QuotaFailureKind.AuthRequired] = new("Sign in to Claude Code with this folder."),
+            [QuotaFailureKind.NoSubscriptionQuota] =
+                new("Claude Code reports no plan limits. Sign in with this folder, using a Claude subscription."),
+            [QuotaFailureKind.Unsupported] = new("Claude Code was not found. Install claude.exe for Windows."),
+            [QuotaFailureKind.Transient] = ReadFailed,
+            [QuotaFailureKind.Malformed] = ReadFailed,
+            [QuotaFailureKind.DuplicateContext] = new("Another account already uses this folder."),
+            [QuotaFailureKind.ContextUnavailable] = new("This folder is not available."),
+            [QuotaFailureKind.ContextRequired] = AddAgain,
+            [QuotaFailureKind.AccountMismatch] = AddAgain,
+            [QuotaFailureKind.BindingUnavailable] = AddAgain,
+        }.AsReadOnly(),
         Enrollment = new ProviderEnrollmentText(
             "EnrollmentIcon.Claude",
             "Local claude.exe",

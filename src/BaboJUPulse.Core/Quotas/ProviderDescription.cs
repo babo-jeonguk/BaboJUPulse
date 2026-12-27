@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+
 namespace BaboJUPulse.Core.Quotas;
 
 /// <summary>
@@ -27,6 +29,19 @@ public sealed class ProviderDescription
     /// local context. The default is one, so an unknown **Provider** fails closed.
     /// </summary>
     public bool AllowsMultipleAccounts { get; init; }
+
+    /// <summary>Whether a new sign-in can be confirmed to belong to the same account.</summary>
+    public bool CanConfirmSameAccount { get; init; }
+
+    /// <summary>Null when the row picks its two meters from the reported windows.</summary>
+    public ProviderRowWindows? RowWindows { get; init; }
+
+    /// <summary>The provider's own sentences. A missing kind uses the shared sentence.</summary>
+    public IReadOnlyDictionary<QuotaFailureKind, ProviderFailureText> FailureTexts { get; init; } =
+        ReadOnlyDictionary<QuotaFailureKind, ProviderFailureText>.Empty;
+
+    /// <summary>The row status when a read is unsupported, or null for the shared one.</summary>
+    public string? UnsupportedStatus { get; init; }
 
     public ProviderEnrollmentText Enrollment { get; init; } =
         new("Icon.Settings", "One account in this release.", [], string.Empty);

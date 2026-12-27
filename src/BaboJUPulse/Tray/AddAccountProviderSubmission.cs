@@ -162,7 +162,7 @@ internal sealed class AddAccountProviderSubmission
         }
     }
 
-    private static async Task<AddAccountSubmissionResult> SubmitCoreAsync(
+    private async Task<AddAccountSubmissionResult> SubmitCoreAsync(
         ProviderId providerId,
         IEnrollmentEditor editor,
         Func<CancellationToken, Task<AccountOperationResult>> enroll,
@@ -171,7 +171,7 @@ internal sealed class AddAccountProviderSubmission
         try
         {
             var result = await enroll(cancellationToken).ConfigureAwait(true);
-            var mapped = AddAccountResultMapper.Map(result, providerId);
+            var mapped = AddAccountResultMapper.Map(result, _accountManager.Providers.Describe(providerId));
             if (mapped.Outcome != AddAccountSubmissionOutcome.Committed)
             {
                 editor.HandleSubmissionFailure();

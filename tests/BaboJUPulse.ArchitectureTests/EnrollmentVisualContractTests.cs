@@ -581,7 +581,7 @@ public sealed class EnrollmentVisualContractTests
 
         var submission = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountProviderSubmission.cs");
         Assert.Contains("AddAccountResultMapper", submission, StringComparison.Ordinal);
-        Assert.Contains("AddAccountResultMapper.Map(result, providerId)", submission, StringComparison.Ordinal);
+        Assert.Contains("AddAccountResultMapper.Map(result, _accountManager.Providers.Describe(providerId))", submission, StringComparison.Ordinal);
         Assert.Contains("AddAccountSubmissionResult.Cancelled()", submission, StringComparison.Ordinal);
         Assert.Contains("AccountCleanupException", submission, StringComparison.Ordinal);
         Assert.Contains("AccountBindingService.IsExpectedLocalFailure", submission, StringComparison.Ordinal);

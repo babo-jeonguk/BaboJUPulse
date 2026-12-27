@@ -9,6 +9,7 @@ public static class OpenCodeGoDescription
     public static ProviderDescription Value { get; } = new(OpenCodeGoProvider.ProviderId, "OpenCode Go")
     {
         AllowsMultipleAccounts = true,
+        RowWindows = new ProviderRowWindows("rolling", "weekly", "monthly"),
         Enrollment = new ProviderEnrollmentText(
             "EnrollmentIcon.OpenCode",
             "Workspace not verified",

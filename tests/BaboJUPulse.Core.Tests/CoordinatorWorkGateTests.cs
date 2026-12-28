@@ -158,7 +158,8 @@ public sealed class CoordinatorWorkGateTests
         using var gate = new CoordinatorWorkGate();
         Assert.True(gate.TryEnter());
 
-        var timedOut = await gate.StopAsync(TimeSpan.FromSeconds(1), () => { });
+        var timedOut = await gate.StopAsync(TimeSpan.FromSeconds(1), () => { })
+            .WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(timedOut);
         Assert.False(gate.Completion.IsCompleted);
 

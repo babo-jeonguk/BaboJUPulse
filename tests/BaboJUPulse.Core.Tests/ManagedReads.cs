@@ -10,6 +10,8 @@ internal sealed class ManagedReads
 
     internal bool Block { get; init; }
 
+    internal ManualTimeProvider Clock { get; } = new(Start);
+
     /// <summary>The provider of the last activated **Account**.</summary>
     internal QuotaRefreshFakeProvider? Provider { get; private set; }
 
@@ -19,11 +21,12 @@ internal sealed class ManagedReads
     internal static AccountManager CreateManager(
         AccountBindingTestContext binding,
         IReadOnlyList<IQuotaProviderComposition> compositions,
-        IDisposable? ownership) =>
+        IDisposable? ownership,
+        TimeProvider? clock = null) =>
         new(
             binding.Store,
             binding.Keys,
-            new ManualTimeProvider(Start),
+            clock ?? new ManualTimeProvider(Start),
             TestProviders.Catalog,
             compositions,
             (_, _, _) => { },

@@ -55,4 +55,37 @@ public sealed class AccountManagerTests
         Assert.Equal(QuotaFailureKind.Unsupported, result.Failure?.Kind);
         Assert.Equal(0, context.Compositions[0].EnrollCalls);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARefreshReachesOnlyTheRequestedAccount(bool fromRow)
+    {
+        using var context = new AccountManagerTestContext("codex", "claude-code");
+        var (_, other) = await EnrollAndReadAsync(context, "codex");
+        var (requested, provider) = await EnrollAndReadAsync(context, "claude-code");
+        context.Reads.Clock.Advance(TimeSpan.FromMinutes(2));
+
+        Assert.False(Request(QuotaAccountId.New()));
+        await RuntimeIsolationSupport.WaitUntilAsync(() => Request(requested));
+
+        await provider.WaitForCallsAsync(2);
+        Assert.Equal(1, other.Calls);
+
+        bool Request(QuotaAccountId accountId) => fromRow
+            ? context.Manager.TryRequestRowRefresh(accountId, out _)
+            : context.Manager.TryRequestRefresh(accountId, QuotaRefreshTrigger.PopupOpen);
+    }
+
+    /// <summary>Enrolls one Account and waits until its first read has ended.</summary>
+    private static async Task<(QuotaAccountId AccountId, QuotaRefreshFakeProvider Provider)> EnrollAndReadAsync(
+        AccountManagerTestContext context,
+        string providerId)
+    {
+        var accountId = await context.EnrollAsync(providerId, providerId);
+        Assert.NotNull(context.Reads.Provider);
+        await RuntimeIsolationSupport.WaitUntilAsync(() =>
+            context.Manager.TryReadQuotaState(accountId, out var state) && state?.Observation is not null);
+        return (accountId, context.Reads.Provider);
+    }
 }

@@ -1,6 +1,6 @@
 using System.Windows;
 using System.Windows.Interop;
-using BaboJUPulse.Infrastructure;
+using BaboJUPulse.SharedPlatform;
 
 namespace BaboJUPulse.Tray;
 

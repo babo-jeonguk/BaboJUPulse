@@ -1,6 +1,6 @@
 using BaboJUPulse.Core.Accounts;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.Tray.AccountComposition.Credentials;
 
 /// <summary>
 /// Adapts the namespaced Windows Credential Manager boundary to the account key-store

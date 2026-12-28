@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.SharedPlatform;
 
 /// <summary>
 /// Single boundary for the documented Windows APIs used by the walking skeleton.

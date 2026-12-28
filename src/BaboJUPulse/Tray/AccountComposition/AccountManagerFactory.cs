@@ -4,10 +4,10 @@ using BaboJUPulse.Core.Quotas.Antigravity;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
-using BaboJUPulse.Infrastructure;
-using BaboJUPulse.Infrastructure.Antigravity;
+using BaboJUPulse.Tray.AccountComposition.Antigravity;
+using BaboJUPulse.Tray.AccountComposition.Credentials;
 
-namespace BaboJUPulse.Accounts;
+namespace BaboJUPulse.Tray.AccountComposition;
 
 /// <summary>
 /// Application composition root for the four known provider compositions and the local

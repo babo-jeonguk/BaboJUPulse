@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using BaboJUPulse.Core.Accounts;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.Tray.AccountComposition.Credentials;
 
 /// <summary>
 /// Owns namespaced Windows Credential Manager generic entries used for per-account

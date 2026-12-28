@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 using Microsoft.Win32.SafeHandles;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.SystemMetrics.Gpu;
 
 internal static class PdhStatus
 {

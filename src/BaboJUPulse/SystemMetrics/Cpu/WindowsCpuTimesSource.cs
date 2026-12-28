@@ -1,6 +1,7 @@
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
+using BaboJUPulse.SharedPlatform;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.SystemMetrics.Cpu;
 
 internal sealed class WindowsCpuTimesSource
 {

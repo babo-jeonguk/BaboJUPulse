@@ -5,7 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using BaboJUPulse.Core.Notifications;
-using BaboJUPulse.Infrastructure;
+using BaboJUPulse.SharedPlatform;
 
 namespace BaboJUPulse.Tray;
 

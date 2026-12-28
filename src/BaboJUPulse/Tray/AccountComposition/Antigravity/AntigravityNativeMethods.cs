@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Microsoft.Win32.SafeHandles;
 
-namespace BaboJUPulse.Infrastructure.Antigravity;
+namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
 /// The single native boundary for the manual Antigravity CLI source. It creates a

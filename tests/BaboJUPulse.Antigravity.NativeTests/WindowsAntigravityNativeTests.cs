@@ -3,7 +3,7 @@ using System.IO;
 using System.Text;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
-using BaboJUPulse.Infrastructure.Antigravity;
+using BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 namespace BaboJUPulse.Antigravity.NativeTests;
 

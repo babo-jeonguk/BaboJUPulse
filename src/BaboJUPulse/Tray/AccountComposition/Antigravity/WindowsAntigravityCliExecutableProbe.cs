@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using BaboJUPulse.Core.Quotas.Antigravity;
 
-namespace BaboJUPulse.Infrastructure.Antigravity;
+namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
 /// Inspects an explicitly selected executable without starting it. The gate requires a

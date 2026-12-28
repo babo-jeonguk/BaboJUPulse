@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using BaboJUPulse.Core.Quotas.Antigravity;
 
-namespace BaboJUPulse.Infrastructure.Antigravity;
+namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
 /// Verifies an embedded Authenticode signature with WinVerifyTrust and reads the signer

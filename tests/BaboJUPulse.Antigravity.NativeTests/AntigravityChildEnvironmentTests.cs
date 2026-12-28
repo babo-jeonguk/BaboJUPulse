@@ -1,4 +1,4 @@
-using BaboJUPulse.Infrastructure.Antigravity;
+using BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 namespace BaboJUPulse.Antigravity.NativeTests;
 

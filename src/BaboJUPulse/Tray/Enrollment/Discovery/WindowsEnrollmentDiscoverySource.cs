@@ -1,7 +1,7 @@
 using System.IO;
 using BaboJUPulse.Core.Quotas.Discovery;
 
-namespace BaboJUPulse.Infrastructure.Discovery;
+namespace BaboJUPulse.Tray.Enrollment.Discovery;
 
 /// <summary>
 /// Read-only Windows metadata source for enrollment path discovery. It reads environment

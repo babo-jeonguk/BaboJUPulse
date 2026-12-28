@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
-using BaboJUPulse.Infrastructure.Antigravity;
+using BaboJUPulse.Tray.AccountComposition.Antigravity;
 using Microsoft.Win32.SafeHandles;
 
 namespace BaboJUPulse.Antigravity.NativeTests;

@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.SystemMetrics.Gpu;
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct LuidNative

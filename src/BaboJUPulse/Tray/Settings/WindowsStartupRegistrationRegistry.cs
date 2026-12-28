@@ -2,7 +2,7 @@ using System.IO;
 using BaboJUPulse.Core.Startup;
 using Microsoft.Win32;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.Tray.Settings;
 
 /// <summary>
 /// The Windows registry boundary for the current-user **Startup Registration**. It opens

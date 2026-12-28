@@ -15,7 +15,7 @@ public sealed class NotificationShellContractTests
     [Fact]
     public void TimeSensitiveSubmissionsUseImmediateOnlyAndQuietTimeFlags()
     {
-        var native = Compact(TrackedFiles.ReadText("src/BaboJUPulse/Infrastructure/NativeMethods.cs"));
+        var native = Compact(TrackedFiles.ReadText("src/BaboJUPulse/SharedPlatform/NativeMethods.cs"));
         Assert.Contains(
             "internalconstuintNotifyIconFlagInfo=0x00000010;",
             native,
@@ -46,7 +46,7 @@ public sealed class NotificationShellContractTests
     [Fact]
     public void NativeInfoBuffersFitTheBoundedMessageContract()
     {
-        var native = Compact(TrackedFiles.ReadText("src/BaboJUPulse/Infrastructure/NativeMethods.cs"));
+        var native = Compact(TrackedFiles.ReadText("src/BaboJUPulse/SharedPlatform/NativeMethods.cs"));
         Assert.Contains("publicfixedcharInfo[256];", native, StringComparison.Ordinal);
         Assert.Contains("publicfixedcharInfoTitle[64];", native, StringComparison.Ordinal);
         Assert.Equal(255, NotificationMessage.MaximumBodyLength);

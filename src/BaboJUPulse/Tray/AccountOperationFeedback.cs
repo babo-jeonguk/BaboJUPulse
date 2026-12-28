@@ -1,7 +1,7 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Tray.Dialogs;
+using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray;
 

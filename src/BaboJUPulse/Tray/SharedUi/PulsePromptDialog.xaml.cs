@@ -3,7 +3,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-namespace BaboJUPulse.Tray.Dialogs;
+namespace BaboJUPulse.Tray.SharedUi;
 
 /// <summary>
 /// One owned, tray-themed confirmation or notice. Confirmations default to and focus

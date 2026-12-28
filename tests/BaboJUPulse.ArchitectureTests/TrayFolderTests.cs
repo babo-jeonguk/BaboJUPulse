@@ -15,8 +15,8 @@ public sealed partial class TrayFolderTests
     [Theory]
     [InlineData("Settings", "Enrollment")]
     [InlineData("Enrollment", "Settings")]
-    [InlineData("Dialogs", "Settings")]
-    [InlineData("Dialogs", "Enrollment")]
+    [InlineData("SharedUi", "Settings")]
+    [InlineData("SharedUi", "Enrollment")]
     public void TrayFolderDoesNotUse(string folder, string other)
     {
         var sources = SourcesIn(folder);

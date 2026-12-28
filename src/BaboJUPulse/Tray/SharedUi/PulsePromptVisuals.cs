@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Shapes;
 
-namespace BaboJUPulse.Tray.Dialogs;
+namespace BaboJUPulse.Tray.SharedUi;
 
 internal static class PulsePromptVisuals
 {

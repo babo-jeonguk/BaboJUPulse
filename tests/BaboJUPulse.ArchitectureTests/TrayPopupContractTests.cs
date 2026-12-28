@@ -747,7 +747,7 @@ public sealed class TrayPopupContractTests
 
         var positionBody = MethodBody(compact, "PositionNearCursor");
         Assert.Contains(
-            "maxBounds=TrayPopupPositioner.Calculate(DesiredWidth,MaximumHeight);",
+            "maxBounds=WindowPositioner.Calculate(DesiredWidth,MaximumHeight);",
             positionBody,
             StringComparison.Ordinal);
         Assert.Contains("Width=maxBounds.Width;", positionBody, StringComparison.Ordinal);
@@ -755,15 +755,15 @@ public sealed class TrayPopupContractTests
         Assert.Contains("ActualHeight>0", positionBody, StringComparison.Ordinal);
         Assert.Contains("Measure(newSize(maxBounds.Width,maxBounds.Height));", positionBody, StringComparison.Ordinal);
         Assert.Contains(
-            "TrayPopupPositioner.ClampPopupHeight(DesiredSize.Height,maxBounds.Height)",
+            "WindowPositioner.ClampPopupHeight(DesiredSize.Height,maxBounds.Height)",
             positionBody,
             StringComparison.Ordinal);
         Assert.Contains(
-            "TrayPopupPositioner.ClampPopupHeight(effectiveHeight,maxBounds.Height)",
+            "WindowPositioner.ClampPopupHeight(effectiveHeight,maxBounds.Height)",
             positionBody,
             StringComparison.Ordinal);
         Assert.Contains(
-            "TrayPopupPositioner.Calculate(maxBounds.Width,effectiveHeight)",
+            "WindowPositioner.Calculate(maxBounds.Width,effectiveHeight)",
             positionBody,
             StringComparison.Ordinal);
         Assert.DoesNotContain("MaxHeight=bounds.Height;", positionBody, StringComparison.Ordinal);

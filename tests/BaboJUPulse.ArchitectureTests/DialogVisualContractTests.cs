@@ -113,7 +113,7 @@ public sealed class DialogVisualContractTests
 
     private static void AssertSettingsToolTipStyles()
     {
-        var styles = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml"));
+        var styles = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogStyles.xaml"));
         var template = styles.Descendants().Single(element =>
             element.Name.LocalName == "DataTemplate"
             && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "SettingsToolTipTextTemplate");
@@ -404,7 +404,7 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void SettingsRemainsClampOnlyWhileAddAccountDialogsOptInToCentering()
     {
-        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogWorkArea.cs");
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogWorkArea.cs");
         Assert.Contains(
             "internal static void Attach(Window window) => AttachCore(window, centerOnOwnerMonitor: false);",
             workArea,
@@ -435,7 +435,7 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void DialogHostsAttachThemeBeforeShowingEveryDialog()
     {
-        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogWorkArea.cs");
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogWorkArea.cs");
         Assert.DoesNotContain("ThemeHelper", workArea, StringComparison.Ordinal);
 
         foreach (var hostName in new[]
@@ -674,7 +674,7 @@ public sealed class DialogVisualContractTests
         Assert.Equal("Keep editing and close prompt", close.Attribute("AutomationProperties.Name")?.Value);
         Assert.Equal("Keep editing and close this prompt.", close.Attribute("AutomationProperties.HelpText")?.Value);
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/Dialogs/DialogStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/SharedUi/DialogStyles.xaml\"",
             ReadDialogXaml("SettingsDiscardDialog"),
             StringComparison.Ordinal);
     }
@@ -922,9 +922,9 @@ public sealed class DialogVisualContractTests
         Assert.Contains("AutomationProperties.LiveSetting=\"Polite\"", xaml, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.HelpText", xaml, StringComparison.Ordinal);
         Assert.Contains("Style=\"{StaticResource SettingsToolTip}\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Source=\"/BaboJUPulse;component/Tray/Dialogs/DialogStyles.xaml\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Source=\"/BaboJUPulse;component/Tray/SharedUi/DialogStyles.xaml\"", xaml, StringComparison.Ordinal);
 
-        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml");
+        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogStyles.xaml");
         Assert.DoesNotContain("StaticResource Brush.", styles, StringComparison.Ordinal);
         Assert.DoesNotContain("SystemColors.", styles, StringComparison.Ordinal);
         Assert.Contains("SettingsSwitchStyle", styles, StringComparison.Ordinal);

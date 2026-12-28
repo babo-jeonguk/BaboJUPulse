@@ -9,7 +9,7 @@ using System.Windows.Threading;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Presentation.Popup;
 
-namespace BaboJUPulse.Tray.Dialogs;
+namespace BaboJUPulse.Tray.SharedUi;
 
 internal enum PulsePromptTone
 {

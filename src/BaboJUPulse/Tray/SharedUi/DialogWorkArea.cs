@@ -3,7 +3,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 
-namespace BaboJUPulse.Tray.Dialogs;
+namespace BaboJUPulse.Tray.SharedUi;
 
 /// <summary>
 /// Keeps a secondary tray dialog inside the selected monitor work area. The computed
@@ -133,7 +133,7 @@ internal static class DialogWorkArea
             return false;
         }
 
-        var maximum = TrayPopupPositioner.CalculateCenteredForDialog(
+        var maximum = WindowPositioner.CalculateCenteredForDialog(
             ownerHandle,
             handle,
             width,
@@ -152,7 +152,7 @@ internal static class DialogWorkArea
             return false;
         }
 
-        var centered = TrayPopupPositioner.CalculateCenteredForDialog(
+        var centered = WindowPositioner.CalculateCenteredForDialog(
             ownerHandle,
             handle,
             ResolveWidth(window),
@@ -170,7 +170,7 @@ internal static class DialogWorkArea
             return;
         }
 
-        var bounds = TrayPopupPositioner.CalculateForWindow(
+        var bounds = WindowPositioner.CalculateForWindow(
             handle,
             ResolveWidth(window),
             UnboundedDesiredHeight);

@@ -171,7 +171,7 @@ public sealed class EnrollmentVisualContractTests
         var stylesText = ReadTrayXaml("EnrollmentStyles.xaml");
         var styles = XDocument.Parse(stylesText);
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/Dialogs/DialogStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/SharedUi/DialogStyles.xaml\"",
             stylesText,
             StringComparison.Ordinal);
         Assert.DoesNotContain("Icon.Warning", stylesText, StringComparison.Ordinal);
@@ -268,7 +268,7 @@ public sealed class EnrollmentVisualContractTests
             binding => binding == "{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}");
         Assert.Contains(
             bindings,
-            binding => binding == "{Binding Path=(dialogs:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}");
+            binding => binding == "{Binding Path=(sharedUi:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}");
         Assert.Contains(
             bindings,
             binding => binding == "{Binding IsEnabled, RelativeSource={RelativeSource Self}}");
@@ -727,13 +727,13 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void PlacementThemeAndWindowChromeContractsRemainIntact()
     {
-        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogWorkArea.cs");
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogWorkArea.cs");
         Assert.Contains("internal static void Attach(Window window)", workArea, StringComparison.Ordinal);
         Assert.Contains("internal static void AttachCentered(Window window)", workArea, StringComparison.Ordinal);
-        Assert.Contains("TrayPopupPositioner.CalculateCenteredForDialog(", workArea, StringComparison.Ordinal);
+        Assert.Contains("WindowPositioner.CalculateCenteredForDialog(", workArea, StringComparison.Ordinal);
         Assert.DoesNotContain("WindowStartupLocation", workArea, StringComparison.Ordinal);
 
-        var positioner = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TrayPopupPositioner.cs");
+        var positioner = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/WindowPositioner.cs");
         Assert.Contains("ResolveDialogMonitor(ownerHandle, dialogHandle)", positioner, StringComparison.Ordinal);
         Assert.Contains("CalculateCenteredOnMonitor(", positioner, StringComparison.Ordinal);
 

@@ -3,7 +3,7 @@ namespace BaboJUPulse.ArchitectureTests;
 [Trait("Category", "RepositoryPolicy")]
 public sealed class PromptPresentationFailureContractTests
 {
-    private const string HostPath = "src/BaboJUPulse/Tray/Dialogs/PulsePromptHost.cs";
+    private const string HostPath = "src/BaboJUPulse/Tray/SharedUi/PulsePromptHost.cs";
 
     [Fact]
     public void ImmediateNoticeFailureUsesPersistentFallbackOnceWithoutRetryOrNativeFallback()

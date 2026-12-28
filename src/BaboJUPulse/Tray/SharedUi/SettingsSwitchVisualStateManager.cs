@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls.Primitives;
 
-namespace BaboJUPulse.Tray.Dialogs;
+namespace BaboJUPulse.Tray.SharedUi;
 
 /// <summary>
 /// Applies the Settings switch CheckStates with transitions only when motion is requested,

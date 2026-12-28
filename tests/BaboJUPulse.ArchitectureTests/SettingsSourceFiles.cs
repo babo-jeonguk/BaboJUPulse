@@ -7,7 +7,7 @@ namespace BaboJUPulse.ArchitectureTests;
 internal static class SettingsSourceFiles
 {
     internal static string ReadInteractionControllers() => string.Concat(
-        TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogAnnouncer.cs"),
+        TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogAnnouncer.cs"),
         TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs"),
         TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsAccountOrderController.cs"),
         TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogLayoutController.cs"));

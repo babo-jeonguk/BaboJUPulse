@@ -23,7 +23,7 @@ public sealed class PromptVisualContractTests
     [Fact]
     public void PulsePromptDialogOnlyExplicitAffirmativeClickConsentsAndUsesSemanticTones()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/PulsePromptDialog.xaml.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/PulsePromptDialog.xaml.cs");
         Assert.Contains("DialogWorkArea.AttachCentered(this);", source, StringComparison.Ordinal);
         Assert.DoesNotContain("DialogWorkArea.Attach(this);", source, StringComparison.Ordinal);
         Assert.Contains("DialogFocusCues.Attach(this);", source, StringComparison.Ordinal);
@@ -84,7 +84,7 @@ public sealed class PromptVisualContractTests
     [Fact]
     public void PulsePromptHostSerializesPromptsWithoutBlockingModalDispatchOrReopeningHiddenOwners()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/PulsePromptHost.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/PulsePromptHost.cs");
         Assert.Contains("internal sealed class PulsePromptHost", source, StringComparison.Ordinal);
         Assert.Contains(
             "_ = ShowPrompt(owner, message, affirmativeText, negativeText, out var result);",
@@ -252,7 +252,7 @@ public sealed class PromptVisualContractTests
         Assert.Null(window.Attribute("MinWidth"));
         Assert.Null(window.Attribute("MinHeight"));
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/Dialogs/DialogStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/SharedUi/DialogStyles.xaml\"",
             xaml,
             StringComparison.Ordinal);
         Assert.DoesNotContain("Clipboard", xaml, StringComparison.Ordinal);
@@ -353,7 +353,7 @@ public sealed class PromptVisualContractTests
 
     private static void AssertPromptVisuals()
     {
-        var visuals = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/PulsePromptVisuals.cs");
+        var visuals = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/PulsePromptVisuals.cs");
         foreach (var expected in new[]
                  {
                      "\"Information\", \"Icon.Info\", \"Brush.Text.Accent\", \"Brush.Text.Accent\"",
@@ -457,7 +457,7 @@ public sealed class PromptVisualContractTests
     }
 
     private static string ReadDialogXaml(string dialogName) =>
-        TrackedFiles.ReadText($"src/BaboJUPulse/Tray/Dialogs/{dialogName}.xaml");
+        TrackedFiles.ReadText($"src/BaboJUPulse/Tray/SharedUi/{dialogName}.xaml");
 
     private static string? Named(XElement element) =>
         element.Attribute(XName.Get("Name", XamlNamespace))?.Value;

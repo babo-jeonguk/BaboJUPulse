@@ -789,7 +789,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SwitchVisualStateManagerHonorsReducedMotionWithoutSubscriptionsOrDisabledGate()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/SettingsSwitchVisualStateManager.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/SettingsSwitchVisualStateManager.cs");
         var compact = Compact(source);
 
         Assert.Contains("SettingsSwitchVisualStateManager:VisualStateManager", compact, StringComparison.Ordinal);
@@ -883,7 +883,7 @@ public sealed class SettingsSurfaceContractTests
     public void DialogStylesReplaceProtrudingFocusRingsWithInBoundsGeometry()
     {
         var styles = LoadDialogStyles();
-        var text = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml");
+        var text = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogStyles.xaml");
 
         Assert.DoesNotContain("FocusRing", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Margin=\"-", text, StringComparison.Ordinal);
@@ -1224,7 +1224,7 @@ public sealed class SettingsSurfaceContractTests
             "True");
         AssertCondition(
             trigger,
-            "{Binding Path=(dialogs:DialogFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
+            "{Binding Path=(sharedUi:DialogFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
             "True");
         AssertCondition(
             trigger,
@@ -1716,7 +1716,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void NotificationDimmingUsesSingleOpacityOwnersAndDimsCategoryChrome()
     {
-        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml");
+        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogStyles.xaml");
         Assert.DoesNotContain("Property=\"Opacity\"", styles, StringComparison.Ordinal);
 
         var document = LoadSettingsDialog();
@@ -1824,7 +1824,7 @@ public sealed class SettingsSurfaceContractTests
         XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml"));
 
     private static XDocument LoadDialogStyles() =>
-        XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml"));
+        XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogStyles.xaml"));
 
     private static XElement StyleTemplate(XElement style) =>
         style.Elements()

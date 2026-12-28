@@ -21,6 +21,8 @@ At startup the process requests software rendering for all WPF surfaces before t
 
 `Core.Presentation` has one folder and namespace for each feature. `Accounts` holds the account list, its rows, and the notices about an account operation; `Metrics` holds the metric rows. `Enrollment` uses `Accounts`. `Popup` holds the view model and the behavior of the **Tray Popup** and uses all three. `Settings` uses `Popup` and `Accounts`. What several features share stays in `Core.Presentation` itself and uses none of the folders. The same cycle test covers these namespaces.
 
+The app's `Tray` folder has the same shape. `Dialogs` holds what every dialog shares: the prompt, the styles, the focus cues, and the work-area placement. `Settings` holds the Settings window, and `Enrollment` holds the Add account window and the standalone Rebind and key-replacement windows. Both use `Dialogs`, and neither uses the other. `Tray` itself keeps the **Tray Icon**, the **Tray Popup**, and the account actions. It connects the features, so it and the folders use each other. `TrayFolderTests` reads the app sources to confirm these directions, and `XamlResourcePathTests` confirms that every resource path in XAML names a tracked file.
+
 ## Sampling lifetime, delivery, and freshness
 
 CPU, RAM, and GPU loops start on independent long-running tasks, so the synchronous part of a native read blocks only its own metric. Each loop allows one acquisition in flight, reports documented read failures as unavailable outcomes, and publishes an explicit failed reading before faulting on an unexpected exception. CPU and RAM use approximately one-second intervals; GPU uses approximately two seconds.

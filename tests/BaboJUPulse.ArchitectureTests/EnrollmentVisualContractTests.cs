@@ -10,24 +10,24 @@ public sealed class EnrollmentVisualContractTests
 
     private static readonly string[] RetiredEnrollmentFiles =
     [
-        "src/BaboJUPulse/Tray/ProviderChooserDialog.xaml",
-        "src/BaboJUPulse/Tray/ProviderChooserDialog.xaml.cs",
-        "src/BaboJUPulse/Tray/ProviderChooserCatalog.cs",
-        "src/BaboJUPulse/Tray/WpfEnrollmentDraft.cs",
-        "src/BaboJUPulse/Tray/EnrollmentDialogController.cs",
-        "src/BaboJUPulse/Tray/ClaudeCodeAccountDialog.xaml",
-        "src/BaboJUPulse/Tray/ClaudeCodeAccountDialog.xaml.cs",
-        "src/BaboJUPulse/Tray/AddAccountClaudeSetupView.cs",
-        "src/BaboJUPulse/Tray/ClaudeSettingsEditor.cs",
-        "src/BaboJUPulse/Tray/AntigravityAccountDialog.xaml",
-        "src/BaboJUPulse/Tray/AntigravityAccountDialog.xaml.cs",
+        "ProviderChooserDialog.xaml",
+        "ProviderChooserDialog.xaml.cs",
+        "ProviderChooserCatalog.cs",
+        "WpfEnrollmentDraft.cs",
+        "EnrollmentDialogController.cs",
+        "ClaudeCodeAccountDialog.xaml",
+        "ClaudeCodeAccountDialog.xaml.cs",
+        "AddAccountClaudeSetupView.cs",
+        "ClaudeSettingsEditor.cs",
+        "AntigravityAccountDialog.xaml",
+        "AntigravityAccountDialog.xaml.cs",
     ];
 
     private static readonly string[] RowRefreshCallerPaths =
     [
         "src/BaboJUPulse.Core/Accounts/AccountManager.cs",
         "src/BaboJUPulse.Core/Accounts/AccountRuntime.cs",
-        "src/BaboJUPulse/Tray/AccountUiController.cs",
+        "src/BaboJUPulse/Tray/AccountActionHost.cs",
     ];
 
     [Fact]
@@ -35,9 +35,10 @@ public sealed class EnrollmentVisualContractTests
     {
         foreach (var retired in RetiredEnrollmentFiles)
         {
-            Assert.False(
-                File.Exists(Path.Combine(RepositoryPaths.Root, retired)),
-                $"Retired enrollment path still exists: {retired}");
+            Assert.DoesNotContain(
+                TrackedFiles.All(),
+                path => path.StartsWith("src/", StringComparison.Ordinal) &&
+                    path.EndsWith("/" + retired, StringComparison.Ordinal));
         }
 
         var windowDocument = XDocument.Parse(ReadTrayXaml("AddAccountWindow.xaml"));
@@ -56,7 +57,7 @@ public sealed class EnrollmentVisualContractTests
             ReadTrayXaml("AddAccountWindow.xaml"),
             StringComparison.Ordinal);
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/EnrollmentStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/Enrollment/EnrollmentStyles.xaml\"",
             ReadTrayXaml("AddAccountWindow.xaml"),
             StringComparison.Ordinal);
         Assert.Contains("EnrollmentShell", ReadTrayXaml("AddAccountWindow.xaml"), StringComparison.Ordinal);
@@ -144,12 +145,12 @@ public sealed class EnrollmentVisualContractTests
             elements,
             element => element.Attribute(XName.Get("Name", XamlNamespace))?.Value == "BackButton");
 
-        var shellBehaviorSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentShell.xaml.cs");
+        var shellBehaviorSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentShell.xaml.cs");
         Assert.Contains("new EnrollmentDialogChrome(", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("CloseRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("CancelRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("ConfirmRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
-        Assert.Contains("SettingsDialogAnnouncer.Announce(ErrorTextBlock, message)", shellBehaviorSource, StringComparison.Ordinal);
+        Assert.Contains("DialogAnnouncer.Announce(ErrorTextBlock, message)", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("_ = focusTarget.Focus();", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("element.BringIntoView();", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.LiveSetting", ReadTrayXaml("EnrollmentShell.xaml"), StringComparison.Ordinal);
@@ -170,7 +171,7 @@ public sealed class EnrollmentVisualContractTests
         var stylesText = ReadTrayXaml("EnrollmentStyles.xaml");
         var styles = XDocument.Parse(stylesText);
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/Dialogs/DialogStyles.xaml\"",
             stylesText,
             StringComparison.Ordinal);
         Assert.DoesNotContain("Icon.Warning", stylesText, StringComparison.Ordinal);
@@ -252,7 +253,7 @@ public sealed class EnrollmentVisualContractTests
             element.Descendants().Any(condition =>
                 condition.Name.LocalName == "Condition" &&
                 condition.Attribute("Binding")?.Value?.Contains(
-                    "SettingsFocusCues.ShowCues",
+                    "DialogFocusCues.ShowCues",
                     StringComparison.Ordinal) == true));
         var conditions = focusTrigger.Descendants()
             .Where(element => element.Name.LocalName == "Condition")
@@ -267,7 +268,7 @@ public sealed class EnrollmentVisualContractTests
             binding => binding == "{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}");
         Assert.Contains(
             bindings,
-            binding => binding == "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}");
+            binding => binding == "{Binding Path=(dialogs:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}");
         Assert.Contains(
             bindings,
             binding => binding == "{Binding IsEnabled, RelativeSource={RelativeSource Self}}");
@@ -399,7 +400,7 @@ public sealed class EnrollmentVisualContractTests
                     string.IsNullOrWhiteSpace(control.Attribute("AutomationProperties.HelpText")?.Value));
             }
 
-            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{spec.Editor}.xaml.cs");
+            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/Enrollment/{spec.Editor}.xaml.cs");
             Assert.Contains("IEnrollmentEditor", source, StringComparison.Ordinal);
             Assert.Contains("EnrollmentEditorSupport", source, StringComparison.Ordinal);
             Assert.Contains("Dispose()", source, StringComparison.Ordinal);
@@ -436,7 +437,7 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void SelectionEditorHostAndFactoryKeepOneActiveFreshEditor()
     {
-        var selection = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountSelectionView.cs");
+        var selection = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AddAccountSelectionView.cs");
         Assert.Contains("_listBox.SelectionChanged += OnSelectionChanged;", selection, StringComparison.Ordinal);
         Assert.Contains("_listBox.PreviewKeyDown += OnPreviewKeyDown;", selection, StringComparison.Ordinal);
         Assert.Contains("!option.CanSelect", selection, StringComparison.Ordinal);
@@ -456,8 +457,8 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("Window.Closed", selection, StringComparison.Ordinal);
         Assert.DoesNotContain("Owner", selection, StringComparison.Ordinal);
 
-        var factory = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountEditorFactory.cs");
-        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountEditorHost.cs");
+        var factory = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AddAccountEditorFactory.cs");
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AddAccountEditorHost.cs");
         Assert.Contains("CodexEnrollmentEditor", factory, StringComparison.Ordinal);
         Assert.Contains("ClaudeCodeEnrollmentEditor", factory, StringComparison.Ordinal);
         Assert.Contains("OpenCodeGoEnrollmentEditor", factory, StringComparison.Ordinal);
@@ -473,7 +474,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("editor.InputChanged -= OnEditorInputChanged;", host, StringComparison.Ordinal);
         Assert.Contains("EnrollmentShellPresenter.ResetDetails(_shell);", host, StringComparison.Ordinal);
 
-        var support = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentEditorSupport.cs");
+        var support = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentEditorSupport.cs");
         Assert.Contains("_discovery?.Detach();", support, StringComparison.Ordinal);
         Assert.Contains("textBox.TextChanged -= OnTextChanged;", support, StringComparison.Ordinal);
         Assert.Contains("textBox.Text = string.Empty;", support, StringComparison.Ordinal);
@@ -489,7 +490,7 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void OpenCodeGoKeyStaysInMountedPasswordBoxAndBufferIsZeroed()
     {
-        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDialogInput.cs");
+        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentDialogInput.cs");
         var hasKey = MethodBody(input, "HasOpenCodeKey");
         Assert.Contains("using var secret = keyBox.SecurePassword;", hasKey, StringComparison.Ordinal);
         Assert.Contains("return secret.Length > 0;", hasKey, StringComparison.Ordinal);
@@ -499,7 +500,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("key = Encoding.UTF8.GetBytes(password);", copyKey, StringComparison.Ordinal);
         Assert.Contains("keyBox.Password = string.Empty;", copyKey, StringComparison.Ordinal);
 
-        var editor = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoEnrollmentEditor.xaml.cs");
+        var editor = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/OpenCodeGoEnrollmentEditor.xaml.cs");
         var required = MethodText(editor, "HasRequiredFields");
         Assert.Contains("EnrollmentDialogInput.HasOpenCodeKey(KeyPasswordBox)", required, StringComparison.Ordinal);
         Assert.DoesNotContain(".Password", required, StringComparison.Ordinal);
@@ -526,7 +527,7 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void FlowOutcomesPreserveResultMappingAndFixedStandaloneFlows()
     {
-        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
+        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/ProviderEnrollmentFlow.cs");
         Assert.Contains("new CodexAccountDialog", flow, StringComparison.Ordinal);
         Assert.Contains("CodexEnrollmentInput.FromConfiguration(configuration)", flow, StringComparison.Ordinal);
         Assert.Contains("EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner)", flow, StringComparison.Ordinal);
@@ -540,7 +541,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("ShowAntigravity", flow, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowClaudeCodeInstallation", flow, StringComparison.Ordinal);
 
-        var messages = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDialogMessages.cs");
+        var messages = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentDialogMessages.cs");
         Assert.Contains("Replace this key? BaboJUPulse removes the current account", messages, StringComparison.Ordinal);
         Assert.Contains("BaboJUPulse never performs that action.", messages, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", messages, StringComparison.Ordinal);
@@ -559,7 +560,7 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void TheWindowFreezesAndConfirmsTheActiveEditorWithoutAMessageBox()
     {
-        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountWindowController.cs");
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AddAccountWindowController.cs");
         Assert.Contains("ConfirmAsync(state.EditorEpoch, _lifetimeToken)", controller, StringComparison.Ordinal);
         Assert.Contains("_view.FreezeActiveEditor();", controller, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", controller, StringComparison.Ordinal);
@@ -568,7 +569,7 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void EnrollmentDiscoveryHasExplicitActivationDetachAndNoWindowLifetime()
     {
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDiscoveryView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentDiscoveryView.cs");
         Assert.Contains("internal void Activate()", view, StringComparison.Ordinal);
         Assert.Contains("internal void Detach()", view, StringComparison.Ordinal);
         Assert.Contains("_targetTextBox.TextChanged -= OnTargetTextChanged;", view, StringComparison.Ordinal);
@@ -583,19 +584,19 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("File.Read", view, StringComparison.Ordinal);
         Assert.DoesNotContain("Credential", view, StringComparison.Ordinal);
 
-        var codex = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CodexEnrollmentEditor.xaml.cs");
+        var codex = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/CodexEnrollmentEditor.xaml.cs");
         Assert.Contains("enableDiscovery: !isRebind", codex, StringComparison.Ordinal);
         Assert.Contains("isRebind ? null : CodexHomeTextBox", codex, StringComparison.Ordinal);
         Assert.Contains("ExecutablePathTextBox.IsReadOnly = true;", codex, StringComparison.Ordinal);
         Assert.Contains("BrowseExecutableButton.IsEnabled = false;", codex, StringComparison.Ordinal);
         Assert.Contains("I consent to start this Codex app-server again and re-read this account's quota.", codex, StringComparison.Ordinal);
 
-        var claude = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ClaudeCodeEnrollmentEditor.xaml.cs");
+        var claude = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/ClaudeCodeEnrollmentEditor.xaml.cs");
         Assert.Contains("EnrollmentDiscoveryView.ForClaudeCode(", claude, StringComparison.Ordinal);
-        var antigravity = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AntigravityEnrollmentEditor.xaml.cs");
+        var antigravity = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AntigravityEnrollmentEditor.xaml.cs");
         Assert.Contains("EnrollmentDiscoveryView.ForAntigravity(", antigravity, StringComparison.Ordinal);
         var openCodeXaml = ReadTrayXaml("OpenCodeGoEnrollmentEditor.xaml");
-        var openCode = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoEnrollmentEditor.xaml.cs");
+        var openCode = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/OpenCodeGoEnrollmentEditor.xaml.cs");
         Assert.DoesNotContain("CandidatePanel", openCodeXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("CandidateComboBox", openCodeXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("EnrollmentDiscovery", openCode, StringComparison.Ordinal);
@@ -604,13 +605,13 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void CodexAddHomeChangesRequireFreshConsentWhileRebindRemainsReadOnly()
     {
-        var codex = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CodexEnrollmentEditor.xaml.cs");
+        var codex = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/CodexEnrollmentEditor.xaml.cs");
         Assert.Contains("CodexHomeTextBox.Text = dialog.FolderName;", codex, StringComparison.Ordinal);
         Assert.Contains("enableDiscovery: !isRebind", codex, StringComparison.Ordinal);
         Assert.Contains("CodexHomeTextBox.IsReadOnly = true;", codex, StringComparison.Ordinal);
         Assert.Contains("BrowseHomeButton.IsEnabled = false;", codex, StringComparison.Ordinal);
 
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDiscoveryView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentDiscoveryView.cs");
         Assert.Contains("_codexHomeTextBox.TextChanged += OnCodexHomeTextChanged;", view, StringComparison.Ordinal);
         Assert.Contains("_field.EditCodexHome(_codexHomeTextBox?.Text)", view, StringComparison.Ordinal);
         var render = MethodBody(view, "void Render");
@@ -622,7 +623,7 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void NativeClosingUsesTheFlowDecisionWithoutCallingCloseAgain()
     {
-        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountWindowController.cs");
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AddAccountWindowController.cs");
         Assert.Contains("private bool _inClosing;", controller, StringComparison.Ordinal);
         var apply = MethodBody(controller, "void ApplyState");
         var closedBranch = apply.IndexOf("if (state.Phase == AddAccountFlowPhase.Closed)", StringComparison.Ordinal);
@@ -668,27 +669,25 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void SharedActionHostGateRejectsOverlappingAddRequests()
     {
-        var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
-        Assert.Contains("private readonly AddAccountInvocationGate _addAccountGate = new();", accountUi, StringComparison.Ordinal);
-        var add = MethodBody(accountUi, "Task AddAccountAsync");
+        var actionHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountActionHost.cs");
+        Assert.Contains("private readonly AddAccountInvocationGate _addAccountGate = new();", actionHost, StringComparison.Ordinal);
+        var add = MethodBody(actionHost, "Task AddAccountAsync");
         Assert.Contains("if (!_addAccountGate.TryEnter())", add, StringComparison.Ordinal);
         Assert.Contains("return;", add, StringComparison.Ordinal);
         Assert.Contains("try", add, StringComparison.Ordinal);
-        Assert.Contains("AccountAddFlow.AddAccountAsync(", add, StringComparison.Ordinal);
+        Assert.Contains("new AccountAddFlowHost(", add, StringComparison.Ordinal);
+        Assert.Contains("await host.RunAsync(cancellationToken)", add, StringComparison.Ordinal);
         Assert.Contains("finally", add, StringComparison.Ordinal);
         Assert.Contains("_addAccountGate.Exit();", add, StringComparison.Ordinal);
-        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlowHost.cs");
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AccountAddFlowHost.cs");
         Assert.Contains("if (_activeInvocation)", host, StringComparison.Ordinal);
         Assert.Contains("window.ShowDialog();", host, StringComparison.Ordinal);
-        var addFlow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlow.cs");
-        Assert.Contains("new AccountAddFlowHost(", addFlow, StringComparison.Ordinal);
-        Assert.Contains("await host.RunAsync(cancellationToken)", addFlow, StringComparison.Ordinal);
     }
 
     [Fact]
     public void StandaloneReplacementTransfersKeyBeforeCloseAndClearsOnEveryPath()
     {
-        var dialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoAccountDialog.xaml.cs");
+        var dialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/OpenCodeGoAccountDialog.xaml.cs");
         var confirm = MethodBody(dialog, "void OnConfirmRequested");
         var validate = confirm.IndexOf("EnrollmentDialogInput.Validate(_editor, Shell)", StringComparison.Ordinal);
         var copy = confirm.IndexOf("_editor.TryCopyKey(out var key)", StringComparison.Ordinal);
@@ -709,7 +708,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("_confirmedSubmission.Dispose();", dispose, StringComparison.Ordinal);
         Assert.DoesNotContain("DiscardConfirmedSubmission", dispose, StringComparison.Ordinal);
 
-        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
+        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/ProviderEnrollmentFlow.cs");
         var replacement = MethodBody(flow, "KeyReplacementSubmission? AskForReplacementKey");
         var showed = replacement.IndexOf("if (dialog.ShowDialog() != true)", StringComparison.Ordinal);
         var discardOnReject = replacement.IndexOf(
@@ -728,7 +727,7 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void PlacementThemeAndWindowChromeContractsRemainIntact()
     {
-        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogWorkArea.cs");
         Assert.Contains("internal static void Attach(Window window)", workArea, StringComparison.Ordinal);
         Assert.Contains("internal static void AttachCentered(Window window)", workArea, StringComparison.Ordinal);
         Assert.Contains("TrayPopupPositioner.CalculateCenteredForDialog(", workArea, StringComparison.Ordinal);
@@ -740,35 +739,35 @@ public sealed class EnrollmentVisualContractTests
 
         foreach (var window in new[] { "AddAccountWindow", "CodexAccountDialog", "OpenCodeGoAccountDialog" })
         {
-            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{window}.xaml.cs");
+            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/Enrollment/{window}.xaml.cs");
             Assert.Equal(1, CountOccurrences(source, "DialogWorkArea.AttachCentered(this);"));
-            Assert.Equal(1, CountOccurrences(source, "SettingsFocusCues.Attach(this);"));
+            Assert.Equal(1, CountOccurrences(source, "DialogFocusCues.Attach(this);"));
             Assert.DoesNotContain("DialogWorkArea.Attach(this);", source, StringComparison.Ordinal);
         }
 
-        var settings = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml.cs");
+        var settings = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml.cs");
         Assert.Contains("DialogWorkArea.Attach(this);", settings, StringComparison.Ordinal);
         Assert.DoesNotContain("DialogWorkArea.AttachCentered", settings, StringComparison.Ordinal);
 
-        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlowHost.cs");
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AccountAddFlowHost.cs");
         Assert.Contains("_attachDialogTheme(window);", host, StringComparison.Ordinal);
         Assert.Contains("window.ShowDialog();", host, StringComparison.Ordinal);
         Assert.Contains("if (_activeInvocation)", host, StringComparison.Ordinal);
         Assert.Contains("_showAccountCollectionNotice(status);", host, StringComparison.Ordinal);
         Assert.Contains(".ReadAsync(_accountManager, cancellationToken)", host, StringComparison.Ordinal);
 
-        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
+        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/ProviderEnrollmentFlow.cs");
         Assert.Contains("_attachDialogTheme(dialog);", flow, StringComparison.Ordinal);
         Assert.Contains("dialog.ShowDialog()", flow, StringComparison.Ordinal);
         Assert.DoesNotContain("GetAvailableProvidersAsync", flow, StringComparison.Ordinal);
 
-        var chrome = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDialogChrome.cs");
+        var chrome = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentDialogChrome.cs");
         Assert.Contains("e.Handled = true;", chrome, StringComparison.Ordinal);
         Assert.Contains("if (e.IsRepeat)", chrome, StringComparison.Ordinal);
         Assert.Contains("Key.Escape", chrome, StringComparison.Ordinal);
         Assert.Contains("DragMove()", chrome, StringComparison.Ordinal);
         Assert.Contains("FindAncestor<Button>", chrome, StringComparison.Ordinal);
-        Assert.Contains("SettingsFocusCues.SuppressForProgrammaticFocus(_window);", chrome, StringComparison.Ordinal);
+        Assert.Contains("DialogFocusCues.SuppressForProgrammaticFocus(_window);", chrome, StringComparison.Ordinal);
         var headerDrag = MethodBody(chrome, "OnHeaderMouseLeftButtonDown");
         Assert.Contains("e.ChangedButton != MouseButton.Left", headerDrag, StringComparison.Ordinal);
         Assert.Contains("e.ClickCount != 1", headerDrag, StringComparison.Ordinal);
@@ -777,21 +776,21 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("Trace.TraceWarning(", headerDrag, StringComparison.Ordinal);
         Assert.Contains("the dialog remains open", headerDrag, StringComparison.Ordinal);
 
-        var details = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDetailsController.cs");
+        var details = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentDetailsController.cs");
         Assert.Contains("IsVisualDescendant(_scrollViewer, focused)", details, StringComparison.Ordinal);
         Assert.Contains("FocusHeader();", details, StringComparison.Ordinal);
-        var presenter = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentStatusPresenter.cs");
+        var presenter = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentStatusPresenter.cs");
         Assert.Contains("Brush.Status.Critical.Fill", presenter, StringComparison.Ordinal);
         Assert.Contains("Brush.Text.Accent", presenter, StringComparison.Ordinal);
         Assert.Contains("Brush.Status.Healthy.Fill", presenter, StringComparison.Ordinal);
         Assert.DoesNotContain("Caution", presenter, StringComparison.Ordinal);
 
-        var standalone = TrackedFiles.ReadText("src/BaboJUPulse/Tray/CodexAccountDialog.xaml.cs");
+        var standalone = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/CodexAccountDialog.xaml.cs");
         Assert.Contains("new CodexEnrollmentEditor(isRebind: true)", standalone, StringComparison.Ordinal);
         Assert.Contains("EnrollmentShellPresenter.ConfigurePrimary(Shell, \"Rebind\", \"Rebind account\")", standalone, StringComparison.Ordinal);
         Assert.DoesNotContain("AllowBack", standalone, StringComparison.Ordinal);
         Assert.DoesNotContain("BackButton", standalone, StringComparison.Ordinal);
-        var openCodeDialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoAccountDialog.xaml.cs");
+        var openCodeDialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/OpenCodeGoAccountDialog.xaml.cs");
         Assert.Contains("new OpenCodeGoEnrollmentEditor()", openCodeDialog, StringComparison.Ordinal);
         Assert.Contains("KeyReplacementSubmission? TakeConfirmedSubmission()", openCodeDialog, StringComparison.Ordinal);
         Assert.DoesNotContain("BackButton", openCodeDialog, StringComparison.Ordinal);
@@ -800,7 +799,8 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void AntigravityRefreshUsesOneClickAndOnlyTheRowRefreshHandlerRequestsIt()
     {
-        var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
+        var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs") +
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountActionHost.cs");
         Assert.DoesNotContain("AntigravityManualRefreshDialog", accountUi, StringComparison.Ordinal);
         Assert.DoesNotContain("QuotaManualRefreshConfirmation", accountUi, StringComparison.Ordinal);
         Assert.DoesNotContain("CreateManualRefreshConfirmation", accountUi, StringComparison.Ordinal);
@@ -823,19 +823,20 @@ public sealed class EnrollmentVisualContractTests
             .ToArray();
         Assert.Equal(RowRefreshCallerPaths, callers);
 
-        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlowHost.cs");
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AccountAddFlowHost.cs");
         Assert.Contains("if (!_activeInvocation)", host, StringComparison.Ordinal);
         Assert.DoesNotContain("Refresh", host, StringComparison.Ordinal);
         Assert.DoesNotContain("AntigravityManualRefreshDialog", host, StringComparison.Ordinal);
-        var addFlow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlow.cs");
-        Assert.DoesNotContain("Refresh", addFlow, StringComparison.Ordinal);
-        Assert.DoesNotContain("MessageBox", addFlow, StringComparison.Ordinal);
+        Assert.DoesNotContain("MessageBox", host, StringComparison.Ordinal);
+        var add = MethodBody(accountUi, "Task AddAccountAsync");
+        Assert.DoesNotContain("Refresh", add, StringComparison.Ordinal);
+        Assert.DoesNotContain("MessageBox", add, StringComparison.Ordinal);
     }
 
     [Fact]
     public void SelectionDetachIsIdempotentAndSuppressesLateSync()
     {
-        var selection = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountSelectionView.cs");
+        var selection = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/AddAccountSelectionView.cs");
         Assert.Contains("private bool _detached;", selection, StringComparison.Ordinal);
         Assert.Contains("if (_detached)", selection, StringComparison.Ordinal);
         Assert.Contains("_detached = true;", selection, StringComparison.Ordinal);
@@ -869,7 +870,7 @@ public sealed class EnrollmentVisualContractTests
     }
 
     private static string ReadTrayXaml(string fileName) =>
-        TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{fileName}");
+        TrackedFiles.ReadText($"src/BaboJUPulse/Tray/Enrollment/{fileName}");
 
     private static XElement NamedElement(IEnumerable<XElement> elements, string name) =>
         elements.Single(element => Named(element) == name);

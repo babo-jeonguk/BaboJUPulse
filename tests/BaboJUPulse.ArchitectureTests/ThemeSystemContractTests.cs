@@ -329,7 +329,7 @@ public sealed class ThemeSystemContractTests
         Assert.Contains("window.SourceInitialized += OnWindowSourceInitialized", helper, StringComparison.Ordinal);
         Assert.Contains("window.SourceInitialized -= OnWindowSourceInitialized", helper, StringComparison.Ordinal);
 
-        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogWorkArea.cs");
         Assert.DoesNotContain("ThemeHelper", workArea, StringComparison.Ordinal);
         Assert.DoesNotContain("static WindowThemeHelper", workArea, StringComparison.Ordinal);
     }

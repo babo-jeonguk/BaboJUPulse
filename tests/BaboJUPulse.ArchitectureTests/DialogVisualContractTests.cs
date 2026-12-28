@@ -113,7 +113,7 @@ public sealed class DialogVisualContractTests
 
     private static void AssertSettingsToolTipStyles()
     {
-        var styles = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml"));
+        var styles = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml"));
         var template = styles.Descendants().Single(element =>
             element.Name.LocalName == "DataTemplate"
             && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "SettingsToolTipTextTemplate");
@@ -336,7 +336,7 @@ public sealed class DialogVisualContractTests
             Assert.Equal("Disabled", scrollViewer.Attribute("HorizontalScrollBarVisibility")?.Value);
         }
 
-        var shell = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentShell.xaml"));
+        var shell = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentShell.xaml"));
         var body = shell.Descendants().Single(element => Named(element) == "BodyScrollViewer");
         Assert.Equal("Auto", body.Attribute("VerticalScrollBarVisibility")?.Value);
         Assert.Equal("Disabled", body.Attribute("HorizontalScrollBarVisibility")?.Value);
@@ -387,7 +387,7 @@ public sealed class DialogVisualContractTests
         };
         foreach (var dialogName in DialogNames)
         {
-            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml.cs");
+            var source = ReadTrayFile($"{dialogName}.xaml.cs");
             if (centeredDialogs.Contains(dialogName))
             {
                 Assert.Equal(1, CountOccurrences(source, "DialogWorkArea.AttachCentered(this);"));
@@ -404,7 +404,7 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void SettingsRemainsClampOnlyWhileAddAccountDialogsOptInToCentering()
     {
-        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogWorkArea.cs");
         Assert.Contains(
             "internal static void Attach(Window window) => AttachCore(window, centerOnOwnerMonitor: false);",
             workArea,
@@ -419,12 +419,12 @@ public sealed class DialogVisualContractTests
             workArea,
             StringComparison.Ordinal);
 
-        var settings = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml.cs");
+        var settings = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml.cs");
         Assert.Contains("DialogWorkArea.Attach(this);", settings, StringComparison.Ordinal);
         Assert.DoesNotContain("DialogWorkArea.AttachCentered", settings, StringComparison.Ordinal);
         foreach (var dialogName in DialogNames.Where(name => name != "SettingsDialog"))
         {
-            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml.cs");
+            var source = ReadTrayFile($"{dialogName}.xaml.cs");
             var centered = dialogName is "AddAccountWindow" or "CodexAccountDialog"
                 or "OpenCodeGoAccountDialog" or "PulsePromptDialog";
             Assert.Equal(centered ? 0 : 1, CountOccurrences(source, "DialogWorkArea.Attach(this);"));
@@ -435,12 +435,12 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void DialogHostsAttachThemeBeforeShowingEveryDialog()
     {
-        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogWorkArea.cs");
+        var workArea = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogWorkArea.cs");
         Assert.DoesNotContain("ThemeHelper", workArea, StringComparison.Ordinal);
 
         foreach (var hostName in new[]
                  {
-                     "AccountUiController",
+                     "AccountActionHost",
                      "AccountAddFlowHost",
                      "ProviderEnrollmentFlow",
                      "SettingsDialogHost",
@@ -448,10 +448,14 @@ public sealed class DialogVisualContractTests
                      "PulsePromptHost",
                  })
         {
-            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{hostName}.cs");
+            var source = ReadTrayFile($"{hostName}.cs");
             Assert.DoesNotContain("DialogWorkArea.ThemeHelper", source, StringComparison.Ordinal);
             SourceSyntaxContracts.AssertThemeAttachedBeforeShowDialog(hostName, source);
         }
+
+        var accountUi = ReadTrayFile("AccountUiController.cs");
+        Assert.DoesNotContain("ShowDialog(", accountUi, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogWorkArea.ThemeHelper", accountUi, StringComparison.Ordinal);
 
         var app = TrackedFiles.ReadText("src/BaboJUPulse/App.xaml.cs");
         Assert.DoesNotContain("RegisterDialogHost", app, StringComparison.Ordinal);
@@ -539,7 +543,7 @@ public sealed class DialogVisualContractTests
             document.Descendants().Attributes("AutomationProperties.LiveSetting"),
             attribute => !string.IsNullOrEmpty(attribute.Value));
 
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDiscardDialog.xaml.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDiscardDialog.xaml.cs");
         CloseContractSyntax.AssertDiscardDialogConsentFlow(source);
         SettingsBindingSyntax.AssertSingleEventSubscription(
             source,
@@ -549,9 +553,9 @@ public sealed class DialogVisualContractTests
             "OnPreviewKeyDown");
         Assert.Contains("internal bool FocusDefaultAction() => KeepEditingButton.Focus();", source, StringComparison.Ordinal);
         Assert.Contains("KeepEditingButton.Focus();", SettingsContractSyntax.MethodBody(source, "OnLoaded"), StringComparison.Ordinal);
-        Assert.Contains("SettingsFocusCues.Attach(this);", source, StringComparison.Ordinal);
+        Assert.Contains("DialogFocusCues.Attach(this);", source, StringComparison.Ordinal);
         Assert.Contains(
-            "SettingsFocusCues.SuppressForProgrammaticFocus(this);",
+            "DialogFocusCues.SuppressForProgrammaticFocus(this);",
             SettingsContractSyntax.MethodBody(source, "OnLoaded"),
             StringComparison.Ordinal);
         Assert.Contains(
@@ -670,7 +674,7 @@ public sealed class DialogVisualContractTests
         Assert.Equal("Keep editing and close prompt", close.Attribute("AutomationProperties.Name")?.Value);
         Assert.Equal("Keep editing and close this prompt.", close.Attribute("AutomationProperties.HelpText")?.Value);
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/Dialogs/DialogStyles.xaml\"",
             ReadDialogXaml("SettingsDiscardDialog"),
             StringComparison.Ordinal);
     }
@@ -695,7 +699,7 @@ public sealed class DialogVisualContractTests
             AssertThresholdSlider(slider);
         }
 
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs");
         Assert.Contains("box.TextChanged +=", interaction, StringComparison.Ordinal);
         Assert.Contains("box.LostKeyboardFocus +=", interaction, StringComparison.Ordinal);
         Assert.Contains("slider.ValueChanged +=", interaction, StringComparison.Ordinal);
@@ -714,7 +718,7 @@ public sealed class DialogVisualContractTests
         Assert.Contains("AccountDragGrip", names);
         Assert.Contains("MoveUpButton", names);
         Assert.Contains("MoveDownButton", names);
-        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs");
+        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/AccountOrderDragController.cs");
         Assert.Contains("PreviewMouseLeftButtonDown +=", dragSource, StringComparison.Ordinal);
         Assert.Contains("PreviewMouseMove +=", dragSource, StringComparison.Ordinal);
         Assert.Contains("DragOver +=", dragSource, StringComparison.Ordinal);
@@ -726,7 +730,7 @@ public sealed class DialogVisualContractTests
         AssertStartupActionSlots(repair, removal, startupToggle);
         Assert.Contains(
             "StartupRepairButton.Click += OnStartupRepairClick",
-            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs"),
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogToggleController.cs"),
             StringComparison.Ordinal);
         Assert.Contains(
             elements,
@@ -857,7 +861,7 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void AccountOrderDragBehaviorUsesTypedPayloadInsertionLineAndEdgeScroll()
     {
-        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs");
+        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/AccountOrderDragController.cs");
         Assert.Contains("DragDrop.DoDragDrop", dragSource, StringComparison.Ordinal);
         Assert.Contains("DataObject(DragFormat", dragSource, StringComparison.Ordinal);
         Assert.Contains("AdornerLayer", dragSource, StringComparison.Ordinal);
@@ -865,7 +869,7 @@ public sealed class DialogVisualContractTests
         Assert.Contains("ScrollToVerticalOffset", dragSource, StringComparison.Ordinal);
         Assert.Contains(
             "AccountOrderDragController",
-            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs"),
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsAccountOrderController.cs"),
             StringComparison.Ordinal);
     }
 
@@ -918,9 +922,9 @@ public sealed class DialogVisualContractTests
         Assert.Contains("AutomationProperties.LiveSetting=\"Polite\"", xaml, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.HelpText", xaml, StringComparison.Ordinal);
         Assert.Contains("Style=\"{StaticResource SettingsToolTip}\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Source=\"/BaboJUPulse;component/Tray/Dialogs/DialogStyles.xaml\"", xaml, StringComparison.Ordinal);
 
-        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml");
+        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml");
         Assert.DoesNotContain("StaticResource Brush.", styles, StringComparison.Ordinal);
         Assert.DoesNotContain("SystemColors.", styles, StringComparison.Ordinal);
         Assert.Contains("SettingsSwitchStyle", styles, StringComparison.Ordinal);
@@ -932,7 +936,7 @@ public sealed class DialogVisualContractTests
     public void TrayPopupHasOneSettingsEntryWithOneMatchedHostSubscription()
     {
         const string settingsEvent = "Settings" + "Requested";
-        var hostPath = "src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs";
+        var hostPath = "src/BaboJUPulse/Tray/Settings/TraySecondarySettingsHost.cs";
         var source = TrackedFiles.ReadText(hostPath);
         var popup = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TrayPopup.xaml.cs");
         Assert.Equal(1, SourceSyntaxContracts.CountEventInvocations(popup, settingsEvent));
@@ -973,7 +977,7 @@ public sealed class DialogVisualContractTests
             }
         }
 
-        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogHost.cs");
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogHost.cs");
         Assert.Contains("Owner = _popup", host, StringComparison.Ordinal);
         Assert.Contains("CenterScreen", ReadDialogXaml("SettingsDialog"), StringComparison.Ordinal);
     }
@@ -993,7 +997,13 @@ public sealed class DialogVisualContractTests
         XDocument.Parse(ReadDialogXaml(dialogName));
 
     private static string ReadDialogXaml(string dialogName) =>
-        TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml");
+        ReadTrayFile($"{dialogName}.xaml");
+
+    private static string ReadTrayFile(string fileName) =>
+        TrackedFiles.ReadText(Assert.Single(
+            TrackedFiles.All(),
+            path => path.StartsWith("src/BaboJUPulse/Tray/", StringComparison.Ordinal) &&
+                path.EndsWith("/" + fileName, StringComparison.Ordinal)));
 
     private static string[] DiscoverDialogNames() =>
         TrackedFiles.All()

@@ -13,6 +13,7 @@ public sealed class SettingsSessionOwnership : IDisposable
 {
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
 
+    private readonly TimeSpan _shutdownGrace;
     private readonly DisplayPreferencesOperationHost _displayOperations;
     private readonly NotificationPreferencesOperationHost _notificationOperations;
     private readonly StartupRegistrationOperationHost _startupOperations;
@@ -34,11 +35,13 @@ public sealed class SettingsSessionOwnership : IDisposable
         IStartupRegistrationStore startupStore,
         StartupRegistrationCommandResult currentCommand,
         DisplayPreferencesStore displayStore,
-        NotificationPreferencesStore notificationStore)
+        NotificationPreferencesStore notificationStore,
+        TimeSpan? shutdownGrace = null)
     {
         ArgumentNullException.ThrowIfNull(startupStore);
         ArgumentNullException.ThrowIfNull(currentCommand);
 
+        _shutdownGrace = shutdownGrace ?? ShutdownGrace;
         _displayOperations = new DisplayPreferencesOperationHost(displayStore);
         _notificationOperations = new NotificationPreferencesOperationHost(notificationStore);
         CurrentExecutableFailureMessage = currentCommand.Command is null
@@ -66,9 +69,9 @@ public sealed class SettingsSessionOwnership : IDisposable
     public async Task<bool> StopAsync()
     {
         Sessions.StopAdmission();
-        var display = _displayOperations.StopAsync(ShutdownGrace);
-        var notification = _notificationOperations.StopAsync(ShutdownGrace);
-        var startup = _startupOperations.StopAsync(ShutdownGrace);
+        var display = _displayOperations.StopAsync(_shutdownGrace);
+        var notification = _notificationOperations.StopAsync(_shutdownGrace);
+        var startup = _startupOperations.StopAsync(_shutdownGrace);
         var displayTimedOut = await display.ConfigureAwait(false);
         var notificationTimedOut = await notification.ConfigureAwait(false);
         var startupTimedOut = await startup.ConfigureAwait(false);

@@ -15,7 +15,8 @@ public sealed class SettingsSessionOwnershipTests
     [InlineData("startup")]
     public async Task AStopReachesEveryHostWhileOneStillWorks(string slow)
     {
-        using var context = new OwnershipContext(slow);
+        // The grace period is too long to end here, so only the hosts decide the result.
+        await using var context = new OwnershipContext(slow, TimeSpan.FromHours(1));
         var reads = await context.StartReadsAsync();
 
         var stop = context.Owner.StopAsync();
@@ -37,7 +38,7 @@ public sealed class SettingsSessionOwnershipTests
         Assert.False(stop.IsCompleted);
 
         context.Release();
-        Assert.False(await stop);
+        Assert.False(await stop.WaitAsync(SettingsTestContext.Timeout));
         await context.Owner.Completion.WaitAsync(SettingsTestContext.Timeout);
         _ = await Record.ExceptionAsync(() => reads[slow]);
     }
@@ -52,9 +53,9 @@ public sealed class SettingsSessionOwnershipTests
 
         static async Task<bool> TimesOutAsync(string slow)
         {
-            using var context = new OwnershipContext(slow);
+            await using var context = new OwnershipContext(slow);
             var reads = await context.StartReadsAsync();
-            var timedOut = await context.Owner.StopAsync();
+            var timedOut = await context.Owner.StopAsync().WaitAsync(SettingsTestContext.Timeout);
             Assert.False(context.Owner.Completion.IsCompleted);
             context.Release();
             await context.Owner.Completion.WaitAsync(SettingsTestContext.Timeout);
@@ -79,13 +80,13 @@ public sealed class SettingsSessionOwnershipTests
     }
 
     /// <summary>Three hosts whose reads wait. Only the slow one ignores its cancellation.</summary>
-    private sealed class OwnershipContext : IDisposable
+    private sealed class OwnershipContext : IAsyncDisposable
     {
         private readonly DisplayPreferencesGatedFileSystem _display;
         private readonly DisplayPreferencesGatedFileSystem _notifications;
         private readonly FakeStartupRegistrationStore _startup;
 
-        internal OwnershipContext(string slow)
+        internal OwnershipContext(string slow, TimeSpan? shutdownGrace = null)
         {
             _display = Files(slow != "display");
             _notifications = Files(slow != "notifications");
@@ -98,7 +99,8 @@ public sealed class SettingsSessionOwnershipTests
                 _startup,
                 StartupRegistrationCommand.Create(CoordinatorEnvironment.CurrentExecutable),
                 new DisplayPreferencesStore(SettingsTestStorage.DisplayPath, _display),
-                new NotificationPreferencesStore(SettingsTestStorage.NotificationPath, _notifications));
+                new NotificationPreferencesStore(SettingsTestStorage.NotificationPath, _notifications),
+                shutdownGrace);
         }
 
         internal SettingsSessionOwnership Owner { get; }
@@ -123,9 +125,12 @@ public sealed class SettingsSessionOwnershipTests
             _startup.ReleaseRead();
         }
 
-        public void Dispose()
+        public async ValueTask DisposeAsync()
         {
+            Release();
             Owner.Dispose();
+            await Owner.Completion.WaitAsync(SettingsTestContext.Timeout)
+                .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             _notifications.Dispose();
             _display.Dispose();
         }

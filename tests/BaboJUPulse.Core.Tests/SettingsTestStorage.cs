@@ -25,12 +25,12 @@ internal sealed record SettingsTestOptions
 }
 
 /// <summary>Fake files and a fake startup store behind the real sessions.</summary>
-internal sealed class SettingsTestStorage : IDisposable
+internal sealed class SettingsTestStorage : IAsyncDisposable
 {
     internal const string DisplayPath = "display-preferences.json";
     internal const string NotificationPath = "notification-preferences.json";
 
-    private SettingsTestStorage(SettingsTestOptions options, TestPreferenceFileSystem files)
+    internal SettingsTestStorage(SettingsTestOptions options, TestPreferenceFileSystem files)
     {
         Files = files;
         DisplayFile = new DisplayPreferencesGatedFileSystem(files)
@@ -60,7 +60,7 @@ internal sealed class SettingsTestStorage : IDisposable
 
     internal FakeStartupRegistrationStore Startup { get; }
 
-    internal static async Task<SettingsTestStorage> CreateAsync(SettingsTestOptions options)
+    internal static async Task<TestPreferenceFileSystem> CreateFilesAsync(SettingsTestOptions options)
     {
         var files = new TestPreferenceFileSystem();
         if (options.RawPreferences is { } raw)
@@ -79,12 +79,21 @@ internal sealed class SettingsTestStorage : IDisposable
             Assert.True(saved.IsSuccess);
         }
 
-        return new SettingsTestStorage(options, files);
+        return files;
     }
 
-    public void Dispose()
+    internal void Release()
     {
+        DisplayFile.ReleaseRead();
+        NotificationFile.ReleaseRead();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Release();
         Owner.Dispose();
+        await Owner.Completion.WaitAsync(SettingsTestContext.Timeout)
+            .ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         NotificationFile.Dispose();
         DisplayFile.Dispose();
     }

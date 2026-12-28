@@ -9,7 +9,7 @@ public sealed class SettingsStartupConfirmationTests
     [InlineData(false)]
     public async Task TheOpenWindowAsksBeforeARepair(bool accepts)
     {
-        using var context = await CreateStaleAsync();
+        await using var context = await CreateStaleAsync();
         var (window, turn) = await context.OpenWindowAsync();
         var writesWhenAsked = -1;
         window.OnConfirm = _ =>
@@ -38,7 +38,7 @@ public sealed class SettingsStartupConfirmationTests
     [Fact]
     public async Task AChangeWithoutRiskIsNotConfirmed()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         Assert.True(window.Draft.Startup.SetEnabled(true));
 
@@ -53,7 +53,7 @@ public sealed class SettingsStartupConfirmationTests
     [Fact]
     public async Task AWindowThatClosedDuringApplyIsNotAsked()
     {
-        using var context = await CreateStaleAsync();
+        await using var context = await CreateStaleAsync();
         var (window, turn) = await context.OpenWindowAsync();
         Assert.True(window.Draft.MoveAccountUp(SettingsTestContext.First));
         Assert.True(window.Draft.Startup.RequestRepair());
@@ -73,7 +73,7 @@ public sealed class SettingsStartupConfirmationTests
     [Fact]
     public async Task AConfirmationAcceptedDuringShutdownCountsAsDeclined()
     {
-        using var context = await CreateStaleAsync();
+        await using var context = await CreateStaleAsync();
         using var closeEntered = new ManualResetEventSlim(initialState: false);
         using var closeRelease = new ManualResetEventSlim(initialState: false);
         var (window, turn) = await context.OpenWindowAsync();

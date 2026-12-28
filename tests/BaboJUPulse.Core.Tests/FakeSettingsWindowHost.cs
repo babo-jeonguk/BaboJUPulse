@@ -116,7 +116,7 @@ internal sealed class FakeSettingsWindow(SettingsDraft draft, SettingsWindowActi
     internal void Close() => _closed.Set();
 
     /// <summary>Requests Apply as the button does.</summary>
-    internal Task ApplyAsync() => Actions.ApplyAsync();
+    internal Task ApplyAsync() => Actions.ApplyAsync().WaitAsync(SettingsTestContext.Timeout);
 
     internal void WaitUntilClosed(TimeSpan timeout) =>
         Assert.True(_closed.Wait(timeout), "The window was not closed.");

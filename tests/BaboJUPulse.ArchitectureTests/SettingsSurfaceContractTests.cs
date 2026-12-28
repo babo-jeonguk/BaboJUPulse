@@ -196,6 +196,18 @@ public sealed class SettingsSurfaceContractTests
             "UpdateRowButton(row, \"MoveDownButton\", \"down\", entry, index, count, index < count - 1);",
             interaction,
             StringComparison.Ordinal);
+        Assert.Contains(
+            "if (!MoveOneStep(entry.AccountId, up: action == \"up\"))",
+            interaction,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "if (MoveOneStep(entry.AccountId, up: offset < 0))",
+            interaction,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Move(() => up ? _draft.MoveAccountUp(accountId) : _draft.MoveAccountDown(accountId));",
+            interaction,
+            StringComparison.Ordinal);
         Assert.Contains("already first.", interaction, StringComparison.Ordinal);
         Assert.Contains("already last.", interaction, StringComparison.Ordinal);
         Assert.Contains("FocusAccountRow(entry.AccountId);", interaction, StringComparison.Ordinal);

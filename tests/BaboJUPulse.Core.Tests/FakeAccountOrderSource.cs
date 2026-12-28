@@ -14,7 +14,8 @@ internal sealed class FakeAccountOrderSource
     /// <summary>Thrown by every read while it is set.</summary>
     internal Exception? Failure { get; set; }
 
-    internal Task Entered => _entered.Task;
+    /// <summary>Ends when a read waits, or fails if none does.</summary>
+    internal Task Entered => _entered.Task.WaitAsync(SettingsTestContext.Timeout);
 
     /// <summary>Makes reads wait for <see cref="Release"/> and ignore their cancellation.</summary>
     internal void Hold() => _holds = true;

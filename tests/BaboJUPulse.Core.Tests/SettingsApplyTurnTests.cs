@@ -10,7 +10,7 @@ public sealed class SettingsApplyTurnTests
     [Fact]
     public async Task ApplyFreezesTheWindowBeforeTheFirstWriteAndLeavesItOpen()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         var writesAtFreeze = -1;
         var writesBefore = context.Files.WriteAttempts;
@@ -35,7 +35,7 @@ public sealed class SettingsApplyTurnTests
     [InlineData(true)]
     public async Task ACleanOrInvalidDraftIsNotApplied(bool invalid)
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         if (invalid)
         {
@@ -55,7 +55,7 @@ public sealed class SettingsApplyTurnTests
     [Fact]
     public async Task ARefusedFreezeWritesNothingAndTheNextApplyRuns()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         Stage(window);
         var writes = context.Files.WriteAttempts;
@@ -75,7 +75,7 @@ public sealed class SettingsApplyTurnTests
     [Fact]
     public async Task ASecondApplyIsIgnoredWhileOneRuns()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         Stage(window);
         context.Accounts.Hold();
@@ -95,7 +95,7 @@ public sealed class SettingsApplyTurnTests
     [Fact]
     public async Task AFailedApplyRestoresTheSavedOrderAndKeepsTheDraft()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         Stage(window);
         window.Actions.PreviewAccountOrder(window.Draft.AccountOrderIds);
@@ -115,7 +115,7 @@ public sealed class SettingsApplyTurnTests
     [Fact]
     public async Task AClosedWindowCannotApply()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (closed, turn) = await context.OpenWindowAsync();
         Stage(closed);
         closed.Close();
@@ -134,7 +134,7 @@ public sealed class SettingsApplyTurnTests
     [Fact]
     public async Task AWindowThatClosesDuringApplyIsNotCalledAgain()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         Stage(window);
         context.Accounts.Hold();
@@ -153,7 +153,7 @@ public sealed class SettingsApplyTurnTests
     [Fact]
     public async Task AStopDuringApplyWaitsForItWithoutCallingTheWindowAgain()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         Stage(window);
         context.Accounts.Hold();
@@ -175,7 +175,7 @@ public sealed class SettingsApplyTurnTests
     [Fact]
     public async Task AnUnexpectedFailurePropagatesAndUnfreezesTheWindow()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         Stage(window);
         var failure = new TimeoutException("Injected unexpected failure.");

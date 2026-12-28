@@ -5,7 +5,7 @@ public sealed class SettingsWindowCloseTests
     [Fact]
     public async Task ShutdownRestoresTheOrderBeforeItClosesTheWindow()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         window.Actions.PreviewAccountOrder([SettingsTestContext.First, SettingsTestContext.Second]);
         Assert.Equal([SettingsTestContext.First, SettingsTestContext.Second], context.PopupOrder);
@@ -25,7 +25,7 @@ public sealed class SettingsWindowCloseTests
     [Fact]
     public async Task ClosingTheWindowRestoresTheSavedOrder()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         window.Actions.PreviewAccountOrder([SettingsTestContext.First, SettingsTestContext.Second]);
 
@@ -39,7 +39,7 @@ public sealed class SettingsWindowCloseTests
     [Fact]
     public async Task DisposingClosesTheOpenWindowAndRefusesLaterRequests()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
 
         context.Coordinator.Dispose();

@@ -5,11 +5,11 @@ public sealed class SettingsLoadTests
     [Fact]
     public async Task TheFirstLoadPublishesOnceAndLaterRequestsShareIt()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         Assert.Equal([SettingsTestContext.First, SettingsTestContext.Second], context.PopupOrder);
 
-        await context.Coordinator.LoadAsync(CancellationToken.None);
-        await context.Coordinator.LoadAsync(CancellationToken.None);
+        await context.LoadAsync();
+        await context.LoadAsync();
         var (window, turn) = await context.OpenWindowAsync();
         window.Close();
         await turn;
@@ -21,9 +21,38 @@ public sealed class SettingsLoadTests
     }
 
     [Fact]
+    public async Task RequestsDuringTheFirstLoadShareItsOnePublication()
+    {
+        await using var context = await SettingsTestContext.CreateAsync(
+            new SettingsTestOptions { RawPreferences = "{ not json", HoldDisplayRead = true });
+        var notices = 0;
+        context.ViewModel.PropertyChanged += (_, changed) =>
+            notices += changed.PropertyName == nameof(context.ViewModel.PreferencesNotice) ? 1 : 0;
+        var first = context.LoadAsync();
+        await context.DisplayFile.EnteredRead.WaitAsync(SettingsTestContext.Timeout);
+
+        // Both calls return only where they wait, so they have reached the held load.
+        var second = context.LoadAsync();
+        var turn = await context.RequestWindowAsync();
+        Assert.False(second.IsCompleted);
+        Assert.False(turn.IsCompleted);
+        context.DisplayFile.ReleaseRead();
+        await Task.WhenAll(first, second);
+        var window = await context.Windows.NextShownAsync();
+        window.Close();
+        await turn;
+
+        Assert.Equal(1, notices);
+        _ = Assert.Single(context.Messages);
+        _ = Assert.Single(context.PublishedNotifications);
+        Assert.Equal(1, context.DisplayFile.MainReadCount);
+        Assert.Equal(1, context.NotificationFile.MainReadCount);
+    }
+
+    [Fact]
     public async Task ALoadPublishesOnTheCallersContext()
     {
-        using var context = await SettingsTestContext.CreateAsync(
+        await using var context = await SettingsTestContext.CreateAsync(
             new SettingsTestOptions { HoldDisplayRead = true });
         var caller = new MarkedSynchronizationContext();
         SynchronizationContext? orderedOn = null;
@@ -32,8 +61,8 @@ public sealed class SettingsLoadTests
             (_, _) => orderedOn = SynchronizationContext.Current;
         context.OnNotificationsPublished = () => publishedOn = SynchronizationContext.Current;
 
-        var load = caller.Start(() => context.Coordinator.LoadAsync(CancellationToken.None));
-        await context.DisplayFile.EnteredRead;
+        var load = caller.Start(() => context.LoadAsync());
+        await context.DisplayFile.EnteredRead.WaitAsync(SettingsTestContext.Timeout);
         context.DisplayFile.ReleaseRead();
         await load;
 
@@ -44,21 +73,21 @@ public sealed class SettingsLoadTests
     [Fact]
     public async Task ACanceledLoadIsTriedAgain()
     {
-        using var context = await SettingsTestContext.CreateAsync(new SettingsTestOptions
+        await using var context = await SettingsTestContext.CreateAsync(new SettingsTestOptions
         {
             HoldDisplayRead = true,
             DisplayReadObservesCancellation = true,
         });
         using var cancellation = new CancellationTokenSource();
 
-        var load = context.Coordinator.LoadAsync(cancellation.Token);
-        await context.DisplayFile.EnteredRead;
+        var load = context.LoadAsync(cancellation.Token);
+        await context.DisplayFile.EnteredRead.WaitAsync(SettingsTestContext.Timeout);
         await cancellation.CancelAsync();
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => load);
         Assert.Empty(context.PublishedNotifications);
 
         context.DisplayFile.ReleaseRead();
-        await context.Coordinator.LoadAsync(CancellationToken.None);
+        await context.LoadAsync();
         Assert.Equal([SettingsTestContext.Second, SettingsTestContext.First], context.PopupOrder);
         _ = Assert.Single(context.PublishedNotifications);
     }
@@ -66,16 +95,16 @@ public sealed class SettingsLoadTests
     [Fact]
     public async Task AFailedLoadPropagatesAndIsTriedAgain()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var failure = new TimeoutException("Injected publication failure.");
         context.OnNotificationsPublished = () => throw failure;
 
         var thrown = await Assert.ThrowsAsync<TimeoutException>(
-            () => context.Coordinator.LoadAsync(CancellationToken.None));
+            () => context.LoadAsync());
         Assert.Same(failure, thrown);
 
         context.OnNotificationsPublished = null;
-        await context.Coordinator.LoadAsync(CancellationToken.None);
+        await context.LoadAsync();
         Assert.Equal(2, context.PublishedNotifications.Count);
     }
 
@@ -84,14 +113,14 @@ public sealed class SettingsLoadTests
     [InlineData(true)]
     public async Task AStopDuringTheLoadPublishesNothingMore(bool afterDisplay)
     {
-        using var context = await SettingsTestContext.CreateAsync(new SettingsTestOptions
+        await using var context = await SettingsTestContext.CreateAsync(new SettingsTestOptions
         {
             HoldDisplayRead = !afterDisplay,
             HoldNotificationRead = afterDisplay,
         });
         var held = afterDisplay ? context.NotificationFile : context.DisplayFile;
-        var load = context.Coordinator.LoadAsync(CancellationToken.None);
-        await held.EnteredRead;
+        var load = context.LoadAsync();
+        await held.EnteredRead.WaitAsync(SettingsTestContext.Timeout);
         var order = context.PopupOrder;
 
         Assert.True(await context.Coordinator.StopAsync(TimeSpan.Zero));
@@ -107,21 +136,21 @@ public sealed class SettingsLoadTests
     [Fact]
     public async Task AStoppedCoordinatorRefusesEvenASharedLoad()
     {
-        using var context = await SettingsTestContext.CreateAsync();
-        await context.Coordinator.LoadAsync(CancellationToken.None);
+        await using var context = await SettingsTestContext.CreateAsync();
+        await context.LoadAsync();
 
         Assert.False(await context.Coordinator.StopAsync(SettingsTestContext.Timeout));
 
         _ = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => context.Coordinator.LoadAsync(CancellationToken.None));
+            () => context.LoadAsync());
     }
 
     [Fact]
     public async Task UnreadablePreferencesWarnUntilTheirSectionIsSaved()
     {
-        using var context = await SettingsTestContext.CreateAsync(
+        await using var context = await SettingsTestContext.CreateAsync(
             new SettingsTestOptions { RawPreferences = "{ not json" });
-        await context.Coordinator.LoadAsync(CancellationToken.None);
+        await context.LoadAsync();
         Assert.True(context.ViewModel.HasPreferencesNotice);
         _ = Assert.Single(context.Messages);
 

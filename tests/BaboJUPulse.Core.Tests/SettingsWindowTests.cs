@@ -8,7 +8,7 @@ public sealed class SettingsWindowTests
     [Fact]
     public async Task ARepeatedRequestFocusesTheOpenWindowUntilItCloses()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (first, turn) = await context.OpenWindowAsync();
 
         await context.OpenAsync();
@@ -28,7 +28,7 @@ public sealed class SettingsWindowTests
     [Fact]
     public async Task ARequestWhileTheWindowIsPreparedOpensNoSecondOne()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         context.Accounts.Hold();
         var turn = context.OpenAsync();
         await context.Accounts.Entered;
@@ -47,7 +47,7 @@ public sealed class SettingsWindowTests
     [Fact]
     public async Task FocusingTheWindowDoesNotBlockAStop()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var (window, turn) = await context.OpenWindowAsync();
         using var closing = new ManualResetEventSlim(initialState: false);
         var closedDuringFocus = false;
@@ -70,7 +70,7 @@ public sealed class SettingsWindowTests
     [Fact]
     public async Task UnreadableAccountsShowANoticeAndDisableOnlyTheirSection()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         context.Accounts.Failure = new IOException("Injected account read failure.");
 
         var (window, turn) = await context.OpenWindowAsync();
@@ -87,7 +87,7 @@ public sealed class SettingsWindowTests
     [Fact]
     public async Task AnUnexpectedAccountFailurePropagatesAndTheNextRequestOpens()
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         var failure = new TimeoutException("Injected unexpected failure.");
         context.Accounts.Failure = failure;
 
@@ -103,7 +103,7 @@ public sealed class SettingsWindowTests
     [Fact]
     public async Task AnUnreadableStartupStateOpensTheWindowWithThatStateUnavailable()
     {
-        using var context = await SettingsTestContext.CreateAsync(new SettingsTestOptions
+        await using var context = await SettingsTestContext.CreateAsync(new SettingsTestOptions
         {
             Startup = new FakeStartupRegistrationStore
             {
@@ -125,7 +125,7 @@ public sealed class SettingsWindowTests
     [InlineData("relative.exe", false)]
     public async Task TheWindowKnowsWhetherThisExecutableCanBeRegistered(string executable, bool canEnable)
     {
-        using var context = await SettingsTestContext.CreateAsync(
+        await using var context = await SettingsTestContext.CreateAsync(
             new SettingsTestOptions { Executable = executable });
 
         var (window, turn) = await context.OpenWindowAsync();
@@ -140,7 +140,7 @@ public sealed class SettingsWindowTests
     [InlineData(true)]
     public async Task ACancellationOrStopWhilePreparingShowsNoWindow(bool stops)
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         using var cancellation = new CancellationTokenSource();
         context.Accounts.Hold();
         var turn = context.OpenAsync(cancellation.Token);
@@ -165,7 +165,7 @@ public sealed class SettingsWindowTests
     [InlineData(true)]
     public async Task AStopWhileTheWindowIsCreatedKeepsItHidden(bool stopsOnlySessions)
     {
-        using var context = await SettingsTestContext.CreateAsync();
+        await using var context = await SettingsTestContext.CreateAsync();
         context.Windows.BeforeOffer = stopsOnlySessions
             ? context.StopSessions
             : () => _ = context.Coordinator.StopAsync(TimeSpan.Zero);
@@ -181,19 +181,19 @@ public sealed class SettingsWindowTests
     [Fact]
     public async Task TheWindowOpensOnTheCallersContext()
     {
-        using var context = await SettingsTestContext.CreateAsync(
+        await using var context = await SettingsTestContext.CreateAsync(
             new SettingsTestOptions { HoldDisplayRead = true });
         context.Accounts.Hold();
         var caller = new MarkedSynchronizationContext();
 
         var turn = caller.Start(() => context.Coordinator.OpenSettingsAsync(CancellationToken.None));
-        await context.DisplayFile.EnteredRead;
+        await context.DisplayFile.EnteredRead.WaitAsync(SettingsTestContext.Timeout);
         context.DisplayFile.ReleaseRead();
         await context.Accounts.Entered;
         context.Accounts.Release();
         var window = await context.Windows.NextShownAsync();
         window.Close();
-        await turn;
+        await turn.WaitAsync(SettingsTestContext.Timeout);
 
         Assert.Same(caller, context.Windows.ShowContext);
     }

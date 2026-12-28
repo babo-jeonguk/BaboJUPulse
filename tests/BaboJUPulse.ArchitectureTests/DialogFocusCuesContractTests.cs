@@ -6,7 +6,7 @@ public sealed class DialogFocusCuesContractTests
     [Fact]
     public void SettingsDialogInstallsFocusCuesBeforeViewAndSuppressesInitialProgrammaticFocus()
     {
-        var dialogSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml.cs");
+        var dialogSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml.cs");
         var initialize = dialogSource.IndexOf("InitializeComponent();", StringComparison.Ordinal);
         var attach = dialogSource.IndexOf("DialogFocusCues.Attach(this);", StringComparison.Ordinal);
         var view = dialogSource.IndexOf("new SettingsDialogView(", StringComparison.Ordinal);
@@ -15,7 +15,7 @@ public sealed class DialogFocusCuesContractTests
         Assert.True(view > attach, "Focus cues must attach before creating SettingsDialogView.");
         Assert.Equal(1, CountOccurrences(dialogSource, "DialogFocusCues.Attach(this);"));
 
-        var viewSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var viewSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         var loaded = SettingsContractSyntax.MethodBody(viewSource, "OnLoaded");
         var suppress = loaded.IndexOf(
             "DialogFocusCues.SuppressForProgrammaticFocus(_dialog);",
@@ -30,7 +30,7 @@ public sealed class DialogFocusCuesContractTests
     [Fact]
     public void DialogFocusCuesAreWindowOwnedAndNeverStealInput()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogFocusCues.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogFocusCues.cs");
         var compact = Compact(source);
 
         Assert.Contains("ShowCuesProperty", compact, StringComparison.Ordinal);
@@ -56,7 +56,7 @@ public sealed class DialogFocusCuesContractTests
     [Fact]
     public void DialogFocusCuesClassifyKeysWithSystemKeyEditingContextAndModifierRules()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogFocusCues.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogFocusCues.cs");
         var handler = Compact(SettingsContractSyntax.MethodText(source, "OnPreviewKeyDown"));
         var pointer = Compact(SettingsContractSyntax.MethodText(source, "NotePointerDown"));
 
@@ -124,12 +124,12 @@ public sealed class DialogFocusCuesContractTests
     {
         foreach (var path in new[]
                  {
-                     "src/BaboJUPulse/Tray/AccountOrderDragController.cs",
-                     "src/BaboJUPulse/Tray/SettingsAccountOrderController.cs",
-                     "src/BaboJUPulse/Tray/DialogAnnouncer.cs",
-                     "src/BaboJUPulse/Tray/SettingsDialogLayoutController.cs",
-                     "src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs",
-                     "src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs",
+                     "src/BaboJUPulse/Tray/Settings/AccountOrderDragController.cs",
+                     "src/BaboJUPulse/Tray/Settings/SettingsAccountOrderController.cs",
+                     "src/BaboJUPulse/Tray/Dialogs/DialogAnnouncer.cs",
+                     "src/BaboJUPulse/Tray/Settings/SettingsDialogLayoutController.cs",
+                     "src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs",
+                     "src/BaboJUPulse/Tray/Settings/SettingsDialogWindowInput.cs",
                  })
         {
             var source = TrackedFiles.ReadText(path);

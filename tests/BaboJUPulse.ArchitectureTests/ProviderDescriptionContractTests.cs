@@ -34,7 +34,7 @@ public sealed class ProviderDescriptionContractTests
             ["Codex", "Claude Code", "OpenCode Go", "Antigravity"],
             presentations.Select(presentation => presentation.DisplayName).ToArray());
 
-        var geometryKeys = GeometryKeys("src/BaboJUPulse/Tray/EnrollmentStyles.xaml")
+        var geometryKeys = GeometryKeys("src/BaboJUPulse/Tray/Enrollment/EnrollmentStyles.xaml")
             .Concat(GeometryKeys("src/BaboJUPulse/Themes/Icons.xaml"))
             .ToHashSet(StringComparer.Ordinal);
         foreach (var presentation in presentations)

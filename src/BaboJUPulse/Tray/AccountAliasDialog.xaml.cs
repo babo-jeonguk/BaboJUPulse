@@ -1,4 +1,5 @@
 using System.Windows;
+using BaboJUPulse.Tray.Dialogs;
 
 namespace BaboJUPulse.Tray;
 

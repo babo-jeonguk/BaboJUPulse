@@ -9,7 +9,7 @@ public sealed class CloseContractRegressionTests
     [Fact]
     public void PromptConsentFlowRejectsElseCompoundHandledAndIndirectConsentCall()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDiscardDialog.xaml.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDiscardDialog.xaml.cs");
         const string repeatGuard =
             "        if (e.IsRepeat)\n        {\n            return;\n        }";
         var withElse = Mutate(
@@ -45,7 +45,7 @@ public sealed class CloseContractRegressionTests
     [Fact]
     public void SettingsWindowEscFlowRejectsElseAndCompoundHandledAssignments()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogWindowInput.cs");
         const string repeatGuard =
             "                if (e.IsRepeat)\n                {\n                    return;\n                }";
         var withElse = Mutate(
@@ -71,7 +71,7 @@ public sealed class CloseContractRegressionTests
     [Fact]
     public void SettingsBindingContractRejectsDeferredUncalledSkippedAndQualifiedUnsubscribe()
     {
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         const string closing = "        dialog.Closing += OnClosing;";
 
         AssertSubscriptionRejected(
@@ -138,7 +138,7 @@ public sealed class CloseContractRegressionTests
     [Fact]
     public void SettingsBindingContractAcceptsEquivalentThisQualifiedHandler()
     {
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         var qualified = Mutate(
             view,
             "        dialog.Closing += OnClosing;",
@@ -188,7 +188,7 @@ public sealed class CloseContractRegressionTests
     [Fact]
     public void ConstructorWiringRejectsWrongReceiverDeferredInvocationAndWrongArgument()
     {
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         const string attach = "        AttachWindow(dialog);";
         AssertConstructorInvocationRejected(
             view,
@@ -223,7 +223,7 @@ public sealed class CloseContractRegressionTests
     [Fact]
     public void ConstructorCreationRejectsSkippedFlowAndFieldArgument()
     {
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         const string creation =
             "        _close = new SettingsDialogCloseController(\n"
             + "            dialog,\n"

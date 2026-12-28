@@ -23,7 +23,7 @@ public sealed class PromptVisualContractTests
     [Fact]
     public void PulsePromptDialogOnlyExplicitAffirmativeClickConsentsAndUsesSemanticTones()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/PulsePromptDialog.xaml.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/PulsePromptDialog.xaml.cs");
         Assert.Contains("DialogWorkArea.AttachCentered(this);", source, StringComparison.Ordinal);
         Assert.DoesNotContain("DialogWorkArea.Attach(this);", source, StringComparison.Ordinal);
         Assert.Contains("DialogFocusCues.Attach(this);", source, StringComparison.Ordinal);
@@ -84,7 +84,7 @@ public sealed class PromptVisualContractTests
     [Fact]
     public void PulsePromptHostSerializesPromptsWithoutBlockingModalDispatchOrReopeningHiddenOwners()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/PulsePromptHost.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/PulsePromptHost.cs");
         Assert.Contains("internal sealed class PulsePromptHost", source, StringComparison.Ordinal);
         Assert.Contains(
             "_ = ShowPrompt(owner, message, affirmativeText, negativeText, out var result);",
@@ -252,7 +252,7 @@ public sealed class PromptVisualContractTests
         Assert.Null(window.Attribute("MinWidth"));
         Assert.Null(window.Attribute("MinHeight"));
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/DialogStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/Dialogs/DialogStyles.xaml\"",
             xaml,
             StringComparison.Ordinal);
         Assert.DoesNotContain("Clipboard", xaml, StringComparison.Ordinal);
@@ -353,7 +353,7 @@ public sealed class PromptVisualContractTests
 
     private static void AssertPromptVisuals()
     {
-        var visuals = TrackedFiles.ReadText("src/BaboJUPulse/Tray/PulsePromptVisuals.cs");
+        var visuals = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/PulsePromptVisuals.cs");
         foreach (var expected in new[]
                  {
                      "\"Information\", \"Icon.Info\", \"Brush.Text.Accent\", \"Brush.Text.Accent\"",
@@ -402,7 +402,7 @@ public sealed class PromptVisualContractTests
 
     private static void AssertReplacementPrompt()
     {
-        var replacement = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDialogMessages.cs");
+        var replacement = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/EnrollmentDialogMessages.cs");
         Assert.DoesNotContain("MessageBox", replacement, StringComparison.Ordinal);
         Assert.Contains("promptHost.Confirm(", replacement, StringComparison.Ordinal);
         Assert.Contains("owner,", replacement, StringComparison.Ordinal);
@@ -427,7 +427,7 @@ public sealed class PromptVisualContractTests
         Assert.DoesNotContain("MessageBox", accountUi, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", actionHost, StringComparison.Ordinal);
         Assert.Contains("_promptHost = secondarySettings.PromptHost;", accountUi, StringComparison.Ordinal);
-        var settingsHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs");
+        var settingsHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/TraySecondarySettingsHost.cs");
         Assert.Contains("_promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);", settingsHost, StringComparison.Ordinal);
         Assert.Contains("() => viewModel.ShowFeedbackNotice(message, severity)", settingsHost, StringComparison.Ordinal);
         Assert.Contains("internal PulsePromptHost PromptHost => _promptHost;", settingsHost, StringComparison.Ordinal);
@@ -443,7 +443,7 @@ public sealed class PromptVisualContractTests
 
     private static void AssertReplacementActionRetainsDecisionBeforeRemoval()
     {
-        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
+        var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Enrollment/ProviderEnrollmentFlow.cs");
         Assert.DoesNotContain("MessageBox", flow, StringComparison.Ordinal);
         Assert.Contains("_promptHost = promptHost;", flow, StringComparison.Ordinal);
         var replaceKey = SettingsContractSyntax.MethodText(flow, "ReplaceKeyAsync");
@@ -457,7 +457,7 @@ public sealed class PromptVisualContractTests
     }
 
     private static string ReadDialogXaml(string dialogName) =>
-        TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml");
+        TrackedFiles.ReadText($"src/BaboJUPulse/Tray/Dialogs/{dialogName}.xaml");
 
     private static string? Named(XElement element) =>
         element.Attribute(XName.Get("Name", XamlNamespace))?.Value;

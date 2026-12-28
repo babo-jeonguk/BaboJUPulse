@@ -10,7 +10,7 @@ public sealed class SettingsSliderPointerContractTests
     [Fact]
     public void ThresholdSlidersDisableNativeMoveToPointAndAttachOnePointerBehaviorEach()
     {
-        var document = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml"));
+        var document = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml"));
         foreach (var sliderName in new[]
                  {
                      "ResourceHighSlider",
@@ -30,7 +30,7 @@ public sealed class SettingsSliderPointerContractTests
             Assert.Equal("True", slider.Attribute("IsSnapToTickEnabled")?.Value);
         }
 
-        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs");
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs");
         Assert.Equal(4, CountOccurrences(controller, "Attach(_"));
         Assert.Equal(
             1,
@@ -46,7 +46,7 @@ public sealed class SettingsSliderPointerContractTests
     [Fact]
     public void ThresholdSliderPointerBehaviorUsesTrackPressFallbackAndSingleFocus()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsSliderPointerDragBehavior.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsSliderPointerDragBehavior.cs");
         var down = MethodBody(source, "OnPreviewMouseLeftButtonDown");
         var start = MethodBody(source, "TryGetArrangeGeometry");
 
@@ -83,7 +83,7 @@ public sealed class SettingsSliderPointerContractTests
     [Fact]
     public void ThresholdSliderPointerBehaviorSamplesMoveUpAndCancelsWithoutFinalSample()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsSliderPointerDragBehavior.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsSliderPointerDragBehavior.cs");
         var move = MethodBody(source, "OnPreviewMouseMove");
         var up = MethodBody(source, "OnPreviewMouseLeftButtonUp");
         var cancel = MethodBody(source, "CancelActivePointerDrag");
@@ -134,7 +134,7 @@ public sealed class SettingsSliderPointerContractTests
     [Fact]
     public void ThresholdSliderPointerBehaviorUsesPureFixedTrackMappingAndDisposesHandlers()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsSliderPointerDragBehavior.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsSliderPointerDragBehavior.cs");
         var map = SettingsContractSyntax.MethodText(source, "TryMapPointer");
         var dispose = MethodBody(source, "Dispose");
 
@@ -178,18 +178,18 @@ public sealed class SettingsSliderPointerContractTests
     [Fact]
     public void SliderPointerCancellationPrecedesResetBusyCloseAndEscape()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogActionController.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogActionController.cs");
         var reset = MethodBody(controllers, "OnResetClick");
         AssertOrdered(reset, "_account.ResetDrag();", "_thresholds.CancelActivePointerGesture();");
         AssertOrdered(reset, "_thresholds.CancelActivePointerGesture();", "_thresholds.RunWithoutSync(_draft.ResetToDefaults);");
 
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         Assert.Contains("_thresholds.CancelActivePointerGesture();", MethodBody(view, "TryBeginBusy"), StringComparison.Ordinal);
         Assert.Contains("_thresholds.CancelActivePointerGesture();", MethodBody(view, "CloseForShutdown"), StringComparison.Ordinal);
         Assert.Contains("_thresholds.CancelActivePointerGesture();", MethodBody(view, "OnClosing"), StringComparison.Ordinal);
         Assert.Contains("_thresholds.Detach();", MethodBody(view, "OnClosed"), StringComparison.Ordinal);
 
-        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
+        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogWindowInput.cs");
         CloseContractSyntax.AssertSettingsWindowEscFlow(input);
         Assert.DoesNotContain("if (!_isBusy())", MethodBody(input, "OnWindowPreviewKeyDown"), StringComparison.Ordinal);
     }
@@ -197,13 +197,13 @@ public sealed class SettingsSliderPointerContractTests
     [Fact]
     public void EscapeCancelsPendingOrActiveAccountGestureBeforeClosing()
     {
-        var drag = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragController.cs");
+        var drag = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/AccountOrderDragController.cs");
         var cancel = MethodBody(drag, "CancelActiveGesture");
         Assert.Contains("var wasActive = _pendingSource is not null || _draggedEntryId is not null;", cancel, StringComparison.Ordinal);
         Assert.Contains("Reset();", cancel, StringComparison.Ordinal);
         Assert.Contains("return wasActive;", cancel, StringComparison.Ordinal);
 
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsAccountOrderController.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsAccountOrderController.cs");
         Assert.Contains(
             "internal bool CancelActiveGesture() => _dragController.CancelActiveGesture();",
             interaction,

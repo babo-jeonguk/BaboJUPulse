@@ -34,7 +34,7 @@ public sealed class SettingsSurfaceContractTests
             "QuotaClearSlider",
             "{Binding Notifications.QuotaClear}");
 
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs");
         Assert.Contains(
             "box.SetCurrentValue(TextBox.TextProperty, threshold.RawText);",
             interaction,
@@ -55,7 +55,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void StartupRepairStagesVisiblyAnnouncesOnceAndMovesFocusFromDisabledButton()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogToggleController.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogToggleController.cs");
         var handler = MethodBody(controllers, "OnStartupRepairClick");
         Assert.Contains(
             "var moveFocus = _dialog.StartupRepairButton.IsKeyboardFocused;",
@@ -72,7 +72,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void StartupToggleAnnouncesRemovalAndCancellationOnlyForUserChanges()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogToggleController.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogToggleController.cs");
         var toggle = MethodBody(controllers, "OnStartupToggleChanged");
         Assert.Contains("if (_syncing || sender is not ToggleButton toggle)", toggle, StringComparison.Ordinal);
         Assert.Contains("var wasRemovalStaged = _draft.Startup.IsRemovalStaged;", toggle, StringComparison.Ordinal);
@@ -89,7 +89,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("SyncAll()", draftChanged, StringComparison.Ordinal);
 
         var resetClick = MethodBody(
-            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogActionController.cs"),
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogActionController.cs"),
             "OnResetClick");
         Assert.Equal(1, CountOccurrences(resetClick, "_announce("));
         Assert.Contains("Defaults staged. Apply to save.", resetClick, StringComparison.Ordinal);
@@ -183,7 +183,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void AccountOrderArrowsAndKeyboardShortcutsRespectBoundariesAndFocusFallback()
     {
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsAccountOrderController.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsAccountOrderController.cs");
         Assert.Contains(
             "if (string.Equals(button.Name, \"MoveUpButton\", StringComparison.Ordinal))",
             interaction,
@@ -235,7 +235,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("_ = MoveFromButton(button, \"down\");", listClick, StringComparison.Ordinal);
         Assert.DoesNotContain("MoveUpButton\") ??", interaction, StringComparison.Ordinal);
 
-        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
+        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogWindowInput.cs");
         Assert.Contains("Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)", input, StringComparison.Ordinal);
         Assert.Contains("key is Key.Up or Key.Down", input, StringComparison.Ordinal);
         Assert.Contains(
@@ -247,7 +247,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void AccountOrderDragClearsPendingGestureOnReleaseNewPressAndBeforeNativeDrag()
     {
-        var drag = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragController.cs");
+        var drag = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/AccountOrderDragController.cs");
         Assert.Contains(
             "dialog.PreviewMouseLeftButtonUp += OnPreviewMouseLeftButtonUp;",
             drag,
@@ -296,7 +296,7 @@ public sealed class SettingsSurfaceContractTests
         AssertToggleBinding(document, "QuotaAlertsToggle", "{Binding Notifications.QuotaAlertsEnabled, Mode=OneWay}");
         AssertToggleBinding(document, "StartupToggle", "{Binding Startup.IsToggleOn, Mode=OneWay}");
 
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogToggleController.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogToggleController.cs");
         foreach (var toggle in new[]
                  {
                      "NotificationsMasterToggle",
@@ -329,13 +329,13 @@ public sealed class SettingsSurfaceContractTests
         AssertWindowDismissInputAndView();
         AssertHeaderCloseAndCancelCopy();
 
-        var dialogXaml = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml");
+        var dialogXaml = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml");
         Assert.DoesNotContain("IsCancel=", dialogXaml, StringComparison.Ordinal);
     }
 
     private static void AssertCancelAndDismissControllers()
     {
-        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogActionController.cs");
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogActionController.cs");
         var closeClick = SettingsContractSyntax.MethodText(controller, "OnCloseClick");
         var cancelClick = SettingsContractSyntax.MethodText(controller, "OnCancelClick");
         Assert.Contains("_dialog.Close()", closeClick, StringComparison.Ordinal);
@@ -368,7 +368,7 @@ public sealed class SettingsSurfaceContractTests
 
     private static void AssertWindowDismissInputAndView()
     {
-        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs");
+        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogWindowInput.cs");
         CloseContractSyntax.AssertSettingsWindowEscFlow(input);
         Assert.DoesNotContain("if (!_isBusy())", MethodBody(input, "OnWindowPreviewKeyDown"), StringComparison.Ordinal);
         SettingsBindingSyntax.AssertSingleEventSubscription(
@@ -378,7 +378,7 @@ public sealed class SettingsSurfaceContractTests
             "dialog.PreviewKeyDown",
             "handler.OnWindowPreviewKeyDown");
 
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         SettingsBindingSyntax.AssertSingleEventSubscription(
             view,
             "SettingsDialogView",
@@ -421,30 +421,30 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void StartupChangesAreStagedInTheDraftAndConfirmedWithTheSharedPrompt()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogToggleController.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogToggleController.cs");
         Assert.Contains(
             "_draft.Startup.SetEnabled(toggle.IsChecked == true);",
             controllers,
             StringComparison.Ordinal);
         Assert.Contains("_draft.Startup.RequestRepair()", controllers, StringComparison.Ordinal);
 
-        var prompt = TrackedFiles.ReadText("src/BaboJUPulse/Tray/StartupConfirmationPrompt.cs");
+        var prompt = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/StartupConfirmationPrompt.cs");
         PromptContractSyntax.AssertStartupConfirmationUsesSharedPrompt(
             prompt,
-            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogHost.cs"));
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogHost.cs"));
         Assert.Contains(
             "StartupConfirmationMessages.For(request)",
             prompt,
             StringComparison.Ordinal);
 
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         Assert.Contains("_dialog.RootGrid.IsEnabled = false;", view, StringComparison.Ordinal);
     }
 
     [Fact]
     public void TheApplyButtonOnlyRequestsApply()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogActionController.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogActionController.cs");
         var onApplyClick = SettingsContractSyntax.MethodText(controllers, "OnApplyClick");
         Assert.Contains("_dialog.RaiseApplyRequested()", onApplyClick, StringComparison.Ordinal);
         Assert.DoesNotContain("Close", onApplyClick, StringComparison.Ordinal);
@@ -454,7 +454,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void ApplyFocusIsCapturedBeforeFreezeAndRestoredOnceWhenSafe()
     {
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         var begin = MethodBody(view, "TryBeginBusy");
         Assert.Contains("_close.CaptureApplyFocus();", begin, StringComparison.Ordinal);
         AssertOrdered(begin, "_close.CaptureApplyFocus();", "_busy = true;");
@@ -465,7 +465,7 @@ public sealed class SettingsSurfaceContractTests
         AssertOrdered(end, "_account.UpdateRows();", "_close.RestoreFocusAfterBusy();");
         AssertOrdered(end, "_close.RestoreFocusAfterBusy();", "Announce(announcement);");
 
-        var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogCloseController.cs");
+        var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogCloseController.cs");
         Assert.Contains(
             "_restoreApplyFocus = _dialog.ApplyButton.IsKeyboardFocused",
             SettingsContractSyntax.MethodText(close, "CaptureApplyFocus"),
@@ -514,7 +514,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SettingsCloseControllerUsesWorkflowPolicyAndGuardsQueuedEdits()
     {
-        var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogCloseController.cs");
+        var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogCloseController.cs");
         Assert.Contains("new SettingsCloseWorkflow(", close, StringComparison.Ordinal);
         Assert.Contains("internal bool CanBeginBusy => _workflow.CanBeginBusy;", close, StringComparison.Ordinal);
 
@@ -553,7 +553,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SettingsClosePromptBlocksEditsRestoresFocusAndDismissesOnShutdown()
     {
-        var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogCloseController.cs");
+        var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogCloseController.cs");
         var queued = MethodBody(close, "OnPromptQueued");
         AssertOrdered(queued, "_prePromptFocus = _pendingDismissFocus ?? Keyboard.FocusedElement;", "_pendingDismissFocus = null;");
         AssertOrdered(queued, "_pendingDismissFocus = null;", "_promptInputEpoch = _inputEpoch;");
@@ -600,13 +600,13 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void DismissalFocusLossSkipsThresholdNormalizationWhileExplicitLossNormalizes()
     {
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         Assert.Contains(
             "newSettingsDialogThresholdController(dialog,draft,()=>_close.IsWindowDismissalPending)",
             Compact(view),
             StringComparison.Ordinal);
 
-        var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogCloseController.cs");
+        var close = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogCloseController.cs");
         Assert.DoesNotContain("NormalizeThreshold", close, StringComparison.Ordinal);
         Assert.DoesNotContain("SetThresholdText", close, StringComparison.Ordinal);
         Assert.DoesNotContain("NormalizeThreshold", view, StringComparison.Ordinal);
@@ -643,7 +643,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("DialogVisualTree.FindAncestor<Button>(dependency)", source, StringComparison.Ordinal);
         Assert.Contains("_dialog.CloseButton", source, StringComparison.Ordinal);
 
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs");
         var lost = MethodBody(interaction, "HandleLostKeyboardFocus");
         Assert.Contains("IsDismissalFocusLoss(e)", lost, StringComparison.Ordinal);
         AssertOrdered(lost, "IsDismissalFocusLoss(e)", "Normalize(threshold);");
@@ -660,7 +660,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SettingsWindowHostConnectsTheDialogAndItsDiscardPrompt()
     {
-        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
+        var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogView.cs");
         var compactView = Compact(view);
         Assert.Contains("newSettingsDialogCloseController(dialog,draft,promptHost,()=>_busy)", compactView, StringComparison.Ordinal);
         Assert.Contains("if(_busy||!_close.CanBeginBusy)", compactView, StringComparison.Ordinal);
@@ -689,7 +689,7 @@ public sealed class SettingsSurfaceContractTests
             "SettingsDialogWindowInput.Attach",
             "dialog");
 
-        var dialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml.cs");
+        var dialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml.cs");
         Assert.Contains("ArgumentNullException.ThrowIfNull(promptHost);", dialog, StringComparison.Ordinal);
         Assert.Contains(
             "newSettingsDialogView(this,draft,previewAccountOrder,promptHost)",
@@ -702,7 +702,7 @@ public sealed class SettingsSurfaceContractTests
 
     private static void AssertSettingsWindowHost()
     {
-        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogHost.cs");
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogHost.cs");
         var show = Compact(MethodBody(host, "Show"));
         Assert.Contains("newSettingsDiscardPromptHost(_attachDialogTheme,actions.IsStopping)", show, StringComparison.Ordinal);
         AssertOrdered(
@@ -736,7 +736,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SettingsDiscardPromptHostShowsThemeAttachedOwnedModalAndFocusesChild()
     {
-        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDiscardPromptHost.cs");
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDiscardPromptHost.cs");
         var show = MethodBody(host, "TryShow");
         Assert.Contains("new SettingsDiscardDialog", show, StringComparison.Ordinal);
         Assert.Contains("Owner = owner", show, StringComparison.Ordinal);
@@ -785,7 +785,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SwitchVisualStateManagerHonorsReducedMotionWithoutSubscriptionsOrDisabledGate()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsSwitchVisualStateManager.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/SettingsSwitchVisualStateManager.cs");
         var compact = Compact(source);
 
         Assert.Contains("SettingsSwitchVisualStateManager:VisualStateManager", compact, StringComparison.Ordinal);
@@ -855,7 +855,7 @@ public sealed class SettingsSurfaceContractTests
     public void ThresholdRowsUseStarLabelAutoEditorAndNoNestedUnitBox()
     {
         var document = LoadSettingsDialog();
-        var xaml = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml");
+        var xaml = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml");
         Assert.DoesNotContain("SettingsThresholdUnit", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Text=\"%\"", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Text=\"% used\"", xaml, StringComparison.Ordinal);
@@ -879,7 +879,7 @@ public sealed class SettingsSurfaceContractTests
     public void DialogStylesReplaceProtrudingFocusRingsWithInBoundsGeometry()
     {
         var styles = LoadDialogStyles();
-        var text = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogStyles.xaml");
+        var text = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml");
 
         Assert.DoesNotContain("FocusRing", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Margin=\"-", text, StringComparison.Ordinal);
@@ -1220,7 +1220,7 @@ public sealed class SettingsSurfaceContractTests
             "True");
         AssertCondition(
             trigger,
-            "{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
+            "{Binding Path=(dialogs:DialogFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
             "True");
         AssertCondition(
             trigger,
@@ -1234,7 +1234,7 @@ public sealed class SettingsSurfaceContractTests
             element => element.Attribute("Property")?.Value == "IsKeyboardFocused");
         Assert.DoesNotContain(
             "IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType={x:Type Border}}",
-            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml"),
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml"),
             StringComparison.Ordinal);
     }
 
@@ -1712,7 +1712,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void NotificationDimmingUsesSingleOpacityOwnersAndDimsCategoryChrome()
     {
-        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogStyles.xaml");
+        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml");
         Assert.DoesNotContain("Property=\"Opacity\"", styles, StringComparison.Ordinal);
 
         var document = LoadSettingsDialog();
@@ -1817,10 +1817,10 @@ public sealed class SettingsSurfaceContractTests
             ?.Value;
 
     private static XDocument LoadSettingsDialog() =>
-        XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml"));
+        XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialog.xaml"));
 
     private static XDocument LoadDialogStyles() =>
-        XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogStyles.xaml"));
+        XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogStyles.xaml"));
 
     private static XElement StyleTemplate(XElement style) =>
         style.Elements()

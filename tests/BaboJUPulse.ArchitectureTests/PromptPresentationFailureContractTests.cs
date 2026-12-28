@@ -3,7 +3,7 @@ namespace BaboJUPulse.ArchitectureTests;
 [Trait("Category", "RepositoryPolicy")]
 public sealed class PromptPresentationFailureContractTests
 {
-    private const string HostPath = "src/BaboJUPulse/Tray/PulsePromptHost.cs";
+    private const string HostPath = "src/BaboJUPulse/Tray/Dialogs/PulsePromptHost.cs";
 
     [Fact]
     public void ImmediateNoticeFailureUsesPersistentFallbackOnceWithoutRetryOrNativeFallback()
@@ -118,7 +118,7 @@ public sealed class PromptPresentationFailureContractTests
     [Fact]
     public void TraySettingsHostWiresDedicatedFeedbackFallbackWithSeverityIntoPromptHost()
     {
-        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs");
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/TraySecondarySettingsHost.cs");
         Assert.Contains(
             "_promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);",
             host,

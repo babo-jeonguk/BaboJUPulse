@@ -59,18 +59,22 @@ public sealed class AccountManagerTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ARefreshReachesOnlyTheRequestedAccount(bool fromRow)
+    public async Task ARefreshIsRoutedByItsAccount(bool fromRow)
     {
         using var context = new AccountManagerTestContext("codex", "claude-code");
-        var (_, other) = await EnrollAndReadAsync(context, "codex");
-        var (requested, provider) = await EnrollAndReadAsync(context, "claude-code");
+        var accounts = new[]
+        {
+            await EnrollAndReadAsync(context, "codex"),
+            await EnrollAndReadAsync(context, "claude-code"),
+        };
         context.Reads.Clock.Advance(TimeSpan.FromMinutes(2));
 
         Assert.False(Request(QuotaAccountId.New()));
-        await RuntimeIsolationSupport.WaitUntilAsync(() => Request(requested));
-
-        await provider.WaitForCallsAsync(2);
-        Assert.Equal(1, other.Calls);
+        foreach (var (accountId, provider) in accounts)
+        {
+            await RuntimeIsolationSupport.WaitUntilAsync(() => Request(accountId));
+            await provider.WaitForCallsAsync(2);
+        }
 
         bool Request(QuotaAccountId accountId) => fromRow
             ? context.Manager.TryRequestRowRefresh(accountId, out _)

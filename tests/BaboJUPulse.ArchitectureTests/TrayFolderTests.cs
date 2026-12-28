@@ -7,11 +7,13 @@ namespace BaboJUPulse.ArchitectureTests;
 
 /// <summary>
 /// The dependency tests load only the Core assembly, so this test reads the sources of the app
-/// to keep its feature folders apart.
+/// to keep its feature folders apart and to keep them from using <c>Tray</c> back.
 /// </summary>
 [Trait("Category", "RepositoryPolicy")]
 public sealed partial class TrayFolderTests
 {
+    private const string TrayPath = "src/BaboJUPulse/Tray/";
+
     [Theory]
     [InlineData("Settings", "Enrollment")]
     [InlineData("Enrollment", "Settings")]
@@ -20,15 +22,7 @@ public sealed partial class TrayFolderTests
     public void TrayFolderDoesNotUse(string folder, string other)
     {
         var sources = SourcesIn(folder);
-        var declared = SourcesIn(other).SelectMany(DeclaredNames).ToHashSet(StringComparer.Ordinal);
-        var used = sources
-            .SelectMany(path => UsedNames(path)
-                .Where(declared.Contains)
-                .Select(name => $"{path}: {name}"))
-            .ToArray();
-
-        Assert.NotEmpty(declared);
-        Assert.Empty(used);
+        AssertUsesNoTypeOf(sources, SourcesIn(other));
         Assert.All(sources, path =>
         {
             var text = TrackedFiles.ReadText(path);
@@ -37,15 +31,51 @@ public sealed partial class TrayFolderTests
         });
     }
 
+    [Theory]
+    [InlineData("SharedUi")]
+    [InlineData("Settings")]
+    [InlineData("Enrollment")]
+    public void TrayFolderDoesNotUseTray(string folder)
+    {
+        var sources = SourcesIn(folder);
+        AssertUsesNoTypeOf(sources, SourcesDirectlyInTray());
+        Assert.All(sources, path =>
+        {
+            var text = TrackedFiles.ReadText(path);
+            Assert.DoesNotMatch(TrayNamespace(), text);
+            Assert.DoesNotMatch(ResourceDirectlyInTray(), text);
+        });
+    }
+
+    private static void AssertUsesNoTypeOf(string[] sources, string[] others)
+    {
+        var declared = others.SelectMany(DeclaredNames).ToHashSet(StringComparer.Ordinal);
+        var used = sources
+            .SelectMany(path => UsedNames(path)
+                .Where(declared.Contains)
+                .Select(name => $"{path}: {name}"))
+            .ToArray();
+
+        Assert.NotEmpty(declared);
+        Assert.Empty(used);
+    }
+
     private static string[] SourcesIn(string folder)
     {
-        var sources = TrackedFiles.All()
-            .Where(path => path.StartsWith($"src/BaboJUPulse/Tray/{folder}/", StringComparison.Ordinal) &&
-                (path.EndsWith(".cs", StringComparison.Ordinal) || IsXaml(path)))
+        var sources = TraySources()
+            .Where(path => path.StartsWith($"{TrayPath}{folder}/", StringComparison.Ordinal))
             .ToArray();
         Assert.NotEmpty(sources);
         return sources;
     }
+
+    private static string[] SourcesDirectlyInTray() =>
+        TraySources().Where(path => !path[TrayPath.Length..].Contains('/')).ToArray();
+
+    private static IEnumerable<string> TraySources() =>
+        TrackedFiles.All()
+            .Where(path => path.StartsWith(TrayPath, StringComparison.Ordinal) &&
+                (path.EndsWith(".cs", StringComparison.Ordinal) || IsXaml(path)));
 
     private static IEnumerable<string> DeclaredNames(string path) =>
         IsXaml(path)
@@ -69,4 +99,11 @@ public sealed partial class TrayFolderTests
 
     [GeneratedRegex(@"\w+")]
     private static partial Regex Word();
+
+    /// <summary>The namespace itself, and not one that only starts with its name.</summary>
+    [GeneratedRegex(@"\bBaboJUPulse\.Tray\b(?!\.\w)")]
+    private static partial Regex TrayNamespace();
+
+    [GeneratedRegex(@"component/Tray/(?!\w+/)", RegexOptions.IgnoreCase)]
+    private static partial Regex ResourceDirectlyInTray();
 }

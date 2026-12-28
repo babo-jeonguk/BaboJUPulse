@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Settings;
 
 namespace BaboJUPulse.Tray;
 

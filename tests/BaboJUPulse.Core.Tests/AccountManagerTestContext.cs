@@ -20,7 +20,7 @@ internal sealed class AccountManagerTestContext : IDisposable
     {
         Reads = reads;
         Compositions = [.. supportedProviders.Select(reads.CreateComposition)];
-        Manager = ManagedReads.CreateManager(_binding, Compositions, ownership);
+        Manager = ManagedReads.CreateManager(_binding, Compositions, ownership, reads.Clock);
     }
 
     internal IReadOnlyList<FakeQuotaProviderComposition> Compositions { get; }

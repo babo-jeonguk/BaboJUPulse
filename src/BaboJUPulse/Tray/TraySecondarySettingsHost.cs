@@ -1,7 +1,8 @@
 using System.Windows;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Notifications;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Popup;
+using BaboJUPulse.Core.Presentation.Settings;
 using BaboJUPulse.Core.Startup;
 using BaboJUPulse.Infrastructure;
 

@@ -1,6 +1,6 @@
 using System.Windows;
 using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Enrollment;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;

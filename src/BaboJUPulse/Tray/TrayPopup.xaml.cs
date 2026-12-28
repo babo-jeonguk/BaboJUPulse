@@ -5,7 +5,8 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Accounts;
+using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Infrastructure;
 

@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.ArchitectureTests;
@@ -26,7 +25,7 @@ public sealed class EnrollmentVisualContractTests
 
     private static readonly string[] RowRefreshCallerPaths =
     [
-        "src/BaboJUPulse.Core/Accounts/AccountRefreshControl.cs",
+        "src/BaboJUPulse.Core/Accounts/AccountManager.cs",
         "src/BaboJUPulse.Core/Accounts/AccountRuntime.cs",
         "src/BaboJUPulse/Tray/AccountUiController.cs",
     ];
@@ -511,10 +510,10 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("MessageBox", editor, StringComparison.Ordinal);
 
         Assert.Contains("new(TryCopyKey, OpenCodeGoEnrollmentInput.MissingKeyMessage);", editor, StringComparison.Ordinal);
-        var submission = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/AddAccountSubmission.cs");
+        var submission = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/Enrollment/AddAccountSubmission.cs");
         Assert.DoesNotContain("Trace.", submission, StringComparison.Ordinal);
 
-        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/AddAccountFlowCoordinator.cs");
+        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/Enrollment/AddAccountFlowCoordinator.cs");
         Assert.DoesNotContain("Password", coordinator, StringComparison.Ordinal);
         Assert.DoesNotContain("KeyPassword", coordinator, StringComparison.Ordinal);
         Assert.DoesNotContain("Clipboard", coordinator, StringComparison.Ordinal);
@@ -813,8 +812,8 @@ public sealed class EnrollmentVisualContractTests
             StringComparison.Ordinal);
         Assert.DoesNotContain("ShowDialog()", MethodBody(accountUi, "bool Refresh"), StringComparison.Ordinal);
 
-        var refreshControl = TrackedFiles.ReadText("src/BaboJUPulse.Core/Accounts/AccountRefreshControl.cs");
-        Assert.Equal(1, CountOccurrences(refreshControl, ".TryRequestRowRefresh("));
+        var accountManager = TrackedFiles.ReadText("src/BaboJUPulse.Core/Accounts/AccountManager.cs");
+        Assert.Equal(1, CountOccurrences(accountManager, ".TryRequestRowRefresh("));
         var callers = TrackedFiles.All()
             .Where(path =>
                 path.StartsWith("src/", StringComparison.Ordinal) &&

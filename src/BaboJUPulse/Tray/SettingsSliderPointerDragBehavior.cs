@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Settings;
 
 namespace BaboJUPulse.Tray;
 

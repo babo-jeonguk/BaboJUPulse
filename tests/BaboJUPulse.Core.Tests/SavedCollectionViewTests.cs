@@ -1,4 +1,5 @@
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Enrollment;
+using BaboJUPulse.Core.Presentation.Settings;
 
 namespace BaboJUPulse.Core.Tests;
 

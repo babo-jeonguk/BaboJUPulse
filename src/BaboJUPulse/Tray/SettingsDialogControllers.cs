@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using BaboJUPulse.Core.Notifications;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Settings;
 
 namespace BaboJUPulse.Tray;
 

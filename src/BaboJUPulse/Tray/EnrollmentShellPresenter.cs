@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Media;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Enrollment;
 
 namespace BaboJUPulse.Tray;
 

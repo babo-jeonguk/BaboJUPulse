@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas;
 
@@ -331,7 +332,9 @@ internal static class RuntimeIsolationSupport
         return provider;
     }
 
-    internal static async Task WaitUntilAsync(Func<bool> condition)
+    internal static async Task WaitUntilAsync(
+        Func<bool> condition,
+        [CallerArgumentExpression(nameof(condition))] string expression = "")
     {
         for (var attempt = 0; attempt < 500; attempt++)
         {
@@ -343,6 +346,6 @@ internal static class RuntimeIsolationSupport
             await Task.Delay(10);
         }
 
-        throw new TimeoutException("The expected retired-read completion was not observed.");
+        throw new TimeoutException($"Not observed within five seconds: {expression}");
     }
 }

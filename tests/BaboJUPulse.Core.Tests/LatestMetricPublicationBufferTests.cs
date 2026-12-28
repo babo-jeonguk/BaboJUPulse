@@ -1,5 +1,5 @@
 using BaboJUPulse.Core.Metrics;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Metrics;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Core.Tests;

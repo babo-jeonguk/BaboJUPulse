@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.Quotas;
 using static BaboJUPulse.Core.Tests.QuotaPresentationFixtures;
 

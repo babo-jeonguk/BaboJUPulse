@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Tray;

@@ -25,10 +25,10 @@ internal sealed class PreferenceSession<TPreferences, TLoadResult>
     private readonly Func<CancellationToken, Task<TLoadResult>> _load;
     private readonly Func<TLoadResult, TPreferences> _preferencesOf;
     private readonly TLoadResult _unreadable;
-    private readonly PreferenceSettingsAdmission _settingsAdmission = new();
     private readonly object _gate = new();
     private Task<TLoadResult>? _loadTask;
     private TPreferences _applied;
+    private int _settingsActive;
     private bool _loadRecorded;
     private bool _accepting = true;
 
@@ -113,10 +113,10 @@ internal sealed class PreferenceSession<TPreferences, TLoadResult>
             return false;
         }
 
-        return IsAccepting && _settingsAdmission.TryBegin();
+        return IsAccepting && Interlocked.CompareExchange(ref _settingsActive, 1, 0) == 0;
     }
 
-    internal void EndSettings() => _settingsAdmission.End();
+    internal void EndSettings() => Volatile.Write(ref _settingsActive, 0);
 
     /// <summary>
     /// Runs one write and applies its value. The write receives the applied value and

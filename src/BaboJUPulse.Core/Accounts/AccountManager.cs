@@ -13,7 +13,6 @@ public sealed class AccountManager : IDisposable
     private readonly AccountRuntimeSet _runtimes;
     private readonly AccountEnrollmentCoordinator _enrollment;
     private readonly AccountSettingsService _settings;
-    private readonly AccountRefreshControl _refresh;
     private readonly IDisposable? _ownership;
     private bool _disposed;
 
@@ -49,13 +48,10 @@ public sealed class AccountManager : IDisposable
         _runtimes = components.Runtimes;
         _enrollment = components.Enrollment;
         _settings = components.Settings;
-        _refresh = new AccountRefreshControl(_runtimes);
         _ownership = ownership;
     }
 
     public ProviderCatalog Providers { get; }
-
-    public AccountRefreshControl Refresh => _refresh;
 
     /// <summary>The providers that can enroll an **Account** in this application.</summary>
     public IReadOnlyList<ProviderId> SupportedProviders => _enrollment.Providers;
@@ -120,6 +116,20 @@ public sealed class AccountManager : IDisposable
         QuotaAccountId accountId,
         CancellationToken cancellationToken) =>
         _settings.RemoveAsync(accountId, cancellationToken);
+
+    public bool TryRequestRefresh(QuotaAccountId accountId, QuotaRefreshTrigger trigger) =>
+        _runtimes.TryGet(accountId, out var runtime) && runtime.TryRequestRefresh(trigger);
+
+    /// <summary>
+    /// Requests the refresh of the row action: one explicit manual attempt when the active
+    /// coordinator is explicit-manual, and the existing Manual trigger otherwise.
+    /// </summary>
+    public bool TryRequestRowRefresh(QuotaAccountId accountId, out QuotaAccountState? explicitAdmission)
+    {
+        explicitAdmission = null;
+        return _runtimes.TryGet(accountId, out var runtime) &&
+            runtime.TryRequestRowRefresh(out explicitAdmission);
+    }
 
     public Task<bool> StopAsync() => _runtimes.StopAllAsync();
 

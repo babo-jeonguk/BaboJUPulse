@@ -1,5 +1,6 @@
 using BaboJUPulse.Core.Notifications;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Popup;
+using BaboJUPulse.Core.Presentation.Settings;
 
 namespace BaboJUPulse.Core.Tests;
 

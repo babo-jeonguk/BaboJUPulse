@@ -81,9 +81,16 @@ public sealed partial class TrayFolderTests
         IsXaml(path)
             ? [Path.GetFileNameWithoutExtension(path)]
             : Root(path).DescendantNodes()
-                .OfType<BaseTypeDeclarationSyntax>()
-                .Where(type => type.Parent is BaseNamespaceDeclarationSyntax)
-                .Select(type => type.Identifier.ValueText);
+                .Where(node => node.Parent is BaseNamespaceDeclarationSyntax)
+                .SelectMany(DeclaredTypeNames);
+
+    private static string[] DeclaredTypeNames(SyntaxNode node) =>
+        node switch
+        {
+            BaseTypeDeclarationSyntax type => [type.Identifier.ValueText],
+            DelegateDeclarationSyntax type => [type.Identifier.ValueText],
+            _ => [],
+        };
 
     private static IEnumerable<string> UsedNames(string path) =>
         IsXaml(path)

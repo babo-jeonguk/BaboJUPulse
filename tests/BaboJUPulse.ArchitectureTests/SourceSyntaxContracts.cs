@@ -43,6 +43,7 @@ internal static class SourceSyntaxContracts
         var addition = Assert.Single(additions);
         var removal = Assert.Single(removals);
         AssertSubscription(addition, addReceiver, handler);
+        AssertUnconditionalInConstructor(addition);
         AssertSubscription(removal, removeReceiver, handler);
     }
 
@@ -108,6 +109,14 @@ internal static class SourceSyntaxContracts
         }
 
         Assert.True(shows > 0, $"{hostName} must show at least one dialog.");
+    }
+
+    private static void AssertUnconditionalInConstructor(AssignmentExpressionSyntax assignment)
+    {
+        var constructor = Assert.IsType<ConstructorDeclarationSyntax>(
+            assignment.FirstAncestorOrSelf<MemberDeclarationSyntax>());
+        Assert.NotNull(constructor.Body);
+        SettingsBindingSyntax.AssertDirectMemberStatement(assignment, constructor.Body);
     }
 
     private static void AssertSubscription(

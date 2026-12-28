@@ -7,7 +7,7 @@ using System.Windows.Markup;
 using System.Windows.Media;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Tray;
-using BaboJUPulse.Tray.Dialogs;
+using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse;
 

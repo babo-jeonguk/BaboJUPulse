@@ -1,6 +1,6 @@
 using System.Windows;
 using BaboJUPulse.Core.Presentation.Settings;
-using BaboJUPulse.Tray.Dialogs;
+using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;
 

@@ -1,4 +1,4 @@
-<Window x:Class="BaboJUPulse.Tray.Dialogs.PulsePromptDialog"
+<Window x:Class="BaboJUPulse.Tray.SharedUi.PulsePromptDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="BaboJUPulse"
@@ -12,7 +12,7 @@
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="/BaboJUPulse;component/Tray/Dialogs/DialogStyles.xaml" />
+        <ResourceDictionary Source="/BaboJUPulse;component/Tray/SharedUi/DialogStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
       <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource SettingsToolTip}" />
       <Style x:Key="PromptSubjectText" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource PulseTitleText}">

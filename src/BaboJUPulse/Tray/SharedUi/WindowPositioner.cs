@@ -2,9 +2,9 @@ using System.Runtime.InteropServices;
 using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Infrastructure;
 
-namespace BaboJUPulse.Tray;
+namespace BaboJUPulse.Tray.SharedUi;
 
-internal static class TrayPopupPositioner
+internal static class WindowPositioner
 {
     private const double Margin = 12.0;
     private const double DefaultDpi = 96.0;

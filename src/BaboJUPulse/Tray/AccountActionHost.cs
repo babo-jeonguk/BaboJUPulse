@@ -3,8 +3,8 @@ using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Enrollment;
 using BaboJUPulse.Core.Quotas;
-using BaboJUPulse.Tray.Dialogs;
 using BaboJUPulse.Tray.Enrollment;
+using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray;
 
@@ -44,7 +44,7 @@ internal sealed class AccountActionHost
             accountManager,
             popup,
             promptHost,
-            _feedback,
+            _feedback.Show,
             showMessage,
             attachDialogTheme);
     }

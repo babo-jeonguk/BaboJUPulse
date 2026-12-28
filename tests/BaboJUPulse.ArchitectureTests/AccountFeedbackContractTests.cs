@@ -26,6 +26,11 @@ public sealed class AccountFeedbackContractTests
             Compact(show),
             StringComparison.Ordinal);
         Assert.DoesNotContain("DialogResult", source, StringComparison.Ordinal);
+
+        Assert.Contains(
+            "newProviderEnrollmentFlow(accountManager,popup,promptHost,_feedback.Show,",
+            Compact(TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountActionHost.cs")),
+            StringComparison.Ordinal);
     }
 
     private static string Compact(string text) =>

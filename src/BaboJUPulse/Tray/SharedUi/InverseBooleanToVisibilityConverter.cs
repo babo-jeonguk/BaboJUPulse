@@ -2,7 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 
-namespace BaboJUPulse.Tray;
+namespace BaboJUPulse.Tray.SharedUi;
 
 /// <summary>
 /// Shows an element only when the bound boolean is false.

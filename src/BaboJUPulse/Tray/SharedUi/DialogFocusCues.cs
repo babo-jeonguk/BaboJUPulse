@@ -4,7 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using BaboJUPulse.Core.Presentation;
 
-namespace BaboJUPulse.Tray.Dialogs;
+namespace BaboJUPulse.Tray.SharedUi;
 
 /// <summary>
 /// Window-owned focus-cue modality. Cues are hidden after pointer input

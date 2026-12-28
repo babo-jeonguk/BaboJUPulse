@@ -1,6 +1,6 @@
 using System.Windows;
 using BaboJUPulse.Core.Presentation.Settings;
-using BaboJUPulse.Tray.Dialogs;
+using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;
 
@@ -9,7 +9,7 @@ internal static class StartupConfirmationPrompt
     internal static bool Confirm(
         PulsePromptHost promptHost,
         SettingsDialog? dialog,
-        TrayPopup popup,
+        Window popup,
         StartupConfirmationRequest request)
     {
         ArgumentNullException.ThrowIfNull(promptHost);

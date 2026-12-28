@@ -3,6 +3,7 @@ using System.Windows.Input;
 using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray;
 
@@ -212,7 +213,7 @@ public partial class TrayPopup : Window
 
     private void PositionNearCursor()
     {
-        var maxBounds = TrayPopupPositioner.Calculate(DesiredWidth, MaximumHeight);
+        var maxBounds = WindowPositioner.Calculate(DesiredWidth, MaximumHeight);
         Width = maxBounds.Width;
         MaxHeight = maxBounds.Height;
 
@@ -226,11 +227,11 @@ public partial class TrayPopup : Window
             UpdateLayout();
             Measure(new Size(maxBounds.Width, maxBounds.Height));
             effectiveHeight =
-                TrayPopupPositioner.ClampPopupHeight(DesiredSize.Height, maxBounds.Height);
+                WindowPositioner.ClampPopupHeight(DesiredSize.Height, maxBounds.Height);
         }
 
-        effectiveHeight = TrayPopupPositioner.ClampPopupHeight(effectiveHeight, maxBounds.Height);
-        var bounds = TrayPopupPositioner.Calculate(maxBounds.Width, effectiveHeight);
+        effectiveHeight = WindowPositioner.ClampPopupHeight(effectiveHeight, maxBounds.Height);
+        var bounds = WindowPositioner.Calculate(maxBounds.Width, effectiveHeight);
         Left = bounds.Left;
         Top = bounds.Top;
     }

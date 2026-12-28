@@ -30,7 +30,7 @@ public sealed class DialogFocusCuesContractTests
     [Fact]
     public void DialogFocusCuesAreWindowOwnedAndNeverStealInput()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogFocusCues.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogFocusCues.cs");
         var compact = Compact(source);
 
         Assert.Contains("ShowCuesProperty", compact, StringComparison.Ordinal);
@@ -56,7 +56,7 @@ public sealed class DialogFocusCuesContractTests
     [Fact]
     public void DialogFocusCuesClassifyKeysWithSystemKeyEditingContextAndModifierRules()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Dialogs/DialogFocusCues.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/DialogFocusCues.cs");
         var handler = Compact(SettingsContractSyntax.MethodText(source, "OnPreviewKeyDown"));
         var pointer = Compact(SettingsContractSyntax.MethodText(source, "NotePointerDown"));
 
@@ -126,8 +126,8 @@ public sealed class DialogFocusCuesContractTests
                  {
                      "src/BaboJUPulse/Tray/Settings/AccountOrderDragController.cs",
                      "src/BaboJUPulse/Tray/Settings/SettingsAccountOrderController.cs",
-                     "src/BaboJUPulse/Tray/Dialogs/DialogAnnouncer.cs",
-                     "src/BaboJUPulse/Tray/Dialogs/DialogVisualTree.cs",
+                     "src/BaboJUPulse/Tray/SharedUi/DialogAnnouncer.cs",
+                     "src/BaboJUPulse/Tray/SharedUi/DialogVisualTree.cs",
                      "src/BaboJUPulse/Tray/Settings/SettingsDialogLayoutController.cs",
                      "src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs",
                      "src/BaboJUPulse/Tray/Settings/SettingsDialogWindowInput.cs",

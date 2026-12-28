@@ -19,7 +19,14 @@ At startup the process requests software rendering for all WPF surfaces before t
 
 [ADR-0002](adr/0002-static-analysis-and-architecture-enforcement.md)'s ArchUnitNET trigger applies now that the walking skeleton has a second production assembly. `DependencyBoundaryTests` enforces that Core does not depend on Windows UI or interop and that its namespaces remain cycle-free. Windows hosts and native adapters remain in the app assembly.
 
-`Core.SharedDomain.SharedInputs.Metrics` has one folder and namespace for each metric: `Cpu`, `Gpu`, and `Ram`. None of them uses another.
+`Core.SharedDomain.SharedInputs` holds what many other parts of Core use. Each namespace equals its folder:
+
+- `Metrics` has one folder for each metric: `Cpu`, `Gpu`, and `Ram`. None of them uses another.
+- `Quotas` holds the shared quota contract, the provider description, and the refresh of one **Account**.
+- `Preferences` holds the display preferences and the verified preference file.
+- `SharedOperations` holds the serialized operation engine.
+
+`Metrics`, `Quotas`, and `Preferences` do not use each other. They may use `SharedOperations`, and it uses none of them. None of the four uses another part of Core. The provider adapters and the code that only they or the enrollment use stay in the folders of `Core.Quotas`, which holds no files itself.
 
 `Core.Presentation` has one folder and namespace for each feature. `Accounts` holds the account list, its rows, and the notices about an account operation; `Metrics` holds the metric rows. `Enrollment` uses `Accounts`. `Popup` holds the view model and the behavior of the **Tray Popup** and uses all three. `Settings` uses `Popup` and `Accounts`. What several features share stays in `Core.Presentation` itself and uses none of the folders. The same cycle test covers these namespaces.
 

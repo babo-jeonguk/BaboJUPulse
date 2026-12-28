@@ -110,7 +110,7 @@ Follow the [.NET naming guidelines](https://learn.microsoft.com/dotnet/standard/
 - Do not block or busy-wait on the dispatcher. Marshal background results with `Dispatcher.InvokeAsync` and keep the UI responsive.
 - Design for per-monitor DPI awareness. Do not hard-code pixel sizes that break at 125%, 150%, or mixed-DPI setups.
 - Respect Windows accessibility: keyboard navigation, focus order, accessible names, high-contrast mode, and screen-reader text for icon-only controls.
-- Isolate P/Invoke in one namespace. Declare the exact `DllImport`/`LibraryImport` signature, set `SetLastError` where required, and check the result before using a handle.
+- Keep P/Invoke declarations beside the adapter that uses them, behind a managed interface. Put a declaration that several folders use in `SharedPlatform`. Declare the exact `DllImport`/`LibraryImport` signature, set `SetLastError` where required, and check the result before using a handle.
 - Wrap native handles in `SafeHandle` subclasses. Do not store raw `IntPtr` values in fields that outlive the call.
 - Do not require elevation by default. If an operation needs elevation, make it explicit, separate, and documented; do not run the tray process elevated.
 - Do not write to `HKLM`, system directories, or machine-wide startup locations without explicit user consent. Prefer per-user `HKCU` and `%LOCALAPPDATA%`.

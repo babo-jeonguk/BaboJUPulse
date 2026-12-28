@@ -1,5 +1,6 @@
-using BaboJUPulse.Core.Metrics;
 using BaboJUPulse.Core.Sampling;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
 
 namespace BaboJUPulse.Core.Tests;
 

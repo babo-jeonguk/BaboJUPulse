@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Metrics;
 using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Enrollment;
 using BaboJUPulse.Core.Presentation.Metrics;
 using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
 
 namespace BaboJUPulse.Core.Presentation.Popup;
 

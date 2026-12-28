@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
 namespace BaboJUPulse.Core.Tests;
 

@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
 namespace BaboJUPulse.Infrastructure;
 

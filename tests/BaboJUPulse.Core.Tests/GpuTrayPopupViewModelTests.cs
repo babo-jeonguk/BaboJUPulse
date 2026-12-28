@@ -1,7 +1,9 @@
-using BaboJUPulse.Core.Metrics;
 using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation.Metrics;
 using BaboJUPulse.Core.Presentation.Popup;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
 
 namespace BaboJUPulse.Core.Tests;
 

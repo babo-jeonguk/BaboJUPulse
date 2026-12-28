@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Metrics;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
 
 namespace BaboJUPulse.Core.Tests;
 

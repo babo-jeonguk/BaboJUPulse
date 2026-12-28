@@ -936,8 +936,8 @@ public sealed class DialogVisualContractTests
     public void TrayPopupHasOneSettingsEntryWithOneMatchedHostSubscription()
     {
         const string settingsEvent = "Settings" + "Requested";
-        var hostPath = "src/BaboJUPulse/Tray/Settings/TraySecondarySettingsHost.cs";
-        var source = TrackedFiles.ReadText(hostPath);
+        var controllerPath = "src/BaboJUPulse/Tray/AccountUiController.cs";
+        var source = TrackedFiles.ReadText(controllerPath);
         var popup = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TrayPopup.xaml.cs");
         Assert.Equal(1, SourceSyntaxContracts.CountEventInvocations(popup, settingsEvent));
         SourceSyntaxContracts.AssertSingleHostSubscription(
@@ -951,7 +951,7 @@ public sealed class DialogVisualContractTests
                      path.EndsWith(".cs", StringComparison.Ordinal) ||
                      path.EndsWith(".xaml", StringComparison.Ordinal)))
         {
-            var expected = string.Equals(file, hostPath, StringComparison.Ordinal) ? 2 : 0;
+            var expected = string.Equals(file, controllerPath, StringComparison.Ordinal) ? 2 : 0;
             Assert.Equal(
                 expected,
                 SourceSyntaxContracts.CountEventSubscriptions(TrackedFiles.ReadText(file), settingsEvent));
@@ -980,6 +980,40 @@ public sealed class DialogVisualContractTests
         var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogHost.cs");
         Assert.Contains("Owner = _popup", host, StringComparison.Ordinal);
         Assert.Contains("CenterScreen", ReadDialogXaml("SettingsDialog"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SettingsEntryEndsBeforeTheSettingsHostStopsOrIsDisposed()
+    {
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
+        Assert.Equal(
+            ["_popup.SettingsRequested-=OnSettingsRequested;"],
+            SettingsContractSyntax.TopLevelStatements(controller, "UnsubscribeSettings"));
+
+        var stop = SettingsContractSyntax.TopLevelStatements(controller, "StopAsync");
+        Assert.Equal(["_promptHost.Stop();", "UnsubscribeSettings();"], stop.Take(2));
+        Assert.Contains("varsecondarySettings=_secondarySettings.StopAsync();", stop.Skip(2));
+
+        var dispose = SettingsContractSyntax.TopLevelStatements(controller, "Dispose");
+        Assert.Equal(["_promptHost.Stop();", "UnsubscribeSettings();"], dispose.Take(2));
+        Assert.Contains("_secondarySettings.Dispose();", dispose.Skip(2));
+    }
+
+    [Fact]
+    public void SettingsHostOpensSettingsAndKeepsACancellationSilent()
+    {
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
+        Assert.Equal(
+            "await _secondarySettings.OpenSettingsAsync().ConfigureAwait(true)",
+            SettingsContractSyntax.MethodText(controller, "OnSettingsRequested"));
+
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/TraySecondarySettingsHost.cs");
+        Assert.Equal(
+            [
+                "try{await_coordinator.OpenSettingsAsync(_coordinator.LifetimeToken).ConfigureAwait(true);}" +
+                "catch(OperationCanceledException){}",
+            ],
+            SettingsContractSyntax.TopLevelStatements(host, "OpenSettingsAsync"));
     }
 
     private static string? ToolTipContent(XElement owner) =>

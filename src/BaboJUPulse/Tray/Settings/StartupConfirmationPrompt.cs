@@ -9,7 +9,7 @@ internal static class StartupConfirmationPrompt
     internal static bool Confirm(
         PulsePromptHost promptHost,
         SettingsDialog? dialog,
-        TrayPopup popup,
+        Window popup,
         StartupConfirmationRequest request)
     {
         ArgumentNullException.ThrowIfNull(promptHost);

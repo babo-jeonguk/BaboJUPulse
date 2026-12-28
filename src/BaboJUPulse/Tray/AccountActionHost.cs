@@ -44,7 +44,7 @@ internal sealed class AccountActionHost
             accountManager,
             popup,
             promptHost,
-            _feedback,
+            _feedback.Show,
             showMessage,
             attachDialogTheme);
     }

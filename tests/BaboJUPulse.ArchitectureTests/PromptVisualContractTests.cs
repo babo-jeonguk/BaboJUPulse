@@ -230,6 +230,24 @@ public sealed class PromptVisualContractTests
     }
 
     [Fact]
+    public void ClosingAPromptOverThePopupLeavesItsFocusAlone()
+    {
+        var promptHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SharedUi/PulsePromptHost.cs");
+        Assert.Contains("Window? popup = null)", promptHost, StringComparison.Ordinal);
+        Assert.Contains("private readonly Window? _popup;", promptHost, StringComparison.Ordinal);
+        Assert.Contains("_popup = popup;", promptHost, StringComparison.Ordinal);
+        Assert.Equal(
+            "if(ReferenceEquals(owner,_popup)){return;}",
+            SettingsContractSyntax.TopLevelStatements(promptHost, "RestoreOwnerFocus")[0]);
+
+        var settingsHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/TraySecondarySettingsHost.cs");
+        Assert.EndsWith(
+            "popup)",
+            SettingsContractSyntax.MethodText(settingsHost, "CreatePromptHost"),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void DestructiveAccountConfirmationsUseSharedPromptAndPreserveOriginalEffects()
     {
         AssertRemovalPrompt();

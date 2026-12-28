@@ -18,6 +18,7 @@ internal sealed class AccountUiController : IDisposable
 {
     private readonly AccountManager _accountManager;
     private readonly TraySecondarySettingsHost _secondarySettings;
+    private readonly TrayPopup _popup;
     private readonly TrayPopupViewModel _viewModel;
     private readonly Dispatcher _dispatcher;
     private readonly PulsePromptHost _promptHost;
@@ -44,6 +45,7 @@ internal sealed class AccountUiController : IDisposable
 
         _accountManager = accountManager;
         _secondarySettings = secondarySettings;
+        _popup = popup;
         _viewModel = viewModel;
         _dispatcher = dispatcher;
         QuotaDisplay = new QuotaDisplayDelivery(viewModel, accountManager.TryReadQuotaState);
@@ -64,6 +66,7 @@ internal sealed class AccountUiController : IDisposable
         popup.ReplaceKeyRequested += OnReplaceKeyRequested;
         popup.RenameAccountRequested += OnRenameAccountRequested;
         popup.RemoveAccountRequested += OnRemoveAccountRequested;
+        popup.SettingsRequested += OnSettingsRequested;
     }
 
     internal async Task LoadAsync(CancellationToken cancellationToken)
@@ -76,6 +79,7 @@ internal sealed class AccountUiController : IDisposable
     internal async Task<bool> StopAsync()
     {
         _promptHost.Stop();
+        UnsubscribeSettings();
         var secondarySettings = _secondarySettings.StopAsync();
         var accounts = _accountManager.StopAsync();
         var secondarySettingsTimedOut = await secondarySettings.ConfigureAwait(false);
@@ -109,6 +113,7 @@ internal sealed class AccountUiController : IDisposable
     public void Dispose()
     {
         _promptHost.Stop();
+        UnsubscribeSettings();
         lock (_lifetimeGate)
         {
             if (!_lifetimeDisposed)
@@ -153,6 +158,14 @@ internal sealed class AccountUiController : IDisposable
             _lifetime.Dispose();
         }
     }
+
+    private void UnsubscribeSettings()
+    {
+        _popup.SettingsRequested -= OnSettingsRequested;
+    }
+
+    private async void OnSettingsRequested(object? sender, EventArgs e) =>
+        await _secondarySettings.OpenSettingsAsync().ConfigureAwait(true);
 
     private async void OnAddAccountRequested(object? sender, EventArgs e) =>
         await _actions.AddAccountAsync(_lifetime.Token).ConfigureAwait(true);

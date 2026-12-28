@@ -10,15 +10,14 @@ using BaboJUPulse.Tray.SharedUi;
 namespace BaboJUPulse.Tray.Settings;
 
 /// <summary>
-/// Owns the unified Settings session lifecycle for the tray tree. It is the single
-/// subscriber to the popup's Settings entry event and retains operation completion so
-/// the application-lifetime owner is kept until admitted work actually ends.
+/// Owns the unified Settings session lifecycle for the tray tree. It opens Settings for
+/// the tray controller and retains operation completion so the application-lifetime
+/// owner is kept until admitted work actually ends.
 /// </summary>
 internal sealed class TraySecondarySettingsHost : IDisposable
 {
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
 
-    private readonly TrayPopup _popup;
     private readonly SettingsSessionOwnership _sessionOwner;
     private readonly SettingsCoordinator _coordinator;
     private readonly PulsePromptHost _promptHost;
@@ -28,7 +27,7 @@ internal sealed class TraySecondarySettingsHost : IDisposable
     private bool _disposed;
 
     internal TraySecondarySettingsHost(
-        TrayPopup popup,
+        Window popup,
         TrayPopupViewModel viewModel,
         AccountManager accountManager,
         Action<string> showMessage,
@@ -42,7 +41,6 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         ArgumentNullException.ThrowIfNull(notificationPreferencesApplied);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
-        _popup = popup;
         _sessionOwner = CreateSessionOwner();
         _promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);
         var context = new SettingsCoordinatorContext(
@@ -62,8 +60,6 @@ internal sealed class TraySecondarySettingsHost : IDisposable
             _sessionOwner.Dispose();
             throw;
         }
-
-        popup.SettingsRequested += OnSettingsRequested;
     }
 
     private static SettingsSessionOwnership CreateSessionOwner() =>
@@ -74,7 +70,7 @@ internal sealed class TraySecondarySettingsHost : IDisposable
             StartupRegistrationCommand.Create(Environment.ProcessPath));
 
     private PulsePromptHost CreatePromptHost(
-        TrayPopup popup,
+        Window popup,
         TrayPopupViewModel viewModel,
         Action<Window> attachDialogTheme) =>
         new(
@@ -82,10 +78,22 @@ internal sealed class TraySecondarySettingsHost : IDisposable
             attachDialogTheme,
             () => _stopping,
             (message, severity) => _ = popup.Dispatcher.InvokeAsync(
-                () => viewModel.ShowFeedbackNotice(message, severity)));
+                () => viewModel.ShowFeedbackNotice(message, severity)),
+            popup);
 
     internal Task LoadAsync(CancellationToken cancellationToken) =>
         _coordinator.LoadAsync(cancellationToken);
+
+    internal async Task OpenSettingsAsync()
+    {
+        try
+        {
+            await _coordinator.OpenSettingsAsync(_coordinator.LifetimeToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
 
     internal Task<bool> StopAsync()
     {
@@ -114,7 +122,6 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         _disposed = true;
         _stopping = true;
         _promptHost.Stop();
-        Unsubscribe();
         _sessionOwner.Sessions.StopAdmission();
         _coordinator.Dispose();
         _sessionOwner.Dispose();
@@ -122,27 +129,10 @@ internal sealed class TraySecondarySettingsHost : IDisposable
 
     private async Task<bool> StopCoreAsync()
     {
-        Unsubscribe();
         var sessions = _sessionOwner.StopAsync();
         var coordinator = _coordinator.StopAsync(ShutdownGrace);
         var sessionsTimedOut = await sessions.ConfigureAwait(false);
         var coordinatorTimedOut = await coordinator.ConfigureAwait(false);
         return sessionsTimedOut || coordinatorTimedOut;
-    }
-
-    private void Unsubscribe()
-    {
-        _popup.SettingsRequested -= OnSettingsRequested;
-    }
-
-    private async void OnSettingsRequested(object? sender, EventArgs e)
-    {
-        try
-        {
-            await _coordinator.OpenSettingsAsync(_coordinator.LifetimeToken).ConfigureAwait(true);
-        }
-        catch (OperationCanceledException)
-        {
-        }
     }
 }

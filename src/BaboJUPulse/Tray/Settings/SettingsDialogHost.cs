@@ -11,12 +11,12 @@ namespace BaboJUPulse.Tray.Settings;
 /// </summary>
 internal sealed class SettingsDialogHost : ISettingsWindowHost
 {
-    private readonly TrayPopup _popup;
+    private readonly Window _popup;
     private readonly Action<Window> _attachDialogTheme;
     private readonly PulsePromptHost _promptHost;
 
     internal SettingsDialogHost(
-        TrayPopup popup,
+        Window popup,
         Action<Window> attachDialogTheme,
         PulsePromptHost promptHost)
     {

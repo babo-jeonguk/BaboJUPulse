@@ -65,6 +65,7 @@ internal sealed class PulsePromptHost
     private readonly Action<Window> _attachDialogTheme;
     private readonly Func<bool> _isStopping;
     private readonly Action<string, TrayNoticeSeverity>? _persistentNoticeFallback;
+    private readonly Window? _popup;
     private readonly object _gate = new();
     private readonly List<PendingNotice> _pendingNotices = [];
     private PulsePromptDialog? _activePrompt;
@@ -77,7 +78,8 @@ internal sealed class PulsePromptHost
         Dispatcher dispatcher,
         Action<Window> attachDialogTheme,
         Func<bool> isStopping,
-        Action<string, TrayNoticeSeverity>? persistentNoticeFallback = null)
+        Action<string, TrayNoticeSeverity>? persistentNoticeFallback = null,
+        Window? popup = null)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
@@ -86,6 +88,7 @@ internal sealed class PulsePromptHost
         _attachDialogTheme = attachDialogTheme;
         _isStopping = isStopping;
         _persistentNoticeFallback = persistentNoticeFallback;
+        _popup = popup;
     }
 
     internal bool Confirm(Window owner, PulsePromptMessage message, string affirmativeText) =>
@@ -624,7 +627,7 @@ internal sealed class PulsePromptHost
 
     private void RestoreOwnerFocus(Window owner)
     {
-        if (owner is TrayPopup)
+        if (ReferenceEquals(owner, _popup))
         {
             return;
         }

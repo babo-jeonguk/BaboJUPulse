@@ -1,5 +1,6 @@
 using System.Windows;
 using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Enrollment;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
@@ -17,7 +18,7 @@ internal sealed class ProviderEnrollmentFlow
     private readonly AccountManager _accountManager;
     private readonly Window _owner;
     private readonly PulsePromptHost _promptHost;
-    private readonly AccountOperationFeedback _feedback;
+    private readonly Action<AccountOperationNotice> _showNotice;
     private readonly Action<string> _showMessage;
     private readonly Action<Window> _attachDialogTheme;
 
@@ -25,21 +26,21 @@ internal sealed class ProviderEnrollmentFlow
         AccountManager accountManager,
         Window owner,
         PulsePromptHost promptHost,
-        AccountOperationFeedback feedback,
+        Action<AccountOperationNotice> showNotice,
         Action<string> showMessage,
         Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(promptHost);
-        ArgumentNullException.ThrowIfNull(feedback);
+        ArgumentNullException.ThrowIfNull(showNotice);
         ArgumentNullException.ThrowIfNull(showMessage);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _accountManager = accountManager;
         _owner = owner;
         _promptHost = promptHost;
-        _feedback = feedback;
+        _showNotice = showNotice;
         _showMessage = showMessage;
         _attachDialogTheme = attachDialogTheme;
     }
@@ -66,10 +67,12 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        await _feedback.RunAsync(() => _accountManager.RebindAsync(
-            accountId,
-            CodexEnrollmentInput.FromConfiguration(configuration),
-            cancellationToken)).ConfigureAwait(true);
+        await AccountOperationNotice.RunAsync(
+            () => _accountManager.RebindAsync(
+                accountId,
+                CodexEnrollmentInput.FromConfiguration(configuration),
+                cancellationToken),
+            _showNotice).ConfigureAwait(true);
     }
 
     internal Task ReplaceKeyAsync(QuotaAccountId accountId, CancellationToken cancellationToken) =>
@@ -78,7 +81,7 @@ internal sealed class ProviderEnrollmentFlow
             accountId,
             () => EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner),
             AskForReplacementKey,
-            _feedback.Show,
+            _showNotice,
             cancellationToken);
 
     private KeyReplacementSubmission? AskForReplacementKey(ProviderId providerId)

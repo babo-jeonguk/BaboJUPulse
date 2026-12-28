@@ -29,6 +29,14 @@ internal static class SettingsContractSyntax
         return method.ExpressionBody?.Expression.ToString() ?? string.Empty;
     }
 
+    /// <summary>The statements directly in the method, so none of them is conditional or deferred.</summary>
+    internal static string[] TopLevelStatements(string source, string methodName)
+    {
+        var method = FindMethod(CSharpSyntaxTree.ParseText(source).GetRoot(), methodName);
+        Assert.NotNull(method.Body);
+        return method.Body.Statements.Select(Compact).ToArray();
+    }
+
     internal static string? InvocationName(InvocationExpressionSyntax invocation) =>
         invocation.Expression switch
         {
@@ -88,7 +96,7 @@ internal static class PromptContractSyntax
         Assert.Equal(4, parameters.Count);
         Assert.Equal("PulsePromptHost", SettingsContractSyntax.Compact(parameters[0].Type));
         Assert.Equal("SettingsDialog?", SettingsContractSyntax.Compact(parameters[1].Type));
-        Assert.Equal("TrayPopup", SettingsContractSyntax.Compact(parameters[2].Type));
+        Assert.Equal("Window", SettingsContractSyntax.Compact(parameters[2].Type));
         Assert.Equal("StartupConfirmationRequest", SettingsContractSyntax.Compact(parameters[3].Type));
     }
 

@@ -53,7 +53,7 @@ internal sealed class SettingsAccountOrderController
             return;
         }
 
-        var button = SettingsVisualTree.FindAncestor<Button>(source);
+        var button = DialogVisualTree.FindAncestor<Button>(source);
         if (button is null)
         {
             return;
@@ -94,13 +94,13 @@ internal sealed class SettingsAccountOrderController
                 continue;
             }
 
-            var row = SettingsVisualTree.FindDescendant<Border>(container, "AccountRow");
+            var row = DialogVisualTree.FindDescendant<Border>(container, "AccountRow");
             if (row is null)
             {
                 continue;
             }
 
-            var rankText = SettingsVisualTree.FindDescendant<TextBlock>(row, "RankText");
+            var rankText = DialogVisualTree.FindDescendant<TextBlock>(row, "RankText");
             if (rankText is not null)
             {
                 rankText.Text = (index + 1).ToString(CultureInfo.CurrentCulture);
@@ -108,7 +108,7 @@ internal sealed class SettingsAccountOrderController
 
             UpdateRowButton(row, "MoveUpButton", "up", entry, index, count, index > 0);
             UpdateRowButton(row, "MoveDownButton", "down", entry, index, count, index < count - 1);
-            var grip = SettingsVisualTree.FindDescendant<Border>(row, "AccountDragGrip");
+            var grip = DialogVisualTree.FindDescendant<Border>(row, "AccountDragGrip");
             if (grip is not null)
             {
                 AutomationProperties.SetName(
@@ -131,13 +131,13 @@ internal sealed class SettingsAccountOrderController
             return false;
         }
 
-        var up = SettingsVisualTree.FindDescendant<Button>(row, "MoveUpButton");
+        var up = DialogVisualTree.FindDescendant<Button>(row, "MoveUpButton");
         if (up is { IsEnabled: true })
         {
             return up.Focus();
         }
 
-        var down = SettingsVisualTree.FindDescendant<Button>(row, "MoveDownButton");
+        var down = DialogVisualTree.FindDescendant<Button>(row, "MoveDownButton");
         if (down is { IsEnabled: true })
         {
             return down.Focus();
@@ -206,7 +206,7 @@ internal sealed class SettingsAccountOrderController
         int count,
         bool boundaryEnabled)
     {
-        var button = SettingsVisualTree.FindDescendant<Button>(row, buttonName);
+        var button = DialogVisualTree.FindDescendant<Button>(row, buttonName);
         if (button is null)
         {
             return;
@@ -272,14 +272,14 @@ internal sealed class SettingsAccountOrderController
 
             var primaryName = action == "up" ? "MoveUpButton" : "MoveDownButton";
             var secondaryName = action == "up" ? "MoveDownButton" : "MoveUpButton";
-            var primary = SettingsVisualTree.FindDescendant<Button>(row, primaryName);
+            var primary = DialogVisualTree.FindDescendant<Button>(row, primaryName);
             if (primary is { IsEnabled: true })
             {
                 _ = primary.Focus();
                 return;
             }
 
-            var secondary = SettingsVisualTree.FindDescendant<Button>(row, secondaryName);
+            var secondary = DialogVisualTree.FindDescendant<Button>(row, secondaryName);
             if (secondary is { IsEnabled: true })
             {
                 _ = secondary.Focus();
@@ -310,7 +310,7 @@ internal sealed class SettingsAccountOrderController
             return null;
         }
 
-        return SettingsVisualTree.FindDescendant<Border>(container, "AccountRow");
+        return DialogVisualTree.FindDescendant<Border>(container, "AccountRow");
     }
 
     private int IndexOfAccount(Guid accountId)

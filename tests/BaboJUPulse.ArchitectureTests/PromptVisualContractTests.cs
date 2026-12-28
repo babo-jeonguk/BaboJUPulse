@@ -26,7 +26,7 @@ public sealed class PromptVisualContractTests
         var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/PulsePromptDialog.xaml.cs");
         Assert.Contains("DialogWorkArea.AttachCentered(this);", source, StringComparison.Ordinal);
         Assert.DoesNotContain("DialogWorkArea.Attach(this);", source, StringComparison.Ordinal);
-        Assert.Contains("SettingsFocusCues.Attach(this);", source, StringComparison.Ordinal);
+        Assert.Contains("DialogFocusCues.Attach(this);", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Clipboard", source, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", source, StringComparison.Ordinal);
         PulsePromptContractSyntax.AssertOnlyAffirmativeClickSetsTrueDecision(source);
@@ -67,7 +67,7 @@ public sealed class PromptVisualContractTests
         var loaded = SettingsContractSyntax.MethodText(source, "OnLoaded");
         AssertOrdered(
             loaded,
-            "SettingsFocusCues.SuppressForProgrammaticFocus(this);",
+            "DialogFocusCues.SuppressForProgrammaticFocus(this);",
             "_ = FocusDefaultAction();");
         Assert.Contains(
             "_isDecision ? CancelButton.Focus() : OkButton.Focus()",
@@ -252,7 +252,7 @@ public sealed class PromptVisualContractTests
         Assert.Null(window.Attribute("MinWidth"));
         Assert.Null(window.Attribute("MinHeight"));
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/DialogStyles.xaml\"",
             xaml,
             StringComparison.Ordinal);
         Assert.DoesNotContain("Clipboard", xaml, StringComparison.Ordinal);

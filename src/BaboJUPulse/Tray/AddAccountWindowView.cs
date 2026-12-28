@@ -123,7 +123,7 @@ internal sealed class AddAccountWindowView
         }
 
         _initialFocusApplied = true;
-        SettingsFocusCues.SuppressForProgrammaticFocus(_window);
+        DialogFocusCues.SuppressForProgrammaticFocus(_window);
         _ = ResolveInitialFocus().Focus();
     }
 

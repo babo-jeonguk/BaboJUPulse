@@ -69,7 +69,7 @@ internal sealed partial class EnrollmentShell : UserControl, IEnrollmentFeedback
 
         FeedbackTextBlock.Text = next;
         FeedbackCard.Visibility = Visibility.Visible;
-        SettingsDialogAnnouncer.Announce(FeedbackTextBlock, next);
+        DialogAnnouncer.Announce(FeedbackTextBlock, next);
     }
 
     public void ShowError(string message, UIElement focusTarget)
@@ -80,7 +80,7 @@ internal sealed partial class EnrollmentShell : UserControl, IEnrollmentFeedback
         ErrorTextBlock.Text = message;
         ErrorTextBlock.Visibility = Visibility.Visible;
         ErrorCallout.Visibility = Visibility.Visible;
-        SettingsDialogAnnouncer.Announce(ErrorTextBlock, message);
+        DialogAnnouncer.Announce(ErrorTextBlock, message);
         _ = focusTarget.Focus();
         if (focusTarget is FrameworkElement element)
         {

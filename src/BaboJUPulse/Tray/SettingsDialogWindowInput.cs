@@ -65,7 +65,7 @@ internal static class SettingsDialogWindowInput
                 return;
             }
 
-            if (SettingsVisualTree.FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
+            if (DialogVisualTree.FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
             {
                 return;
             }
@@ -112,7 +112,7 @@ internal static class SettingsDialogWindowInput
             if (Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) &&
                 key is Key.Up or Key.Down &&
                 Keyboard.FocusedElement is DependencyObject focused &&
-                SettingsVisualTree.FindAncestor<Border>(focused) is { DataContext: AccountOrderEntry entry })
+                DialogVisualTree.FindAncestor<Border>(focused) is { DataContext: AccountOrderEntry entry })
             {
                 _account.HandleKeyboardMove(entry, key == Key.Up ? -1 : 1);
                 e.Handled = true;

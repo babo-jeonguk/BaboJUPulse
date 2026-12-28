@@ -14,7 +14,7 @@ public partial class SettingsDiscardDialog : Window
     {
         InitializeComponent();
         DialogWorkArea.Attach(this);
-        SettingsFocusCues.Attach(this);
+        DialogFocusCues.Attach(this);
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
         HeaderBar.MouseLeftButtonDown += OnHeaderBarMouseLeftButtonDown;
@@ -25,7 +25,7 @@ public partial class SettingsDiscardDialog : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
-        SettingsFocusCues.SuppressForProgrammaticFocus(this);
+        DialogFocusCues.SuppressForProgrammaticFocus(this);
         _ = KeepEditingButton.Focus();
     }
 
@@ -36,7 +36,7 @@ public partial class SettingsDiscardDialog : Window
             return;
         }
 
-        if (SettingsVisualTree.FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
+        if (DialogVisualTree.FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
         {
             return;
         }

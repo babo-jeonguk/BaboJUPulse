@@ -38,7 +38,7 @@ public partial class PulsePromptDialog : Window
         InitializeComponent();
         _isDecision = affirmativeText is not null;
         DialogWorkArea.AttachCentered(this);
-        SettingsFocusCues.Attach(this);
+        DialogFocusCues.Attach(this);
         ApplyMessage(message, affirmativeText, negativeText);
         Loaded += OnLoaded;
         PreviewKeyDown += OnPreviewKeyDown;
@@ -92,7 +92,7 @@ public partial class PulsePromptDialog : Window
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         Loaded -= OnLoaded;
-        SettingsFocusCues.SuppressForProgrammaticFocus(this);
+        DialogFocusCues.SuppressForProgrammaticFocus(this);
         _ = FocusDefaultAction();
     }
 
@@ -103,7 +103,7 @@ public partial class PulsePromptDialog : Window
             return;
         }
 
-        if (SettingsVisualTree.FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
+        if (DialogVisualTree.FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
         {
             return;
         }

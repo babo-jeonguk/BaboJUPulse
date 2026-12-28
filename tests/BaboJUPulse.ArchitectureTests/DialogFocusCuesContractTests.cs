@@ -1,24 +1,24 @@
 namespace BaboJUPulse.ArchitectureTests;
 
 [Trait("Category", "RepositoryPolicy")]
-public sealed class SettingsFocusCuesContractTests
+public sealed class DialogFocusCuesContractTests
 {
     [Fact]
     public void SettingsDialogInstallsFocusCuesBeforeViewAndSuppressesInitialProgrammaticFocus()
     {
         var dialogSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml.cs");
         var initialize = dialogSource.IndexOf("InitializeComponent();", StringComparison.Ordinal);
-        var attach = dialogSource.IndexOf("SettingsFocusCues.Attach(this);", StringComparison.Ordinal);
+        var attach = dialogSource.IndexOf("DialogFocusCues.Attach(this);", StringComparison.Ordinal);
         var view = dialogSource.IndexOf("new SettingsDialogView(", StringComparison.Ordinal);
         Assert.True(initialize >= 0);
         Assert.True(attach > initialize, "Focus cues must attach after InitializeComponent.");
         Assert.True(view > attach, "Focus cues must attach before creating SettingsDialogView.");
-        Assert.Equal(1, CountOccurrences(dialogSource, "SettingsFocusCues.Attach(this);"));
+        Assert.Equal(1, CountOccurrences(dialogSource, "DialogFocusCues.Attach(this);"));
 
         var viewSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
         var loaded = SettingsContractSyntax.MethodBody(viewSource, "OnLoaded");
         var suppress = loaded.IndexOf(
-            "SettingsFocusCues.SuppressForProgrammaticFocus(_dialog);",
+            "DialogFocusCues.SuppressForProgrammaticFocus(_dialog);",
             StringComparison.Ordinal);
         var focusInitial = loaded.IndexOf("_account.FocusInitialControl()", StringComparison.Ordinal);
         var focusDefault = loaded.IndexOf("_toggles.FocusDefaultToggle()", StringComparison.Ordinal);
@@ -28,9 +28,9 @@ public sealed class SettingsFocusCuesContractTests
     }
 
     [Fact]
-    public void SettingsFocusCuesAreWindowOwnedAndNeverStealInput()
+    public void DialogFocusCuesAreWindowOwnedAndNeverStealInput()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsFocusCues.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogFocusCues.cs");
         var compact = Compact(source);
 
         Assert.Contains("ShowCuesProperty", compact, StringComparison.Ordinal);
@@ -54,9 +54,9 @@ public sealed class SettingsFocusCuesContractTests
     }
 
     [Fact]
-    public void SettingsFocusCuesClassifyKeysWithSystemKeyEditingContextAndModifierRules()
+    public void DialogFocusCuesClassifyKeysWithSystemKeyEditingContextAndModifierRules()
     {
-        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsFocusCues.cs");
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogFocusCues.cs");
         var handler = Compact(SettingsContractSyntax.MethodText(source, "OnPreviewKeyDown"));
         var pointer = Compact(SettingsContractSyntax.MethodText(source, "NotePointerDown"));
 
@@ -126,14 +126,14 @@ public sealed class SettingsFocusCuesContractTests
                  {
                      "src/BaboJUPulse/Tray/AccountOrderDragController.cs",
                      "src/BaboJUPulse/Tray/SettingsAccountOrderController.cs",
-                     "src/BaboJUPulse/Tray/SettingsDialogAnnouncer.cs",
+                     "src/BaboJUPulse/Tray/DialogAnnouncer.cs",
                      "src/BaboJUPulse/Tray/SettingsDialogLayoutController.cs",
                      "src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs",
                      "src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs",
                  })
         {
             var source = TrackedFiles.ReadText(path);
-            Assert.DoesNotContain("SettingsFocusCues", source, StringComparison.Ordinal);
+            Assert.DoesNotContain("DialogFocusCues", source, StringComparison.Ordinal);
             Assert.DoesNotContain("FocusCueInput", source, StringComparison.Ordinal);
             Assert.DoesNotContain("FocusCueModality", source, StringComparison.Ordinal);
         }

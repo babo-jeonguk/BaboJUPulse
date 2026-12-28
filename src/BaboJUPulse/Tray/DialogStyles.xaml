@@ -163,7 +163,7 @@
             <MultiDataTrigger>
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
-                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
                 <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True" />
               </MultiDataTrigger.Conditions>
               <Setter TargetName="FocusIndicator" Property="Visibility" Value="Visible" />
@@ -268,7 +268,7 @@
             <MultiDataTrigger>
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
-                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
                 <Condition Binding="{Binding IsInvalid}" Value="False" />
                 <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True" />
               </MultiDataTrigger.Conditions>
@@ -277,7 +277,7 @@
             <MultiDataTrigger>
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
-                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
                 <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True" />
               </MultiDataTrigger.Conditions>
               <Setter TargetName="FocusBaseline" Property="Visibility" Value="Visible" />
@@ -332,7 +332,7 @@
             <MultiDataTrigger>
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}" Value="True" />
-                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Slider}}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Slider}}}" Value="True" />
                 <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType={x:Type Slider}}}" Value="True" />
               </MultiDataTrigger.Conditions>
               <Setter TargetName="FocusDot" Property="Visibility" Value="Visible" />
@@ -428,7 +428,7 @@
       <MultiDataTrigger>
         <MultiDataTrigger.Conditions>
           <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
-          <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
+          <Condition Binding="{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
           <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True" />
         </MultiDataTrigger.Conditions>
         <Setter TargetName="FocusLine" Property="Visibility" Value="Visible" />

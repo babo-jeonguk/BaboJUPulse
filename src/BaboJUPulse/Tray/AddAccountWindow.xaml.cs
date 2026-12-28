@@ -22,7 +22,7 @@ public partial class AddAccountWindow : Window
         ArgumentNullException.ThrowIfNull(accountManager);
         InitializeComponent();
         DialogWorkArea.AttachCentered(this);
-        SettingsFocusCues.Attach(this);
+        DialogFocusCues.Attach(this);
         _controller = new AddAccountWindowController(this, host, accountManager, lifetimeToken);
     }
 

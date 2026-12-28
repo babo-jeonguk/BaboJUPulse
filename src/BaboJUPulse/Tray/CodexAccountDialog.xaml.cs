@@ -13,7 +13,7 @@ public partial class CodexAccountDialog : Window, IDisposable
     {
         InitializeComponent();
         DialogWorkArea.AttachCentered(this);
-        SettingsFocusCues.Attach(this);
+        DialogFocusCues.Attach(this);
         _editor = new CodexEnrollmentEditor(isRebind: true);
         _editorHost = new ContentControl
         {

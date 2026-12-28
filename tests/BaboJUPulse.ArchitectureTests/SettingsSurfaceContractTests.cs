@@ -98,7 +98,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void StagedStartupActionSlotsUseFlatClockTemplatesAndLocalMiniButtonStyle()
     {
-        var styles = LoadSettingsStyles();
+        var styles = LoadDialogStyles();
         AssertStagedStartupActionButtonStyle(styles);
         AssertStagedStartupActionTemplate(styles);
         AssertStagedStartupActionSlotStyle(styles);
@@ -218,11 +218,11 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("if (down is { IsEnabled: true })", focusInitial, StringComparison.Ordinal);
         AssertOrdered(
             focusInitial,
-            "var up = SettingsVisualTree.FindDescendant<Button>(row, \"MoveUpButton\");",
-            "var down = SettingsVisualTree.FindDescendant<Button>(row, \"MoveDownButton\");");
+            "var up = DialogVisualTree.FindDescendant<Button>(row, \"MoveUpButton\");",
+            "var down = DialogVisualTree.FindDescendant<Button>(row, \"MoveDownButton\");");
         AssertOrdered(
             focusInitial,
-            "var down = SettingsVisualTree.FindDescendant<Button>(row, \"MoveDownButton\");",
+            "var down = DialogVisualTree.FindDescendant<Button>(row, \"MoveDownButton\");",
             "return row.Focus();");
         var focusControl = MethodBody(interaction, "FocusAccountControl");
         Assert.Contains("if (primary is { IsEnabled: true })", focusControl, StringComparison.Ordinal);
@@ -481,7 +481,7 @@ public sealed class SettingsSurfaceContractTests
             StringComparison.Ordinal);
         Assert.Contains("_dialog.CancelButton", restore, StringComparison.Ordinal);
         Assert.Contains("_ = target.Focus();", restore, StringComparison.Ordinal);
-        Assert.DoesNotContain("SettingsFocusCues", restore, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogFocusCues", restore, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowCues", restore, StringComparison.Ordinal);
         Assert.DoesNotContain("Dispatcher.InvokeAsync", restore, StringComparison.Ordinal);
 
@@ -584,9 +584,9 @@ public sealed class SettingsSurfaceContractTests
         AssertOrdered(restore, "_ = previous.Focus();", "if (_dialog.ApplyButton is { IsEnabled: true, IsVisible: true })");
         AssertOrdered(restore, "_ = _dialog.ApplyButton.Focus();", "if (_dialog.CancelButton is { IsEnabled: true, IsVisible: true })");
         AssertOrdered(restore, "_ = _dialog.CancelButton.Focus();", "_ = _dialog.Focus();");
-        Assert.DoesNotContain("SettingsFocusCues", restore, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogFocusCues", restore, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowCues", restore, StringComparison.Ordinal);
-        Assert.DoesNotContain("SettingsFocusCues", ended, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogFocusCues", ended, StringComparison.Ordinal);
 
         var owner = MethodBody(close, "CloseOwnerWindow");
         AssertOrdered(owner, "if (!_dialog.IsLoaded)", "_closeOwnerWhenLoaded = true;");
@@ -640,7 +640,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("_pendingDismissFocus =", input, StringComparison.Ordinal);
         Assert.Contains("Keyboard.FocusedElement", input, StringComparison.Ordinal);
         var source = SettingsContractSyntax.MethodText(close, "IsCloseButtonSource");
-        Assert.Contains("SettingsVisualTree.FindAncestor<Button>(dependency)", source, StringComparison.Ordinal);
+        Assert.Contains("DialogVisualTree.FindAncestor<Button>(dependency)", source, StringComparison.Ordinal);
         Assert.Contains("_dialog.CloseButton", source, StringComparison.Ordinal);
 
         var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs");
@@ -652,7 +652,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("_isWindowDismissalPending()", guard, StringComparison.Ordinal);
         Assert.Contains("e.NewFocus is DependencyObject focused", guard, StringComparison.Ordinal);
         Assert.Contains(
-            "ReferenceEquals(SettingsVisualTree.FindAncestor<Button>(focused), _dialog.CloseButton)",
+            "ReferenceEquals(DialogVisualTree.FindAncestor<Button>(focused), _dialog.CloseButton)",
             guard,
             StringComparison.Ordinal);
     }
@@ -771,7 +771,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SwitchTemplateUsesAnimatedEndpointStatesAndRestrainedFocus()
     {
-        var style = FindStyle(LoadSettingsStyles(), "SettingsSwitchStyle");
+        var style = FindStyle(LoadDialogStyles(), "SettingsSwitchStyle");
         var template = style.Descendants()
             .Single(element => element.Name.LocalName == "ControlTemplate");
         var root = template.Elements().First(element => element.Name.LocalName == "Grid");
@@ -804,9 +804,9 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
-    public void SettingsStylesResolveSameDictionaryStaticResourcesBeforeUse()
+    public void DialogStylesResolveSameDictionaryStaticResourcesBeforeUse()
     {
-        var root = LoadSettingsStyles().Root;
+        var root = LoadDialogStyles().Root;
         Assert.NotNull(root);
         var resources = root.Elements().ToArray();
         var keys = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -842,7 +842,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void ThresholdTemplateUsesOneChromeIntegratedUnitAndInsetFocus()
     {
-        var style = FindStyle(LoadSettingsStyles(), "SettingsThresholdTextBox");
+        var style = FindStyle(LoadDialogStyles(), "SettingsThresholdTextBox");
         var template = StyleTemplate(style);
 
         AssertThresholdStyle(style);
@@ -876,10 +876,10 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
-    public void SettingsStylesReplaceProtrudingFocusRingsWithInBoundsGeometry()
+    public void DialogStylesReplaceProtrudingFocusRingsWithInBoundsGeometry()
     {
-        var styles = LoadSettingsStyles();
-        var text = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml");
+        var styles = LoadDialogStyles();
+        var text = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogStyles.xaml");
 
         Assert.DoesNotContain("FocusRing", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Margin=\"-", text, StringComparison.Ordinal);
@@ -895,7 +895,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void FocusCuesRequireShowCuesAndEnabledOnTheOwnerAndHoverStaysNeutral()
     {
-        var styles = LoadSettingsStyles();
+        var styles = LoadDialogStyles();
         var dialog = LoadSettingsDialog();
         Assert.Equal(5, CountFocusCueTriggers(styles));
         Assert.Equal(1, CountFocusCueTriggers(dialog));
@@ -926,7 +926,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SettingsButtonsUseOneLocalTemplateAndSettingsOnlyStyles()
     {
-        var styles = LoadSettingsStyles();
+        var styles = LoadDialogStyles();
         var template = styles.Descendants().Single(element =>
             element.Name.LocalName == "ControlTemplate"
             && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "SettingsButtonTemplate");
@@ -959,7 +959,7 @@ public sealed class SettingsSurfaceContractTests
                 "True"));
         AssertCondition(
             focusTrigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
+            "{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(
             focusTrigger,
@@ -1014,7 +1014,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SettingsSliderTrackBindsFixedScaleAndEffectiveValue()
     {
-        var styles = LoadSettingsStyles();
+        var styles = LoadDialogStyles();
         var template = StyleTemplate(FindStyle(styles, "SettingsSliderStyle"));
         var track = template.Descendants().Single(element => Named(element) == "PART_Track");
 
@@ -1039,7 +1039,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void SettingsSliderUsesInsetThumbFocusMarkAndKeepsParts()
     {
-        var styles = LoadSettingsStyles();
+        var styles = LoadDialogStyles();
         var thumbStyle = FindStyle(styles, "SettingsSliderThumbStyle");
         Assert.Equal("False", thumbStyle.Elements()
             .Single(element => element.Name.LocalName == "Setter"
@@ -1056,7 +1056,7 @@ public sealed class SettingsSurfaceContractTests
             "True");
         AssertCondition(
             focusTrigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Slider}}}",
+            "{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Slider}}}",
             "True");
         AssertCondition(
             focusTrigger,
@@ -1220,7 +1220,7 @@ public sealed class SettingsSurfaceContractTests
             "True");
         AssertCondition(
             trigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
+            "{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource AncestorType={x:Type Border}}}",
             "True");
         AssertCondition(
             trigger,
@@ -1228,7 +1228,7 @@ public sealed class SettingsSurfaceContractTests
             "True");
         AssertHasSetter(trigger, null, "Visibility", "Visible");
 
-        var rowStyle = FindStyle(LoadSettingsStyles(), "SettingsAccountRow");
+        var rowStyle = FindStyle(LoadDialogStyles(), "SettingsAccountRow");
         Assert.DoesNotContain(
             rowStyle.Descendants().Where(element => element.Name.LocalName == "Trigger"),
             element => element.Attribute("Property")?.Value == "IsKeyboardFocused");
@@ -1362,7 +1362,7 @@ public sealed class SettingsSurfaceContractTests
             "True");
         AssertCondition(
             baselineTrigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
+            "{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(
             baselineTrigger,
@@ -1382,7 +1382,7 @@ public sealed class SettingsSurfaceContractTests
             "True");
         AssertCondition(
             chromeFocusTrigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
+            "{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(chromeFocusTrigger, "{Binding IsInvalid}", "False");
         AssertCondition(
@@ -1643,7 +1643,7 @@ public sealed class SettingsSurfaceContractTests
                 "True"));
         AssertCondition(
             focusTrigger,
-            "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
+            "{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}",
             "True");
         AssertCondition(
             focusTrigger,
@@ -1712,7 +1712,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void NotificationDimmingUsesSingleOpacityOwnersAndDimsCategoryChrome()
     {
-        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml");
+        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogStyles.xaml");
         Assert.DoesNotContain("Property=\"Opacity\"", styles, StringComparison.Ordinal);
 
         var document = LoadSettingsDialog();
@@ -1819,8 +1819,8 @@ public sealed class SettingsSurfaceContractTests
     private static XDocument LoadSettingsDialog() =>
         XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialog.xaml"));
 
-    private static XDocument LoadSettingsStyles() =>
-        XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml"));
+    private static XDocument LoadDialogStyles() =>
+        XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogStyles.xaml"));
 
     private static XElement StyleTemplate(XElement style) =>
         style.Elements()

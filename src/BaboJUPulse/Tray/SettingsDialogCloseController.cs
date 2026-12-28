@@ -260,5 +260,5 @@ internal sealed class SettingsDialogCloseController
 
     private bool IsCloseButtonSource(object? source) =>
         source is DependencyObject dependency &&
-        ReferenceEquals(SettingsVisualTree.FindAncestor<Button>(dependency), _dialog.CloseButton);
+        ReferenceEquals(DialogVisualTree.FindAncestor<Button>(dependency), _dialog.CloseButton);
 }

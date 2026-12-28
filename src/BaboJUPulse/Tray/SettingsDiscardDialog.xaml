@@ -13,7 +13,7 @@
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceDictionary Source="/BaboJUPulse;component/Tray/SettingsStyles.xaml" />
+        <ResourceDictionary Source="/BaboJUPulse;component/Tray/DialogStyles.xaml" />
       </ResourceDictionary.MergedDictionaries>
       <Style TargetType="{x:Type ToolTip}" BasedOn="{StaticResource SettingsToolTip}" />
     </ResourceDictionary>

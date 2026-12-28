@@ -4,7 +4,7 @@ using System.Windows.Controls;
 
 namespace BaboJUPulse.Tray;
 
-internal static class SettingsDialogAnnouncer
+internal static class DialogAnnouncer
 {
     internal static void Announce(TextBlock liveRegion, string? message)
     {

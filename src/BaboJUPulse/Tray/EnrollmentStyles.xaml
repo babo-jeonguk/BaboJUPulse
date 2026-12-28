@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:BaboJUPulse.Tray">
   <ResourceDictionary.MergedDictionaries>
-    <ResourceDictionary Source="/BaboJUPulse;component/Tray/SettingsStyles.xaml" />
+    <ResourceDictionary Source="/BaboJUPulse;component/Tray/DialogStyles.xaml" />
   </ResourceDictionary.MergedDictionaries>
 
   <BooleanToVisibilityConverter x:Key="BooleanToVisibilityConverter" />
@@ -244,7 +244,7 @@
             <MultiDataTrigger>
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
-                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
                 <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True" />
               </MultiDataTrigger.Conditions>
               <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
@@ -350,7 +350,7 @@
             <MultiDataTrigger>
               <MultiDataTrigger.Conditions>
                 <Condition Binding="{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}" Value="True" />
-                <Condition Binding="{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
+                <Condition Binding="{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}" Value="True" />
                 <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource Self}}" Value="True" />
               </MultiDataTrigger.Conditions>
               <Setter TargetName="FocusLine" Property="Visibility" Value="Visible" />

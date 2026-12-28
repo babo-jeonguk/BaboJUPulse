@@ -3,7 +3,7 @@ using System.Windows.Media;
 
 namespace BaboJUPulse.Tray;
 
-internal static class SettingsVisualTree
+internal static class DialogVisualTree
 {
     internal static T? FindDescendant<T>(DependencyObject? root, string? name = null)
         where T : FrameworkElement

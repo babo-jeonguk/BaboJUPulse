@@ -17,7 +17,7 @@ public partial class OpenCodeGoAccountDialog : Window, IDisposable
     {
         InitializeComponent();
         DialogWorkArea.AttachCentered(this);
-        SettingsFocusCues.Attach(this);
+        DialogFocusCues.Attach(this);
         _editor = new OpenCodeGoEnrollmentEditor();
         _editorHost = new ContentControl
         {

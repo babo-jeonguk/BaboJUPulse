@@ -150,7 +150,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("CloseRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("CancelRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("ConfirmRequested?.Invoke", shellBehaviorSource, StringComparison.Ordinal);
-        Assert.Contains("SettingsDialogAnnouncer.Announce(ErrorTextBlock, message)", shellBehaviorSource, StringComparison.Ordinal);
+        Assert.Contains("DialogAnnouncer.Announce(ErrorTextBlock, message)", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("_ = focusTarget.Focus();", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("element.BringIntoView();", shellBehaviorSource, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.LiveSetting", ReadTrayXaml("EnrollmentShell.xaml"), StringComparison.Ordinal);
@@ -171,7 +171,7 @@ public sealed class EnrollmentVisualContractTests
         var stylesText = ReadTrayXaml("EnrollmentStyles.xaml");
         var styles = XDocument.Parse(stylesText);
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/DialogStyles.xaml\"",
             stylesText,
             StringComparison.Ordinal);
         Assert.DoesNotContain("Icon.Warning", stylesText, StringComparison.Ordinal);
@@ -253,7 +253,7 @@ public sealed class EnrollmentVisualContractTests
             element.Descendants().Any(condition =>
                 condition.Name.LocalName == "Condition" &&
                 condition.Attribute("Binding")?.Value?.Contains(
-                    "SettingsFocusCues.ShowCues",
+                    "DialogFocusCues.ShowCues",
                     StringComparison.Ordinal) == true));
         var conditions = focusTrigger.Descendants()
             .Where(element => element.Name.LocalName == "Condition")
@@ -268,7 +268,7 @@ public sealed class EnrollmentVisualContractTests
             binding => binding == "{Binding IsKeyboardFocused, RelativeSource={RelativeSource Self}}");
         Assert.Contains(
             bindings,
-            binding => binding == "{Binding Path=(local:SettingsFocusCues.ShowCues), RelativeSource={RelativeSource Self}}");
+            binding => binding == "{Binding Path=(local:DialogFocusCues.ShowCues), RelativeSource={RelativeSource Self}}");
         Assert.Contains(
             bindings,
             binding => binding == "{Binding IsEnabled, RelativeSource={RelativeSource Self}}");
@@ -741,7 +741,7 @@ public sealed class EnrollmentVisualContractTests
         {
             var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{window}.xaml.cs");
             Assert.Equal(1, CountOccurrences(source, "DialogWorkArea.AttachCentered(this);"));
-            Assert.Equal(1, CountOccurrences(source, "SettingsFocusCues.Attach(this);"));
+            Assert.Equal(1, CountOccurrences(source, "DialogFocusCues.Attach(this);"));
             Assert.DoesNotContain("DialogWorkArea.Attach(this);", source, StringComparison.Ordinal);
         }
 
@@ -767,7 +767,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("Key.Escape", chrome, StringComparison.Ordinal);
         Assert.Contains("DragMove()", chrome, StringComparison.Ordinal);
         Assert.Contains("FindAncestor<Button>", chrome, StringComparison.Ordinal);
-        Assert.Contains("SettingsFocusCues.SuppressForProgrammaticFocus(_window);", chrome, StringComparison.Ordinal);
+        Assert.Contains("DialogFocusCues.SuppressForProgrammaticFocus(_window);", chrome, StringComparison.Ordinal);
         var headerDrag = MethodBody(chrome, "OnHeaderMouseLeftButtonDown");
         Assert.Contains("e.ChangedButton != MouseButton.Left", headerDrag, StringComparison.Ordinal);
         Assert.Contains("e.ClickCount != 1", headerDrag, StringComparison.Ordinal);

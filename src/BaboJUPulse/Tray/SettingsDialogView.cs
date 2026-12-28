@@ -104,7 +104,7 @@ internal sealed class SettingsDialogView
     }
 
     internal void Announce(string? message) =>
-        SettingsDialogAnnouncer.Announce(_dialog.LiveRegion, message);
+        DialogAnnouncer.Announce(_dialog.LiveRegion, message);
 
     private void AttachWindow(SettingsDialog dialog)
     {
@@ -129,7 +129,7 @@ internal sealed class SettingsDialogView
         _ = _dialog.Dispatcher.InvokeAsync(
             new Action(ClampWindowHeightToWorkArea),
             DispatcherPriority.Loaded);
-        SettingsFocusCues.SuppressForProgrammaticFocus(_dialog);
+        DialogFocusCues.SuppressForProgrammaticFocus(_dialog);
         if (!_account.FocusInitialControl())
         {
             _ = _toggles.FocusDefaultToggle();

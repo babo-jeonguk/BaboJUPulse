@@ -138,7 +138,7 @@ internal sealed class SettingsDialogThresholdController
         }
 
         return e.NewFocus is DependencyObject focused &&
-            ReferenceEquals(SettingsVisualTree.FindAncestor<Button>(focused), _dialog.CloseButton);
+            ReferenceEquals(DialogVisualTree.FindAncestor<Button>(focused), _dialog.CloseButton);
     }
 
     private void HandleSliderValueChanged(object? sender, RoutedPropertyChangedEventArgs<double> e)

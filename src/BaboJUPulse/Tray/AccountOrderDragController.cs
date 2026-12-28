@@ -75,7 +75,7 @@ internal sealed class AccountOrderDragController
             return;
         }
 
-        var grip = SettingsVisualTree.FindAncestor<Border>(source);
+        var grip = DialogVisualTree.FindAncestor<Border>(source);
         if (grip is not { Name: "AccountDragGrip" } ||
             grip.DataContext is not AccountOrderEntry entry)
         {
@@ -412,7 +412,7 @@ internal sealed class AccountOrderDragController
             return null;
         }
 
-        return SettingsVisualTree.FindDescendant<Border>(container, "AccountRow");
+        return DialogVisualTree.FindDescendant<Border>(container, "AccountRow");
     }
 
     private void ClearPendingAttempt()

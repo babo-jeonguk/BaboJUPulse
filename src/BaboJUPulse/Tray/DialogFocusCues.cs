@@ -7,30 +7,30 @@ using BaboJUPulse.Core.Presentation;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Window-owned Settings focus-cue modality. Cues are hidden after pointer input
+/// Window-owned focus-cue modality. Cues are hidden after pointer input
 /// until keyboard navigation or activation, and are always shown in high contrast.
 /// </summary>
-public static class SettingsFocusCues
+public static class DialogFocusCues
 {
     public static readonly DependencyProperty ShowCuesProperty =
         DependencyProperty.RegisterAttached(
             "ShowCues",
             typeof(bool),
-            typeof(SettingsFocusCues),
+            typeof(DialogFocusCues),
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.Inherits));
 
     private static readonly DependencyProperty ControllerProperty =
         DependencyProperty.RegisterAttached(
             "Controller",
             typeof(Controller),
-            typeof(SettingsFocusCues),
+            typeof(DialogFocusCues),
             new PropertyMetadata(null));
 
     private static readonly DependencyProperty HighContrastProperty =
         DependencyProperty.RegisterAttached(
             "HighContrast",
             typeof(bool),
-            typeof(SettingsFocusCues),
+            typeof(DialogFocusCues),
             new PropertyMetadata(false, OnHighContrastChanged));
 
     public static bool GetShowCues(DependencyObject element)
@@ -201,8 +201,8 @@ public static class SettingsFocusCues
                 return true;
             }
 
-            return SettingsVisualTree.FindAncestor<TextBoxBase>(element) is not null ||
-                SettingsVisualTree.FindAncestor<PasswordBox>(element) is not null;
+            return DialogVisualTree.FindAncestor<TextBoxBase>(element) is not null ||
+                DialogVisualTree.FindAncestor<PasswordBox>(element) is not null;
         }
 
         private static bool IsModifierKey(Key key) => key is

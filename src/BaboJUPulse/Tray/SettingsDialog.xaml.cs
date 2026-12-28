@@ -21,7 +21,7 @@ public partial class SettingsDialog : Window
         ArgumentNullException.ThrowIfNull(promptHost);
 
         InitializeComponent();
-        SettingsFocusCues.Attach(this);
+        DialogFocusCues.Attach(this);
         DataContext = draft;
         DialogWorkArea.Attach(this);
         _view = new SettingsDialogView(

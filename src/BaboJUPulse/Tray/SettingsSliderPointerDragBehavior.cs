@@ -197,7 +197,7 @@ internal sealed class SettingsSliderPointerDragBehavior : IDisposable
 
     private static bool IsThumbSource(object originalSource, Thumb thumb) =>
         originalSource is DependencyObject source &&
-        SettingsVisualTree.FindAncestor<Thumb>(source) is { } ancestor &&
+        DialogVisualTree.FindAncestor<Thumb>(source) is { } ancestor &&
         ReferenceEquals(ancestor, thumb);
 
     private bool TryMapPointer(Track track, Thumb thumb, double pointerX, out double value) =>

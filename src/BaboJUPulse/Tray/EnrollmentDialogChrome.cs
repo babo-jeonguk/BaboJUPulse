@@ -107,7 +107,7 @@ internal sealed class EnrollmentDialogChrome
             return;
         }
 
-        if (SettingsVisualTree.FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
+        if (DialogVisualTree.FindAncestor<Button>(e.OriginalSource as DependencyObject) is not null)
         {
             return;
         }
@@ -154,7 +154,7 @@ internal sealed class EnrollmentDialogChrome
                     return;
                 }
 
-                SettingsFocusCues.SuppressForProgrammaticFocus(_window);
+                DialogFocusCues.SuppressForProgrammaticFocus(_window);
                 var target = _focusInitial();
                 _ = target?.Focus();
             },

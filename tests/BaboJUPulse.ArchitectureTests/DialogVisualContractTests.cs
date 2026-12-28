@@ -113,7 +113,7 @@ public sealed class DialogVisualContractTests
 
     private static void AssertSettingsToolTipStyles()
     {
-        var styles = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml"));
+        var styles = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogStyles.xaml"));
         var template = styles.Descendants().Single(element =>
             element.Name.LocalName == "DataTemplate"
             && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "SettingsToolTipTextTemplate");
@@ -549,9 +549,9 @@ public sealed class DialogVisualContractTests
             "OnPreviewKeyDown");
         Assert.Contains("internal bool FocusDefaultAction() => KeepEditingButton.Focus();", source, StringComparison.Ordinal);
         Assert.Contains("KeepEditingButton.Focus();", SettingsContractSyntax.MethodBody(source, "OnLoaded"), StringComparison.Ordinal);
-        Assert.Contains("SettingsFocusCues.Attach(this);", source, StringComparison.Ordinal);
+        Assert.Contains("DialogFocusCues.Attach(this);", source, StringComparison.Ordinal);
         Assert.Contains(
-            "SettingsFocusCues.SuppressForProgrammaticFocus(this);",
+            "DialogFocusCues.SuppressForProgrammaticFocus(this);",
             SettingsContractSyntax.MethodBody(source, "OnLoaded"),
             StringComparison.Ordinal);
         Assert.Contains(
@@ -670,7 +670,7 @@ public sealed class DialogVisualContractTests
         Assert.Equal("Keep editing and close prompt", close.Attribute("AutomationProperties.Name")?.Value);
         Assert.Equal("Keep editing and close this prompt.", close.Attribute("AutomationProperties.HelpText")?.Value);
         Assert.Contains(
-            "Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"",
+            "Source=\"/BaboJUPulse;component/Tray/DialogStyles.xaml\"",
             ReadDialogXaml("SettingsDiscardDialog"),
             StringComparison.Ordinal);
     }
@@ -918,9 +918,9 @@ public sealed class DialogVisualContractTests
         Assert.Contains("AutomationProperties.LiveSetting=\"Polite\"", xaml, StringComparison.Ordinal);
         Assert.Contains("AutomationProperties.HelpText", xaml, StringComparison.Ordinal);
         Assert.Contains("Style=\"{StaticResource SettingsToolTip}\"", xaml, StringComparison.Ordinal);
-        Assert.Contains("Source=\"/BaboJUPulse;component/Tray/SettingsStyles.xaml\"", xaml, StringComparison.Ordinal);
+        Assert.Contains("Source=\"/BaboJUPulse;component/Tray/DialogStyles.xaml\"", xaml, StringComparison.Ordinal);
 
-        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsStyles.xaml");
+        var styles = TrackedFiles.ReadText("src/BaboJUPulse/Tray/DialogStyles.xaml");
         Assert.DoesNotContain("StaticResource Brush.", styles, StringComparison.Ordinal);
         Assert.DoesNotContain("SystemColors.", styles, StringComparison.Ordinal);
         Assert.Contains("SettingsSwitchStyle", styles, StringComparison.Ordinal);

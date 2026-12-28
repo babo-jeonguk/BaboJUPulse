@@ -29,9 +29,12 @@ public sealed partial class TrayFolderTests
 
         Assert.NotEmpty(declared);
         Assert.Empty(used);
-        Assert.DoesNotContain(
-            sources,
-            path => TrackedFiles.ReadText(path).Contains($"BaboJUPulse.Tray.{other}", StringComparison.Ordinal));
+        Assert.All(sources, path =>
+        {
+            var text = TrackedFiles.ReadText(path);
+            Assert.DoesNotContain($"BaboJUPulse.Tray.{other}", text, StringComparison.Ordinal);
+            Assert.DoesNotContain($"component/Tray/{other}/", text, StringComparison.OrdinalIgnoreCase);
+        });
     }
 
     private static string[] SourcesIn(string folder)

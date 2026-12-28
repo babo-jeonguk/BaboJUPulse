@@ -453,6 +453,10 @@ public sealed class DialogVisualContractTests
             SourceSyntaxContracts.AssertThemeAttachedBeforeShowDialog(hostName, source);
         }
 
+        var accountUi = ReadTrayFile("AccountUiController.cs");
+        Assert.DoesNotContain("ShowDialog(", accountUi, StringComparison.Ordinal);
+        Assert.DoesNotContain("DialogWorkArea.ThemeHelper", accountUi, StringComparison.Ordinal);
+
         var app = TrackedFiles.ReadText("src/BaboJUPulse/App.xaml.cs");
         Assert.DoesNotContain("RegisterDialogHost", app, StringComparison.Ordinal);
         Assert.Contains("_themeRuntime.AttachDialog", app, StringComparison.Ordinal);

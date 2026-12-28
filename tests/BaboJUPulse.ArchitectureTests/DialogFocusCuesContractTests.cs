@@ -127,6 +127,7 @@ public sealed class DialogFocusCuesContractTests
                      "src/BaboJUPulse/Tray/Settings/AccountOrderDragController.cs",
                      "src/BaboJUPulse/Tray/Settings/SettingsAccountOrderController.cs",
                      "src/BaboJUPulse/Tray/Dialogs/DialogAnnouncer.cs",
+                     "src/BaboJUPulse/Tray/Dialogs/DialogVisualTree.cs",
                      "src/BaboJUPulse/Tray/Settings/SettingsDialogLayoutController.cs",
                      "src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs",
                      "src/BaboJUPulse/Tray/Settings/SettingsDialogWindowInput.cs",

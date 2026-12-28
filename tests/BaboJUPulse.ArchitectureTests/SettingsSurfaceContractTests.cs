@@ -34,7 +34,7 @@ public sealed class SettingsSurfaceContractTests
             "QuotaClearSlider",
             "{Binding Notifications.QuotaClear}");
 
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs");
+        var interaction = SettingsSourceFiles.ReadInteractionControllers();
         Assert.Contains(
             "box.SetCurrentValue(TextBox.TextProperty, threshold.RawText);",
             interaction,
@@ -233,7 +233,10 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("MoveDownButton", listClick, StringComparison.Ordinal);
         Assert.Contains("_ = MoveFromButton(button, \"up\");", listClick, StringComparison.Ordinal);
         Assert.Contains("_ = MoveFromButton(button, \"down\");", listClick, StringComparison.Ordinal);
-        Assert.DoesNotContain("MoveUpButton\") ??", interaction, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "MoveUpButton\") ??",
+            SettingsSourceFiles.ReadInteractionControllers(),
+            StringComparison.Ordinal);
 
         var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogWindowInput.cs");
         Assert.Contains("Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)", input, StringComparison.Ordinal);
@@ -296,7 +299,7 @@ public sealed class SettingsSurfaceContractTests
         AssertToggleBinding(document, "QuotaAlertsToggle", "{Binding Notifications.QuotaAlertsEnabled, Mode=OneWay}");
         AssertToggleBinding(document, "StartupToggle", "{Binding Startup.IsToggleOn, Mode=OneWay}");
 
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogToggleController.cs");
+        var controllers = SettingsSourceFiles.ReadCommandControllers();
         foreach (var toggle in new[]
                  {
                      "NotificationsMasterToggle",
@@ -341,7 +344,8 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("_dialog.Close()", closeClick, StringComparison.Ordinal);
         Assert.DoesNotContain("RequestExplicitCancel", closeClick, StringComparison.Ordinal);
         Assert.Contains("_dialog.RequestExplicitCancel()", cancelClick, StringComparison.Ordinal);
-        Assert.DoesNotContain("CloseDialog", controller, StringComparison.Ordinal);
+        var controllers = SettingsSourceFiles.ReadCommandControllers();
+        Assert.DoesNotContain("CloseDialog", controllers, StringComparison.Ordinal);
         SettingsBindingSyntax.AssertSingleEventSubscription(
             controller,
             "SettingsDialogActionController",
@@ -354,8 +358,8 @@ public sealed class SettingsSurfaceContractTests
             "SettingsDialogActionController",
             "dialog.CancelButton.Click",
             "OnCancelClick");
-        Assert.DoesNotContain("RevertToApplied", controller, StringComparison.Ordinal);
-        Assert.DoesNotContain("Changes discarded.", controller, StringComparison.Ordinal);
+        Assert.DoesNotContain("RevertToApplied", controllers, StringComparison.Ordinal);
+        Assert.DoesNotContain("Changes discarded.", controllers, StringComparison.Ordinal);
 
         var resetClick = MethodBody(controller, "OnResetClick");
         Assert.Contains("_account.ResetDrag();", resetClick, StringComparison.Ordinal);

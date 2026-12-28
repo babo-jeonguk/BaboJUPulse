@@ -30,7 +30,7 @@ public sealed class SettingsSliderPointerContractTests
             Assert.Equal("True", slider.Attribute("IsSnapToTickEnabled")?.Value);
         }
 
-        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/Settings/SettingsDialogThresholdController.cs");
+        var controller = SettingsSourceFiles.ReadInteractionControllers();
         Assert.Equal(4, CountOccurrences(controller, "Attach(_"));
         Assert.Equal(
             1,

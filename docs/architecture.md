@@ -19,6 +19,8 @@ At startup the process requests software rendering for all WPF surfaces before t
 
 [ADR-0002](adr/0002-static-analysis-and-architecture-enforcement.md)'s ArchUnitNET trigger applies now that the walking skeleton has a second production assembly. `DependencyBoundaryTests` enforces that Core does not depend on Windows UI or interop and that its namespaces remain cycle-free. Windows hosts and native adapters remain in the app assembly.
 
+`Core.Presentation` has one folder and namespace for each feature. `Accounts` holds the account list, its rows, and the notices about an account operation; `Metrics` holds the metric rows. `Enrollment` uses `Accounts`. `Popup` holds the view model and the behavior of the **Tray Popup** and uses all three. `Settings` uses `Popup` and `Accounts`. What several features share stays in `Core.Presentation` itself and uses none of the folders. The same cycle test covers these namespaces.
+
 ## Sampling lifetime, delivery, and freshness
 
 CPU, RAM, and GPU loops start on independent long-running tasks, so the synchronous part of a native read blocks only its own metric. Each loop allows one acquisition in flight, reports documented read failures as unavailable outcomes, and publishes an explicit failed reading before faulting on an unexpected exception. CPU and RAM use approximately one-second intervals; GPU uses approximately two seconds.

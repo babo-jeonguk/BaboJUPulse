@@ -1,6 +1,6 @@
 using System.Windows;
 using BaboJUPulse.Core.Notifications;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Infrastructure;
 using BaboJUPulse.Tray;

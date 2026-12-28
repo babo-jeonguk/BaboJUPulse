@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;

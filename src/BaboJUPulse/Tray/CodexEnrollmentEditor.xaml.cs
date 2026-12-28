@@ -2,7 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Enrollment;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
 using Microsoft.Win32;

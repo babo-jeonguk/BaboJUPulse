@@ -1,6 +1,6 @@
 using System.Globalization;
 using BaboJUPulse.Core.Metrics;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Popup;
 
 namespace BaboJUPulse.Core.Tests;
 

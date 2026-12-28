@@ -1,5 +1,5 @@
 using System.Windows;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Accounts;
 
 namespace BaboJUPulse.Tray;
 

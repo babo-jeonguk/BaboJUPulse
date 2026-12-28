@@ -1,6 +1,7 @@
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Notifications;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Accounts;
+using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
 using BaboJUPulse.Core.Quotas.ClaudeCode;

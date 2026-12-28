@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Enrollment;
 using BaboJUPulse.Core.Quotas.Discovery;
 
 namespace BaboJUPulse.Core.Tests;

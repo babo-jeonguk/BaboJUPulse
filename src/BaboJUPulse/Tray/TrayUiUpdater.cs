@@ -1,7 +1,8 @@
 using System.Windows.Threading;
 using BaboJUPulse.Core.Metrics;
 using BaboJUPulse.Core.Notifications;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Metrics;
+using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.Tray;

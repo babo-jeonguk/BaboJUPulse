@@ -1,6 +1,6 @@
 using System.Windows;
 using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Enrollment;
 
 namespace BaboJUPulse.Tray;
 

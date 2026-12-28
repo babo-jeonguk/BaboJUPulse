@@ -1,5 +1,6 @@
 using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Metrics;
 
 namespace BaboJUPulse.Core.Tests;
 

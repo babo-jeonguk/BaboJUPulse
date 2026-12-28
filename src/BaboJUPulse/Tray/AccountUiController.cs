@@ -91,7 +91,7 @@ internal sealed class AccountUiController : IDisposable
     {
         if (_viewModel.AccountList.SelectedAccountId is { } selected)
         {
-            _accountManager.Refresh.TryRequestRefresh(
+            _accountManager.TryRequestRefresh(
                 new QuotaAccountId(selected),
                 QuotaRefreshTrigger.PopupOpen);
         }
@@ -334,6 +334,6 @@ internal sealed class AccountActionHost
 
     internal bool Refresh(QuotaAccountId accountId, out QuotaAccountState? explicitAdmission)
     {
-        return _accountManager.Refresh.TryRequestRowRefresh(accountId, out explicitAdmission);
+        return _accountManager.TryRequestRowRefresh(accountId, out explicitAdmission);
     }
 }

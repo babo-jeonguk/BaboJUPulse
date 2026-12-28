@@ -107,8 +107,14 @@ public sealed partial class TrayFolderTests
 
     private static bool IsXaml(string path) => path.EndsWith(".xaml", StringComparison.Ordinal);
 
-    private static SyntaxNode Root(string path) =>
-        CSharpSyntaxTree.ParseText(TrackedFiles.ReadText(path)).GetRoot();
+    private static SyntaxNode Root(string path)
+    {
+        var root = CSharpSyntaxTree.ParseText(TrackedFiles.ReadText(path)).GetRoot();
+        Assert.False(
+            root.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia)),
+            $"{path} has conditional code, which this test cannot read.");
+        return root;
+    }
 
     [GeneratedRegex(@"\w+")]
     private static partial Regex Word();

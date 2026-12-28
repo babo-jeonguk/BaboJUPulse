@@ -387,7 +387,7 @@ public sealed class DialogVisualContractTests
         };
         foreach (var dialogName in DialogNames)
         {
-            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml.cs");
+            var source = ReadTrayFile($"{dialogName}.xaml.cs");
             if (centeredDialogs.Contains(dialogName))
             {
                 Assert.Equal(1, CountOccurrences(source, "DialogWorkArea.AttachCentered(this);"));
@@ -424,7 +424,7 @@ public sealed class DialogVisualContractTests
         Assert.DoesNotContain("DialogWorkArea.AttachCentered", settings, StringComparison.Ordinal);
         foreach (var dialogName in DialogNames.Where(name => name != "SettingsDialog"))
         {
-            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml.cs");
+            var source = ReadTrayFile($"{dialogName}.xaml.cs");
             var centered = dialogName is "AddAccountWindow" or "CodexAccountDialog"
                 or "OpenCodeGoAccountDialog" or "PulsePromptDialog";
             Assert.Equal(centered ? 0 : 1, CountOccurrences(source, "DialogWorkArea.Attach(this);"));
@@ -448,7 +448,7 @@ public sealed class DialogVisualContractTests
                      "PulsePromptHost",
                  })
         {
-            var source = TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{hostName}.cs");
+            var source = ReadTrayFile($"{hostName}.cs");
             Assert.DoesNotContain("DialogWorkArea.ThemeHelper", source, StringComparison.Ordinal);
             SourceSyntaxContracts.AssertThemeAttachedBeforeShowDialog(hostName, source);
         }
@@ -993,7 +993,13 @@ public sealed class DialogVisualContractTests
         XDocument.Parse(ReadDialogXaml(dialogName));
 
     private static string ReadDialogXaml(string dialogName) =>
-        TrackedFiles.ReadText($"src/BaboJUPulse/Tray/{dialogName}.xaml");
+        ReadTrayFile($"{dialogName}.xaml");
+
+    private static string ReadTrayFile(string fileName) =>
+        TrackedFiles.ReadText(Assert.Single(
+            TrackedFiles.All(),
+            path => path.StartsWith("src/BaboJUPulse/Tray/", StringComparison.Ordinal) &&
+                path.EndsWith("/" + fileName, StringComparison.Ordinal)));
 
     private static string[] DiscoverDialogNames() =>
         TrackedFiles.All()

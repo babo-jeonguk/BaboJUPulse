@@ -6,7 +6,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="BaboJUPulse" />
     <InternalsVisibleTo Include="BaboJUPulse.Core.Tests" />
     <InternalsVisibleTo Include="BaboJUPulse.Antigravity.NativeTests" />
   </ItemGroup>

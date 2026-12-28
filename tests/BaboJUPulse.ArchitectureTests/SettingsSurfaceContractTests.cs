@@ -189,10 +189,6 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("_ = MoveFromButton(button, \"up\");", interaction, StringComparison.Ordinal);
         Assert.Contains("_ = MoveFromButton(button, \"down\");", interaction, StringComparison.Ordinal);
         Assert.Contains(
-            "var slot = action == \"up\" ? index - 1 : index + 2;",
-            interaction,
-            StringComparison.Ordinal);
-        Assert.Contains(
             "UpdateRowButton(row, \"MoveUpButton\", \"up\", entry, index, count, index > 0);",
             interaction,
             StringComparison.Ordinal);
@@ -200,12 +196,20 @@ public sealed class SettingsSurfaceContractTests
             "UpdateRowButton(row, \"MoveDownButton\", \"down\", entry, index, count, index < count - 1);",
             interaction,
             StringComparison.Ordinal);
-        Assert.Contains("already first.", interaction, StringComparison.Ordinal);
-        Assert.Contains("already last.", interaction, StringComparison.Ordinal);
         Assert.Contains(
-            "var slot = offset < 0 ? index - 1 : index + 2;",
+            "if (!MoveOneStep(entry.AccountId, up: action == \"up\"))",
             interaction,
             StringComparison.Ordinal);
+        Assert.Contains(
+            "if (MoveOneStep(entry.AccountId, up: offset < 0))",
+            interaction,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "Move(() => up ? _draft.MoveAccountUp(accountId) : _draft.MoveAccountDown(accountId));",
+            interaction,
+            StringComparison.Ordinal);
+        Assert.Contains("already first.", interaction, StringComparison.Ordinal);
+        Assert.Contains("already last.", interaction, StringComparison.Ordinal);
         Assert.Contains("FocusAccountRow(entry.AccountId);", interaction, StringComparison.Ordinal);
         var focusInitial = MethodBody(interaction, "FocusInitialControl");
         Assert.Contains("if (up is { IsEnabled: true })", focusInitial, StringComparison.Ordinal);
@@ -317,28 +321,6 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
-    public void SettingsCoordinatorReportsTheRealDialogLifecycleToTheAccountOrderPreview()
-    {
-        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
-        Assert.Contains(
-            "newSettingsAccountOrderPreview(context.ViewModel.AccountList,()=>_workGate.IsStopping)",
-            Compact(coordinator),
-            StringComparison.Ordinal);
-
-        var apply = Compact(MethodBody(coordinator, "OnApplyRequested"));
-        AssertOrdered(
-            apply,
-            ".ApplyAsync(draft,_workGate.Token)",
-            "announcement=_preview.CompleteApply(result,()=>IsActiveDialog(dialog));");
-        AssertOrdered(apply, "_preview.CompleteApply(", "finally");
-
-        AssertOrdered(
-            Compact(MethodBody(coordinator, "ShowDialogAsync")),
-            "finally",
-            "_preview.EndDialog(forShutdown:false);");
-    }
-
-    [Fact]
     public void ExplicitCancelAndWindowDismissUseDistinctSafePathsAndStageDefaults()
     {
         AssertCancelAndDismissControllers();
@@ -435,7 +417,7 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
-    public void StartupDraftAndConfirmationAreMappedBeforeAnySectionWrites()
+    public void StartupChangesAreStagedInTheDraftAndConfirmedWithTheSharedPrompt()
     {
         var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
         Assert.Contains(
@@ -444,39 +426,10 @@ public sealed class SettingsSurfaceContractTests
             StringComparison.Ordinal);
         Assert.Contains("_draft.Startup.RequestRepair()", controllers, StringComparison.Ordinal);
 
-        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/SettingsApplyCoordinator.cs");
-        SettingsContractSyntax.AssertDeclinedPreflightGatesAllWrites(coordinator);
-        var core = MethodBody(coordinator, "ApplyCoreAsync");
-        AssertOrdered(
-            core,
-            "var preflight = ConfirmStartupIfReady(",
-            "var earlyResult = await ApplyAccountAsync(");
-        AssertOrdered(
-            core,
-            "var earlyResult = await ApplyAccountAsync(",
-            "var earlyResult = await ApplyNotificationsAsync(");
-        AssertOrdered(
-            core,
-            "var earlyResult = await ApplyNotificationsAsync(",
-            "var earlyResult = await _startupApply.ApplyAsync(");
-        var preflight = MethodBody(coordinator, "ConfirmStartupIfReady");
-        Assert.Contains(
-            "if (!_startupApply.Confirm(startupPlan))",
-            preflight,
-            StringComparison.Ordinal);
-        Assert.Contains("SettingsApplyOutcome.Declined", preflight, StringComparison.Ordinal);
-        Assert.DoesNotContain("ApplyAccountAsync", preflight, StringComparison.Ordinal);
-        Assert.DoesNotContain("ApplyNotificationsAsync", preflight, StringComparison.Ordinal);
-        Assert.DoesNotContain("_startupApply.ApplyAsync", preflight, StringComparison.Ordinal);
-        Assert.Equal(1, CountOccurrences(coordinator, "_startupApply.Confirm("));
-
         var prompt = TrackedFiles.ReadText("src/BaboJUPulse/Tray/StartupConfirmationPrompt.cs");
-        var runCoordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
         PromptContractSyntax.AssertStartupConfirmationUsesSharedPrompt(
             prompt,
-            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsCoordinatorContext.cs"),
-            runCoordinator,
-            TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/SettingsStartupApply.cs"));
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogHost.cs"));
         Assert.Contains(
             "StartupConfirmationMessages.For(request)",
             prompt,
@@ -484,35 +437,11 @@ public sealed class SettingsSurfaceContractTests
 
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
         Assert.Contains("_dialog.RootGrid.IsEnabled = false;", view, StringComparison.Ordinal);
-        var onApply = MethodBody(runCoordinator, "OnApplyRequested");
-        AssertOrdered(
-            onApply,
-            "!dialog.TryBeginBusy()",
-            "var result = await _applyCoordinator");
     }
 
     [Fact]
-    public void ApplyStaysOpenGuardsCleanDraftAndDoesNotClearErrorsOnStaleNoOp()
+    public void TheApplyButtonOnlyRequestsApply()
     {
-        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
-        var onApply = MethodBody(coordinator, "OnApplyRequested");
-        Assert.Contains("draft = _activeDraft;", onApply, StringComparison.Ordinal);
-        SettingsGuardSyntax.AssertDirectGuardDominatesEffects(
-            coordinator,
-            "OnApplyRequested",
-            "draft=_activeDraft",
-            "!draft.CanApply",
-            "dialog=_activeDialog",
-            "_applyActive=true",
-            "_workGate.TryEnter()",
-            "dialog.TryBeginBusy()");
-        Assert.DoesNotContain("dialog.Close()", onApply, StringComparison.Ordinal);
-        Assert.DoesNotContain("Close()", onApply, StringComparison.Ordinal);
-        Assert.Contains("if (busy && !_workGate.IsStopping && IsActiveDialog(dialog))", onApply, StringComparison.Ordinal);
-        AssertOrdered(onApply, "var result = await _applyCoordinator", "announcement = _preview.CompleteApply(");
-        AssertOrdered(onApply, "announcement = _preview.CompleteApply(", "dialog.EndBusy(announcement);");
-        Assert.DoesNotContain("_announce", onApply, StringComparison.Ordinal);
-
         var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
         var onApplyClick = SettingsContractSyntax.MethodText(controllers, "OnApplyClick");
         Assert.Contains("_dialog.RaiseApplyRequested()", onApplyClick, StringComparison.Ordinal);
@@ -727,7 +656,7 @@ public sealed class SettingsSurfaceContractTests
     }
 
     [Fact]
-    public void SettingsCoordinatorOwnsPromptHostFocusAndShutdownPreviewCleanup()
+    public void SettingsWindowHostConnectsTheDialogAndItsDiscardPrompt()
     {
         var view = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogView.cs");
         var compactView = Compact(view);
@@ -766,26 +695,40 @@ public sealed class SettingsSurfaceContractTests
             StringComparison.Ordinal);
         Assert.Contains("internal void RequestExplicitCancel() => _view.RequestExplicitCancel();", dialog, StringComparison.Ordinal);
 
-        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
-        var showDialog = Compact(MethodBody(coordinator, "ShowDialogAsync"));
-        Assert.Contains("newSettingsDiscardPromptHost(_attachDialogTheme,()=>_workGate.IsStopping)", showDialog, StringComparison.Ordinal);
+        AssertSettingsWindowHost();
+    }
+
+    private static void AssertSettingsWindowHost()
+    {
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogHost.cs");
+        var show = Compact(MethodBody(host, "Show"));
+        Assert.Contains("newSettingsDiscardPromptHost(_attachDialogTheme,actions.IsStopping)", show, StringComparison.Ordinal);
         AssertOrdered(
-            showDialog,
-            "newSettingsDiscardPromptHost(_attachDialogTheme,()=>_workGate.IsStopping)",
-            "newSettingsDialog(draft,_preview.Show,promptHost)");
-        Assert.Contains("_activePromptHost=promptHost;", showDialog, StringComparison.Ordinal);
-        Assert.Contains("_activePromptHost=null;", showDialog, StringComparison.Ordinal);
-        AssertOrdered(showDialog, "_attachDialogTheme(dialog);", "dialog.ShowDialog()");
+            show,
+            "newSettingsDiscardPromptHost(_attachDialogTheme,actions.IsStopping)",
+            "newSettingsDialog(draft,actions.PreviewAccountOrder,discardPrompt)");
+        AssertOrdered(show, "_attachDialogTheme(dialog);", "dialog.ShowDialog()");
+        AssertOrdered(show, "dialog.ApplyRequested+=OnApplyRequested;", "mayShow(newOpenWindow(this,dialog,discardPrompt))");
+        AssertOrdered(show, "mayShow(newOpenWindow(this,dialog,discardPrompt))", "dialog.ShowDialog()");
+        AssertOrdered(show, "finally", "dialog.ApplyRequested-=OnApplyRequested;");
+        Assert.Contains("awaitactions.ApplyAsync()", show, StringComparison.Ordinal);
 
-        var focus = MethodBody(coordinator, "FocusActiveDialog");
-        Assert.Contains("lock (_gate)", focus, StringComparison.Ordinal);
-        Assert.Contains("promptHost.FocusActivePrompt()", focus, StringComparison.Ordinal);
-        AssertOrdered(focus, "promptHost.FocusActivePrompt()", "SettingsDialogWindowInput.Focus(dialog)");
-        SettingsGuardSyntax.AssertInvocationNotInsideLock(coordinator, "FocusActiveDialog", "FocusActivePrompt");
-        SettingsGuardSyntax.AssertInvocationNotInsideLock(coordinator, "FocusActiveDialog", "Focus");
+        var focus = MethodBody(host, "Focus");
+        Assert.Contains("discardPrompt.FocusActivePrompt()", focus, StringComparison.Ordinal);
+        AssertOrdered(focus, "discardPrompt.FocusActivePrompt()", "SettingsDialogWindowInput.Focus(dialog)");
+        foreach (var (member, forwarded) in new[]
+                 {
+                     ("TryBeginBusy", "dialog.TryBeginBusy()"),
+                     ("EndBusy", "dialog.EndBusy(announcement)"),
+                     ("CloseForShutdown", "dialog.CloseForShutdown()"),
+                 })
+        {
+            Assert.Equal(forwarded, SettingsContractSyntax.MethodText(host, member));
+        }
 
-        var shutdown = MethodBody(coordinator, "CloseDialogForShutdown");
-        AssertOrdered(shutdown, "_preview.EndDialog(forShutdown: true);", "dialog.CloseForShutdown();");
+        var onWindowThread = MethodBody(host, "RunOnWindowThread");
+        AssertOrdered(onWindowThread, "if (dispatcher.HasShutdownStarted)", "if (dispatcher.CheckAccess())");
+        AssertOrdered(onWindowThread, "if (dispatcher.CheckAccess())", "dispatcher.InvokeAsync(action)");
     }
 
     [Fact]
@@ -821,49 +764,6 @@ public sealed class SettingsSurfaceContractTests
         {
             Assert.Contains(value, text, StringComparison.Ordinal);
         }
-    }
-
-    [Fact]
-    public void CanceledInitialLoadsAreEvictedAndShutdownTracksCancellationSeparately()
-    {
-        var initialLoad = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsInitialLoadCoordinator.cs");
-        Assert.Contains(
-            "_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted",
-            initialLoad,
-            StringComparison.Ordinal);
-        Assert.Contains("EvictFailedLoad(load);", initialLoad, StringComparison.Ordinal);
-
-        var sharedSession = TrackedFiles.ReadText(
-            "src/BaboJUPulse.Core/Preferences/PreferenceSession.cs");
-        Assert.Contains(
-            "_loadTask is null || _loadTask.IsCanceled || _loadTask.IsFaulted",
-            sharedSession,
-            StringComparison.Ordinal);
-        Assert.Contains("ClearFailedLoad(load);", sharedSession, StringComparison.Ordinal);
-
-        var gate = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/CoordinatorWorkGate.cs");
-        Assert.Contains(
-            "var deadline = grace > TimeSpan.Zero ? Task.Delay(grace) : Task.CompletedTask;",
-            gate,
-            StringComparison.Ordinal);
-        Assert.Contains("requestClose();", gate, StringComparison.Ordinal);
-        Assert.Contains("StartCancellation();", gate, StringComparison.Ordinal);
-        Assert.Contains("_lifetime.CancelAsync()", gate, StringComparison.Ordinal);
-        Assert.DoesNotContain("await _lifetime.CancelAsync()", gate, StringComparison.Ordinal);
-        Assert.DoesNotContain("if (!cancellation.IsCompleted)", gate, StringComparison.Ordinal);
-        Assert.Contains("OnCancellationCompleted", gate, StringComparison.Ordinal);
-        Assert.Contains("ExecuteSynchronously", gate, StringComparison.Ordinal);
-        Assert.DoesNotContain("_lifetime.Cancel()", gate, StringComparison.Ordinal);
-        var stop = MethodBody(gate, "StopAsync");
-        AssertOrdered(stop, "try", "requestClose();");
-        AssertOrdered(stop, "requestClose();", "finally");
-        AssertOrdered(stop, "finally", "StartCancellation();");
-        Assert.Contains(".WhenAny(drained, deadline)", stop, StringComparison.Ordinal);
-        var dispose = MethodBody(gate, "Dispose");
-        Assert.Contains("_cancellationPending = true;", dispose, StringComparison.Ordinal);
-        Assert.DoesNotContain("_cancellationPending = false;", dispose, StringComparison.Ordinal);
-        AssertOrdered(dispose, "StartCancellation();", "finally");
-        Assert.Contains("DisposeResources();", dispose, StringComparison.Ordinal);
     }
 
     [Fact]

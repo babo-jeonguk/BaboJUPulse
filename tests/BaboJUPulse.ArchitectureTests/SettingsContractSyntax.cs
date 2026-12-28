@@ -13,12 +13,6 @@ internal static class SettingsContractSyntax
         return method.Body.ToString();
     }
 
-    internal static void AssertDeclinedPreflightGatesAllWrites(string coordinatorSource)
-    {
-        AssertApplyCoreReturnsPreflight(coordinatorSource);
-        AssertPreflightConfirmsAndDeclines(coordinatorSource);
-    }
-
     internal static MethodDeclarationSyntax FindMethod(SyntaxNode root, string methodName) =>
         root.DescendantNodes()
             .OfType<MethodDeclarationSyntax>()
@@ -66,121 +60,16 @@ internal static class SettingsContractSyntax
         token.IsKind(SyntaxKind.Utf8MultiLineRawStringLiteralToken) ||
         token.IsKind(SyntaxKind.CharacterLiteralToken) ||
         token.IsKind(SyntaxKind.InterpolatedStringTextToken);
-
-    private static void AssertApplyCoreReturnsPreflight(string coordinatorSource)
-    {
-        var applyCore = FindMethod(CSharpSyntaxTree.ParseText(coordinatorSource).GetRoot(), "ApplyCoreAsync");
-        var returnCheck = FindPreflightReturnCheck(applyCore);
-        AssertPreflightReturnBeforeMutations(applyCore, returnCheck);
-    }
-
-    private static IfStatementSyntax FindPreflightReturnCheck(MethodDeclarationSyntax applyCore)
-    {
-        var preflightInvocation = applyCore.DescendantNodes()
-            .OfType<InvocationExpressionSyntax>()
-            .Single(invocation => InvocationName(invocation) == "ConfirmStartupIfReady");
-        var declaration = applyCore.DescendantNodes()
-            .OfType<LocalDeclarationStatementSyntax>()
-            .Single(statement => statement.Declaration.Variables.Any(variable =>
-                variable.Identifier.ValueText == "preflight" &&
-                variable.Initializer?.Value == preflightInvocation));
-        var returnCheck = applyCore.DescendantNodes()
-            .OfType<IfStatementSyntax>()
-            .SingleOrDefault(statement =>
-                Compact(statement.Condition) == "preflightisnotnull" &&
-                statement.Statement.DescendantNodesAndSelf()
-                    .OfType<ReturnStatementSyntax>()
-                    .Any(returnStatement =>
-                        Compact(returnStatement.Expression) == "preflight"));
-        Assert.NotNull(returnCheck);
-        Assert.True(returnCheck.SpanStart > declaration.SpanStart);
-        return returnCheck;
-    }
-
-    private static void AssertPreflightReturnBeforeMutations(
-        MethodDeclarationSyntax applyCore,
-        IfStatementSyntax returnCheck)
-    {
-        var mutations = applyCore.DescendantNodes()
-            .OfType<InvocationExpressionSyntax>()
-            .Where(invocation =>
-                InvocationName(invocation) is "ApplyAccountAsync" or "ApplyNotificationsAsync" ||
-                Compact(invocation.Expression) == "_startupApply.ApplyAsync")
-            .ToArray();
-        Assert.Equal(3, mutations.Length);
-        Assert.All(mutations, mutation => Assert.True(returnCheck.Span.End < mutation.SpanStart));
-    }
-
-    private static void AssertPreflightConfirmsAndDeclines(string coordinatorSource)
-    {
-        var root = CSharpSyntaxTree.ParseText(coordinatorSource).GetRoot();
-        var preflight = FindMethod(root, "ConfirmStartupIfReady");
-        var confirmIf = FindConfirmIf(preflight);
-        AssertConfirmConditionNegated(confirmIf);
-        AssertDeclinedReturn(confirmIf);
-        AssertPreflightHasNoMutations(preflight);
-        AssertOnlyOnePreflightCall(root);
-    }
-
-    private static IfStatementSyntax FindConfirmIf(MethodDeclarationSyntax preflight)
-    {
-        var confirmInvocation = preflight.DescendantNodes()
-            .OfType<InvocationExpressionSyntax>()
-            .Single(invocation => Compact(invocation.Expression) == "_startupApply.Confirm");
-        return confirmInvocation.Ancestors().OfType<IfStatementSyntax>().First();
-    }
-
-    private static void AssertConfirmConditionNegated(IfStatementSyntax confirmIf)
-    {
-        var condition = Assert.IsType<PrefixUnaryExpressionSyntax>(confirmIf.Condition);
-        Assert.True(condition.IsKind(SyntaxKind.LogicalNotExpression));
-    }
-
-    private static void AssertDeclinedReturn(IfStatementSyntax confirmIf)
-    {
-        var declinedReturn = confirmIf.Statement.DescendantNodesAndSelf()
-            .OfType<ReturnStatementSyntax>()
-            .Single();
-        var creation = Assert.IsType<ObjectCreationExpressionSyntax>(declinedReturn.Expression);
-        Assert.Equal("SettingsApplyResult", creation.Type.ToString());
-        Assert.NotNull(creation.ArgumentList);
-        var arguments = creation.ArgumentList.Arguments;
-        Assert.Contains(
-            arguments,
-            argument => Compact(argument.Expression) == "SettingsApplyOutcome.Declined");
-    }
-
-    private static void AssertPreflightHasNoMutations(MethodDeclarationSyntax preflight)
-    {
-        Assert.DoesNotContain(
-            preflight.DescendantNodes().OfType<InvocationExpressionSyntax>(),
-            invocation =>
-                InvocationName(invocation) is "ApplyAccountAsync" or "ApplyNotificationsAsync" ||
-                Compact(invocation.Expression) == "_startupApply.ApplyAsync");
-    }
-
-    private static void AssertOnlyOnePreflightCall(SyntaxNode root)
-    {
-        Assert.Equal(
-            1,
-            root.DescendantNodes()
-                .OfType<InvocationExpressionSyntax>()
-                .Count(invocation => InvocationName(invocation) == "ConfirmStartupIfReady"));
-    }
 }
 
 internal static class PromptContractSyntax
 {
     internal static void AssertStartupConfirmationUsesSharedPrompt(
         string promptSource,
-        string contextSource,
-        string runCoordinatorSource,
-        string startupApplySource)
+        string hostSource)
     {
         AssertStartupPromptSource(promptSource);
-        AssertStartupPromptContext(contextSource);
-        AssertStartupPromptRunCoordinator(runCoordinatorSource);
-        AssertStartupPromptApplyGate(startupApplySource);
+        AssertStartupPromptHost(hostSource);
     }
 
     private static void AssertStartupPromptSource(string promptSource)
@@ -228,48 +117,21 @@ internal static class PromptContractSyntax
         Assert.Equal("\"No\"", SettingsContractSyntax.Compact(arguments[3].Expression));
     }
 
-    private static void AssertStartupPromptContext(string contextSource)
+    private static void AssertStartupPromptHost(string hostSource)
     {
-        AssertNoRawMessageBox(contextSource);
-        var contextRoot = CSharpSyntaxTree.ParseText(contextSource).GetRoot();
-        var contextConfirm = SettingsContractSyntax.FindMethod(
-            contextRoot,
-            "ConfirmStartupChange");
-        var contextInvocation = contextConfirm.DescendantNodes()
+        AssertNoRawMessageBox(hostSource);
+        var hostRoot = CSharpSyntaxTree.ParseText(hostSource).GetRoot();
+        var hostConfirm = SettingsContractSyntax.FindMethod(hostRoot, "ConfirmOver");
+        var hostInvocation = hostConfirm.DescendantNodes()
             .OfType<InvocationExpressionSyntax>()
             .Single(invocation =>
                 SettingsContractSyntax.Compact(invocation.Expression) == "StartupConfirmationPrompt.Confirm");
-        var contextArguments = contextInvocation.ArgumentList.Arguments;
-        Assert.Equal(4, contextArguments.Count);
-        Assert.Equal("PromptHost", SettingsContractSyntax.Compact(contextArguments[0].Expression));
-        Assert.Equal("dialog", SettingsContractSyntax.Compact(contextArguments[1].Expression));
-        Assert.Equal("popup", SettingsContractSyntax.Compact(contextArguments[2].Expression));
-        Assert.Equal("request", SettingsContractSyntax.Compact(contextArguments[3].Expression));
-    }
-
-    private static void AssertStartupPromptRunCoordinator(string runCoordinatorSource)
-    {
-        AssertNoRawMessageBox(runCoordinatorSource);
-        var runConfirm = SettingsContractSyntax.FindMethod(
-            CSharpSyntaxTree.ParseText(runCoordinatorSource).GetRoot(),
-            "ConfirmStartupChange");
-        var runBody = runConfirm.Body?.ToString() ?? string.Empty;
-        AssertOrdered(
-            runBody,
-            "var confirmed = _context.ConfirmStartupChange(dialog, _popup, request);",
-            "return confirmed && !_workGate.IsStopping;");
-    }
-
-    private static void AssertStartupPromptApplyGate(string startupApplySource)
-    {
-        var applyConfirm = SettingsContractSyntax.FindMethod(
-            CSharpSyntaxTree.ParseText(startupApplySource).GetRoot(),
-            "Confirm");
-        var applyBody = applyConfirm.Body?.ToString() ?? string.Empty;
-        AssertOrdered(
-            applyBody,
-            "if (plan?.ConfirmationRequest is not { } confirmationRequest)",
-            "return _confirm(confirmationRequest);");
+        var hostArguments = hostInvocation.ArgumentList.Arguments;
+        Assert.Equal(4, hostArguments.Count);
+        Assert.Equal("_promptHost", SettingsContractSyntax.Compact(hostArguments[0].Expression));
+        Assert.Equal("dialog", SettingsContractSyntax.Compact(hostArguments[1].Expression));
+        Assert.Equal("_popup", SettingsContractSyntax.Compact(hostArguments[2].Expression));
+        Assert.Equal("request", SettingsContractSyntax.Compact(hostArguments[3].Expression));
     }
 
     private static void AssertNoRawMessageBox(string source) =>

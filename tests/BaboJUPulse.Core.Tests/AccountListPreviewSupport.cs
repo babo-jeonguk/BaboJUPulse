@@ -8,6 +8,19 @@ internal static class AccountListPreviewSupport
     internal static AccountListViewModel CreateList(params Guid[] accountIds)
     {
         var list = TestProviders.List();
+        AddAccounts(list, accountIds);
+        return list;
+    }
+
+    internal static TrayPopupViewModel CreatePopup(params Guid[] accountIds)
+    {
+        var popup = TestProviders.Popup(TimeProvider.System, TimeSpan.FromSeconds(3));
+        AddAccounts(popup.AccountList, accountIds);
+        return popup;
+    }
+
+    private static void AddAccounts(AccountListViewModel list, Guid[] accountIds)
+    {
         foreach (var accountId in accountIds)
         {
             var id = new QuotaAccountId(accountId);
@@ -25,8 +38,6 @@ internal static class AccountListPreviewSupport
                 },
                 isEnabled: true);
         }
-
-        return list;
     }
 
     internal static void AssertOrder(AccountListViewModel list, params Guid[] expected) =>

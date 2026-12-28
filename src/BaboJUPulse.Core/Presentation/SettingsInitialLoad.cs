@@ -1,8 +1,7 @@
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Preferences;
-using BaboJUPulse.Core.Presentation;
 
-namespace BaboJUPulse.Tray;
+namespace BaboJUPulse.Core.Presentation;
 
 internal sealed record SettingsRecoveryState(
     bool DisplayRecoveryPending,
@@ -15,7 +14,7 @@ internal sealed record SettingsRecoveryState(
 /// Invalid or unsupported documents keep their recovery flag and original bytes until an
 /// explicit successful Apply changes them.
 /// </summary>
-internal sealed class SettingsInitialLoadCoordinator
+internal sealed class SettingsInitialLoad
 {
     private readonly TrayPopupViewModel _viewModel;
     private readonly DisplayPreferencesSessionController _displaySession;
@@ -30,7 +29,7 @@ internal sealed class SettingsInitialLoadCoordinator
     private bool _notificationRecoveryPending;
     private string? _notificationRecoveryMessage;
 
-    internal SettingsInitialLoadCoordinator(
+    internal SettingsInitialLoad(
         SettingsCoordinatorContext context,
         CoordinatorWorkGate workGate)
     {
@@ -143,7 +142,7 @@ internal sealed class SettingsInitialLoadCoordinator
         {
             throw;
         }
-        catch (Exception exception) when (TrayFailure.IsExpectedStorageFailure(exception))
+        catch (Exception exception) when (SettingsFailure.IsExpectedStorageFailure(exception))
         {
             load = new DisplayPreferencesLoadResult(
                 DisplayPreferences.Default,
@@ -175,7 +174,7 @@ internal sealed class SettingsInitialLoadCoordinator
         {
             throw;
         }
-        catch (Exception exception) when (TrayFailure.IsExpectedStorageFailure(exception))
+        catch (Exception exception) when (SettingsFailure.IsExpectedStorageFailure(exception))
         {
             load = new NotificationPreferencesLoadResult(
                 NotificationPreferences.Default,

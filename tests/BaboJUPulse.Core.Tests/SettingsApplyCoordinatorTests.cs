@@ -1161,10 +1161,10 @@ internal sealed class CoordinatorEnvironment : IDisposable
 
     internal Task<bool> StopStartupOperationsAsync() => _startup.StopOperationsAsync();
 
-    internal Task WaitForStartupWriteAsync() => _startup.EnteredWrite;
+    internal Task WaitForStartupWriteAsync() => _startup.EnteredWrite.WaitAsync(TimeSpan.FromSeconds(5));
 
     internal Task WaitForStartupCancellationObservedAsync() =>
-        _startup.WriteCancellationObserved;
+        _startup.WriteCancellationObserved.WaitAsync(TimeSpan.FromSeconds(5));
 
     internal void ReleaseStartupWrite() => _startup.ReleaseWrite();
 

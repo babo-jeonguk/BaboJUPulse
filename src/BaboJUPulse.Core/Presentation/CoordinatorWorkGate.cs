@@ -9,6 +9,7 @@ namespace BaboJUPulse.Core.Presentation;
 /// </summary>
 internal sealed class CoordinatorWorkGate : IDisposable
 {
+    private readonly TimeProvider _timeProvider;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _lifetime = new();
     private readonly TaskCompletionSource _drained =
@@ -20,6 +21,9 @@ internal sealed class CoordinatorWorkGate : IDisposable
     private bool _cancellationPending;
     private bool _disposed;
     private int _resourcesDisposed;
+
+    internal CoordinatorWorkGate(TimeProvider? timeProvider = null) =>
+        _timeProvider = timeProvider ?? TimeProvider.System;
 
     internal CancellationToken Token => _lifetime.Token;
 
@@ -62,7 +66,7 @@ internal sealed class CoordinatorWorkGate : IDisposable
     internal async Task<bool> StopAsync(TimeSpan grace, Action requestClose)
     {
         ArgumentNullException.ThrowIfNull(requestClose);
-        var deadline = grace > TimeSpan.Zero ? Task.Delay(grace) : Task.CompletedTask;
+        var deadline = grace > TimeSpan.Zero ? Task.Delay(grace, _timeProvider) : Task.CompletedTask;
         var startCancellation = false;
         lock (_gate)
         {

@@ -118,6 +118,22 @@ public sealed class SettingsDraftTests
     }
 
     [Fact]
+    public void AnAccountMovesOneStepAndStopsAtBothEnds()
+    {
+        var draft = CreateDraft();
+        Assert.Equal([First, Second], draft.AccountOrderIds);
+
+        Assert.False(draft.MoveAccountUp(First));
+        Assert.False(draft.MoveAccountDown(Second));
+        Assert.Equal([First, Second], draft.AccountOrderIds);
+
+        Assert.True(draft.MoveAccountDown(First));
+        Assert.Equal([Second, First], draft.AccountOrderIds);
+        Assert.True(draft.MoveAccountUp(First));
+        Assert.Equal([First, Second], draft.AccountOrderIds);
+    }
+
+    [Fact]
     public void ResetStagesDefaultsForEverySectionAndEligibleStartupOff()
     {
         var registered = CreateDraft(

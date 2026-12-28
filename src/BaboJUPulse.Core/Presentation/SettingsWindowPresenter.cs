@@ -1,49 +1,42 @@
-using System.Windows;
 using BaboJUPulse.Core.Preferences;
-using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Startup;
 
-namespace BaboJUPulse.Tray;
+namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
-/// Runs one unified Settings dialog turn: session admission, snapshot refresh, dialog
+/// Runs one Settings window turn: session admission, snapshot refresh, window
 /// presentation, preview callbacks, startup confirmation, and sequential Apply handling.
 /// </summary>
-internal sealed class SettingsDialogRunCoordinator
+internal sealed class SettingsWindowPresenter
 {
-    private readonly TrayPopup _popup;
     private readonly TrayPopupViewModel _viewModel;
     private readonly SettingsWindowSessions _sessions;
     private readonly Func<CancellationToken, Task<AccountOrderSnapshot>> _loadAccountSnapshot;
     private readonly string? _currentExecutableFailureMessage;
-    private readonly Action<Window> _attachDialogTheme;
-    private readonly SettingsCoordinatorContext _context;
-    private readonly SettingsInitialLoadCoordinator _initialLoad;
+    private readonly ISettingsWindowHost _windows;
+    private readonly SettingsInitialLoad _initialLoad;
     private readonly CoordinatorWorkGate _workGate;
     private readonly SettingsApplyCoordinator _applyCoordinator;
     private readonly SettingsAccountOrderPreview _preview;
     private readonly object _gate = new();
-    private SettingsDialog? _activeDialog;
+    private ISettingsWindow? _activeWindow;
     private SettingsDraft? _activeDraft;
-    private SettingsDiscardPromptHost? _activePromptHost;
     private bool _applyActive;
 
-    internal SettingsDialogRunCoordinator(
+    internal SettingsWindowPresenter(
         SettingsCoordinatorContext context,
-        SettingsInitialLoadCoordinator initialLoad,
+        SettingsInitialLoad initialLoad,
         CoordinatorWorkGate workGate)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(initialLoad);
         ArgumentNullException.ThrowIfNull(workGate);
 
-        _popup = context.Popup;
         _viewModel = context.ViewModel;
         _sessions = context.Sessions;
         _loadAccountSnapshot = context.LoadAccountSnapshot;
         _currentExecutableFailureMessage = context.CurrentExecutableFailureMessage;
-        _attachDialogTheme = context.AttachDialogTheme;
-        _context = context;
+        _windows = context.Windows;
         _initialLoad = initialLoad;
         _workGate = workGate;
         _applyCoordinator = CreateApplyCoordinator();
@@ -55,34 +48,23 @@ internal sealed class SettingsDialogRunCoordinator
     internal Task RunAsync(CancellationToken cancellationToken) =>
         _sessions.RunIfAdmittedAsync(
             () => _workGate.IsStopping,
-            ShowDialogAsync,
+            ShowWindowAsync,
             cancellationToken);
 
-    internal void FocusActiveDialog()
-    {
-        SettingsDialog? dialog;
-        SettingsDiscardPromptHost? promptHost;
-        lock (_gate)
-        {
-            dialog = _activeDialog;
-            promptHost = _activePromptHost;
-        }
+    internal void FocusActiveWindow() => GetActiveWindow()?.Focus();
 
-        if (promptHost is not null && promptHost.FocusActivePrompt())
+    internal void CloseActiveWindowForShutdown()
+    {
+        if (GetActiveWindow() is not { } window)
         {
             return;
         }
 
-        SettingsDialogWindowInput.Focus(dialog);
-    }
-
-    internal void CloseActiveDialogForShutdown()
-    {
-        var dialog = GetActiveDialog();
-        SettingsDialogWindowInput.CloseOnDispatcher(
-            _popup,
-            dialog,
-            CloseDialogForShutdown);
+        _windows.RunOnWindowThread(() =>
+        {
+            _preview.EndDialog(forShutdown: true);
+            window.CloseForShutdown();
+        });
     }
 
     private SettingsApplyCoordinator CreateApplyCoordinator() =>
@@ -98,14 +80,14 @@ internal sealed class SettingsDialogRunCoordinator
     private async Task<SettingsDraft?> BuildDraftAsync(CancellationToken cancellationToken)
     {
         var (accountSnapshot, accountContinue) =
-            await LoadAccountSnapshotForDialogAsync(cancellationToken).ConfigureAwait(true);
+            await LoadAccountSnapshotForWindowAsync(cancellationToken).ConfigureAwait(true);
         if (!accountContinue)
         {
             return null;
         }
 
         var (startupState, startupContinue) =
-            await LoadStartupForDialogAsync(cancellationToken).ConfigureAwait(true);
+            await LoadStartupForWindowAsync(cancellationToken).ConfigureAwait(true);
         if (!startupContinue || startupState is null)
         {
             return null;
@@ -125,7 +107,7 @@ internal sealed class SettingsDialogRunCoordinator
             recovery.NotificationRecoveryMessage);
     }
 
-    private async Task ShowDialogAsync(CancellationToken cancellationToken)
+    private async Task ShowWindowAsync(CancellationToken cancellationToken)
     {
         var draft = await BuildDraftAsync(cancellationToken).ConfigureAwait(true);
         if (draft is null)
@@ -133,59 +115,60 @@ internal sealed class SettingsDialogRunCoordinator
             return;
         }
 
-        var promptHost = new SettingsDiscardPromptHost(
-            _attachDialogTheme,
-            () => _workGate.IsStopping);
-        var dialog = new SettingsDialog(
-            draft,
-            _preview.Show,
-            promptHost)
+        var activated = false;
+        try
         {
-            Owner = _popup,
-        };
-        dialog.ApplyRequested += OnApplyRequested;
-        _attachDialogTheme(dialog);
+            _windows.Show(
+                draft,
+                new SettingsWindowActions(
+                    _preview.Show,
+                    () => ApplyAsync(draft),
+                    () => _workGate.IsStopping),
+                window =>
+                {
+                    activated = TryActivate(window, draft);
+                    return activated && CanContinue(cancellationToken);
+                });
+        }
+        finally
+        {
+            if (activated)
+            {
+                Deactivate(draft);
+                _preview.EndDialog(forShutdown: false);
+            }
+        }
+    }
+
+    private bool TryActivate(ISettingsWindow window, SettingsDraft draft)
+    {
         lock (_gate)
         {
             if (_workGate.IsStopping)
             {
-                dialog.ApplyRequested -= OnApplyRequested;
-                return;
+                return false;
             }
 
-            _activeDialog = dialog;
+            _activeWindow = window;
             _activeDraft = draft;
-            _activePromptHost = promptHost;
+            return true;
         }
+    }
 
-        try
+    private void Deactivate(SettingsDraft draft)
+    {
+        lock (_gate)
         {
-            if (!CanContinue(cancellationToken))
+            if (ReferenceEquals(_activeDraft, draft))
             {
-                return;
+                _activeWindow = null;
+                _activeDraft = null;
             }
-
-            _ = dialog.ShowDialog();
-        }
-        finally
-        {
-            dialog.ApplyRequested -= OnApplyRequested;
-            lock (_gate)
-            {
-                if (ReferenceEquals(_activeDialog, dialog))
-                {
-                    _activeDialog = null;
-                    _activeDraft = null;
-                    _activePromptHost = null;
-                }
-            }
-
-            _preview.EndDialog(forShutdown: false);
         }
     }
 
     private async Task<(AccountOrderSnapshot? Snapshot, bool Continue)>
-        LoadAccountSnapshotForDialogAsync(CancellationToken cancellationToken)
+        LoadAccountSnapshotForWindowAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -196,7 +179,7 @@ internal sealed class SettingsDialogRunCoordinator
         {
             return (null, false);
         }
-        catch (Exception exception) when (TrayFailure.IsExpectedStorageFailure(exception))
+        catch (Exception exception) when (SettingsFailure.IsExpectedStorageFailure(exception))
         {
             if (!CanContinue(cancellationToken))
             {
@@ -210,7 +193,7 @@ internal sealed class SettingsDialogRunCoordinator
     }
 
     private async Task<(StartupRegistrationSnapshot? State, bool Continue)>
-        LoadStartupForDialogAsync(CancellationToken cancellationToken)
+        LoadStartupForWindowAsync(CancellationToken cancellationToken)
     {
         try
         {
@@ -221,39 +204,36 @@ internal sealed class SettingsDialogRunCoordinator
         {
             return (null, false);
         }
-        catch (Exception exception) when (TrayFailure.IsExpectedStorageFailure(exception))
+        catch (Exception exception) when (SettingsFailure.IsExpectedStorageFailure(exception))
         {
             if (!CanContinue(cancellationToken))
             {
                 return (null, false);
             }
 
-            return (TrayFailure.UnavailableStartupState(), true);
+            return (
+                new StartupRegistrationSnapshot(
+                    StartupRegistrationStatus.Unavailable,
+                    Failure: StartupRegistrationFailure.StorageFailure),
+                true);
         }
     }
 
-    private async void OnApplyRequested(object? sender, EventArgs e)
+    private async Task ApplyAsync(SettingsDraft draft)
     {
-        SettingsDialog? dialog;
-        SettingsDraft? draft;
+        ISettingsWindow window;
         lock (_gate)
         {
             if (_workGate.IsStopping ||
                 _applyActive ||
-                _activeDialog is null ||
-                _activeDraft is null ||
-                !ReferenceEquals(sender, _activeDialog))
+                _activeWindow is null ||
+                !ReferenceEquals(_activeDraft, draft) ||
+                !draft.CanApply)
             {
                 return;
             }
 
-            draft = _activeDraft;
-            if (!draft.CanApply)
-            {
-                return;
-            }
-
-            dialog = _activeDialog;
+            window = _activeWindow;
             _applyActive = true;
         }
 
@@ -271,7 +251,7 @@ internal sealed class SettingsDialogRunCoordinator
         string? announcement = null;
         try
         {
-            if (_workGate.IsStopping || !dialog.TryBeginBusy())
+            if (_workGate.IsStopping || !window.TryBeginBusy())
             {
                 return;
             }
@@ -280,7 +260,7 @@ internal sealed class SettingsDialogRunCoordinator
             var result = await _applyCoordinator
                 .ApplyAsync(draft, _workGate.Token)
                 .ConfigureAwait(true);
-            announcement = _preview.CompleteApply(result, () => IsActiveDialog(dialog));
+            announcement = _preview.CompleteApply(result, () => IsActiveWindow(window));
         }
         catch (OperationCanceledException)
         {
@@ -293,44 +273,34 @@ internal sealed class SettingsDialogRunCoordinator
             }
 
             _workGate.Exit();
-            if (busy && !_workGate.IsStopping && IsActiveDialog(dialog))
+            if (busy && !_workGate.IsStopping && IsActiveWindow(window))
             {
-                dialog.EndBusy(announcement);
+                window.EndBusy(announcement);
             }
         }
     }
 
     private bool ConfirmStartupChange(StartupConfirmationRequest request)
     {
-        SettingsDialog? dialog;
-        lock (_gate)
-        {
-            dialog = _activeDialog;
-        }
-
-        var confirmed = _context.ConfirmStartupChange(dialog, _popup, request);
+        var confirmed = GetActiveWindow() is { } window
+            ? window.ConfirmStartupChange(request)
+            : _windows.ConfirmStartupChange(request);
         return confirmed && !_workGate.IsStopping;
     }
 
-    private void CloseDialogForShutdown(SettingsDialog dialog)
-    {
-        _preview.EndDialog(forShutdown: true);
-        dialog.CloseForShutdown();
-    }
-
-    private SettingsDialog? GetActiveDialog()
+    private ISettingsWindow? GetActiveWindow()
     {
         lock (_gate)
         {
-            return _activeDialog;
+            return _activeWindow;
         }
     }
 
-    private bool IsActiveDialog(SettingsDialog dialog)
+    private bool IsActiveWindow(ISettingsWindow window)
     {
         lock (_gate)
         {
-            return ReferenceEquals(_activeDialog, dialog);
+            return ReferenceEquals(_activeWindow, window);
         }
     }
 

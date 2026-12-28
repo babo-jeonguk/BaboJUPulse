@@ -1,5 +1,4 @@
 using System.Xml.Linq;
-using BaboJUPulse.Core.Quotas;
 
 namespace BaboJUPulse.ArchitectureTests;
 

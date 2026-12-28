@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using BaboJUPulse.Core.Notifications;
-using BaboJUPulse.Core.Preferences;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 using BaboJUPulse.Core.Startup;
 
 namespace BaboJUPulse.Core.Presentation.Settings;

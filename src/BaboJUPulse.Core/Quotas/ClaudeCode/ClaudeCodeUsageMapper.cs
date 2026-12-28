@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Quotas.ClaudeCode;
 

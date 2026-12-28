@@ -3,7 +3,7 @@ using System.Windows.Threading;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Popup;
-using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 using BaboJUPulse.Tray.Settings;
 using BaboJUPulse.Tray.SharedUi;
 

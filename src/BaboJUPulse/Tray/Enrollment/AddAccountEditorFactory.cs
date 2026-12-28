@@ -1,8 +1,8 @@
-using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Tray.Enrollment;
 

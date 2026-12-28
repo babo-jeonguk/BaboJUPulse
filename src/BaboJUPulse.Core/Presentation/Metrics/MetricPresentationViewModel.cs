@@ -1,9 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
 namespace BaboJUPulse.Core.Presentation.Metrics;
 

@@ -1,7 +1,7 @@
 using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.PassiveCapture;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 

@@ -1,5 +1,5 @@
 using BaboJUPulse.Core.Presentation.Popup;
-using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 using static BaboJUPulse.Core.Tests.QuotaPresentationFixtures;
 
 namespace BaboJUPulse.Core.Tests;

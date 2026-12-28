@@ -1,7 +1,7 @@
 using System.Net;
 using System.Text;
-using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 

@@ -3,8 +3,8 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation.Settings;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;

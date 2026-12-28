@@ -1,5 +1,5 @@
 using System.Collections.ObjectModel;
-using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Accounts;
 

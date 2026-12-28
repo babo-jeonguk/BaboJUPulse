@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Operations;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.SharedOperations;
 
 namespace BaboJUPulse.Core.Notifications;
 

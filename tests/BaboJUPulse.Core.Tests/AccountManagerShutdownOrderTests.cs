@@ -17,14 +17,19 @@ public sealed class AccountManagerShutdownOrderTests
         var log = new ShutdownLog();
         using var store = new CallbackDisposable(() => log.Add($"store with {runtimes.Runtimes.Count} runtimes"));
         using var ownership = new CallbackDisposable(() => log.End("ownership"));
+        try
+        {
+            AccountManagerShutdown.Dispose(runtimes, store, ownership);
+            Assert.True(await runtimes.StopAllAsync());
+            await log.AssertNothingEndsAsync();
+        }
+        finally
+        {
+            provider.ReleaseSuccess();
+        }
 
-        AccountManagerShutdown.Dispose(runtimes, store, ownership);
-        Assert.True(await runtimes.StopAllAsync());
-        log.Add($"read ends with {runtimes.Runtimes.Count} runtime");
-        provider.ReleaseSuccess();
         await log.Ended.WaitAsync(TimeSpan.FromSeconds(10));
-
-        Assert.Equal(["read ends with 1 runtime", "store with 0 runtimes", "ownership"], log.Events);
+        Assert.Equal(["store with 0 runtimes", "ownership"], log.Events);
     }
 
     private static async Task StartReadAsync(
@@ -47,6 +52,13 @@ public sealed class AccountManagerShutdownOrderTests
 
         internal Task Ended => _ended.Task;
 
+        /// <summary>The stop timed out, so only the unfinished read holds the shutdown back.</summary>
+        internal async Task AssertNothingEndsAsync()
+        {
+            await Assert.ThrowsAsync<TimeoutException>(() => Ended.WaitAsync(TimeSpan.FromMilliseconds(250)));
+            Assert.Empty(Events);
+        }
+
         internal void Add(string value) => _events.Enqueue(value);
 
         internal void End(string value)
@@ -58,6 +70,8 @@ public sealed class AccountManagerShutdownOrderTests
 
     private sealed class CallbackDisposable(Action onDispose) : IDisposable
     {
-        public void Dispose() => onDispose();
+        private Action? _onDispose = onDispose;
+
+        public void Dispose() => Interlocked.Exchange(ref _onDispose, null)?.Invoke();
     }
 }

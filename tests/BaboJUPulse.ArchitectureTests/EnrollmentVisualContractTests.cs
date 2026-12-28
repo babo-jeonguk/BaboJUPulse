@@ -406,6 +406,10 @@ public sealed class EnrollmentVisualContractTests
             Assert.Contains("Dispose()", source, StringComparison.Ordinal);
             Assert.Contains("InputChanged", source, StringComparison.Ordinal);
             Assert.Contains("ProviderId ProviderId =>", source, StringComparison.Ordinal);
+            Assert.Contains(
+                $"EnrollmentInput Input => new {spec.Editor.Replace("Editor", "Input", StringComparison.Ordinal)}(",
+                source,
+                StringComparison.Ordinal);
             Assert.DoesNotContain("MessageBox", source, StringComparison.Ordinal);
             Assert.DoesNotContain("Trace.", source, StringComparison.Ordinal);
             Assert.DoesNotContain("MessageBox", source, StringComparison.Ordinal);
@@ -506,17 +510,8 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("Trace.", editor, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", editor, StringComparison.Ordinal);
 
-        var submission = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountProviderSubmission.cs");
-        var submitKey = MethodBody(submission, "Task<AddAccountSubmissionResult> SubmitOpenCodeAsync");
-        var guarded = submitKey.IndexOf("try", StringComparison.Ordinal);
-        var copied = submitKey.IndexOf("openCode.TryCopyKey(out key)", StringComparison.Ordinal);
-        var enrolled = submitKey.IndexOf("return await SubmitCoreAsync(", StringComparison.Ordinal);
-        var released = submitKey.IndexOf("finally", StringComparison.Ordinal);
-        Assert.True(guarded >= 0 && guarded < copied && copied < enrolled && enrolled < released);
-        Assert.Contains("CryptographicOperations.ZeroMemory(key);", submitKey[released..], StringComparison.Ordinal);
-        Assert.Contains("new OpenCodeGoEnrollmentSubmission(Alias, TryCopyKey);", editor, StringComparison.Ordinal);
-        Assert.Contains("editor.HandleSubmissionFailure();", submission, StringComparison.Ordinal);
-        Assert.DoesNotContain("Password =", submission, StringComparison.Ordinal);
+        Assert.Contains("new(TryCopyKey, OpenCodeGoEnrollmentInput.MissingKeyMessage);", editor, StringComparison.Ordinal);
+        var submission = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/AddAccountSubmission.cs");
         Assert.DoesNotContain("Trace.", submission, StringComparison.Ordinal);
 
         var coordinator = TrackedFiles.ReadText("src/BaboJUPulse.Core/Presentation/AddAccountFlowCoordinator.cs");
@@ -534,14 +529,11 @@ public sealed class EnrollmentVisualContractTests
     {
         var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
         Assert.Contains("new CodexAccountDialog", flow, StringComparison.Ordinal);
-        Assert.Contains("CodexAccountEnrollmentRequests.FromConfiguration(configuration)", flow, StringComparison.Ordinal);
+        Assert.Contains("CodexEnrollmentInput.FromConfiguration(configuration)", flow, StringComparison.Ordinal);
         Assert.Contains("EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner)", flow, StringComparison.Ordinal);
         Assert.Contains("_promptHost = promptHost;", flow, StringComparison.Ordinal);
-        Assert.Contains("_accountManager.RemoveAsync(accountId, cancellationToken)", flow, StringComparison.Ordinal);
-        Assert.Contains("if (!removed.IsSuccess)", flow, StringComparison.Ordinal);
         Assert.Contains("new OpenCodeGoAccountDialog", flow, StringComparison.Ordinal);
         Assert.Contains("dialog.TakeConfirmedSubmission();", flow, StringComparison.Ordinal);
-        Assert.Contains("using (submission)", flow, StringComparison.Ordinal);
         Assert.DoesNotContain("MessageBox", flow, StringComparison.Ordinal);
         Assert.DoesNotContain("CreateAddDraft", flow, StringComparison.Ordinal);
         Assert.DoesNotContain("EnrollAddAsync", flow, StringComparison.Ordinal);
@@ -556,28 +548,13 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("ShowAntigravityEnrollment", messages, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowClaudeCodeInstallation", messages, StringComparison.Ordinal);
 
-        var claudeRequests = TrackedFiles.ReadText("src/BaboJUPulse/Accounts/ClaudeCodeAccountEnrollmentRequests.cs");
-        Assert.DoesNotContain("CreateInstallationMessage", claudeRequests, StringComparison.Ordinal);
-        Assert.DoesNotContain("Environment.NewLine", claudeRequests, StringComparison.Ordinal);
+        var claudeInput = TrackedFiles.ReadText("src/BaboJUPulse.Core/Quotas/ClaudeCode/ClaudeCodeEnrollmentInput.cs");
+        Assert.DoesNotContain("CreateInstallationMessage", claudeInput, StringComparison.Ordinal);
+        Assert.DoesNotContain("Environment.NewLine", claudeInput, StringComparison.Ordinal);
 
-        var antigravityRequests = TrackedFiles.ReadText("src/BaboJUPulse/Accounts/AntigravityAccountEnrollmentRequests.cs");
-        Assert.DoesNotContain("CreateEnrollmentMessage", antigravityRequests, StringComparison.Ordinal);
-        Assert.DoesNotContain("Environment.NewLine", antigravityRequests, StringComparison.Ordinal);
-
-        var mapper = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountResultMapper.cs");
-        Assert.Contains("result.AccountId", mapper, StringComparison.Ordinal);
-        Assert.Contains("AddAccountSubmissionResult.Committed(", mapper, StringComparison.Ordinal);
-        Assert.Contains("AddAccountSubmissionResult.CleanupIncomplete(", mapper, StringComparison.Ordinal);
-        Assert.Contains("AddAccountSubmissionResult.Failed(", mapper, StringComparison.Ordinal);
-        Assert.DoesNotContain("Alias", mapper, StringComparison.Ordinal);
-        Assert.DoesNotContain("MessageBox", mapper, StringComparison.Ordinal);
-
-        var submission = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AddAccountProviderSubmission.cs");
-        Assert.Contains("AddAccountResultMapper", submission, StringComparison.Ordinal);
-        Assert.Contains("AddAccountResultMapper.Map(result, _accountManager.Providers.Describe(providerId))", submission, StringComparison.Ordinal);
-        Assert.Contains("AddAccountSubmissionResult.Cancelled()", submission, StringComparison.Ordinal);
-        Assert.Contains("AccountCleanupException", submission, StringComparison.Ordinal);
-        Assert.Contains("AccountBindingService.IsExpectedLocalFailure", submission, StringComparison.Ordinal);
+        var antigravityInput = TrackedFiles.ReadText("src/BaboJUPulse.Core/Quotas/Antigravity/AntigravityEnrollmentInput.cs");
+        Assert.DoesNotContain("CreateEnrollmentMessage", antigravityInput, StringComparison.Ordinal);
+        Assert.DoesNotContain("Environment.NewLine", antigravityInput, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -623,18 +600,6 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("CandidatePanel", openCodeXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("CandidateComboBox", openCodeXaml, StringComparison.Ordinal);
         Assert.DoesNotContain("EnrollmentDiscovery", openCode, StringComparison.Ordinal);
-
-        var input = TrackedFiles.ReadText("src/BaboJUPulse/Tray/EnrollmentDialogInput.cs");
-        Assert.Contains("ValidateCodex(", input, StringComparison.Ordinal);
-        Assert.Contains("ValidateClaudeCode(", input, StringComparison.Ordinal);
-        Assert.Contains("ValidateOpenCodeGo(", input, StringComparison.Ordinal);
-        Assert.Contains("ValidateAntigravity(", input, StringComparison.Ordinal);
-        Assert.Contains("Path.IsPathFullyQualified", input, StringComparison.Ordinal);
-        Assert.Contains("Directory.Exists", input, StringComparison.Ordinal);
-        Assert.Contains("Encoding.UTF8.GetByteCount(password)", input, StringComparison.Ordinal);
-        Assert.Contains("char.IsControl", input, StringComparison.Ordinal);
-        Assert.Contains("char.IsWhiteSpace", input, StringComparison.Ordinal);
-        Assert.Contains("Consent is required", input, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -726,14 +691,14 @@ public sealed class EnrollmentVisualContractTests
     {
         var dialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoAccountDialog.xaml.cs");
         var confirm = MethodBody(dialog, "void OnConfirmRequested");
-        var validate = confirm.IndexOf("_editor.Validate(Shell)", StringComparison.Ordinal);
+        var validate = confirm.IndexOf("EnrollmentDialogInput.Validate(_editor, Shell)", StringComparison.Ordinal);
         var copy = confirm.IndexOf("_editor.TryCopyKey(out var key)", StringComparison.Ordinal);
         var lease = confirm.IndexOf(
-            "new OpenCodeGoReplacementSubmission(_editor.Alias, key)",
+            "new KeyReplacementSubmission(request, key)",
             StringComparison.Ordinal);
         var accepted = confirm.IndexOf("DialogResult = true;", StringComparison.Ordinal);
         Assert.True(validate >= 0 && validate < copy && copy < lease && lease < accepted);
-        var take = MethodBody(dialog, "OpenCodeGoReplacementSubmission? TakeConfirmedSubmission");
+        var take = MethodBody(dialog, "KeyReplacementSubmission? TakeConfirmedSubmission");
         Assert.Contains("_confirmedSubmission = null;", take, StringComparison.Ordinal);
         var discard = MethodBody(dialog, "void DiscardConfirmedSubmission");
         Assert.Contains("_confirmedSubmission?.Dispose();", discard, StringComparison.Ordinal);
@@ -745,13 +710,8 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("_confirmedSubmission.Dispose();", dispose, StringComparison.Ordinal);
         Assert.DoesNotContain("DiscardConfirmedSubmission", dispose, StringComparison.Ordinal);
 
-        var leaseSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoReplacementSubmission.cs");
-        Assert.Contains("Interlocked.Exchange(ref _key, null)", leaseSource, StringComparison.Ordinal);
-        Assert.Contains("CryptographicOperations.ZeroMemory(key);", leaseSource, StringComparison.Ordinal);
-        Assert.Contains("ReadOnlyMemory<byte> Key", leaseSource, StringComparison.Ordinal);
-
         var flow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/ProviderEnrollmentFlow.cs");
-        var replacement = MethodBody(flow, "Task EnrollReplacementKeyAsync");
+        var replacement = MethodBody(flow, "KeyReplacementSubmission? AskForReplacementKey");
         var showed = replacement.IndexOf("if (dialog.ShowDialog() != true)", StringComparison.Ordinal);
         var discardOnReject = replacement.IndexOf(
             "dialog.DiscardConfirmedSubmission();",
@@ -761,14 +721,9 @@ public sealed class EnrollmentVisualContractTests
             "dialog.TakeConfirmedSubmission();",
             discardOnReject,
             StringComparison.Ordinal);
-        var usingSubmission = replacement.IndexOf("using (submission)", takeSubmission, StringComparison.Ordinal);
-        Assert.True(showed >= 0 && discardOnReject > showed && takeSubmission > discardOnReject && usingSubmission > takeSubmission);
-        Assert.Contains("OpenCodeGoAccountEnrollmentRequests.Create(", replacement, StringComparison.Ordinal);
-        Assert.Contains("submission.Alias", replacement, StringComparison.Ordinal);
-        Assert.Contains("submission.Key", replacement, StringComparison.Ordinal);
+        Assert.True(showed >= 0 && discardOnReject > showed && takeSubmission > discardOnReject);
         Assert.DoesNotContain("dialog.Alias", replacement, StringComparison.Ordinal);
         Assert.DoesNotContain("dialog.TryCopyKey", replacement, StringComparison.Ordinal);
-        Assert.DoesNotContain("_runOperation", replacement[takeSubmission..usingSubmission], StringComparison.Ordinal);
     }
 
     [Fact]
@@ -839,7 +794,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("BackButton", standalone, StringComparison.Ordinal);
         var openCodeDialog = TrackedFiles.ReadText("src/BaboJUPulse/Tray/OpenCodeGoAccountDialog.xaml.cs");
         Assert.Contains("new OpenCodeGoEnrollmentEditor()", openCodeDialog, StringComparison.Ordinal);
-        Assert.Contains("OpenCodeGoReplacementSubmission? TakeConfirmedSubmission()", openCodeDialog, StringComparison.Ordinal);
+        Assert.Contains("KeyReplacementSubmission? TakeConfirmedSubmission()", openCodeDialog, StringComparison.Ordinal);
         Assert.DoesNotContain("BackButton", openCodeDialog, StringComparison.Ordinal);
     }
 

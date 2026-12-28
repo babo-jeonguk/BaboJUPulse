@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Quotas.OpenCodeGo;
 
 namespace BaboJUPulse.Tray;
 
@@ -7,7 +9,7 @@ public partial class OpenCodeGoAccountDialog : Window, IDisposable
 {
     private readonly ContentControl _editorHost;
     private readonly OpenCodeGoEnrollmentEditor _editor;
-    private OpenCodeGoReplacementSubmission? _confirmedSubmission;
+    private KeyReplacementSubmission? _confirmedSubmission;
     private bool _confirmedAccepted;
     private bool _disposed;
 
@@ -40,7 +42,7 @@ public partial class OpenCodeGoAccountDialog : Window, IDisposable
         UpdateFooter();
     }
 
-    internal OpenCodeGoReplacementSubmission? TakeConfirmedSubmission()
+    internal KeyReplacementSubmission? TakeConfirmedSubmission()
     {
         var submission = _confirmedSubmission;
         _confirmedSubmission = null;
@@ -74,24 +76,25 @@ public partial class OpenCodeGoAccountDialog : Window, IDisposable
     private void OnConfirmRequested(object? sender, EventArgs e)
     {
         Shell.ClearError();
-        if (!_editor.Validate(Shell))
+        if (!EnrollmentDialogInput.Validate(_editor, Shell))
         {
             UpdateFooter();
             return;
         }
 
         Shell.ClearError();
+        var request = _editor.Input.CreateRequest();
         if (!_editor.TryCopyKey(out var key))
         {
             Shell.ShowError(
-                "Enter the OpenCode Go API key.",
+                OpenCodeGoEnrollmentInput.MissingKeyMessage,
                 _editor.KeyPasswordBoxAccess);
             UpdateFooter();
             return;
         }
 
         _confirmedSubmission?.Dispose();
-        _confirmedSubmission = new OpenCodeGoReplacementSubmission(_editor.Alias, key);
+        _confirmedSubmission = new KeyReplacementSubmission(request, key);
         _confirmedAccepted = true;
         try
         {

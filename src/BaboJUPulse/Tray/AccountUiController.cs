@@ -253,7 +253,7 @@ internal sealed class AccountActionHost
             accountManager,
             popup,
             promptHost,
-            operation => _feedback.RunAsync(operation),
+            _feedback,
             showMessage,
             attachDialogTheme);
     }
@@ -290,15 +290,8 @@ internal sealed class AccountActionHost
         await _enrollmentFlow.RebindAsync(accountId, configuration, cancellationToken).ConfigureAwait(true);
     }
 
-    internal async Task ReplaceKeyAsync(QuotaAccountId accountId, CancellationToken cancellationToken)
-    {
-        if (_accountManager.GetConfiguration(accountId) is not { } configuration)
-        {
-            return;
-        }
-
-        await _enrollmentFlow.ReplaceKeyAsync(accountId, configuration, cancellationToken).ConfigureAwait(true);
-    }
+    internal async Task ReplaceKeyAsync(QuotaAccountId accountId, CancellationToken cancellationToken) =>
+        await _enrollmentFlow.ReplaceKeyAsync(accountId, cancellationToken).ConfigureAwait(true);
 
     internal async Task RenameAsync(QuotaAccountId accountId, string alias, CancellationToken cancellationToken)
     {

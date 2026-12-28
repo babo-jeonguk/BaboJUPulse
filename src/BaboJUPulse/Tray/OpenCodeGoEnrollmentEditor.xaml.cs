@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
@@ -53,18 +54,16 @@ internal sealed partial class OpenCodeGoEnrollmentEditor : UserControl, IEnrollm
     {
     }
 
-    public bool Validate(IEnrollmentFeedback feedback)
+    public EnrollmentInput Input => new OpenCodeGoEnrollmentInput(Alias, () => KeyPasswordBox.Password);
+
+    public EnrollmentKeySource? KeySource => new(TryCopyKey, OpenCodeGoEnrollmentInput.MissingKeyMessage);
+
+    public FrameworkElement ControlOf(EnrollmentInputField field) => field switch
     {
-        ArgumentNullException.ThrowIfNull(feedback);
-        return EnrollmentDialogInput.ValidateOpenCodeGo(
-            Alias,
-            KeyPasswordBox.Password,
-            HasConsent,
-            AliasTextBox,
-            KeyPasswordBox,
-            ConsentCheckBox,
-            feedback);
-    }
+        EnrollmentInputField.Key => KeyPasswordBox,
+        EnrollmentInputField.Consent => ConsentCheckBox,
+        _ => AliasTextBox,
+    };
 
     public void HandleSubmissionFailure()
     {
@@ -73,9 +72,6 @@ internal sealed partial class OpenCodeGoEnrollmentEditor : UserControl, IEnrollm
     }
 
     public FrameworkElement? FocusInitial() => AliasTextBox;
-
-    public EnrollmentEditorSubmission CaptureSubmission() =>
-        new OpenCodeGoEnrollmentSubmission(Alias, TryCopyKey);
 
     public void Dispose()
     {

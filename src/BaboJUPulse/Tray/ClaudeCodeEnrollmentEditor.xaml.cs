@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
@@ -52,27 +53,22 @@ internal sealed partial class ClaudeCodeEnrollmentEditor : UserControl, IEnrollm
 
     public void FreezeForSubmission() => _support.FreezeForSubmission();
 
-    public bool Validate(IEnrollmentFeedback feedback)
+    public EnrollmentInput Input => new ClaudeCodeEnrollmentInput(Alias, ConfigDirectory);
+
+    public EnrollmentKeySource? KeySource => null;
+
+    public FrameworkElement ControlOf(EnrollmentInputField field) => field switch
     {
-        ArgumentNullException.ThrowIfNull(feedback);
-        return EnrollmentDialogInput.ValidateClaudeCode(
-            Alias,
-            ConfigDirectory,
-            HasConsent,
-            AliasTextBox,
-            ConfigDirectoryTextBox,
-            ConsentCheckBox,
-            feedback);
-    }
+        EnrollmentInputField.ContextDirectory => ConfigDirectoryTextBox,
+        EnrollmentInputField.Consent => ConsentCheckBox,
+        _ => AliasTextBox,
+    };
 
     public void HandleSubmissionFailure()
     {
     }
 
     public FrameworkElement? FocusInitial() => ConfigDirectoryTextBox;
-
-    public EnrollmentEditorSubmission CaptureSubmission() =>
-        new ClaudeCodeEnrollmentSubmission(Alias, ConfigDirectory);
 
     public void Dispose()
     {

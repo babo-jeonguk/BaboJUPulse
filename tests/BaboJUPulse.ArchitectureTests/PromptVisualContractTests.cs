@@ -445,19 +445,11 @@ public sealed class PromptVisualContractTests
         Assert.DoesNotContain("MessageBox", flow, StringComparison.Ordinal);
         Assert.Contains("_promptHost = promptHost;", flow, StringComparison.Ordinal);
         var replaceKey = SettingsContractSyntax.MethodText(flow, "ReplaceKeyAsync");
-        AssertOrdered(
+        Assert.Contains("AccountKeyReplacement.RunAsync(", replaceKey, StringComparison.Ordinal);
+        Assert.Contains(
+            "() => EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner),",
             replaceKey,
-            "if (!EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner))",
-            "if (cancellationToken.IsCancellationRequested)");
-        AssertOrdered(
-            replaceKey,
-            "if (cancellationToken.IsCancellationRequested)",
-            "_accountManager.RemoveAsync(accountId, cancellationToken)");
-        AssertOrdered(
-            replaceKey,
-            "if (!removed.IsSuccess)",
-            "EnrollReplacementKeyAsync(");
-        Assert.Contains("return;", replaceKey, StringComparison.Ordinal);
+            StringComparison.Ordinal);
         Assert.DoesNotContain("Password", replaceKey, StringComparison.Ordinal);
         Assert.DoesNotContain("OpenCodeGoAccountDialog", replaceKey, StringComparison.Ordinal);
     }

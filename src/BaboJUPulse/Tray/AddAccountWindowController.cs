@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation;
 
 namespace BaboJUPulse.Tray;
@@ -13,7 +14,7 @@ internal sealed class AddAccountWindowController
 {
     private readonly AddAccountWindow _window;
     private readonly AccountAddFlowHost _host;
-    private readonly AddAccountProviderSubmission _submission;
+    private readonly AccountManager _accountManager;
     private readonly CancellationToken _lifetimeToken;
     private readonly AddAccountFlowCoordinator _coordinator;
     private readonly AddAccountWindowView _view;
@@ -26,15 +27,15 @@ internal sealed class AddAccountWindowController
     internal AddAccountWindowController(
         AddAccountWindow window,
         AccountAddFlowHost host,
-        AddAccountProviderSubmission submission,
+        AccountManager accountManager,
         CancellationToken lifetimeToken)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(host);
-        ArgumentNullException.ThrowIfNull(submission);
+        ArgumentNullException.ThrowIfNull(accountManager);
         _window = window;
         _host = host;
-        _submission = submission;
+        _accountManager = accountManager;
         _lifetimeToken = lifetimeToken;
         _coordinator = new AddAccountFlowCoordinator(host);
         _view = new AddAccountWindowView(window, _coordinator);
@@ -83,7 +84,13 @@ internal sealed class AddAccountWindowController
                 "Consent is required before adding the account.");
         }
 
-        return await _submission.SubmitAsync(editor, cancellationToken).ConfigureAwait(true);
+        return await AddAccountSubmission.RunAsync(
+            _accountManager,
+            editor.ProviderId,
+            editor.Input,
+            editor.KeySource,
+            editor.HandleSubmissionFailure,
+            cancellationToken).ConfigureAwait(true);
     }
 
     internal void Dispose()

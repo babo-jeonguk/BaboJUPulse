@@ -43,9 +43,6 @@ internal sealed class AddAccountEditorHost
 
     internal void FreezeActiveEditor() => _editor?.FreezeForSubmission();
 
-    internal bool Validate(IEnrollmentFeedback feedback) =>
-        _editor?.Validate(feedback) == true;
-
     internal void Unmount()
     {
         if (_editor is { } editor)

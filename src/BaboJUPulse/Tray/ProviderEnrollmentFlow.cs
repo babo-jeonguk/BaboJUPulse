@@ -1,6 +1,6 @@
 using System.Windows;
-using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
@@ -8,15 +8,15 @@ using BaboJUPulse.Core.Quotas.OpenCodeGo;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// The fixed standalone Rebind and Replace-key flows. They keep read-only prefill, fresh
-/// consent, removal-before-enrollment, and provider execution separate from Add account.
+/// The dialogs of the fixed standalone Rebind and Replace-key flows. They keep read-only
+/// prefill and fresh consent separate from Add account.
 /// </summary>
 internal sealed class ProviderEnrollmentFlow
 {
     private readonly AccountManager _accountManager;
     private readonly Window _owner;
     private readonly PulsePromptHost _promptHost;
-    private readonly Func<Func<Task<AccountOperationResult>>, Task> _runOperation;
+    private readonly AccountOperationFeedback _feedback;
     private readonly Action<string> _showMessage;
     private readonly Action<Window> _attachDialogTheme;
 
@@ -24,21 +24,21 @@ internal sealed class ProviderEnrollmentFlow
         AccountManager accountManager,
         Window owner,
         PulsePromptHost promptHost,
-        Func<Func<Task<AccountOperationResult>>, Task> runOperation,
+        AccountOperationFeedback feedback,
         Action<string> showMessage,
         Action<Window> attachDialogTheme)
     {
         ArgumentNullException.ThrowIfNull(accountManager);
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(promptHost);
-        ArgumentNullException.ThrowIfNull(runOperation);
+        ArgumentNullException.ThrowIfNull(feedback);
         ArgumentNullException.ThrowIfNull(showMessage);
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _accountManager = accountManager;
         _owner = owner;
         _promptHost = promptHost;
-        _runOperation = runOperation;
+        _feedback = feedback;
         _showMessage = showMessage;
         _attachDialogTheme = attachDialogTheme;
     }
@@ -55,8 +55,8 @@ internal sealed class ProviderEnrollmentFlow
             Owner = _owner,
         };
         dialog.Prefill(
-            CodexAccountEnrollmentRequests.GetExecutablePath(configuration) ?? string.Empty,
-            CodexAccountEnrollmentRequests.GetCodexHome(configuration),
+            CodexEnrollmentInput.GetExecutablePath(configuration) ?? string.Empty,
+            CodexEnrollmentInput.GetCodexHome(configuration),
             configuration.Alias);
         _attachDialogTheme(dialog);
         dialog.PrepareForShow();
@@ -65,60 +65,26 @@ internal sealed class ProviderEnrollmentFlow
             return;
         }
 
-        await _runOperation(() => _accountManager.RebindAsync(
+        await _feedback.RunAsync(() => _accountManager.RebindAsync(
             accountId,
-            CodexAccountEnrollmentRequests.FromConfiguration(configuration),
+            CodexEnrollmentInput.FromConfiguration(configuration),
             cancellationToken)).ConfigureAwait(true);
     }
 
-    internal async Task ReplaceKeyAsync(
-        QuotaAccountId accountId,
-        AccountConfiguration configuration,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(configuration);
-        if (configuration.AuthorizationKind != QuotaAuthorizationKind.UserSuppliedKey)
-        {
-            return;
-        }
+    internal Task ReplaceKeyAsync(QuotaAccountId accountId, CancellationToken cancellationToken) =>
+        AccountKeyReplacement.RunAsync(
+            _accountManager,
+            accountId,
+            () => EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner),
+            AskForReplacementKey,
+            _feedback.Show,
+            cancellationToken);
 
-        if (!EnrollmentDialogMessages.ConfirmReplaceKey(_promptHost, _owner))
-        {
-            return;
-        }
-
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return;
-        }
-
-        AccountOperationResult removed;
-        try
-        {
-            removed = await _accountManager.RemoveAsync(accountId, cancellationToken).ConfigureAwait(true);
-        }
-        catch (AccountCleanupException)
-        {
-            removed = AccountOperationResult.CleanupIncomplete;
-        }
-
-        if (!removed.IsSuccess)
-        {
-            await _runOperation(() => Task.FromResult(removed)).ConfigureAwait(true);
-            return;
-        }
-
-        await EnrollReplacementKeyAsync(new ProviderId(configuration.ProviderId), cancellationToken)
-            .ConfigureAwait(true);
-    }
-
-    private async Task EnrollReplacementKeyAsync(
-        ProviderId providerId,
-        CancellationToken cancellationToken)
+    private KeyReplacementSubmission? AskForReplacementKey(ProviderId providerId)
     {
         if (providerId != OpenCodeGoProvider.ProviderId)
         {
-            return;
+            return null;
         }
 
         using var dialog = new OpenCodeGoAccountDialog
@@ -130,25 +96,15 @@ internal sealed class ProviderEnrollmentFlow
         if (dialog.ShowDialog() != true)
         {
             dialog.DiscardConfirmedSubmission();
-            return;
+            return null;
         }
 
         var submission = dialog.TakeConfirmedSubmission();
         if (submission is null)
         {
-            _showMessage("Enter the OpenCode Go API key.");
-            return;
+            _showMessage(OpenCodeGoEnrollmentInput.MissingKeyMessage);
         }
 
-        using (submission)
-        {
-            await _runOperation(() => _accountManager.EnrollAsync(
-                providerId,
-                OpenCodeGoAccountEnrollmentRequests.Create(
-                    submission.Alias,
-                    consentGranted: true),
-                submission.Key,
-                cancellationToken)).ConfigureAwait(true);
-        }
+        return submission;
     }
 }

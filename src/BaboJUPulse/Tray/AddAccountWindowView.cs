@@ -57,7 +57,7 @@ internal sealed class AddAccountWindowView
     internal bool ValidateActiveEditor()
     {
         _shell.ClearError();
-        if (_editorHost.ActiveEditor is { } editor && editor.Validate(_shell))
+        if (_editorHost.ActiveEditor is { } editor && EnrollmentDialogInput.Validate(editor, _shell))
         {
             _shell.ClearError();
             return true;

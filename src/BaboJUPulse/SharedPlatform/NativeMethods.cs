@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace BaboJUPulse.SharedPlatform;
 
 /// <summary>
-/// Single boundary for the documented Windows APIs used by the walking skeleton.
+/// Holds the Windows declarations that the metric sources and the tray share.
 /// </summary>
 internal static partial class NativeMethods
 {

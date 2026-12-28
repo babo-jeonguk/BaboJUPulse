@@ -81,7 +81,8 @@ internal sealed class DisplayPreferencesGatedFileSystem : IPreferenceFileSystem,
                 }
                 else
                 {
-                    await _releaseRead.Task.ConfigureAwait(false);
+                    // An early release must not let the read end on the context of its caller.
+                    await _releaseRead.Task.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
                 }
             }
         }

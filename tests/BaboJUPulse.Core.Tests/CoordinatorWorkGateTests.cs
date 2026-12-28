@@ -119,6 +119,40 @@ public sealed class CoordinatorWorkGateTests
     }
 
     [Fact]
+    public async Task TheGracePeriodIncludesTheTimeToRequestTheClose()
+    {
+        var clock = new ManualTimeProvider(DateTimeOffset.UnixEpoch);
+        var grace = TimeSpan.FromHours(1);
+        using var gate = new CoordinatorWorkGate(clock);
+        Assert.True(gate.TryEnter());
+
+        var stop = gate.StopAsync(grace, () => clock.Advance(grace));
+
+        Assert.True(await stop.WaitAsync(TimeSpan.FromSeconds(5)));
+        gate.Exit();
+    }
+
+    [Fact]
+    public async Task TheLifetimeSourceIsReleasedOnlyAfterTheLastWorkEnds()
+    {
+        var gate = new CoordinatorWorkGate();
+        Assert.True(gate.TryEnter());
+        gate.Dispose();
+        Assert.True(gate.Token.CanBeCanceled);
+
+        gate.Exit();
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (Record.Exception(() => gate.Token) is null)
+        {
+            timeout.Token.ThrowIfCancellationRequested();
+            await Task.Yield();
+        }
+
+        _ = Assert.Throws<ObjectDisposedException>(() => gate.Token);
+    }
+
+    [Fact]
     public async Task ActiveWorkKeepsCompletionPendingUntilExitAfterStop()
     {
         using var gate = new CoordinatorWorkGate();

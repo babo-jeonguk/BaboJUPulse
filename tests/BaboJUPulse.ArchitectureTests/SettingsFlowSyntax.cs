@@ -51,46 +51,4 @@ internal static class SettingsFlowSyntax
             WhileStatementSyntax or
             DoStatementSyntax or
             TryStatementSyntax;
-
-    internal static void AssertNoJumps(SyntaxNode method)
-    {
-        Assert.DoesNotContain(
-            method.DescendantNodes(),
-            node => node is GotoStatementSyntax or LabeledStatementSyntax);
-    }
-
-    internal static void AssertSafeEarlyExitStatements(
-        SyntaxList<StatementSyntax> statements,
-        int anchorIndex,
-        string protectedTarget)
-    {
-        for (var statementIndex = 0; statementIndex < anchorIndex; statementIndex++)
-        {
-            var ifStatement = Assert.IsType<IfStatementSyntax>(statements[statementIndex]);
-            Assert.Null(ifStatement.Else);
-            AssertSafeEarlyExitCondition(ifStatement.Condition, protectedTarget);
-            var body = Assert.IsType<BlockSyntax>(ifStatement.Statement);
-            var returnStatement = Assert.IsType<ReturnStatementSyntax>(Assert.Single(body.Statements));
-            Assert.Null(returnStatement.Expression);
-        }
-    }
-
-    private static void AssertSafeEarlyExitCondition(
-        ExpressionSyntax condition,
-        string protectedTarget)
-    {
-        var nodes = condition.DescendantNodesAndSelf().ToArray();
-        Assert.DoesNotContain(nodes.OfType<AssignmentExpressionSyntax>(), _ => true);
-        Assert.DoesNotContain(
-            nodes.OfType<IdentifierNameSyntax>(),
-            identifier => identifier.Identifier.ValueText == protectedTarget);
-        Assert.DoesNotContain(
-            nodes.OfType<MemberAccessExpressionSyntax>(),
-            member => member.Name.Identifier.ValueText == "CanApply");
-        Assert.All(
-            nodes.OfType<InvocationExpressionSyntax>(),
-            invocation => Assert.Equal(
-                "ReferenceEquals",
-                SettingsContractSyntax.InvocationName(invocation)));
-    }
 }

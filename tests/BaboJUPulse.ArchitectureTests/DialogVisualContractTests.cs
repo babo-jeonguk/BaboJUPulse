@@ -443,7 +443,7 @@ public sealed class DialogVisualContractTests
                      "AccountUiController",
                      "AccountAddFlowHost",
                      "ProviderEnrollmentFlow",
-                     "SettingsDialogRunCoordinator",
+                     "SettingsDialogHost",
                      "SettingsDiscardPromptHost",
                      "PulsePromptHost",
                  })
@@ -973,14 +973,9 @@ public sealed class DialogVisualContractTests
             }
         }
 
-        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
-        Assert.Contains("Owner = _popup", coordinator, StringComparison.Ordinal);
+        var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogHost.cs");
+        Assert.Contains("Owner = _popup", host, StringComparison.Ordinal);
         Assert.Contains("CenterScreen", ReadDialogXaml("SettingsDialog"), StringComparison.Ordinal);
-        Assert.Contains("AccountOrderPreview", coordinator, StringComparison.Ordinal);
-        Assert.Contains(
-            "return confirmed && !_workGate.IsStopping;",
-            coordinator,
-            StringComparison.Ordinal);
     }
 
     private static string? ToolTipContent(XElement owner) =>

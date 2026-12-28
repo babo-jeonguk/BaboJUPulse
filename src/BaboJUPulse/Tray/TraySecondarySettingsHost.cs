@@ -2,6 +2,8 @@ using System.Windows;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Startup;
+using BaboJUPulse.Infrastructure;
 
 namespace BaboJUPulse.Tray;
 
@@ -39,18 +41,16 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         ArgumentNullException.ThrowIfNull(attachDialogTheme);
 
         _popup = popup;
-        _sessionOwner = new SettingsSessionOwnership();
+        _sessionOwner = CreateSessionOwner();
         _promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);
         var context = new SettingsCoordinatorContext(
-            popup,
             viewModel,
             _sessionOwner.Sessions,
             cancellationToken => AccountOrderSnapshotFactory.ReadAsync(accountManager, cancellationToken),
             _sessionOwner.CurrentExecutableFailureMessage,
             notificationPreferencesApplied,
             showMessage,
-            attachDialogTheme,
-            _promptHost);
+            new SettingsDialogHost(popup, attachDialogTheme, _promptHost));
         try
         {
             _coordinator = new SettingsCoordinator(context);
@@ -63,6 +63,13 @@ internal sealed class TraySecondarySettingsHost : IDisposable
 
         popup.SettingsRequested += OnSettingsRequested;
     }
+
+    private static SettingsSessionOwnership CreateSessionOwner() =>
+        new(
+            new StartupRegistrationStore(
+                new WindowsStartupRegistrationRegistry(),
+                WindowsStartupRegistrationRegistry.ValueName),
+            StartupRegistrationCommand.Create(Environment.ProcessPath));
 
     private PulsePromptHost CreatePromptHost(
         TrayPopup popup,

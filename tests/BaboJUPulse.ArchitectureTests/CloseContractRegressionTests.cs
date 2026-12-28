@@ -249,62 +249,6 @@ public sealed class CloseContractRegressionTests
     }
 
     [Fact]
-    public void CanApplyGuardMustDirectlyDominateEffects()
-    {
-        var coordinator = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogRunCoordinator.cs");
-        const string guard =
-            "            if (!draft.CanApply)\n            {\n                return;\n            }";
-        var nested = Mutate(
-            coordinator,
-            guard,
-            "            if (draft is not null)\n            {\n"
-            + "                if (!draft.CanApply)\n                {\n                    return;\n                }\n"
-            + "            }");
-        AssertGuardRejected(nested);
-
-        const string anchorAndGuard =
-            "            draft = _activeDraft;\n"
-            + "            if (!draft.CanApply)\n            {\n                return;\n            }";
-        var earlyEffect = Mutate(
-            coordinator,
-            anchorAndGuard,
-            "            draft = _activeDraft;\n"
-            + "            this._workGate.TryEnter();\n"
-            + "            if (!draft.CanApply)\n            {\n                return;\n            }");
-        AssertGuardRejected(earlyEffect);
-
-        var earlyJump = Mutate(
-            coordinator,
-            anchorAndGuard,
-            "            draft = _activeDraft;\n"
-            + "            if (draft is null)\n            {\n                goto AfterGuard;\n            }\n"
-            + "            if (!draft.CanApply)\n            {\n                return;\n            }\n"
-            + "        AfterGuard:;");
-        AssertGuardRejected(earlyJump);
-
-        var earlySkip = Mutate(
-            coordinator,
-            anchorAndGuard,
-            "            if (draft.CanApply)\n            {\n                return;\n            }\n"
-            + anchorAndGuard);
-        AssertGuardRejected(earlySkip);
-
-        var earlyEffectCondition = Mutate(
-            coordinator,
-            anchorAndGuard,
-            "            if (SomeEffect())\n            {\n                return;\n            }\n"
-            + anchorAndGuard);
-        AssertGuardRejected(earlyEffectCondition);
-
-        const string guardAndDialog = guard + "\n\n            dialog = _activeDialog;";
-        var extraAfterGuard = Mutate(
-            coordinator,
-            guardAndDialog,
-            guard + "\n            _ = sender;\n\n            dialog = _activeDialog;");
-        AssertGuardRejected(extraAfterGuard);
-    }
-
-    [Fact]
     public void CompactRemovesCommentsAndWhitespaceOutsideStringLiterals()
     {
         var expression = SyntaxFactory.ParseExpression("!draft./* comment */CanApply");
@@ -374,20 +318,6 @@ public sealed class CloseContractRegressionTests
             "SettingsDialogCloseController",
             "_close",
             "dialog"));
-    }
-
-    private static void AssertGuardRejected(string coordinator)
-    {
-        AssertValidCSharp(coordinator);
-        AssertContractRejects(() => SettingsGuardSyntax.AssertDirectGuardDominatesEffects(
-            coordinator,
-            "OnApplyRequested",
-            "draft=_activeDraft",
-            "!draft.CanApply",
-            "dialog=_activeDialog",
-            "_applyActive=true",
-            "_workGate.TryEnter()",
-            "dialog.TryBeginBusy()"));
     }
 
     private static string Mutate(string source, string anchor, string replacement)

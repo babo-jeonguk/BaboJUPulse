@@ -396,7 +396,7 @@ public sealed class SettingsApplyCoordinator
         {
             return (null, true);
         }
-        catch (Exception exception) when (IsExpectedStorageFailure(exception))
+        catch (Exception exception) when (SettingsFailure.IsExpectedStorageFailure(exception))
         {
             return IsStopped(cancellationToken) ? (null, true) : (null, false);
         }
@@ -534,13 +534,6 @@ public sealed class SettingsApplyCoordinator
         !_displaySession.IsAccepting ||
         !_notificationSession.IsAccepting ||
         !_startupApply.IsAccepting;
-
-    private static bool IsExpectedStorageFailure(Exception exception) =>
-        exception is IOException or
-            UnauthorizedAccessException or
-            InvalidOperationException or
-            NotSupportedException or
-            System.Security.SecurityException;
 
     private static SettingsApplyResult FailureResult(
         bool accountPending,

@@ -380,14 +380,7 @@ internal sealed class SettingsAccountOrderController
             return false;
         }
 
-        var index = IndexOfAccount(entry.AccountId);
-        if (index < 0)
-        {
-            return false;
-        }
-
-        var slot = action == "up" ? index - 1 : index + 2;
-        if (!MoveInternal(entry.AccountId, slot))
+        if (!MoveOneStep(entry.AccountId, up: action == "up"))
         {
             return false;
         }
@@ -423,8 +416,7 @@ internal sealed class SettingsAccountOrderController
             return;
         }
 
-        var slot = offset < 0 ? index - 1 : index + 2;
-        if (MoveInternal(entry.AccountId, slot))
+        if (MoveOneStep(entry.AccountId, up: offset < 0))
         {
             AnnounceAccountMoved(entry.AccountId);
             FocusAccountRow(entry.AccountId);
@@ -454,7 +446,7 @@ internal sealed class SettingsAccountOrderController
 
     private bool MoveFromDrag(Guid accountId, int slot)
     {
-        if (!MoveInternal(accountId, slot))
+        if (!Move(() => _draft.MoveAccount(accountId, slot)))
         {
             return false;
         }
@@ -464,9 +456,12 @@ internal sealed class SettingsAccountOrderController
         return true;
     }
 
-    private bool MoveInternal(Guid accountId, int slot)
+    private bool MoveOneStep(Guid accountId, bool up) =>
+        Move(() => up ? _draft.MoveAccountUp(accountId) : _draft.MoveAccountDown(accountId));
+
+    private bool Move(Func<bool> moveInDraft)
     {
-        if (_busy || !_draft.AccountSectionAvailable || !_draft.MoveAccount(accountId, slot))
+        if (_busy || !_draft.AccountSectionAvailable || !moveInDraft())
         {
             return false;
         }

@@ -5,12 +5,6 @@ namespace BaboJUPulse.ArchitectureTests;
 
 internal static class SettingsPathSyntax
 {
-    internal static string NormalizeMemberPath(SyntaxNode node) =>
-        NormalizePath(node, dropLeadingThisOnlyWhenSimple: true);
-
-    internal static string NormalizeMemberPathIgnoringThis(SyntaxNode node) =>
-        NormalizePath(node, dropLeadingThisOnlyWhenSimple: false);
-
     internal static bool TryGetBareIdentifier(ExpressionSyntax expression, out string identifier)
     {
         while (expression is ParenthesizedExpressionSyntax parenthesized)
@@ -28,7 +22,7 @@ internal static class SettingsPathSyntax
         return false;
     }
 
-    private static string NormalizePath(SyntaxNode node, bool dropLeadingThisOnlyWhenSimple)
+    internal static string NormalizeMemberPath(SyntaxNode node)
     {
         if (node is not ExpressionSyntax expression)
         {
@@ -41,9 +35,8 @@ internal static class SettingsPathSyntax
             return SettingsContractSyntax.Compact(expression);
         }
 
-        if (segments.Count > 1 &&
-            string.Equals(segments[0], "this", StringComparison.Ordinal) &&
-            (!dropLeadingThisOnlyWhenSimple || segments.Count == 2))
+        if (segments.Count == 2 &&
+            string.Equals(segments[0], "this", StringComparison.Ordinal))
         {
             segments.RemoveAt(0);
         }

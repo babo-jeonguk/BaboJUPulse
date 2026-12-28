@@ -1,17 +1,15 @@
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Preferences;
-using BaboJUPulse.Core.Presentation;
 using BaboJUPulse.Core.Startup;
-using BaboJUPulse.Infrastructure;
 
-namespace BaboJUPulse.Tray;
+namespace BaboJUPulse.Core.Presentation;
 
 /// <summary>
 /// Owns the unified Settings preference and startup operation hosts together with their
 /// sessions. Shutdown stops admission, starts every bounded host stop before awaiting,
 /// and exposes actual completion so the application owner is not released early.
 /// </summary>
-internal sealed class SettingsSessionOwnership : IDisposable
+public sealed class SettingsSessionOwnership : IDisposable
 {
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
 
@@ -19,35 +17,53 @@ internal sealed class SettingsSessionOwnership : IDisposable
     private readonly NotificationPreferencesOperationHost _notificationOperations;
     private readonly StartupRegistrationOperationHost _startupOperations;
 
-    internal SettingsSessionOwnership()
+    /// <param name="startupStore">Where the startup registration is stored.</param>
+    /// <param name="currentCommand">The registration of the running executable.</param>
+    public SettingsSessionOwnership(
+        IStartupRegistrationStore startupStore,
+        StartupRegistrationCommandResult currentCommand)
+        : this(
+            startupStore,
+            currentCommand,
+            new DisplayPreferencesStore(),
+            new NotificationPreferencesStore())
     {
-        _displayOperations = new DisplayPreferencesOperationHost();
-        _notificationOperations = new NotificationPreferencesOperationHost();
-        var currentCommand = StartupRegistrationCommand.Create(Environment.ProcessPath);
+    }
+
+    internal SettingsSessionOwnership(
+        IStartupRegistrationStore startupStore,
+        StartupRegistrationCommandResult currentCommand,
+        DisplayPreferencesStore displayStore,
+        NotificationPreferencesStore notificationStore)
+    {
+        ArgumentNullException.ThrowIfNull(startupStore);
+        ArgumentNullException.ThrowIfNull(currentCommand);
+
+        _displayOperations = new DisplayPreferencesOperationHost(displayStore);
+        _notificationOperations = new NotificationPreferencesOperationHost(notificationStore);
         CurrentExecutableFailureMessage = currentCommand.Command is null
             ? StartupRegistrationMessages.DescribeCommandFailure(currentCommand.Failure)
             : null;
-        _startupOperations = new StartupRegistrationOperationHost(
-            new StartupRegistrationStore(
-                new WindowsStartupRegistrationRegistry(),
-                WindowsStartupRegistrationRegistry.ValueName),
-            currentCommand);
+        _startupOperations = new StartupRegistrationOperationHost(startupStore, currentCommand);
         Sessions = new SettingsWindowSessions(
             new DisplayPreferencesSessionController(_displayOperations),
             new NotificationPreferencesSession(_notificationOperations),
             new StartupRegistrationSession(_startupOperations));
     }
 
-    internal SettingsWindowSessions Sessions { get; }
+    public SettingsWindowSessions Sessions { get; }
 
-    internal string? CurrentExecutableFailureMessage { get; }
+    /// <summary>Why this executable cannot be registered for startup, or null if it can.</summary>
+    public string? CurrentExecutableFailureMessage { get; }
 
-    internal Task Completion => Task.WhenAll(
+    /// <summary>Completes after a stop, once the work of all three hosts has ended.</summary>
+    public Task Completion => Task.WhenAll(
         _startupOperations.Completion,
         _displayOperations.Completion,
         _notificationOperations.Completion);
 
-    internal async Task<bool> StopAsync()
+    /// <summary>Returns true if a host did not end its work within the grace period.</summary>
+    public async Task<bool> StopAsync()
     {
         Sessions.StopAdmission();
         var display = _displayOperations.StopAsync(ShutdownGrace);

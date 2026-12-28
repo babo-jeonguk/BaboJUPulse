@@ -23,9 +23,10 @@ internal static class SettingsDialogWindowInput
         dialog.HeaderBar.MouseLeftButtonDown += handler.OnHeaderMouseLeftButtonDown;
     }
 
-    internal static void Focus(SettingsDialog? dialog)
+    internal static void Focus(SettingsDialog dialog)
     {
-        if (dialog is null || !dialog.IsVisible)
+        ArgumentNullException.ThrowIfNull(dialog);
+        if (!dialog.IsVisible)
         {
             return;
         }
@@ -36,34 +37,6 @@ internal static class SettingsDialogWindowInput
         }
 
         dialog.Activate();
-    }
-
-    internal static void CloseOnDispatcher(
-        TrayPopup popup,
-        SettingsDialog? dialog,
-        Action<SettingsDialog> close)
-    {
-        ArgumentNullException.ThrowIfNull(popup);
-        ArgumentNullException.ThrowIfNull(close);
-        if (dialog is null)
-        {
-            return;
-        }
-
-        var dispatcher = popup.Dispatcher;
-        if (dispatcher.HasShutdownStarted)
-        {
-            return;
-        }
-
-        if (dispatcher.CheckAccess())
-        {
-            close(dialog);
-        }
-        else
-        {
-            _ = dispatcher.InvokeAsync(new Action(() => close(dialog)));
-        }
     }
 
     private sealed class Handler

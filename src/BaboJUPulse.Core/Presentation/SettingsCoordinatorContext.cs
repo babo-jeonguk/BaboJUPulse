@@ -1,0 +1,23 @@
+using BaboJUPulse.Core.Notifications;
+using BaboJUPulse.Core.Preferences;
+
+namespace BaboJUPulse.Core.Presentation;
+
+/// <summary>What <see cref="SettingsCoordinator"/> needs from the application.</summary>
+/// <param name="ViewModel">The popup that shows the account order and the notices.</param>
+/// <param name="Sessions">The sessions that own loads, commits, and startup changes.</param>
+/// <param name="LoadAccountSnapshot">Reads the configured accounts for the order list.</param>
+/// <param name="CurrentExecutableFailureMessage">
+/// Why this executable cannot be registered for startup, or null if it can.
+/// </param>
+/// <param name="NotificationPreferencesApplied">Receives loaded and saved notification preferences.</param>
+/// <param name="ShowMessage">Shows a recovery message to the user.</param>
+/// <param name="Windows">Shows the Settings window.</param>
+public sealed record SettingsCoordinatorContext(
+    TrayPopupViewModel ViewModel,
+    SettingsWindowSessions Sessions,
+    Func<CancellationToken, Task<AccountOrderSnapshot>> LoadAccountSnapshot,
+    string? CurrentExecutableFailureMessage,
+    Action<NotificationPreferences> NotificationPreferencesApplied,
+    Action<string> ShowMessage,
+    ISettingsWindowHost Windows);

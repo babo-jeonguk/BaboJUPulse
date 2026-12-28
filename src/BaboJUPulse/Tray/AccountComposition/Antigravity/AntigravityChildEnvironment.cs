@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace BaboJUPulse.Infrastructure.Antigravity;
+namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
 /// Builds the child-only environment block for the manual Antigravity CLI without changing

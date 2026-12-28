@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using BaboJUPulse.Core.Quotas.Antigravity;
 using Microsoft.Win32.SafeHandles;
 
-namespace BaboJUPulse.Infrastructure.Antigravity;
+namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
 /// Creates one suspended process, assigns it to an owned job object before resume, and

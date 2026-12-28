@@ -1,6 +1,6 @@
 using System.IO;
 
-namespace BaboJUPulse.Infrastructure.Antigravity;
+namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
 /// The bounded result of waiting for the direct child. A native wait failure is distinct

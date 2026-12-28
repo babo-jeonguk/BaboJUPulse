@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
-using BaboJUPulse.Accounts;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation.Popup;
@@ -11,6 +10,7 @@ using BaboJUPulse.Core.Quotas.Antigravity;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
+using BaboJUPulse.Tray.AccountComposition;
 using BaboJUPulse.Tray.Settings;
 
 namespace BaboJUPulse.Tray;

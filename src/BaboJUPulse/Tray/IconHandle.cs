@@ -1,6 +1,7 @@
+using BaboJUPulse.SharedPlatform;
 using Microsoft.Win32.SafeHandles;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.Tray;
 
 /// <summary>
 /// Owns one HICON returned by <c>ExtractIconEx</c> and destroys it on release.

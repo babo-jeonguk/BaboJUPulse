@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using BaboJUPulse.Core.Quotas.Discovery;
 using Microsoft.Win32.SafeHandles;
 
-namespace BaboJUPulse.Infrastructure.Discovery;
+namespace BaboJUPulse.Tray.Enrollment.Discovery;
 
 /// <summary>
 /// Reads a local directory's physical identity from Windows directory-handle FileIdInfo

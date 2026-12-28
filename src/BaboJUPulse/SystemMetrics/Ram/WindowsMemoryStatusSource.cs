@@ -1,7 +1,8 @@
 using System.Runtime.InteropServices;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
+using BaboJUPulse.SharedPlatform;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.SystemMetrics.Ram;
 
 internal sealed class WindowsMemoryStatusSource
 {

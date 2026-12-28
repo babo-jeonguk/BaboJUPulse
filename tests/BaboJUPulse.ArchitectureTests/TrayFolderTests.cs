@@ -19,6 +19,11 @@ public sealed partial class TrayFolderTests
     [InlineData("Enrollment", "Settings")]
     [InlineData("SharedUi", "Settings")]
     [InlineData("SharedUi", "Enrollment")]
+    [InlineData("AccountComposition", "Settings")]
+    [InlineData("AccountComposition", "Enrollment")]
+    [InlineData("SharedUi", "AccountComposition")]
+    [InlineData("Settings", "AccountComposition")]
+    [InlineData("Enrollment", "AccountComposition")]
     public void TrayFolderDoesNotUse(string folder, string other)
     {
         var sources = SourcesIn(folder);
@@ -35,6 +40,7 @@ public sealed partial class TrayFolderTests
     [InlineData("SharedUi")]
     [InlineData("Settings")]
     [InlineData("Enrollment")]
+    [InlineData("AccountComposition")]
     public void TrayFolderDoesNotUseTray(string folder)
     {
         var sources = SourcesIn(folder);
@@ -101,8 +107,14 @@ public sealed partial class TrayFolderTests
 
     private static bool IsXaml(string path) => path.EndsWith(".xaml", StringComparison.Ordinal);
 
-    private static SyntaxNode Root(string path) =>
-        CSharpSyntaxTree.ParseText(TrackedFiles.ReadText(path)).GetRoot();
+    private static SyntaxNode Root(string path)
+    {
+        var root = CSharpSyntaxTree.ParseText(TrackedFiles.ReadText(path)).GetRoot();
+        Assert.False(
+            root.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia)),
+            $"{path} has conditional code, which this test cannot read.");
+        return root;
+    }
 
     [GeneratedRegex(@"\w+")]
     private static partial Regex Word();

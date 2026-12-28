@@ -2,8 +2,11 @@ using BaboJUPulse.Core.Sampling;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
+using BaboJUPulse.SystemMetrics.Cpu;
+using BaboJUPulse.SystemMetrics.Gpu;
+using BaboJUPulse.SystemMetrics.Ram;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.SystemMetrics;
 
 /// <summary>
 /// Composes the independent CPU, RAM, and GPU sources with the shared monitor. The

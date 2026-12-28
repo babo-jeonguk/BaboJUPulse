@@ -298,14 +298,14 @@ public sealed class ThemeSystemContractTests
         Assert.Contains("Themes/Icons.xaml", appXaml, StringComparison.Ordinal);
         Assert.Contains("Themes/Controls.xaml", appXaml, StringComparison.Ordinal);
 
-        var native = Compact(TrackedFiles.ReadText("src/BaboJUPulse/Infrastructure/NativeMethods.cs"));
+        var native = Compact(TrackedFiles.ReadText("src/BaboJUPulse/SharedPlatform/NativeMethods.cs"));
         Assert.Contains("internalconstintWindowMessageSettingChange=0x001A;", native, StringComparison.Ordinal);
         Assert.Contains("internalconstintWindowMessageThemeChanged=0x031A;", native, StringComparison.Ordinal);
         Assert.Contains("DwmSetWindowAttribute(ninthwnd,uintattribute,inuintvalue,uintsize)", native, StringComparison.Ordinal);
         Assert.Contains("internalconstuintDwmAttributeUseImmersiveDarkMode=20;", native, StringComparison.Ordinal);
         Assert.Contains("internalconstuintDwmAttributeBorderColor=34;", native, StringComparison.Ordinal);
 
-        var monitor = TrackedFiles.ReadText("src/BaboJUPulse/Infrastructure/SystemThemeMonitor.cs");
+        var monitor = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SystemThemeMonitor.cs");
         Assert.Contains("AppsUseLightTheme", monitor, StringComparison.Ordinal);
         Assert.Contains("StaticPropertyChanged", monitor, StringComparison.Ordinal);
         Assert.Contains("EventHandler<AppVisualTheme>? ThemeChanged", monitor, StringComparison.Ordinal);
@@ -338,7 +338,7 @@ public sealed class ThemeSystemContractTests
     public void SystemThemeMonitorReplacesTopLevelPaletteAndReadsInitialThemeSynchronously()
     {
         var monitor = Compact(
-            TrackedFiles.ReadText("src/BaboJUPulse/Infrastructure/SystemThemeMonitor.cs"));
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SystemThemeMonitor.cs"));
 
         Assert.Contains(
             "varinitialTheme=ReadThemeFromRegistry();ApplyTheme(initialTheme);",

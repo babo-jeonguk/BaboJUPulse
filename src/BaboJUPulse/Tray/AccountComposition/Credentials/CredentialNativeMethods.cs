@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.Tray.AccountComposition.Credentials;
 
 internal static partial class CredentialNativeMethods
 {

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using BaboJUPulse.Core.Presentation.Popup;
-using BaboJUPulse.Infrastructure;
+using BaboJUPulse.SharedPlatform;
 
 namespace BaboJUPulse.Tray.SharedUi;
 

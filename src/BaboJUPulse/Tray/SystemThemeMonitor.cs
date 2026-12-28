@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
-namespace BaboJUPulse.Infrastructure;
+namespace BaboJUPulse.Tray;
 
 internal enum AppVisualTheme
 {

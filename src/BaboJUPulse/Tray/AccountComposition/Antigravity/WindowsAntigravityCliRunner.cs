@@ -1,7 +1,7 @@
 using System.IO;
 using BaboJUPulse.Core.Quotas.Antigravity;
 
-namespace BaboJUPulse.Infrastructure.Antigravity;
+namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
 /// Runs exactly one fixed-argument Antigravity CLI process. The process launcher owns the

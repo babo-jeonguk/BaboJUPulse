@@ -4,7 +4,6 @@ using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.Presentation.Settings;
 using BaboJUPulse.Core.Startup;
-using BaboJUPulse.Infrastructure;
 using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;

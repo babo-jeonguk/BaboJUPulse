@@ -13,8 +13,10 @@ public sealed class TrayPopupContractTests
 {
     private const string XamlPath = "src/BaboJUPulse/Tray/TrayPopup.xaml";
     private const string CodePath = "src/BaboJUPulse/Tray/TrayPopup.xaml.cs";
+    private const string WindowControllerPath = "src/BaboJUPulse/Tray/TrayPopupWindowController.cs";
     private const string AppCodePath = "src/BaboJUPulse/App.xaml.cs";
     private const string ControllerPath = "src/BaboJUPulse/Tray/AccountUiController.cs";
+    private const string ActionHostPath = "src/BaboJUPulse/Tray/AccountActionHost.cs";
     private const string XamlNamespace = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     private static readonly string[] HeaderClickHandlers = ["OnSettingsClick", "OnCloseClick"];
@@ -215,7 +217,7 @@ public sealed class TrayPopupContractTests
         Assert.Equal("Visibility", actionSetter.Attribute("Property")?.Value);
         Assert.Equal("Collapsed", actionSetter.Attribute("Value")?.Value);
 
-        var code = Compact(TrackedFiles.ReadText(CodePath));
+        var code = Compact(ReadPopupCode());
         var refreshClick = MethodBody(code, "OnRefreshQuotaClick");
         Assert.Contains("varowner=TrayPopupWindowController.FindRowOwner(sender);", refreshClick, StringComparison.Ordinal);
         Assert.Contains("RaiseAccountAction(sender,RefreshQuotaRequested,args);", refreshClick, StringComparison.Ordinal);
@@ -451,7 +453,7 @@ public sealed class TrayPopupContractTests
             element => element.Name.LocalName == "Path"
                 && element.Attribute("Data")?.Value == "{StaticResource Icon.Close}");
 
-        var code = TrackedFiles.ReadText(CodePath);
+        var code = ReadPopupCode();
         var handler = MethodBody(Compact(code), "OnDismissFeedbackNoticeClick");
         Assert.Contains("if(senderisFrameworkElement{Tag:stringmessage})", handler, StringComparison.Ordinal);
         Assert.Contains("_viewModel?.DismissFeedbackNotice(message);", handler, StringComparison.Ordinal);
@@ -580,7 +582,7 @@ public sealed class TrayPopupContractTests
     [Fact]
     public void PopupWindowForwardsEveryFactAndDetachesItsHandlers()
     {
-        var source = TrackedFiles.ReadText(CodePath);
+        var source = ReadPopupCode();
         var compact = Compact(source);
 
         Assert.DoesNotContain("Topmost", source, StringComparison.Ordinal);
@@ -665,7 +667,7 @@ public sealed class TrayPopupContractTests
     [Fact]
     public void PopupCodeExposesOnlyTheSettingsRequestRoute()
     {
-        var compact = Compact(TrackedFiles.ReadText(CodePath));
+        var compact = Compact(ReadPopupCode());
 
         Assert.Contains("publiceventEventHandler?SettingsRequested;", compact, StringComparison.Ordinal);
         Assert.DoesNotContain("NotificationSettings" + "Requested", compact, StringComparison.Ordinal);
@@ -735,7 +737,7 @@ public sealed class TrayPopupContractTests
     [Fact]
     public void PopupCodeUsesCompactSizeRoutesAccountActionsByQuotaAccountIdAndUnsubscribesOnClosed()
     {
-        var source = TrackedFiles.ReadText(CodePath);
+        var source = ReadPopupCode();
         var compact = Compact(source);
 
         Assert.Contains("privateconstdoubleDesiredWidth=324;", compact, StringComparison.Ordinal);
@@ -830,7 +832,7 @@ public sealed class TrayPopupContractTests
     [Fact]
     public void PopupAppliesNativeToolWindowStyleBeforeThemeAttachment()
     {
-        var source = TrackedFiles.ReadText(CodePath);
+        var source = ReadPopupCode();
         var compact = Compact(source);
         var initialization = MethodBody(compact, "OnSourceInitialized");
         var styling = MethodBody(compact, "ApplyToolWindow");
@@ -907,14 +909,14 @@ public sealed class TrayPopupContractTests
         Assert.True(body.IndexOf("await", StringComparison.Ordinal) > exitIndex);
         Assert.Contains(
             "internalvoidBeginExit()=>_dismissal.BeginExit();",
-            Compact(TrackedFiles.ReadText(CodePath)),
+            Compact(TrackedFiles.ReadText(WindowControllerPath)),
             StringComparison.Ordinal);
     }
 
     [Fact]
     public void AccountControllerRoutesEveryAccountActionByEventQuotaAccountId()
     {
-        var source = TrackedFiles.ReadText(ControllerPath);
+        var source = TrackedFiles.ReadText(ControllerPath) + TrackedFiles.ReadText(ActionHostPath);
         var compact = Compact(source);
 
         Assert.Contains(
@@ -947,6 +949,9 @@ public sealed class TrayPopupContractTests
             Assert.Contains(signature, compact, StringComparison.Ordinal);
         }
     }
+
+    private static string ReadPopupCode() =>
+        TrackedFiles.ReadText(CodePath) + TrackedFiles.ReadText(WindowControllerPath);
 
     private static XDocument LoadXaml() =>
         XDocument.Load(Path.Combine(RepositoryPaths.Root, XamlPath));

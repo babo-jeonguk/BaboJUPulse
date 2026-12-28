@@ -440,7 +440,7 @@ public sealed class DialogVisualContractTests
 
         foreach (var hostName in new[]
                  {
-                     "AccountUiController",
+                     "AccountActionHost",
                      "AccountAddFlowHost",
                      "ProviderEnrollmentFlow",
                      "SettingsDialogHost",
@@ -695,7 +695,7 @@ public sealed class DialogVisualContractTests
             AssertThresholdSlider(slider);
         }
 
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs");
         Assert.Contains("box.TextChanged +=", interaction, StringComparison.Ordinal);
         Assert.Contains("box.LostKeyboardFocus +=", interaction, StringComparison.Ordinal);
         Assert.Contains("slider.ValueChanged +=", interaction, StringComparison.Ordinal);
@@ -714,7 +714,7 @@ public sealed class DialogVisualContractTests
         Assert.Contains("AccountDragGrip", names);
         Assert.Contains("MoveUpButton", names);
         Assert.Contains("MoveDownButton", names);
-        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs");
+        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragController.cs");
         Assert.Contains("PreviewMouseLeftButtonDown +=", dragSource, StringComparison.Ordinal);
         Assert.Contains("PreviewMouseMove +=", dragSource, StringComparison.Ordinal);
         Assert.Contains("DragOver +=", dragSource, StringComparison.Ordinal);
@@ -726,7 +726,7 @@ public sealed class DialogVisualContractTests
         AssertStartupActionSlots(repair, removal, startupToggle);
         Assert.Contains(
             "StartupRepairButton.Click += OnStartupRepairClick",
-            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs"),
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogToggleController.cs"),
             StringComparison.Ordinal);
         Assert.Contains(
             elements,
@@ -857,7 +857,7 @@ public sealed class DialogVisualContractTests
     [Fact]
     public void AccountOrderDragBehaviorUsesTypedPayloadInsertionLineAndEdgeScroll()
     {
-        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs");
+        var dragSource = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragController.cs");
         Assert.Contains("DragDrop.DoDragDrop", dragSource, StringComparison.Ordinal);
         Assert.Contains("DataObject(DragFormat", dragSource, StringComparison.Ordinal);
         Assert.Contains("AdornerLayer", dragSource, StringComparison.Ordinal);
@@ -865,7 +865,7 @@ public sealed class DialogVisualContractTests
         Assert.Contains("ScrollToVerticalOffset", dragSource, StringComparison.Ordinal);
         Assert.Contains(
             "AccountOrderDragController",
-            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs"),
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsAccountOrderController.cs"),
             StringComparison.Ordinal);
     }
 

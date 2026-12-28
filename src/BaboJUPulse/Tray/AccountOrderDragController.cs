@@ -1,6 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -8,54 +7,6 @@ using BaboJUPulse.Core.Preferences;
 using BaboJUPulse.Core.Presentation.Settings;
 
 namespace BaboJUPulse.Tray;
-
-internal static class SettingsVisualTree
-{
-    internal static T? FindDescendant<T>(DependencyObject? root, string? name = null)
-        where T : FrameworkElement
-    {
-        if (root is null)
-        {
-            return null;
-        }
-
-        var count = VisualTreeHelper.GetChildrenCount(root);
-        for (var index = 0; index < count; index++)
-        {
-            var child = VisualTreeHelper.GetChild(root, index);
-            if (child is T match &&
-                (name is null || string.Equals(match.Name, name, StringComparison.Ordinal)))
-            {
-                return match;
-            }
-
-            var nested = FindDescendant<T>(child, name);
-            if (nested is not null)
-            {
-                return nested;
-            }
-        }
-
-        return null;
-    }
-
-    internal static T? FindAncestor<T>(DependencyObject? source)
-        where T : DependencyObject
-    {
-        var current = source;
-        while (current is not null)
-        {
-            if (current is T match)
-            {
-                return match;
-            }
-
-            current = VisualTreeHelper.GetParent(current);
-        }
-
-        return null;
-    }
-}
 
 /// <summary>
 /// Pointer drag handling for the unified Settings account-order list. It uses a

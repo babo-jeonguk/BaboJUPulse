@@ -10,24 +10,24 @@ public sealed class EnrollmentVisualContractTests
 
     private static readonly string[] RetiredEnrollmentFiles =
     [
-        "src/BaboJUPulse/Tray/ProviderChooserDialog.xaml",
-        "src/BaboJUPulse/Tray/ProviderChooserDialog.xaml.cs",
-        "src/BaboJUPulse/Tray/ProviderChooserCatalog.cs",
-        "src/BaboJUPulse/Tray/WpfEnrollmentDraft.cs",
-        "src/BaboJUPulse/Tray/EnrollmentDialogController.cs",
-        "src/BaboJUPulse/Tray/ClaudeCodeAccountDialog.xaml",
-        "src/BaboJUPulse/Tray/ClaudeCodeAccountDialog.xaml.cs",
-        "src/BaboJUPulse/Tray/AddAccountClaudeSetupView.cs",
-        "src/BaboJUPulse/Tray/ClaudeSettingsEditor.cs",
-        "src/BaboJUPulse/Tray/AntigravityAccountDialog.xaml",
-        "src/BaboJUPulse/Tray/AntigravityAccountDialog.xaml.cs",
+        "ProviderChooserDialog.xaml",
+        "ProviderChooserDialog.xaml.cs",
+        "ProviderChooserCatalog.cs",
+        "WpfEnrollmentDraft.cs",
+        "EnrollmentDialogController.cs",
+        "ClaudeCodeAccountDialog.xaml",
+        "ClaudeCodeAccountDialog.xaml.cs",
+        "AddAccountClaudeSetupView.cs",
+        "ClaudeSettingsEditor.cs",
+        "AntigravityAccountDialog.xaml",
+        "AntigravityAccountDialog.xaml.cs",
     ];
 
     private static readonly string[] RowRefreshCallerPaths =
     [
         "src/BaboJUPulse.Core/Accounts/AccountManager.cs",
         "src/BaboJUPulse.Core/Accounts/AccountRuntime.cs",
-        "src/BaboJUPulse/Tray/AccountUiController.cs",
+        "src/BaboJUPulse/Tray/AccountActionHost.cs",
     ];
 
     [Fact]
@@ -35,9 +35,10 @@ public sealed class EnrollmentVisualContractTests
     {
         foreach (var retired in RetiredEnrollmentFiles)
         {
-            Assert.False(
-                File.Exists(Path.Combine(RepositoryPaths.Root, retired)),
-                $"Retired enrollment path still exists: {retired}");
+            Assert.DoesNotContain(
+                TrackedFiles.All(),
+                path => path.StartsWith("src/", StringComparison.Ordinal) &&
+                    path.EndsWith("/" + retired, StringComparison.Ordinal));
         }
 
         var windowDocument = XDocument.Parse(ReadTrayXaml("AddAccountWindow.xaml"));
@@ -668,21 +669,19 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void SharedActionHostGateRejectsOverlappingAddRequests()
     {
-        var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
-        Assert.Contains("private readonly AddAccountInvocationGate _addAccountGate = new();", accountUi, StringComparison.Ordinal);
-        var add = MethodBody(accountUi, "Task AddAccountAsync");
+        var actionHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountActionHost.cs");
+        Assert.Contains("private readonly AddAccountInvocationGate _addAccountGate = new();", actionHost, StringComparison.Ordinal);
+        var add = MethodBody(actionHost, "Task AddAccountAsync");
         Assert.Contains("if (!_addAccountGate.TryEnter())", add, StringComparison.Ordinal);
         Assert.Contains("return;", add, StringComparison.Ordinal);
         Assert.Contains("try", add, StringComparison.Ordinal);
-        Assert.Contains("AccountAddFlow.AddAccountAsync(", add, StringComparison.Ordinal);
+        Assert.Contains("new AccountAddFlowHost(", add, StringComparison.Ordinal);
+        Assert.Contains("await host.RunAsync(cancellationToken)", add, StringComparison.Ordinal);
         Assert.Contains("finally", add, StringComparison.Ordinal);
         Assert.Contains("_addAccountGate.Exit();", add, StringComparison.Ordinal);
         var host = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlowHost.cs");
         Assert.Contains("if (_activeInvocation)", host, StringComparison.Ordinal);
         Assert.Contains("window.ShowDialog();", host, StringComparison.Ordinal);
-        var addFlow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlow.cs");
-        Assert.Contains("new AccountAddFlowHost(", addFlow, StringComparison.Ordinal);
-        Assert.Contains("await host.RunAsync(cancellationToken)", addFlow, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -800,7 +799,8 @@ public sealed class EnrollmentVisualContractTests
     [Fact]
     public void AntigravityRefreshUsesOneClickAndOnlyTheRowRefreshHandlerRequestsIt()
     {
-        var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
+        var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs") +
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountActionHost.cs");
         Assert.DoesNotContain("AntigravityManualRefreshDialog", accountUi, StringComparison.Ordinal);
         Assert.DoesNotContain("QuotaManualRefreshConfirmation", accountUi, StringComparison.Ordinal);
         Assert.DoesNotContain("CreateManualRefreshConfirmation", accountUi, StringComparison.Ordinal);
@@ -827,9 +827,10 @@ public sealed class EnrollmentVisualContractTests
         Assert.Contains("if (!_activeInvocation)", host, StringComparison.Ordinal);
         Assert.DoesNotContain("Refresh", host, StringComparison.Ordinal);
         Assert.DoesNotContain("AntigravityManualRefreshDialog", host, StringComparison.Ordinal);
-        var addFlow = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountAddFlow.cs");
-        Assert.DoesNotContain("Refresh", addFlow, StringComparison.Ordinal);
-        Assert.DoesNotContain("MessageBox", addFlow, StringComparison.Ordinal);
+        Assert.DoesNotContain("MessageBox", host, StringComparison.Ordinal);
+        var add = MethodBody(accountUi, "Task AddAccountAsync");
+        Assert.DoesNotContain("Refresh", add, StringComparison.Ordinal);
+        Assert.DoesNotContain("MessageBox", add, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -423,7 +423,9 @@ public sealed class PromptVisualContractTests
     private static void AssertRemovalActionRetainsDecisionBeforeOriginalTarget()
     {
         var accountUi = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiController.cs");
+        var actionHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountActionHost.cs");
         Assert.DoesNotContain("MessageBox", accountUi, StringComparison.Ordinal);
+        Assert.DoesNotContain("MessageBox", actionHost, StringComparison.Ordinal);
         Assert.Contains("_promptHost = secondarySettings.PromptHost;", accountUi, StringComparison.Ordinal);
         var settingsHost = TrackedFiles.ReadText("src/BaboJUPulse/Tray/TraySecondarySettingsHost.cs");
         Assert.Contains("_promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);", settingsHost, StringComparison.Ordinal);
@@ -434,7 +436,7 @@ public sealed class PromptVisualContractTests
         AssertOrdered(stop, "_promptHost.Stop();", "var secondarySettings = _secondarySettings.StopAsync();");
         var dispose = SettingsContractSyntax.MethodText(accountUi, "Dispose");
         AssertOrdered(dispose, "_promptHost.Stop();", "lock (_lifetimeGate)");
-        var remove = SettingsContractSyntax.MethodText(accountUi, "RemoveAsync");
+        var remove = SettingsContractSyntax.MethodText(actionHost, "RemoveAsync");
         Assert.Contains("AccountRemoval.RunAsync(", remove, StringComparison.Ordinal);
         Assert.Contains("AccountRemovalPrompt.Confirm(_promptHost, _popup, removal)", remove, StringComparison.Ordinal);
     }

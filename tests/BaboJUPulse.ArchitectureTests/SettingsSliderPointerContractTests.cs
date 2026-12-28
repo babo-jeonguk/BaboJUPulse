@@ -30,7 +30,7 @@ public sealed class SettingsSliderPointerContractTests
             Assert.Equal("True", slider.Attribute("IsSnapToTickEnabled")?.Value);
         }
 
-        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs");
         Assert.Equal(4, CountOccurrences(controller, "Attach(_"));
         Assert.Equal(
             1,
@@ -178,7 +178,7 @@ public sealed class SettingsSliderPointerContractTests
     [Fact]
     public void SliderPointerCancellationPrecedesResetBusyCloseAndEscape()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogActionController.cs");
         var reset = MethodBody(controllers, "OnResetClick");
         AssertOrdered(reset, "_account.ResetDrag();", "_thresholds.CancelActivePointerGesture();");
         AssertOrdered(reset, "_thresholds.CancelActivePointerGesture();", "_thresholds.RunWithoutSync(_draft.ResetToDefaults);");
@@ -197,13 +197,13 @@ public sealed class SettingsSliderPointerContractTests
     [Fact]
     public void EscapeCancelsPendingOrActiveAccountGestureBeforeClosing()
     {
-        var drag = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs");
+        var drag = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragController.cs");
         var cancel = MethodBody(drag, "CancelActiveGesture");
         Assert.Contains("var wasActive = _pendingSource is not null || _draggedEntryId is not null;", cancel, StringComparison.Ordinal);
         Assert.Contains("Reset();", cancel, StringComparison.Ordinal);
         Assert.Contains("return wasActive;", cancel, StringComparison.Ordinal);
 
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsAccountOrderController.cs");
         Assert.Contains(
             "internal bool CancelActiveGesture() => _dragController.CancelActiveGesture();",
             interaction,

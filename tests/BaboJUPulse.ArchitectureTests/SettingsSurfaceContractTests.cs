@@ -34,7 +34,7 @@ public sealed class SettingsSurfaceContractTests
             "QuotaClearSlider",
             "{Binding Notifications.QuotaClear}");
 
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs");
         Assert.Contains(
             "box.SetCurrentValue(TextBox.TextProperty, threshold.RawText);",
             interaction,
@@ -55,7 +55,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void StartupRepairStagesVisiblyAnnouncesOnceAndMovesFocusFromDisabledButton()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogToggleController.cs");
         var handler = MethodBody(controllers, "OnStartupRepairClick");
         Assert.Contains(
             "var moveFocus = _dialog.StartupRepairButton.IsKeyboardFocused;",
@@ -72,7 +72,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void StartupToggleAnnouncesRemovalAndCancellationOnlyForUserChanges()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogToggleController.cs");
         var toggle = MethodBody(controllers, "OnStartupToggleChanged");
         Assert.Contains("if (_syncing || sender is not ToggleButton toggle)", toggle, StringComparison.Ordinal);
         Assert.Contains("var wasRemovalStaged = _draft.Startup.IsRemovalStaged;", toggle, StringComparison.Ordinal);
@@ -88,7 +88,9 @@ public sealed class SettingsSurfaceContractTests
         Assert.DoesNotContain("_announce", draftChanged, StringComparison.Ordinal);
         Assert.Contains("SyncAll()", draftChanged, StringComparison.Ordinal);
 
-        var resetClick = MethodBody(controllers, "OnResetClick");
+        var resetClick = MethodBody(
+            TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogActionController.cs"),
+            "OnResetClick");
         Assert.Equal(1, CountOccurrences(resetClick, "_announce("));
         Assert.Contains("Defaults staged. Apply to save.", resetClick, StringComparison.Ordinal);
     }
@@ -181,7 +183,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void AccountOrderArrowsAndKeyboardShortcutsRespectBoundariesAndFocusFallback()
     {
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsAccountOrderController.cs");
         Assert.Contains(
             "if (string.Equals(button.Name, \"MoveUpButton\", StringComparison.Ordinal))",
             interaction,
@@ -245,7 +247,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void AccountOrderDragClearsPendingGestureOnReleaseNewPressAndBeforeNativeDrag()
     {
-        var drag = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs");
+        var drag = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountOrderDragController.cs");
         Assert.Contains(
             "dialog.PreviewMouseLeftButtonUp += OnPreviewMouseLeftButtonUp;",
             drag,
@@ -294,7 +296,7 @@ public sealed class SettingsSurfaceContractTests
         AssertToggleBinding(document, "QuotaAlertsToggle", "{Binding Notifications.QuotaAlertsEnabled, Mode=OneWay}");
         AssertToggleBinding(document, "StartupToggle", "{Binding Startup.IsToggleOn, Mode=OneWay}");
 
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogToggleController.cs");
         foreach (var toggle in new[]
                  {
                      "NotificationsMasterToggle",
@@ -333,29 +335,29 @@ public sealed class SettingsSurfaceContractTests
 
     private static void AssertCancelAndDismissControllers()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
-        var closeClick = SettingsContractSyntax.MethodText(controllers, "OnCloseClick");
-        var cancelClick = SettingsContractSyntax.MethodText(controllers, "OnCancelClick");
+        var controller = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogActionController.cs");
+        var closeClick = SettingsContractSyntax.MethodText(controller, "OnCloseClick");
+        var cancelClick = SettingsContractSyntax.MethodText(controller, "OnCancelClick");
         Assert.Contains("_dialog.Close()", closeClick, StringComparison.Ordinal);
         Assert.DoesNotContain("RequestExplicitCancel", closeClick, StringComparison.Ordinal);
         Assert.Contains("_dialog.RequestExplicitCancel()", cancelClick, StringComparison.Ordinal);
-        Assert.DoesNotContain("CloseDialog", controllers, StringComparison.Ordinal);
+        Assert.DoesNotContain("CloseDialog", controller, StringComparison.Ordinal);
         SettingsBindingSyntax.AssertSingleEventSubscription(
-            controllers,
+            controller,
             "SettingsDialogActionController",
             "SettingsDialogActionController",
             "dialog.CloseButton.Click",
             "OnCloseClick");
         SettingsBindingSyntax.AssertSingleEventSubscription(
-            controllers,
+            controller,
             "SettingsDialogActionController",
             "SettingsDialogActionController",
             "dialog.CancelButton.Click",
             "OnCancelClick");
-        Assert.DoesNotContain("RevertToApplied", controllers, StringComparison.Ordinal);
-        Assert.DoesNotContain("Changes discarded.", controllers, StringComparison.Ordinal);
+        Assert.DoesNotContain("RevertToApplied", controller, StringComparison.Ordinal);
+        Assert.DoesNotContain("Changes discarded.", controller, StringComparison.Ordinal);
 
-        var resetClick = MethodBody(controllers, "OnResetClick");
+        var resetClick = MethodBody(controller, "OnResetClick");
         Assert.Contains("_account.ResetDrag();", resetClick, StringComparison.Ordinal);
         Assert.Contains("_thresholds.RunWithoutSync(_draft.ResetToDefaults);", resetClick, StringComparison.Ordinal);
         Assert.Contains("_previewAccountOrder(_draft.AccountOrderIds);", resetClick, StringComparison.Ordinal);
@@ -419,7 +421,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void StartupChangesAreStagedInTheDraftAndConfirmedWithTheSharedPrompt()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogToggleController.cs");
         Assert.Contains(
             "_draft.Startup.SetEnabled(toggle.IsChecked == true);",
             controllers,
@@ -442,7 +444,7 @@ public sealed class SettingsSurfaceContractTests
     [Fact]
     public void TheApplyButtonOnlyRequestsApply()
     {
-        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogControllers.cs");
+        var controllers = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogActionController.cs");
         var onApplyClick = SettingsContractSyntax.MethodText(controllers, "OnApplyClick");
         Assert.Contains("_dialog.RaiseApplyRequested()", onApplyClick, StringComparison.Ordinal);
         Assert.DoesNotContain("Close", onApplyClick, StringComparison.Ordinal);
@@ -641,7 +643,7 @@ public sealed class SettingsSurfaceContractTests
         Assert.Contains("SettingsVisualTree.FindAncestor<Button>(dependency)", source, StringComparison.Ordinal);
         Assert.Contains("_dialog.CloseButton", source, StringComparison.Ordinal);
 
-        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogInteraction.cs");
+        var interaction = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs");
         var lost = MethodBody(interaction, "HandleLostKeyboardFocus");
         Assert.Contains("IsDismissalFocusLoss(e)", lost, StringComparison.Ordinal);
         AssertOrdered(lost, "IsDismissalFocusLoss(e)", "Normalize(threshold);");

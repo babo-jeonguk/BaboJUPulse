@@ -124,8 +124,11 @@ public sealed class SettingsFocusCuesContractTests
     {
         foreach (var path in new[]
                  {
-                     "src/BaboJUPulse/Tray/AccountOrderDragBehavior.cs",
-                     "src/BaboJUPulse/Tray/SettingsDialogInteraction.cs",
+                     "src/BaboJUPulse/Tray/AccountOrderDragController.cs",
+                     "src/BaboJUPulse/Tray/SettingsAccountOrderController.cs",
+                     "src/BaboJUPulse/Tray/SettingsDialogAnnouncer.cs",
+                     "src/BaboJUPulse/Tray/SettingsDialogLayoutController.cs",
+                     "src/BaboJUPulse/Tray/SettingsDialogThresholdController.cs",
                      "src/BaboJUPulse/Tray/SettingsDialogWindowInput.cs",
                  })
         {

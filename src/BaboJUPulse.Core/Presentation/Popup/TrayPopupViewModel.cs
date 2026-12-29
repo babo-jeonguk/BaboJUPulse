@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using BaboJUPulse.Core.Presentation.Enrollment;
 using BaboJUPulse.Core.Presentation.Popup.Metrics;
 using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 using BaboJUPulse.Core.SharedDomain.Accounts;
@@ -152,7 +151,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         ArgumentNullException.ThrowIfNull(load);
         if (load.IsReadOnly)
         {
-            ShowQuotaUnavailable(AddAccountAvailabilityProjector.ReadOnlyCollectionRecoveryMessage);
+            ShowQuotaUnavailable(AccountFailureText.ReadOnlyCollectionRecoveryMessage);
         }
         else if (load.Accounts.Count == 0)
         {

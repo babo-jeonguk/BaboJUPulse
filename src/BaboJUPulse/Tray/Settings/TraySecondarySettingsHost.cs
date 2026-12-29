@@ -43,7 +43,9 @@ internal sealed class TraySecondarySettingsHost : IDisposable
         _sessionOwner = CreateSessionOwner();
         _promptHost = CreatePromptHost(popup, viewModel, attachDialogTheme);
         var context = new SettingsCoordinatorContext(
-            viewModel,
+            viewModel.AccountList,
+            viewModel.ShowPreferencesNotice,
+            viewModel.ShowQuotaNotice,
             _sessionOwner.Sessions,
             cancellationToken => AccountOrderSnapshotFactory.ReadAsync(accountManager, cancellationToken),
             _sessionOwner.CurrentExecutableFailureMessage,

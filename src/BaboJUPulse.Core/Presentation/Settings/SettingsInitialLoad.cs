@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Presentation.Popup;
+using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 using BaboJUPulse.Core.SharedDomain.Notifications;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
@@ -17,7 +17,8 @@ internal sealed record SettingsRecoveryState(
 /// </summary>
 internal sealed class SettingsInitialLoad
 {
-    private readonly TrayPopupViewModel _viewModel;
+    private readonly AccountListViewModel _accountList;
+    private readonly Action<string?> _showPreferencesNotice;
     private readonly DisplayPreferencesSessionController _displaySession;
     private readonly NotificationPreferencesSession _notificationSession;
     private readonly Action<NotificationPreferences> _notificationPreferencesApplied;
@@ -37,7 +38,8 @@ internal sealed class SettingsInitialLoad
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(workGate);
 
-        _viewModel = context.ViewModel;
+        _accountList = context.AccountList;
+        _showPreferencesNotice = context.ShowPreferencesNotice;
         _displaySession = context.Sessions.Display;
         _notificationSession = context.Sessions.Notifications;
         _notificationPreferencesApplied = context.NotificationPreferencesApplied;
@@ -110,8 +112,8 @@ internal sealed class SettingsInitialLoad
             _displayRecoveryMessage = null;
         }
 
-        _viewModel.AccountList.ApplyAccountOrder(accountOrder);
-        _viewModel.ShowPreferencesNotice(null);
+        _accountList.ApplyAccountOrder(accountOrder);
+        _showPreferencesNotice(null);
     }
 
     internal void PublishNotificationPreferences(NotificationPreferences preferences)
@@ -155,8 +157,8 @@ internal sealed class SettingsInitialLoad
             return;
         }
 
-        _viewModel.AccountList.ApplyAccountOrder(load.Preferences.AccountOrder);
-        _viewModel.ShowPreferencesNotice(load.RecoveryMessage);
+        _accountList.ApplyAccountOrder(load.Preferences.AccountOrder);
+        _showPreferencesNotice(load.RecoveryMessage);
         lock (_gate)
         {
             _displayRecoveryPending = load.RequiresRecovery;

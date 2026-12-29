@@ -1,3 +1,4 @@
+using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
@@ -69,9 +70,6 @@ public static class AddAccountAvailabilityProjector
     public const string ReadOnlyCollectionReason = "Account collection unavailable";
     public const string ProviderUnavailableReason = "Provider unavailable";
 
-    internal const string ReadOnlyCollectionRecoveryMessage =
-        "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.";
-
     private const string AccountLimitMessage =
         "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
 
@@ -112,7 +110,7 @@ public static class AddAccountAvailabilityProjector
 
         var atAccountLimit = load.Accounts.Count >= LocalAccountStore.MaximumEnrollmentSlots;
         var statusMessage = load.IsReadOnly
-            ? ReadOnlyCollectionRecoveryMessage
+            ? AccountFailureText.ReadOnlyCollectionRecoveryMessage
             : atAccountLimit
                 ? AccountLimitMessage
                 : null;

@@ -1,4 +1,3 @@
-using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 using BaboJUPulse.Core.SharedDomain.Startup;
 
@@ -10,7 +9,7 @@ namespace BaboJUPulse.Core.Presentation.Settings;
 /// </summary>
 internal sealed class SettingsWindowPresenter
 {
-    private readonly TrayPopupViewModel _viewModel;
+    private readonly Action<string> _showQuotaNotice;
     private readonly SettingsWindowSessions _sessions;
     private readonly Func<CancellationToken, Task<AccountOrderSnapshot>> _loadAccountSnapshot;
     private readonly string? _currentExecutableFailureMessage;
@@ -33,7 +32,7 @@ internal sealed class SettingsWindowPresenter
         ArgumentNullException.ThrowIfNull(initialLoad);
         ArgumentNullException.ThrowIfNull(workGate);
 
-        _viewModel = context.ViewModel;
+        _showQuotaNotice = context.ShowQuotaNotice;
         _sessions = context.Sessions;
         _loadAccountSnapshot = context.LoadAccountSnapshot;
         _currentExecutableFailureMessage = context.CurrentExecutableFailureMessage;
@@ -42,7 +41,7 @@ internal sealed class SettingsWindowPresenter
         _workGate = workGate;
         _applyCoordinator = CreateApplyCoordinator();
         _preview = new SettingsAccountOrderPreview(
-            context.ViewModel.AccountList,
+            context.AccountList,
             () => _workGate.IsStopping);
     }
 
@@ -187,7 +186,7 @@ internal sealed class SettingsWindowPresenter
                 return (null, false);
             }
 
-            _viewModel.ShowQuotaNotice(
+            _showQuotaNotice(
                 "Configured accounts could not be read for the settings order list.");
             return (null, true);
         }

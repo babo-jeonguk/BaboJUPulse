@@ -107,8 +107,8 @@ public sealed class SettingsCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Returns true when admitted work or a cancellation callback still runs after
-    /// <paramref name="grace"/>; <see cref="Completion"/> tracks its end.
+    /// Returns true if <paramref name="grace"/> ends before <see cref="Completion"/> is observed.
+    /// The stop then continues.
     /// </summary>
     public Task<bool> StopAsync(TimeSpan grace) =>
         _workGate.StopAsync(grace, _window.CloseActiveWindowForShutdown);

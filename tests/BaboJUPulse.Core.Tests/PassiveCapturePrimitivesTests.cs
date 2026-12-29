@@ -1,5 +1,5 @@
 using System.Text;
-using BaboJUPulse.Core.Quotas.PassiveCapture;
+using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
 namespace BaboJUPulse.Core.Tests;
 

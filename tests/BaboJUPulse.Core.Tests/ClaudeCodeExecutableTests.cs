@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Quotas.ClaudeCode;
+using BaboJUPulse.Core.Providers.ClaudeCode;
 
 namespace BaboJUPulse.Core.Tests;
 

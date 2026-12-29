@@ -1,6 +1,6 @@
 using System.Text;
 using BaboJUPulse.Core.Presentation.Accounts;
-using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Core.Providers.Antigravity;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;

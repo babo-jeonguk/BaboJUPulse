@@ -11,7 +11,7 @@ internal static class OpenCodeGoHttpTestSupport
 
     internal static DelegatingHttpHandler CreateConsoleHandler(Func<HttpResponseMessage> console) =>
         new((request, _) => Task.FromResult(
-            request.RequestUri == Core.Quotas.OpenCodeGo.OpenCodeGoProviderOptions.ConsoleStatusEndpoint
+            request.RequestUri == Core.Providers.OpenCodeGo.OpenCodeGoProviderOptions.ConsoleStatusEndpoint
                 ? console()
                 : JsonResponse(OpenCodeGoTestSupport.ValidUsageJson)));
 
@@ -25,7 +25,7 @@ internal static class OpenCodeGoHttpTestSupport
     internal static DelegatingHttpHandler CreateJsonHandler() =>
         new((_, _) => Task.FromResult(JsonResponse(OpenCodeGoTestSupport.ValidUsageJson)));
 
-    internal static Core.Quotas.OpenCodeGo.OpenCodeGoHttpTransport CreateTransport(
+    internal static Core.Providers.OpenCodeGo.OpenCodeGoHttpTransport CreateTransport(
         HttpMessageHandler handler) =>
         new(OpenCodeGoTestSupport.Options(), TimeProvider.System, handler);
 

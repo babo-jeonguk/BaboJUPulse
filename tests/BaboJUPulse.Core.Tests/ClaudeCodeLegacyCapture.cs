@@ -1,5 +1,5 @@
-using BaboJUPulse.Core.Quotas.ClaudeCode;
-using BaboJUPulse.Core.Quotas.PassiveCapture;
+using BaboJUPulse.Core.Providers.ClaudeCode;
+using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 

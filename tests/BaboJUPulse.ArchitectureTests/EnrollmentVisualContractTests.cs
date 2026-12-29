@@ -547,11 +547,11 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("ShowAntigravityEnrollment", messages, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowClaudeCodeInstallation", messages, StringComparison.Ordinal);
 
-        var claudeInput = TrackedFiles.ReadText("src/BaboJUPulse.Core/Quotas/ClaudeCode/ClaudeCodeEnrollmentInput.cs");
+        var claudeInput = TrackedFiles.ReadText("src/BaboJUPulse.Core/Providers/ClaudeCode/ClaudeCodeEnrollmentInput.cs");
         Assert.DoesNotContain("CreateInstallationMessage", claudeInput, StringComparison.Ordinal);
         Assert.DoesNotContain("Environment.NewLine", claudeInput, StringComparison.Ordinal);
 
-        var antigravityInput = TrackedFiles.ReadText("src/BaboJUPulse.Core/Quotas/Antigravity/AntigravityEnrollmentInput.cs");
+        var antigravityInput = TrackedFiles.ReadText("src/BaboJUPulse.Core/Providers/Antigravity/AntigravityEnrollmentInput.cs");
         Assert.DoesNotContain("CreateEnrollmentMessage", antigravityInput, StringComparison.Ordinal);
         Assert.DoesNotContain("Environment.NewLine", antigravityInput, StringComparison.Ordinal);
     }

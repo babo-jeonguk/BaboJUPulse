@@ -34,7 +34,16 @@ At startup the process requests software rendering for all WPF surfaces before t
 - `Preferences` holds the display preferences and the verified preference file.
 - `SharedOperations` holds the serialized operation engine.
 
-`Metrics`, `Quotas`, and `Preferences` do not use each other. They may use `SharedOperations`, and it uses none of them. None of the four uses another part of Core. The provider adapters and the code that only they or the enrollment use stay in the folders of `Core.Quotas`, which holds no files itself.
+`Metrics`, `Quotas`, and `Preferences` do not use each other. They may use `SharedOperations`, and it uses none of them. None of the four uses another part of Core.
+
+`Core.Providers` holds the provider adapters and the helpers that several of them use. Each namespace equals its folder:
+
+- `Antigravity`, `ClaudeCode`, `Codex`, and `OpenCodeGo` each hold the adapter of one provider: its composition, its description, its enrollment input, and its quota read.
+- `Shared` holds the helpers. `LocalContext` gives a local directory a comparable identity; `ClaudeCode` and `Codex` use it. `PassiveCapture` holds the file, lock, and strict JSON primitives; `Antigravity` and `ClaudeCode` use it.
+
+The four adapters do not use each other. They may use `Shared`, and it uses none of them. From the rest of Core, they use only `SharedDomain.Accounts` and `SharedDomain.SharedInputs.Quotas`. `LocalContext` and `PassiveCapture` do not use each other or another part of Core. No other folder of Core uses `Providers`.
+
+`Core.Quotas` holds only the folder `Discovery`, the lookup of the local paths that the enrollment suggests. Only the enrollment uses it.
 
 `Core.Presentation` has one folder and namespace for each feature. `Accounts` holds the account list, its rows, and the notices about an account operation; `Metrics` holds the metric rows. `Enrollment` uses `Accounts`. `Popup` holds the view model and the behavior of the **Tray Popup** and uses all three. `Settings` uses `Popup` and `Accounts`. What several features share stays in `Core.Presentation` itself and uses none of the folders. The same cycle test covers these namespaces.
 

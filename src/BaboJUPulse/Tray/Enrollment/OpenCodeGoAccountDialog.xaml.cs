@@ -1,7 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using BaboJUPulse.Core.Presentation.Enrollment;
-using BaboJUPulse.Core.Quotas.OpenCodeGo;
+using BaboJUPulse.Core.Providers.OpenCodeGo;
 using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Enrollment;

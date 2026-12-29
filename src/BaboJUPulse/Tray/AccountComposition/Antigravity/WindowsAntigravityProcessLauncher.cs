@@ -1,7 +1,7 @@
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
-using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Core.Providers.Antigravity;
 using Microsoft.Win32.SafeHandles;
 
 namespace BaboJUPulse.Tray.AccountComposition.Antigravity;

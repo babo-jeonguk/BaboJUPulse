@@ -18,14 +18,14 @@ public sealed class ProviderIdentifierLiteralTests
     /// decision about a provider.
     /// </summary>
     private const string CaptureDirectoryNames =
-        "src/BaboJUPulse.Core/Quotas/PassiveCapture/PassiveCaptureLayout.cs";
+        "src/BaboJUPulse.Core/Providers/Shared/PassiveCapture/PassiveCaptureLayout.cs";
 
     private static readonly string[] ProviderFolders =
     [
-        "src/BaboJUPulse.Core/Quotas/Antigravity/",
-        "src/BaboJUPulse.Core/Quotas/ClaudeCode/",
-        "src/BaboJUPulse.Core/Quotas/Codex/",
-        "src/BaboJUPulse.Core/Quotas/OpenCodeGo/",
+        "src/BaboJUPulse.Core/Providers/Antigravity/",
+        "src/BaboJUPulse.Core/Providers/ClaudeCode/",
+        "src/BaboJUPulse.Core/Providers/Codex/",
+        "src/BaboJUPulse.Core/Providers/OpenCodeGo/",
     ];
 
     [Fact]

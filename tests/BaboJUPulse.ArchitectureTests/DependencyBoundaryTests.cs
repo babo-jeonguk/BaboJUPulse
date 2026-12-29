@@ -19,6 +19,12 @@ public sealed class DependencyBoundaryTests
         .LoadAssemblies(typeof(CpuUtilizationTracker).Assembly)
         .Build();
 
+    public static TheoryData<string> ProviderAdapterNamespaces => new(
+        "BaboJUPulse.Core.Providers.Antigravity",
+        "BaboJUPulse.Core.Providers.ClaudeCode",
+        "BaboJUPulse.Core.Providers.Codex",
+        "BaboJUPulse.Core.Providers.OpenCodeGo");
+
     [Fact]
     public void CoreDoesNotDependOnWindowsUiOrInterop()
     {
@@ -43,32 +49,32 @@ public sealed class DependencyBoundaryTests
         Assert.True(violations.All(result => result.Passed), violations.ToErrorMessage());
     }
 
-    [Fact]
-    public void SharedPresentationDoesNotDependOnProviderAdapters()
+    [Theory]
+    [MemberData(nameof(ProviderAdapterNamespaces))]
+    public void SharedPresentationDoesNotDependOnProviderAdapters(string adapterNamespace)
     {
+        var adapterTypes = Types().That().ResideInNamespaceOrBelow(adapterNamespace);
+        Assert.NotEmpty(adapterTypes.GetObjects(CoreArchitecture));
+
         var rule = Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Presentation")
-            .Should().NotDependOnAny(
-                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Antigravity")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.ClaudeCode")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Codex")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.OpenCodeGo"));
+            .Should().NotDependOnAny(adapterTypes);
 
         var violations = rule.Evaluate(CoreArchitecture);
         Assert.True(violations.All(result => result.Passed), violations.ToErrorMessage());
     }
 
-    [Fact]
-    public void SharedAccountLifecycleDoesNotDependOnProviderAdapters()
+    [Theory]
+    [MemberData(nameof(ProviderAdapterNamespaces))]
+    public void SharedAccountLifecycleDoesNotDependOnProviderAdapters(string adapterNamespace)
     {
+        var adapterTypes = Types().That().ResideInNamespaceOrBelow(adapterNamespace);
+        Assert.NotEmpty(adapterTypes.GetObjects(CoreArchitecture));
+
         var accountTypes = Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.SharedDomain.Accounts");
         Assert.NotEmpty(accountTypes.GetObjects(CoreArchitecture));
 
         var rule = accountTypes
-            .Should().NotDependOnAny(
-                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Antigravity")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.ClaudeCode")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Codex")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.OpenCodeGo"));
+            .Should().NotDependOnAny(adapterTypes);
 
         var violations = rule.Evaluate(CoreArchitecture);
         Assert.True(violations.All(result => result.Passed), violations.ToErrorMessage());

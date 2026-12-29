@@ -22,7 +22,8 @@ public sealed class NotificationPreferencesOperationHost : IDisposable
     public CancellationToken LifetimeToken => _engine.LifetimeToken;
 
     /// <summary>
-    /// Completes when all admitted work has ended, not when <see cref="StopAsync"/> times out.
+    /// Completes after a stop, once all admitted work has ended. A timeout of <see cref="StopAsync"/>
+    /// does not complete it.
     /// </summary>
     public Task Completion => _engine.Completion;
 

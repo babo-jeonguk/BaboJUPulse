@@ -11,7 +11,6 @@ namespace BaboJUPulse.Core.Presentation.Enrollment;
 /// </summary>
 public delegate bool TryTakeEnrollmentKey(out byte[] key);
 
-/// <summary>The entered key of an open form, and the sentence for an empty control.</summary>
 public sealed record EnrollmentKeySource(TryTakeEnrollmentKey TryTake, string MissingMessage);
 
 /// <summary>The caller has already checked the values and the consent.</summary>

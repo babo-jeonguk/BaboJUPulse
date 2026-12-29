@@ -6,7 +6,7 @@ namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
 /// Assign the suspended process to its job object before resuming it; otherwise a child could escape
-/// the job.
+/// the job. No other file may declare the process and job functions.
 /// </summary>
 internal static partial class AntigravityNativeMethods
 {

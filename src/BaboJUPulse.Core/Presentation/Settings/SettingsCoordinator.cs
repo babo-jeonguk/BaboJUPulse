@@ -42,7 +42,10 @@ public sealed class SettingsCoordinator : IDisposable
         }
     }
 
-    /// <summary>Completes when the window has closed.</summary>
+    /// <summary>
+    /// Completes when the window that this call opened has closed. A call that finds one open only
+    /// focuses it and does not wait.
+    /// </summary>
     public async Task OpenSettingsAsync(CancellationToken cancellationToken)
     {
         var admitted = false;

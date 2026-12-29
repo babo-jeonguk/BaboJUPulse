@@ -21,19 +21,16 @@ public sealed class ProviderCatalog
 
     public IReadOnlyList<ProviderDescription> Providers { get; }
 
-    /// <summary>Never fails: an unlisted provider gets the conservative description.</summary>
     public ProviderDescription Describe(ProviderId providerId) =>
         _byId.TryGetValue(providerId.Value, out var provider)
             ? provider
             : ProviderDescription.Unknown(providerId);
 
-    /// <summary>An identifier that is not listed is shown exactly as it is stored.</summary>
     public string NameOf(string savedProviderId) =>
         _byId.TryGetValue(new ProviderId(savedProviderId).Value, out var provider)
             ? provider.Name
             : savedProviderId;
 
-    /// <summary>An identifier that is not listed permits one **Account**.</summary>
     public bool AllowsMultipleAccounts(string savedProviderId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(savedProviderId);

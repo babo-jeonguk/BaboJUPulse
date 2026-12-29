@@ -163,7 +163,10 @@ public sealed class SystemMetricsMonitor : IDisposable
         }
     }
 
-    /// <summary>Does not wait. Use <see cref="StopAsync"/> to know that the work has ended.</summary>
+    /// <summary>
+    /// Does not wait. The work has ended when <see cref="StopAsync"/> does not time out, or when
+    /// <see cref="Completion"/> completes.
+    /// </summary>
     public void Dispose() =>
         _ = StopAsync(DefaultShutdownGrace);
 

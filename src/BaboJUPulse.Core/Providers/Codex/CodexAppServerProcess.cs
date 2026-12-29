@@ -305,6 +305,7 @@ internal sealed class CodexAppServerProcess : IAsyncDisposable
         }
     }
 
+    /// <summary>Never log what the process writes here.</summary>
     private static async Task DrainErrorAsync(StreamReader reader)
     {
         var buffer = new char[4096];

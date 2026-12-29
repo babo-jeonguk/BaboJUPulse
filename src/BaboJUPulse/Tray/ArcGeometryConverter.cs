@@ -5,7 +5,7 @@ using System.Windows.Media;
 
 namespace BaboJUPulse.Tray;
 
-/// <summary>A 240-degree clockwise arc in the 88x88 coordinate space of the gauge tiles.</summary>
+/// <summary>Draws in the 88x88 coordinate space of the gauge tiles.</summary>
 internal sealed class ArcGeometryConverter : IValueConverter
 {
     private const double CenterX = 44.0;

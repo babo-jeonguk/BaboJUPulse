@@ -126,7 +126,7 @@ public sealed record QuotaWindow
 
     /// <summary>
     /// A remaining reading is converted before it is subtracted, so the last binary digit can differ
-    /// from <see cref="UsedPercent"/>, and with it a rounding or a tone exactly on a boundary.
+    /// from a converted <see cref="UsedPercent"/>, and with it a rounding or a tone on a boundary.
     /// </summary>
     internal double? UsedPercentAsDouble
     {
@@ -142,12 +142,11 @@ public sealed record QuotaWindow
         }
     }
 
-    /// <summary>The remaining percentage, under the same rules as <see cref="UsedPercent"/>.</summary>
     internal decimal? RemainingPercent => PercentAs(QuotaWindowDirection.Remaining);
 
     /// <summary>
-    /// The reported reset time has passed. This ends the reading but does not prove that the quota was
-    /// reset.
+    /// At and after the reported reset time. This ends the reading but does not prove that the quota
+    /// was reset.
     /// </summary>
     internal bool IsExpiredAt(DateTimeOffset now) => ResetsAt is { } reset && reset <= now;
 

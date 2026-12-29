@@ -56,7 +56,6 @@ public sealed class AccountManager : IDisposable
     public AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>
         _runtimes.TryGet(accountId, out var runtime) ? runtime.Configuration : null;
 
-    /// <summary>Leaves out a runtime that has no **Account** yet.</summary>
     public IReadOnlyList<QuotaAccountId> AccountIds =>
         [.. _runtimes.Runtimes.Select(runtime => runtime.Account).OfType<QuotaAccount>().Select(account => account.AccountId)];
 

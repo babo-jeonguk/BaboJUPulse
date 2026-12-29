@@ -74,8 +74,6 @@ internal sealed class VerifiedPreferenceFile
                 return false;
             }
 
-            // From here on, the replacement commits or fails. A later cancellation must not hide a
-            // durable success.
             cancellationToken.ThrowIfCancellationRequested();
             _fileSystem.MoveReplace(temporaryPath, FilePath);
             temporaryPath = null;

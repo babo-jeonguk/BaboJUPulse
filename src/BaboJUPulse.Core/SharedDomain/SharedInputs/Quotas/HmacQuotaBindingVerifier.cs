@@ -1,6 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>Disposal zeroes the copy of the key.</summary>
 public sealed class HmacQuotaBindingVerifier : IQuotaBindingVerifier, IDisposable
 {
     private readonly byte[] _key;

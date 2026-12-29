@@ -1,8 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// The percentage is null when the capacity is zero or below the usage. The bytes stay valid.
-/// </summary>
 public sealed record GpuDedicatedMemorySample
 {
     public GpuDedicatedMemorySample(ulong usedBytes, ulong capacityBytes, DateTimeOffset observedAt)

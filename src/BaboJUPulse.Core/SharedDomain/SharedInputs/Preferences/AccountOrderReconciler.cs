@@ -42,8 +42,6 @@ public static class AccountOrderReconciler
                 .ToArray();
         }
 
-        // A snapshot that is not authoritative must not drop an identifier that an earlier order kept.
-        // Over the limit, the newly observed identifiers are left out instead.
         var maximum = DisplayPreferencesValidator.MaximumAccountOrderEntries;
         var result = new List<Guid>(Math.Min(
             draftCurrent.Count + preservedOrder.Count,

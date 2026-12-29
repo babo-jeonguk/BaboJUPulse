@@ -7,7 +7,6 @@ internal sealed record AntigravityExistingSnapshot(
     bool CanWrite,
     AntigravityCaptureSnapshot? Snapshot);
 
-/// <summary>A missing or oversized snapshot can be replaced. An unreadable one cannot.</summary>
 internal static class AntigravitySnapshotFile
 {
     internal static AntigravityExistingSnapshot ReadExisting(

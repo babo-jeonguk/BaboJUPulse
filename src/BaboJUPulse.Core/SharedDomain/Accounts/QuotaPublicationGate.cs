@@ -43,7 +43,6 @@ public sealed class QuotaPublicationGate
         }
     }
 
-    /// <summary>Returns false for a late result of a replaced generation.</summary>
     public bool TryPublishState(
         object generation,
         QuotaAccountState state,

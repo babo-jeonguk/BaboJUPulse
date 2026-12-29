@@ -12,8 +12,8 @@ internal interface IEnrollmentFeedback
 }
 
 /// <summary>
-/// The confirm handlers run the authoritative checks. The footer only looks for empty required fields
-/// and the consent.
+/// The confirm handlers run the authoritative checks. While the user edits, only empty required fields
+/// and the consent are checked.
 /// </summary>
 internal static class EnrollmentDialogInput
 {

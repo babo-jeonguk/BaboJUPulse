@@ -7,10 +7,10 @@ public static class AntigravityManualCliConfiguration
     public const string ManualMode = "manualCli";
     public const string ExecutablePathKey = "cliExecutablePath";
 
-    /// <summary>Only earlier records have this value. It is ignored and never written.</summary>
+    /// <summary>Earlier records keep this value. It is ignored, and new records omit it.</summary>
     public const string ExecutableSha256Key = "cliSha256";
 
-    /// <summary>Only earlier records have this value. It is ignored and never written.</summary>
+    /// <summary>Earlier records keep this value. It is ignored, and new records omit it.</summary>
     public const string ExecutableVersionKey = "cliVersion";
 
     public const int MaximumPathLength = 32767;

@@ -30,7 +30,7 @@ public abstract class EnrollmentInput
         CheckValues() ??
         (consentGranted ? null : new(EnrollmentInputField.Consent, ConsentRequiredMessage));
 
-    /// <summary>Creates the request of a user who gave consent.</summary>
+    /// <summary>Call it only after the user gave consent. It does not check that.</summary>
     public AccountEnrollmentRequest CreateRequest() =>
         new(_alias, consentGranted: true, CreateSettings());
 

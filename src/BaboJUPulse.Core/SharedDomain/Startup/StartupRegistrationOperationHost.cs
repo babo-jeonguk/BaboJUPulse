@@ -11,8 +11,8 @@ public enum StartupRegistrationOperation
 }
 
 /// <summary>
-/// <see cref="VerificationFailed"/> means that the change may have been applied. <see cref="Canceled"/>
-/// means that the platform was not called.
+/// After <see cref="VerificationFailed"/> or <see cref="Canceled"/>, the change may still have been
+/// applied.
 /// </summary>
 public enum StartupRegistrationOperationOutcome
 {
@@ -59,7 +59,8 @@ public sealed class StartupRegistrationOperationHost : IDisposable
     public CancellationToken LifetimeToken => _engine.LifetimeToken;
 
     /// <summary>
-    /// Completes when all admitted work has ended, not when <see cref="StopAsync"/> times out.
+    /// Completes after a stop, once all admitted work has ended. A timeout of <see cref="StopAsync"/>
+    /// does not complete it.
     /// </summary>
     public Task Completion => _engine.Completion;
 

@@ -5,7 +5,7 @@ public readonly record struct PopupPosition(double Left, double Top);
 /// <summary>The caller chooses the unit. It must be device-independent, not pixels.</summary>
 public readonly record struct PopupBounds(double Left, double Top, double Width, double Height);
 
-/// <summary>Physical pixels of a monitor work area.</summary>
+/// <summary>A window in physical pixels, not in device-independent units.</summary>
 public readonly record struct PhysicalBounds(int Left, int Top, int Width, int Height);
 
 public static class PopupPlacement

@@ -322,7 +322,8 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
     }
 
     /// <summary>
-    /// Completes when every runtime, also a removed one, and every admitted operation has ended.
+    /// Covers the runtimes at the time of the call, also removed ones. It covers the admitted operations
+    /// only when admission has already closed.
     /// </summary>
     public Task Completion
     {

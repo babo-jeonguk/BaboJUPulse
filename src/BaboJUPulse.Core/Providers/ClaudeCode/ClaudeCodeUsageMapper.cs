@@ -165,7 +165,6 @@ internal static class ClaudeCodeUsageMapper
         }
     }
 
-    /// <summary>Returns null when Claude reports none.</summary>
     private static decimal? ReadPercent(JsonElement window)
     {
         if (!window.TryGetProperty("utilization", out var utilization))

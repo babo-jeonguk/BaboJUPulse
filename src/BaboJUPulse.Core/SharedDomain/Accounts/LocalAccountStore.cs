@@ -210,7 +210,10 @@ public sealed class LocalAccountStore : IDisposable
         CancellationToken cancellationToken) =>
         UpdateCoreAsync(configuration, configuration, durableValidator: null, cancellationToken);
 
-    /// <summary>A rebind or rollback passes the exact record that it wrote as the expected one.</summary>
+    /// <summary>
+    /// The expected record is the one that the caller last read or wrote. Do not load it again for this
+    /// call, because a stale caller must get a conflict.
+    /// </summary>
     internal Task<AccountStoreResult> UpdateAsync(
         AccountConfiguration expected,
         AccountConfiguration configuration,

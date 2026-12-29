@@ -1,6 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>Only valid and new data carry a usable value.</summary>
 public enum GpuCounterItemStatus
 {
     ValidData,

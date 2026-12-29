@@ -2,7 +2,7 @@ namespace BaboJUPulse.Core.Presentation.Settings;
 
 /// <summary>
 /// The grace period starts when the stop is requested. Stop and Dispose share one cancellation, and
-/// its callbacks are not part of the stop result.
+/// <see cref="Completion"/> also waits for its callbacks.
 /// </summary>
 internal sealed class CoordinatorWorkGate : IDisposable
 {

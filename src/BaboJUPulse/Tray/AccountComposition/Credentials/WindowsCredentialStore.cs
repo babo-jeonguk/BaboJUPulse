@@ -5,6 +5,7 @@ using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Tray.AccountComposition.Credentials;
 
+/// <summary>Uses exact target names only. Never enumerate the credentials of the user.</summary>
 internal static class WindowsCredentialStore
 {
     // Windows Credential Manager caps a generic credential blob at 5 * 512 bytes.

@@ -6,7 +6,8 @@ public static class AntigravityStatusLineForwarder
     private const string ContextOption = "--context";
 
     /// <summary>
-    /// Bad arguments or input do nothing, silently, so that the user's status line stays intact.
+    /// Invalid arguments and malformed input do nothing, silently, so that the user's status line stays
+    /// intact.
     /// </summary>
     public static async Task RunAsync(
         Stream standardInput,

@@ -32,7 +32,7 @@ internal sealed class ClaudeCodeConversation
     /// <summary>Fails with a <see cref="ClaudeCodeRequestException"/>.</summary>
     internal Task<JsonElement> Usage => _usage.Task;
 
-    /// <summary>Ends when the process has closed its output, not when the usage arrives.</summary>
+    /// <summary>Still runs after the usage has arrived. Await <see cref="Usage"/> for that.</summary>
     internal Task RunAsync()
     {
         Send("control_request", Guid.NewGuid().ToString("D"), "request", new JsonObject
@@ -207,7 +207,6 @@ internal sealed class ClaudeCodeConversation
         return string.IsNullOrEmpty(text) ? null : text;
     }
 
-    /// <summary>Returns an undefined element when there is no such property.</summary>
     private static JsonElement Property(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value)
             ? value

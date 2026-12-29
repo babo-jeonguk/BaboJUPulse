@@ -24,8 +24,8 @@ internal static class EnrollmentAdmission
     }
 
     /// <summary>
-    /// Runs inside the write lease, so that another process cannot add a colliding context between the
-    /// check and the write.
+    /// The returned validator runs inside the write lease, so that another process cannot add a colliding
+    /// context between the check and the write.
     /// </summary>
     internal static AccountStoreDurableValidator?
         CreateDurableValidator(

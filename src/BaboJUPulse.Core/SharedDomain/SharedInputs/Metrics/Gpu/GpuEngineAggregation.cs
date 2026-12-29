@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// The process utilization of the busiest physical engine. The raw percentage is kept, and above 100 it
-/// is saturated.
-/// </summary>
 public sealed record GpuEngineAggregation
 {
     public GpuEngineAggregation(

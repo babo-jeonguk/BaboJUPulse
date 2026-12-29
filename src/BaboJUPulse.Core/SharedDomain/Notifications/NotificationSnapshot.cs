@@ -51,7 +51,8 @@ internal sealed record NotificationSnapshot
     public DateTimeOffset Now { get; }
 
     /// <summary>
-    /// Not affected by wall-clock changes. Without a source, it is derived from <see cref="Now"/>.
+    /// The app passes a source that wall-clock changes do not affect. Without one, as in tests, this is
+    /// derived from <see cref="Now"/>.
     /// </summary>
     public long MonotonicTicks { get; }
 

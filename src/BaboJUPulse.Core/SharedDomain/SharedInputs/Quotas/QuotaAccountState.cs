@@ -37,8 +37,8 @@ public sealed record QuotaAccountState
     public long? RuntimeGeneration { get; init; }
 
     /// <summary>
-    /// Increases within one <see cref="RuntimeGeneration"/>; versions of different generations are not
-    /// comparable. Zero means that the state is not versioned.
+    /// Not persisted. Increases within one <see cref="RuntimeGeneration"/>; versions of different
+    /// generations are not comparable. Zero means that the state is not versioned.
     /// </summary>
     public long LifecycleVersion { get; init; }
 

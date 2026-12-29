@@ -3,7 +3,7 @@ using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
-/// <summary>Deletes what an earlier release created. Nothing reads or writes a capture any more.</summary>
+/// <summary>Deletes the status line capture that an earlier release created.</summary>
 internal static class ClaudeCodeCaptureCleanup
 {
     private const int MarkerVersion = 1;

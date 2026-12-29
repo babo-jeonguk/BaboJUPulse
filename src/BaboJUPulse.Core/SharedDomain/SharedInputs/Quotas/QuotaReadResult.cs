@@ -14,9 +14,6 @@ public sealed class QuotaReadResult
 
     public bool IsSuccess => Observation is not null;
 
-    /// <summary>
-    /// A transient failure when the provider returned neither an observation nor a failure.
-    /// </summary>
     public QuotaReadFailure FailureOrDefault =>
         Failure ?? new QuotaReadFailure(QuotaFailureKind.Transient);
 

@@ -1,6 +1,8 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>A changed adapter or mapping withholds all values until the source is recreated.</summary>
+/// <summary>
+/// After a changed adapter or mapping, no value is current until the source is recreated.
+/// </summary>
 public sealed class GpuMetricsTracker
 {
     private GpuAdapterDescriptor? _selectedAdapter;

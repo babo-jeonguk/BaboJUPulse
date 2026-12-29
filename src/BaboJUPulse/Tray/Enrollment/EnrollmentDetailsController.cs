@@ -7,7 +7,6 @@ using System.Windows.Threading;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>Returns the focus to the header when a focused Details area collapses.</summary>
 internal sealed class EnrollmentDetailsController
 {
     private readonly Expander _expander;

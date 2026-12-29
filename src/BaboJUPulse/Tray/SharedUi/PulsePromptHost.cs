@@ -50,8 +50,8 @@ internal sealed record PulsePromptMessage
 internal sealed record PulsePromptEffect(string Label, string Text, bool IsDestructive);
 
 /// <summary>
-/// A second confirmation is refused without consent. A notice waits while another prompt is open, so
-/// that it is not lost.
+/// A second confirmation is refused without consent. A notice waits in a bounded queue while another
+/// prompt is open.
 /// </summary>
 internal sealed class PulsePromptHost
 {

@@ -5,8 +5,8 @@ using Microsoft.Win32.SafeHandles;
 namespace BaboJUPulse.Tray.Enrollment.Discovery;
 
 /// <summary>
-/// Never fall back to the 64-bit file index when FileIdInfo is unavailable. Reparse points are not
-/// followed.
+/// Check the attributes on the handle that gives the identity, and do not follow reparse points. Never
+/// fall back to the 64-bit file index when FileIdInfo is unavailable.
 /// </summary>
 internal static class WindowsDirectoryIdentity
 {

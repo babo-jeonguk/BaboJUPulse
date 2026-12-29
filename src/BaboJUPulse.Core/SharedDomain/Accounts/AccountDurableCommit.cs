@@ -1,5 +1,9 @@
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
+/// <summary>
+/// Notify after the collection write is durable and before activation, so that the new **Account** is
+/// always counted, as pending or as configured.
+/// </summary>
 internal sealed class AccountDurableCommit
 {
     private readonly Func<Task>? _notify;

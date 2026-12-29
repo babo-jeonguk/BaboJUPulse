@@ -2,7 +2,8 @@ using BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 
 namespace BaboJUPulse.Core.Presentation.Enrollment;
 
-/// <see cref="InvalidateConsent"/> clears a consent for the previous context. Never replay it later.
+/// When <see cref="InvalidateConsent"/> is true, the view must clear the consent for the previous
+/// context at once. Never replay it later.
 /// <param name="Choices">Empty, or two or more candidates that need an explicit choice.</param>
 public sealed record EnrollmentDiscoveryChange(
     string Text,

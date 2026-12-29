@@ -34,7 +34,7 @@ public sealed record AccountOperationResult
 
     public bool IsCleanupIncomplete { get; }
 
-    /// <summary>The **Account** that this enrollment created.</summary>
+    /// <summary>The exact enrolled or rebound **Account**, when the result names one.</summary>
     public QuotaAccountId? AccountId { get; }
 
     public static AccountOperationResult Success { get; } =

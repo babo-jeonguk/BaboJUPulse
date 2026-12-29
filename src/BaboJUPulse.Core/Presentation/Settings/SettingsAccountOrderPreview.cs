@@ -24,7 +24,6 @@ public sealed class SettingsAccountOrderPreview
         }
     }
 
-    /// <summary>Returns the text to announce, or null.</summary>
     public string? CompleteApply(SettingsApplyResult result, Func<bool> isCurrentDialog)
     {
         ArgumentNullException.ThrowIfNull(result);

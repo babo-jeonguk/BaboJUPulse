@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>No provider identity is part of a target.</summary>
+/// <summary>A target must not contain a user or account identity of the provider.</summary>
 public static class AccountKeyTarget
 {
     public const string Namespace = "BaboJUPulse/";

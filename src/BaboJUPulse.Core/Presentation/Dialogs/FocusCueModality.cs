@@ -8,10 +8,6 @@ public enum FocusCueInput
     ModifierOnly,
 }
 
-/// <summary>
-/// Pointer input hides the cues until keyboard navigation or activation. Editing and modifier keys
-/// change nothing.
-/// </summary>
 public sealed class FocusCueModality
 {
     public bool IsKeyboardMode { get; private set; }

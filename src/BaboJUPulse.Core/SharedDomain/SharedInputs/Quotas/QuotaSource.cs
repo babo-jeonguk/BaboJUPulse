@@ -1,9 +1,6 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// A passive source updates only while another program is active, so its time can be older than the
-/// receipt. It must not be presented as a fresh backend read.
-/// </summary>
+/// <summary>A passive receipt must not be presented as a fresh backend read.</summary>
 public enum QuotaDeliveryMode
 {
     OnDemand,

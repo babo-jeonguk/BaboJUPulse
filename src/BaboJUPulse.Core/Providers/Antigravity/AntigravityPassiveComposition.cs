@@ -5,11 +5,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// The legacy passive Antigravity composition. It owns the intended-email confirmation,
-/// unverified local capture enrollment, generation marker, keyed comparison material,
-/// snapshot reader, and cleanup capability. New enrollment does not select this mode.
-/// </summary>
+/// <summary>Only for legacy records; new enrollment does not use this mode.</summary>
 internal sealed class AntigravityPassiveComposition
 {
     private const string BindingDomain = "antigravity.local-capture";

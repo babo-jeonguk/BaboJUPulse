@@ -4,12 +4,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Codex;
 
-/// <summary>
-/// Minimal newline-delimited JSON-RPC client for the Codex app server. It sends
-/// allowlisted requests, matches response identifiers, ignores sparse quota
-/// notifications as snapshots, records account-change notifications, and answers an
-/// unexpected server request with an error instead of executing it.
-/// </summary>
 internal sealed class CodexProtocolClient
 {
     private readonly CodexAppServerProcess _process;

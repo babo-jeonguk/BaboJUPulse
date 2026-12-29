@@ -5,10 +5,9 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
 /// <summary>
-/// Asks one short-lived Claude Code process for its usage and closes it. No message goes
-/// to a model. Ported from TasteCode (Apache-2.0) at 4d0479b, cli-runtime.ts and
-/// limits.ts, with the empty working folder of rex-pack (MIT) and the disabled hooks and
-/// sign-in failure text of conduit (MIT); see THIRD_PARTY_NOTICES.md.
+/// Ported from TasteCode (Apache-2.0) at 4d0479b, cli-runtime.ts and limits.ts, with the empty working
+/// folder of rex-pack (MIT) and the disabled hooks and sign-in failure text of conduit (MIT); see
+/// THIRD_PARTY_NOTICES.md.
 /// </summary>
 internal sealed partial class ClaudeCodeUsageClient
 {
@@ -77,8 +76,8 @@ internal sealed partial class ClaudeCodeUsageClient
         }
         finally
         {
-            // The only close of the read. A refusal is classified after it, because the
-            // process can explain itself on stderr while it closes.
+            // Classify a refusal only after the close: the process can explain itself on stderr while
+            // it closes.
             errorText = await process.CloseAsync(streams).ConfigureAwait(false);
         }
 
@@ -89,8 +88,8 @@ internal sealed partial class ClaudeCodeUsageClient
         ClaudeCodeRequestException exception,
         string errorText)
     {
-        // The process text stays here: neither the message nor the inner exception of the
-        // reported failure may carry it.
+        // The process text can carry account details, so the reported failure must not include it, not
+        // even as an inner exception.
         return SignInFailure().IsMatch($"{exception.Message}\n{errorText}")
             ? new ClaudeCodeUsageException(
                 QuotaFailureKind.AuthRequired,

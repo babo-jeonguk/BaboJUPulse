@@ -3,12 +3,6 @@ using System.Text;
 
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// Derives an opaque, enrollment-scoped marker from the documented conversation or
-/// session identifier. The marker distinguishes local conversation writers for ordering
-/// and ambiguity decisions only. It is not account identity, a secret, or proof that two
-/// conversations share a subscription, and the raw identifier is never persisted.
-/// </summary>
 internal static class AntigravityProducerMarker
 {
     internal const int Length = 32;

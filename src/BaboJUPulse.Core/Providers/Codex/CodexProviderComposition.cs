@@ -4,11 +4,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Codex;
 
-/// <summary>
-/// Codex-specific composition. It owns Codex settings, enrollment validation, adapter
-/// construction, and the consent gate; shared account code sees only the provider
-/// composition contract.
-/// </summary>
 public sealed class CodexProviderComposition :
     IQuotaProviderComposition,
     IProviderEnrollmentContextValidator
@@ -70,9 +65,7 @@ public sealed class CodexProviderComposition :
         QuotaEnrollmentResult.Failed(new QuotaReadFailure(QuotaFailureKind.Unsupported));
 
     /// <summary>
-    /// Rejects a second Codex Account that resolves to the same effective home. The
-    /// executable is deliberately ignored: it is neither an identity nor a way to bypass
-    /// duplicate-home detection. An unreadable existing context fails closed.
+    /// The executable is ignored on purpose: another executable must not bypass the duplicate check.
     /// </summary>
     public QuotaReadFailure? ValidateEnrollmentContext(
         AccountEnrollmentRequest request,

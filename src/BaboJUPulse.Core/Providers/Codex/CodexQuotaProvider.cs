@@ -2,12 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Codex;
 
-/// <summary>
-/// Deep Codex adapter behind the shared quota port. It owns executable launch,
-/// allowlisted JSON-RPC calls, bounded process and message lifetimes, identity
-/// verification, response mapping, and child cleanup. Provider DTOs, process handles,
-/// and raw identity values do not leave this module.
-/// </summary>
 public sealed class CodexQuotaProvider : IQuotaProvider
 {
     private readonly CodexProviderOptions _options;

@@ -1,17 +1,5 @@
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// Conservative local ordering for Antigravity passive snapshots. The account-scoped
-/// identity comparison marker gates every matched receipt. A receipt timestamp is
-/// captured before coordination, so a delayed writer cannot appear newer than a receipt
-/// that was already published. Identical allowlisted content preserves the original
-/// value-content time. Changed content advances that time only from the currently
-/// selected conversation producer. A different producer with different content is an
-/// explicit ambiguity; matching retained content clears it and may hand off producer
-/// selection. An accepted empty value is content, not a never-adopted placeholder, so a
-/// later nonempty value from a different or unknown producer is ambiguous. Normal
-/// conversation rollover therefore does not require re-enrollment.
-/// </summary>
 internal static class AntigravitySnapshotPolicy
 {
     internal static AntigravityCaptureSnapshot? CreateSnapshot(

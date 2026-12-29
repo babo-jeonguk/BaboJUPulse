@@ -3,10 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// The manual Antigravity CLI composition. It owns the explicit executable selection,
-/// non-executing trust gate, and manual adapter construction. A legacy passive record never reaches this type.
-/// </summary>
 internal sealed class AntigravityManualCliComposition
 {
     private const string BindingDomain = "antigravity.manual-cli";

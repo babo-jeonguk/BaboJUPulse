@@ -6,9 +6,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
 /// <summary>
-/// Maps the OpenCode Console Go status into the same windows as the usage endpoint. This
-/// ports Paseo's <c>readConsoleGo</c>: an ended subscription keeps its product and sends no
-/// access, and a meter that cannot be read is left out.
+/// Ports Paseo's <c>readConsoleGo</c>. An ended subscription keeps its product and sends no access.
 /// </summary>
 internal static partial class OpenCodeGoConsoleMapper
 {

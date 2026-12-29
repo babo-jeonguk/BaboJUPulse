@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
-/// <summary>
-/// Maps an HTTP failure to the shared provider-independent failure categories. Quota
-/// exhaustion reported inside a successful usage document is not an HTTP 429, and a
-/// redirect is never followed or treated as success.
-/// </summary>
 internal static class OpenCodeGoFailureMapper
 {
     internal static readonly TimeSpan MaximumHonoredRetryAfter = TimeSpan.FromHours(24);
@@ -39,9 +34,6 @@ internal static class OpenCodeGoFailureMapper
     {
         if (retryAfter is { } delay && delay > MaximumHonoredRetryAfter)
         {
-            // The provider asked for a pause beyond the supported retry window. Suspend
-            // explicitly instead of silently shortening the delay or scheduling a timer
-            // that can exceed the platform limit.
             return new QuotaReadFailure(QuotaFailureKind.Deferred);
         }
 

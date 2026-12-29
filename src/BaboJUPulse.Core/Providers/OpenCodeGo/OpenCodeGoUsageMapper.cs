@@ -4,13 +4,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
-/// <summary>
-/// Maps the documented OpenCode Go usage response into provider-defined quota windows.
-/// The three meters are independent: a missing meter is unavailable, a present but
-/// invalid meter fails the read, and an invalid optional reset time does not discard an
-/// otherwise valid meter. Unknown fields and the meter status are ignored; the consumed
-/// percentage is authoritative.
-/// </summary>
 internal static class OpenCodeGoUsageMapper
 {
     internal static IReadOnlyList<QuotaWindow> Map(JsonElement root)

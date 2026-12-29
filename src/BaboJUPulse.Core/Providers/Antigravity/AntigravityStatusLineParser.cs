@@ -38,12 +38,6 @@ internal sealed record AntigravityParseResult(
         new(AntigravityParseOutcome.Malformed, null);
 }
 
-/// <summary>
-/// Reads the documented Antigravity status-line JSON into a small allowlisted payload.
-/// Only the account email (transient), opaque quota buckets, an optional plan label, a
-/// sanitized CLI version, an optional conversation identifier, and valid absolute reset
-/// times survive. Amount-only buckets and disabled buckets are unavailable, not zero.
-/// </summary>
 internal static class AntigravityStatusLineParser
 {
     internal const int MaximumBuckets = 64;

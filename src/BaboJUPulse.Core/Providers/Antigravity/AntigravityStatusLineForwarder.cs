@@ -1,20 +1,12 @@
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// Shared bounded stdin-to-snapshot contract used by the Windows forwarding helper and
-/// its tests. It emits nothing, performs no network or credential operation, and writes
-/// only when the named capture generation and context marker are active and the
-/// documented email matches the enrollment-scoped comparison marker.
-/// </summary>
 public static class AntigravityStatusLineForwarder
 {
     private const string CaptureOption = "--capture";
     private const string ContextOption = "--context";
 
     /// <summary>
-    /// Reads one status-line payload and writes the allowlisted local evidence. Invalid
-    /// arguments or malformed input are a silent no-op so the user's status line remains
-    /// intact.
+    /// Bad arguments or input do nothing, silently, so that the user's status line stays intact.
     /// </summary>
     public static async Task RunAsync(
         Stream standardInput,

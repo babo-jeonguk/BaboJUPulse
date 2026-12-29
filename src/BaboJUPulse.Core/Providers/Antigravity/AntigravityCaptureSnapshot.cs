@@ -60,12 +60,6 @@ internal enum AntigravitySnapshotParseOutcome
     AmbiguousLegacy,
 }
 
-/// <summary>
-/// Reads and writes the bounded local snapshot. Timestamps are UTC, malformed or
-/// duplicate JSON fails closed, and unknown fields are ignored for forward compatibility.
-/// The raw email, raw conversation identifier, amount-only bucket, and countdown are
-/// never stored.
-/// </summary>
 internal static class AntigravityCaptureSnapshotSerializer
 {
     internal const int CurrentVersion = 2;
@@ -282,11 +276,8 @@ internal static class AntigravityCaptureSnapshotSerializer
             return TryReadBoolean(root, "contentAccepted", out hasAcceptedContent);
         }
 
-        // Version 1 predates the explicit acceptance flag. Nonempty windows, a
-        // selected producer, or a matched identity proves that a receipt was adopted.
-        // An identity-failure placeholder with no such signal is indistinguishable
-        // from an accepted empty value followed by an identity failure, so it is
-        // reported as ambiguous instead of being guessed.
+        // Version 1 has no acceptance flag. Without one of these signals, an accepted empty value
+        // looks the same as an identity failure, so it is reported as ambiguous.
         if (windowCount > 0 ||
             identityState == AntigravitySnapshotIdentityState.Matched ||
             producerMarker is not null)

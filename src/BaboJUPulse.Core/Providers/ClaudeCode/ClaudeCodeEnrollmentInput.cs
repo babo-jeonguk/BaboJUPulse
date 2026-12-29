@@ -2,7 +2,6 @@ using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
-/// <summary>The entered values of a Claude Code **Account**.</summary>
 public sealed class ClaudeCodeEnrollmentInput : EnrollmentInput
 {
     private readonly string _configDirectory;

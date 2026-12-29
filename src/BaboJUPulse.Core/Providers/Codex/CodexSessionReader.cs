@@ -9,11 +9,6 @@ internal sealed record CodexRawObservation(
     CodexMappedLimits Limits,
     DateTimeOffset AcquiredAt);
 
-/// <summary>
-/// Owns one bounded Codex app-server session: handshake, allowlisted reads, identity
-/// checks, and the disposal of the owned child. It returns provider-private data that
-/// only the Codex adapter maps into the shared contract.
-/// </summary>
 internal sealed class CodexSessionReader
 {
     private readonly CodexProviderOptions _options;

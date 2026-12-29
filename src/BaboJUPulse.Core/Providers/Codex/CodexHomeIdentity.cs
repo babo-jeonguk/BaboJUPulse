@@ -2,14 +2,6 @@ using BaboJUPulse.Core.Providers.Shared.LocalContext;
 
 namespace BaboJUPulse.Core.Providers.Codex;
 
-/// <summary>
-/// Resolves the effective Codex home used by the sanitized child process and produces a
-/// comparable local directory identity. It never reads Codex configuration or
-/// credential files. On Windows the identity comes from a directory handle and its final
-/// volume-GUID path, so links, junctions, drive substitutions, and short names resolve to
-/// the same physical directory. A path whose identity cannot be read fails closed rather
-/// than being reported as a distinct context.
-/// </summary>
 public static class CodexHomeIdentity
 {
     public static bool TryGetEffectiveHome(

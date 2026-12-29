@@ -2,13 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// Deep Antigravity manual adapter behind the shared quota port. It rechecks the approved
-/// executable path, image, and signature without executing it, runs exactly one
-/// fixed-argument CLI process, and maps only the bounded structured response. The result is a local acquisition of the
-/// current unverified CLI sign-in, not a verified subscription identity or a provider
-/// source time.
-/// </summary>
 internal sealed class AntigravityManualQuotaProvider : IQuotaProvider
 {
     private readonly AntigravityManualExecutableGate _gate;
@@ -75,8 +68,6 @@ internal sealed class AntigravityManualQuotaProvider : IQuotaProvider
 
         if (run.ContainmentUnverified)
         {
-            // The owned tree could not be confirmed empty. Do not publish a value while
-            // claiming complete containment.
             return Failure(QuotaFailureKind.ProviderError);
         }
 

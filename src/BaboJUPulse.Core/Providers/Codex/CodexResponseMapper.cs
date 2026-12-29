@@ -20,11 +20,6 @@ internal sealed record CodexMappedLimits(
     BankedResets? BankedResets,
     string? PlanLabel);
 
-/// <summary>
-/// Maps the small allowlisted Codex response shapes into the shared quota model.
-/// Unknown fields are ignored, invalid optional fields are omitted, and missing or
-/// contradictory required fields fail closed as malformed or mismatched.
-/// </summary>
 internal static class CodexResponseMapper
 {
     private const int MaximumWindows = 64;
@@ -260,8 +255,8 @@ internal static class CodexResponseMapper
 
         try
         {
-            // Only the authoritative count is used. Detail rows can be capped, stale, or
-            // include redeemed credits, and banked-reset ownership is provider-specific.
+            // Detail rows can be capped, stale, or include redeemed credits, so only the count is
+            // used.
             return new BankedResets(count, earliestExpiry: null);
         }
         catch (ArgumentOutOfRangeException exception)

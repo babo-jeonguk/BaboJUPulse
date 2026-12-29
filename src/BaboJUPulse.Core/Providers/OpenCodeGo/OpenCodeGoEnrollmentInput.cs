@@ -4,8 +4,7 @@ using BaboJUPulse.Core.SharedDomain.Accounts;
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
 /// <summary>
-/// The entered values of an OpenCode Go **Account**. The key stays in its control: only
-/// the check reads it, and it is never part of the request.
+/// The key stays in its control: only the check reads it, and it is never part of the request.
 /// </summary>
 public sealed class OpenCodeGoEnrollmentInput : EnrollmentInput
 {

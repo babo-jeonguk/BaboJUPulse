@@ -4,12 +4,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
-/// <summary>
-/// Deep OpenCode Go adapter behind the shared quota port. It owns key-derived binding
-/// material, the fail-closed binding check before any request, and mapping into the
-/// shared quota model. The protected key is read per request through a narrow credential
-/// seam and zeroed after use; it is not retained for the activation lifetime.
-/// </summary>
 public sealed class OpenCodeGoProvider : IQuotaProvider, IDisposable
 {
     private const int MinimumKeyBytes = 1;

@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
-/// <summary>
-/// OpenCode Go-specific request bounds. The destinations are fixed; this type does not
-/// accept a base address, proxy, redirect policy, or certificate callback.
-/// </summary>
 public sealed record OpenCodeGoProviderOptions
 {
     public const int DefaultMaximumResponseBytes = 64 * 1024;
@@ -11,15 +7,11 @@ public sealed record OpenCodeGoProviderOptions
     public static readonly Uri UsageEndpoint =
         new("https://opencode.ai/inference/go/v1/usage", UriKind.Absolute);
 
-    /// <summary>
-    /// The address the Console's own Go page reads. It is not publicly documented.
-    /// </summary>
+    /// <summary>The address that the Console's own Go page reads. It is not publicly documented.</summary>
     public static readonly Uri ConsoleStatusEndpoint =
         new("https://opencode.ai/console/api/go/status", UriKind.Absolute);
 
-    /// <summary>
-    /// The Console gets a short budget so the usage endpoint still has time to answer.
-    /// </summary>
+    /// <summary>Short, so that the usage endpoint still has time to answer.</summary>
     public static readonly TimeSpan ConsoleTimeout = TimeSpan.FromSeconds(3);
 
     public OpenCodeGoProviderOptions(

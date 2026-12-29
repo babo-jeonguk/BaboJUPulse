@@ -3,10 +3,7 @@ using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
-/// <summary>
-/// Deletes the status line capture that an earlier release created for one account.
-/// Nothing reads or writes a capture any more.
-/// </summary>
+/// <summary>Deletes what an earlier release created. Nothing reads or writes a capture any more.</summary>
 internal static class ClaudeCodeCaptureCleanup
 {
     private const int MarkerVersion = 1;
@@ -17,10 +14,8 @@ internal static class ClaudeCodeCaptureCleanup
         PassiveCapturePaths.CreateDefaultRoot(PassiveCaptureLayout.ClaudeCode);
 
     /// <summary>
-    /// Deletes only the named generation directory. An absent directory is already removed.
-    /// A present one is deleted only when its marker is missing (a partial creation) or names
-    /// the same generation and context; an unreadable or foreign marker fails closed. The
-    /// lock is the one a still-running earlier helper takes before it writes.
+    /// A missing marker means a partial creation. The lock is the one that a still-running earlier
+    /// helper takes before it writes.
     /// </summary>
     internal static bool Remove(
         string rootDirectory,

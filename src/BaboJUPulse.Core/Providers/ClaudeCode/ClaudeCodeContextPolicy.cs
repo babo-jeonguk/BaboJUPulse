@@ -3,11 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
-/// <summary>
-/// Keeps one account per Claude Code configuration folder. It compares directory
-/// identities only and never reads a folder's contents. Accounts saved by an earlier
-/// release read a status line capture; they must be added again and never block a folder.
-/// </summary>
 internal static class ClaudeCodeContextPolicy
 {
     internal static bool IsDirectRead(AccountConfiguration configuration) =>
@@ -51,11 +46,6 @@ internal static class ClaudeCodeContextPolicy
         return null;
     }
 
-    /// <summary>
-    /// Rechecks a saved account before it starts. A folder that disappeared or that another
-    /// account also names is this account's own failure; the record stays, so the folder can
-    /// be restored or the account removed.
-    /// </summary>
     internal static QuotaReadFailure? ValidateActivation(
         AccountConfiguration configuration,
         IReadOnlyList<AccountConfiguration> accounts)
@@ -73,8 +63,7 @@ internal static class ClaudeCodeContextPolicy
             return failure;
         }
 
-        // A sibling whose folder is unavailable reports that itself; it must not block this
-        // healthy account.
+        // A sibling whose folder is unavailable must not block this healthy account.
         var isShared = accounts.Any(existing =>
             existing.AccountId != configuration.AccountId &&
             IsDirectRead(existing) &&

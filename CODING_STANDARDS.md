@@ -38,7 +38,7 @@ The target boundaries are described in [Architecture](docs/architecture.md). The
 - Do not depend on transitive packages directly. Add the direct reference or use the BCL type.
 - Prefer packages with a public source repository, a clear release history, and a compatible license. Do not add a package with an unknown maintainer for a security-sensitive task.
 - Do not add a UI framework, MVVM toolkit, logging framework, or dependency-injection container until the existing code shows the need. The first version should be understandable without one.
-- Remove unused packages and usings. The `dotnet format` gate removes unused usings; do not leave them for the next reader.
+- Remove unused packages and usings. No gate reports an unused using directive; the author removes what the change leaves behind.
 
 ## Naming
 

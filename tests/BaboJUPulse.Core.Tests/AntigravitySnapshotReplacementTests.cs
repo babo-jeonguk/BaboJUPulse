@@ -9,14 +9,14 @@ public sealed class AntigravitySnapshotReplacementTests : AntigravityCaptureTest
     public async Task AnOversizedSnapshotIsReplacedByTheNextReceipt()
     {
         var store = CreateEnrolledStore(new ManualTimeProvider(Start));
-        var generation = Enrollment.Generation;
-        await File.WriteAllBytesAsync(
-            Paths(generation).SnapshotPath,
-            new byte[PassiveCapturePaths.MaximumFileBytes + 1]);
+        var (generation, context, marker) = Enrollment;
+        await WriteOversizedSnapshotAsync(generation);
 
-        await WriteAsync(store, generation, Enrollment.Context, StatusLine(quota: FractionalQuota));
+        await WriteAsync(store, generation, context, StatusLine(quota: FractionalQuota));
 
-        var window = Assert.Single(ReadSnapshotFile(generation)?.Windows ?? []);
+        var read = store.Read(generation, context, marker);
+        Assert.Null(read.Failure);
+        var window = Assert.Single(read.Snapshot?.Windows ?? []);
         Assert.Equal("gemini-weekly", window.BucketId);
         Assert.Equal(0.25m, window.RemainingFraction);
     }
@@ -36,6 +36,11 @@ public sealed class AntigravitySnapshotReplacementTests : AntigravityCaptureTest
 
         Assert.True(CanWrite(paths));
     }
+
+    private Task WriteOversizedSnapshotAsync(Guid generation) =>
+        File.WriteAllBytesAsync(
+            Paths(generation).SnapshotPath,
+            new byte[PassiveCapturePaths.MaximumFileBytes + 1]);
 
     private PassiveCapturePaths Paths(Guid generation) =>
         PassiveCapturePaths.Create(Root, generation, PassiveCaptureLayout.Antigravity);

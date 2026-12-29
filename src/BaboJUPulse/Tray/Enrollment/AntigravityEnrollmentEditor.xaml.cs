@@ -2,8 +2,8 @@ using System.Windows;
 using System.Windows.Controls;
 using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation.Enrollment;
-using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 using Microsoft.Win32;
 
 namespace BaboJUPulse.Tray.Enrollment;

@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.IO;
 using System.Text;
-using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 using BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 namespace BaboJUPulse.Antigravity.NativeTests;

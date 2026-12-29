@@ -1,6 +1,5 @@
 using System.Globalization;
 using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.Quotas.Antigravity;
 using BaboJUPulse.Core.Quotas.ClaudeCode;
 using BaboJUPulse.Core.Quotas.Codex;

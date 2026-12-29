@@ -1,5 +1,6 @@
 using System.IO;
 using BaboJUPulse.Core.Quotas.PassiveCapture;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Quotas.Antigravity;
 

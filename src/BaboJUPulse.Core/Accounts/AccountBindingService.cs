@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.IO;
 using System.Security.Cryptography;
-using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Accounts;
 

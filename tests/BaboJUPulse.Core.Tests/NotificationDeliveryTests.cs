@@ -1,6 +1,6 @@
 using BaboJUPulse.Core.Notifications;
-using BaboJUPulse.Core.Quotas;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 using static BaboJUPulse.Core.Tests.NotificationDeliveryHarness;
 
 namespace BaboJUPulse.Core.Tests;

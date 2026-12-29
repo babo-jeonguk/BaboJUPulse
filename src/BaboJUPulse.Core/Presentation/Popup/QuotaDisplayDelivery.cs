@@ -1,5 +1,5 @@
 using BaboJUPulse.Core.Presentation.Accounts;
-using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Presentation.Popup;
 

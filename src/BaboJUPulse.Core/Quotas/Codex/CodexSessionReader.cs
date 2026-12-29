@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Quotas.Codex;
 

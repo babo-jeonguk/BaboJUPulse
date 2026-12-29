@@ -1,7 +1,7 @@
 using System.Windows;
 using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation.Popup;
-using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 using BaboJUPulse.SystemMetrics;
 using BaboJUPulse.Tray;
 

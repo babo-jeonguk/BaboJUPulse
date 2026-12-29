@@ -352,6 +352,8 @@ public sealed class DialogVisualContractTests
                      "src/BaboJUPulse/Tray/AntigravityManualRefreshDialog.xaml.cs",
                      "src/BaboJUPulse.Core/Quotas/QuotaManualRefreshConfirmation.cs",
                      "src/BaboJUPulse.Core/Quotas/ManualRefreshAdmission.cs",
+                     "src/BaboJUPulse.Core/SharedDomain/SharedInputs/Quotas/QuotaManualRefreshConfirmation.cs",
+                     "src/BaboJUPulse.Core/SharedDomain/SharedInputs/Quotas/ManualRefreshAdmission.cs",
                  })
         {
             Assert.DoesNotContain(retired, tracked);

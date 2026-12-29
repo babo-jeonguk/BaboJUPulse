@@ -1,6 +1,6 @@
 using System.Security;
 using System.Text;
-using BaboJUPulse.Core.Preferences;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
 namespace BaboJUPulse.Core.Tests;
 

@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Popup;
-using BaboJUPulse.Core.Quotas;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray;

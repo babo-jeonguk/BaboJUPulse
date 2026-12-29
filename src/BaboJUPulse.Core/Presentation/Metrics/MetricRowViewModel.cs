@@ -1,6 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
-using BaboJUPulse.Core.Preferences;
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
 namespace BaboJUPulse.Core.Presentation.Metrics;
 

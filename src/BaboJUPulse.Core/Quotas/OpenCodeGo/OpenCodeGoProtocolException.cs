@@ -1,3 +1,5 @@
+using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
+
 namespace BaboJUPulse.Core.Quotas.OpenCodeGo;
 
 internal sealed class OpenCodeGoProtocolException : Exception

@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using BaboJUPulse.Core.Quotas.ClaudeCode;
+using BaboJUPulse.Core.Providers.ClaudeCode;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;

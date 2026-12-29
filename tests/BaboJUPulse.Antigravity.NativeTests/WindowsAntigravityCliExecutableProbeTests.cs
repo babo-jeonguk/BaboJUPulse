@@ -1,5 +1,5 @@
 using System.Buffers.Binary;
-using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Core.Providers.Antigravity;
 using BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 namespace BaboJUPulse.Antigravity.NativeTests;

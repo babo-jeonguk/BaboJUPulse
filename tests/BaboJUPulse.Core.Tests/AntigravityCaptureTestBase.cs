@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
-using BaboJUPulse.Core.Quotas.Antigravity;
-using BaboJUPulse.Core.Quotas.PassiveCapture;
+using BaboJUPulse.Core.Providers.Antigravity;
+using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
 namespace BaboJUPulse.Core.Tests;
 

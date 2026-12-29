@@ -1,5 +1,5 @@
-using BaboJUPulse.Core.Quotas.Antigravity;
-using BaboJUPulse.Core.Quotas.PassiveCapture;
+using BaboJUPulse.Core.Providers.Antigravity;
+using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;

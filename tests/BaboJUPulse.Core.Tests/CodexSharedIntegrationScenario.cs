@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Quotas.Codex;
+using BaboJUPulse.Core.Providers.Codex;
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 

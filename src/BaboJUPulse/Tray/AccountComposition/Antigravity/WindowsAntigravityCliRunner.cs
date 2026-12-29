@@ -1,5 +1,5 @@
 using System.IO;
-using BaboJUPulse.Core.Quotas.Antigravity;
+using BaboJUPulse.Core.Providers.Antigravity;
 
 namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 

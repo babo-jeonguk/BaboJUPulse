@@ -48,10 +48,10 @@ public sealed class DependencyBoundaryTests
     {
         var rule = Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Presentation")
             .Should().NotDependOnAny(
-                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Antigravity")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.ClaudeCode")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Codex")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.OpenCodeGo"));
+                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Providers.Antigravity")
+                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Providers.ClaudeCode")
+                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Providers.Codex")
+                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Providers.OpenCodeGo"));
 
         var violations = rule.Evaluate(CoreArchitecture);
         Assert.True(violations.All(result => result.Passed), violations.ToErrorMessage());
@@ -65,10 +65,10 @@ public sealed class DependencyBoundaryTests
 
         var rule = accountTypes
             .Should().NotDependOnAny(
-                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Antigravity")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.ClaudeCode")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Codex")
-                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.OpenCodeGo"));
+                Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Providers.Antigravity")
+                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Providers.ClaudeCode")
+                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Providers.Codex")
+                    .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Providers.OpenCodeGo"));
 
         var violations = rule.Evaluate(CoreArchitecture);
         Assert.True(violations.All(result => result.Passed), violations.ToErrorMessage());

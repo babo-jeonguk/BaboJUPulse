@@ -1,5 +1,5 @@
 using System.Text;
-using BaboJUPulse.Core.Quotas.OpenCodeGo;
+using BaboJUPulse.Core.Providers.OpenCodeGo;
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 

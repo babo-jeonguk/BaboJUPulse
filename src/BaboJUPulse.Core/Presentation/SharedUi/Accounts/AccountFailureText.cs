@@ -4,10 +4,14 @@ namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
 /// <summary>
 /// Chooses the provider's own sentence for a failure. Add account, account operations, and
-/// the account row share these sentences.
+/// the account row share these sentences. It also holds the sentence for an
+/// **Account Collection** that needs recovery, which the **Tray Popup** and Add account share.
 /// </summary>
 public static class AccountFailureText
 {
+    internal const string ReadOnlyCollectionRecoveryMessage =
+        "The saved account collection needs recovery. Quota monitoring is paused; no account was changed. Exit BaboJUPulse and follow the account recovery guide in the README.";
+
     /// <summary>The provider's sentence, or null when it has none for this failure.</summary>
     public static string? Describe(ProviderDescription provider, QuotaFailureKind? kind)
     {

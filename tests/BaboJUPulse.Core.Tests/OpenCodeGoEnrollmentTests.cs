@@ -44,7 +44,10 @@ public sealed class OpenCodeGoEnrollmentTests
     [Fact]
     public async Task CompositionRejectsNonSecretProviderSettings()
     {
-        var composition = new OpenCodeGoProviderComposition(TimeProvider.System);
+        var handlerCalls = new int[1];
+        var composition = new OpenCodeGoProviderComposition(
+            TimeProvider.System,
+            () => OpenCodeGoHttpTestSupport.CreateCountingHandler(handlerCalls));
         var request = new AccountEnrollmentRequest(
             "OpenCode Go",
             consentGranted: true,
@@ -59,6 +62,13 @@ public sealed class OpenCodeGoEnrollmentTests
             CancellationToken.None);
 
         Assert.False(result.IsSuccess);
+        Assert.Equal(0, handlerCalls[0]);
+
+        var withoutSettings = await composition.EnrollAsync(
+            CreateRequest(consentGranted: true),
+            OpenCodeGoTestSupport.Key("oc_sk_settings"),
+            CancellationToken.None);
+        Assert.True(withoutSettings.IsSuccess);
     }
 
     private static AccountEnrollmentRequest CreateRequest(bool consentGranted) =>

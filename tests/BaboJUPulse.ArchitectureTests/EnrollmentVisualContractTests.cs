@@ -224,6 +224,13 @@ public sealed class EnrollmentVisualContractTests
             setter.Attribute("Value")?.Value == "{x:Null}");
 
         var template = tile.Descendants().Single(element => element.Name.LocalName == "ControlTemplate");
+        var reason = template.Descendants().Single(element =>
+            element.Name.LocalName == "TextBlock" && Named(element) == "TileReason");
+        Assert.Equal("{Binding Reason}", reason.Attribute("Text")?.Value);
+        Assert.Equal(
+            "{Binding Reason, Converter={StaticResource NonEmptyStringToVisibilityConverter}}",
+            reason.Attribute("Visibility")?.Value);
+
         var templateText = template.ToString();
         foreach (var required in new[]
                  {

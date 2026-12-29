@@ -225,6 +225,7 @@ public sealed class AntigravityManualEnrollmentTests
         Assert.Equal(
             QuotaRefreshCapability.ExplicitManual,
             fixture.Composition.GetRefreshCapability(manual));
+        Assert.False(QuotaRefreshCapability.ExplicitManual.AllowsNotifications);
         Assert.Equal(
             QuotaRefreshCapability.Automatic,
             fixture.Composition.GetRefreshCapability(passive));

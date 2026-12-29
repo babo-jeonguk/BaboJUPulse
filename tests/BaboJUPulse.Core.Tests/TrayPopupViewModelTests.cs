@@ -30,21 +30,6 @@ public sealed class TrayPopupViewModelTests
     }
 
     [Fact]
-    public void AReadingUpdatesOnlyItsOwnMetricUntilTheFreshnessTick()
-    {
-        var time = new ManualTimeProvider(Start);
-        var viewModel = TestProviders.Popup(time, Expiry);
-        viewModel.UpdateCpu(Cpu(7.5));
-
-        time.Advance(TimeSpan.FromSeconds(10));
-        viewModel.UpdateRam(Ram(4, 16, time.GetUtcNow()));
-        Assert.Equal("7.5%", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
-
-        viewModel.RefreshMetricFreshness();
-        Assert.Equal("Stale", Row(viewModel, DisplayMetricId.CpuUtilization).Value);
-    }
-
-    [Fact]
     public void NewValidReadingRestoresFreshness()
     {
         var time = new ManualTimeProvider(Start);

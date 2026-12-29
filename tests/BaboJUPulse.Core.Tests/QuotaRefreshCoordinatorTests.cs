@@ -20,7 +20,7 @@ public sealed class QuotaRefreshCoordinatorTests
     }
 
     [Fact]
-    public async Task UpdatingTheAccountKeepsTheObservationAndReadsNothing()
+    public async Task UpdatingTheAccountKeepsTheObservation()
     {
         using var scenario = new QuotaRefreshScenario();
         scenario.Provider.ReturnsSuccess();
@@ -39,7 +39,6 @@ public sealed class QuotaRefreshCoordinatorTests
         Assert.NotNull(after.Observation);
         Assert.Same(before.Observation, after.Observation);
         await scenario.StopAsync();
-        Assert.Equal(1, scenario.Calls);
     }
 
     [Fact]

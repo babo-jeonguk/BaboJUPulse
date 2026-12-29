@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Synthetic cases for check-public-content.sh. Never uses real private data.
+# Never use real private data in these cases.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

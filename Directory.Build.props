@@ -5,7 +5,6 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
 
-    <!-- Quality gates. A warning is a failure unless it is deliberately fixed. -->
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
@@ -16,7 +15,6 @@
          The resulting WPF executable still only runs on Windows. -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
 
-    <!-- Audit direct and transitive packages during restore. -->
     <NuGetAudit>true</NuGetAudit>
     <NuGetAuditMode>all</NuGetAuditMode>
 
@@ -25,7 +23,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- High-signal analyzer for APIs that should not appear in application code. -->
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

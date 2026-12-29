@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
-# Reject local-only references and obvious secrets in content that may be published.
-# Failure output is limited to a rule identifier, a safe file label, and a line
-# number. The matching text is never printed.
-# Usage:
-#   scripts/check-public-content.sh                 # read stdin
-#   scripts/check-public-content.sh --files <path>  # scan files
-#   scripts/check-public-content.sh --tracked       # scan all tracked text files
+# Reads stdin when it gets no argument. Never print the matching text: it can be
+# a secret.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

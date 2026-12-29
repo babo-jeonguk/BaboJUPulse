@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Shared helpers for the workflow entry points.
-#
-# This file is sourced, not executed. It keeps repository discovery, argument
-# validation, and SHA validation in one place so the entry points cannot drift
-# apart.
-#
-# Environment:
-#   GH_BIN      GitHub CLI executable (default: gh)
-#   GIT_BIN     Git executable (default: git)
+# Sourced, not executed. GH_BIN and GIT_BIN replace the GitHub CLI and Git.
 
 GH_BIN="${GH_BIN:-gh}"
 GIT_BIN="${GIT_BIN:-git}"

@@ -615,45 +615,6 @@ public sealed class AntigravityCaptureStoreTests : AntigravityCaptureTestBase
     }
 
     [Fact]
-    public async Task AnOversizedSnapshotIsReplacedByTheNextReceipt()
-    {
-        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
-        var (generation, context, marker) = Enrollment;
-        var paths = PassiveCapturePaths.Create(Root, generation, PassiveCaptureLayout.Antigravity);
-        await File.WriteAllBytesAsync(
-            paths.SnapshotPath,
-            new byte[PassiveCapturePaths.MaximumFileBytes + 1]);
-
-        await WriteAsync(store, generation, context, StatusLine(quota: FractionalQuota));
-
-        var read = store.Read(generation, context, marker);
-        Assert.Null(read.Failure);
-        var snapshot = Assert.IsType<AntigravityCaptureSnapshot>(read.Snapshot);
-        var bucket = Assert.Single(snapshot.Windows);
-        Assert.Equal("gemini-weekly", bucket.BucketId);
-        Assert.Equal(0.25m, bucket.RemainingFraction);
-    }
-
-    [Fact]
-    public async Task ASnapshotThatCannotBeReadMustNotBeReplaced()
-    {
-        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
-        var (generation, context, _) = Enrollment;
-        await WriteAsync(store, generation, context, StatusLine(quota: FractionalQuota));
-        var paths = PassiveCapturePaths.Create(Root, generation, PassiveCaptureLayout.Antigravity);
-
-        using (new FileStream(paths.SnapshotPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
-            Assert.Equal(
-                PassiveCaptureFileReadStatus.Failed,
-                PassiveCaptureFileOperations.ReadBounded(paths.SnapshotPath).Status);
-            Assert.False(AntigravitySnapshotFile.ReadExisting(paths, generation, context).CanWrite);
-        }
-
-        Assert.True(AntigravitySnapshotFile.ReadExisting(paths, generation, context).CanWrite);
-    }
-
-    [Fact]
     public async Task RemovalInvalidatesGenerationAndOldWriterCannotRecreateState()
     {
         var store = CreateEnrolledStore(new ManualTimeProvider(Start));

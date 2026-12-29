@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using BaboJUPulse.Core.Providers.Codex;
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 

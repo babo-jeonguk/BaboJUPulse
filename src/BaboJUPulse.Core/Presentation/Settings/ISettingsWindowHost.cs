@@ -1,5 +1,3 @@
-using BaboJUPulse.Core.SharedDomain.Startup;
-
 namespace BaboJUPulse.Core.Presentation.Settings;
 
 /// <summary>Shows the Settings window and its startup confirmation.</summary>

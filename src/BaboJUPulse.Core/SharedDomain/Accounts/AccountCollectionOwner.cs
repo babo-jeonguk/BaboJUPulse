@@ -1,5 +1,3 @@
-using System.IO;
-
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
 /// <summary>

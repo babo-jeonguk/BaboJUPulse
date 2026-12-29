@@ -1,4 +1,3 @@
-using System.IO;
 using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 

@@ -1,4 +1,3 @@
-using System.IO;
 using BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 
 namespace BaboJUPulse.Core.Presentation.Enrollment;

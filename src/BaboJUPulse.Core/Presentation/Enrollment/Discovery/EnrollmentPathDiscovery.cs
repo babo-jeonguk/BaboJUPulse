@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.IO;
 
 namespace BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 

@@ -1,4 +1,3 @@
-using System.IO;
 using BaboJUPulse.Core.SharedDomain.Startup;
 using Microsoft.Win32;
 

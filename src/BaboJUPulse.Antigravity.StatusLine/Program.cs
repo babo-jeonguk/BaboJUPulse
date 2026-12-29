@@ -1,4 +1,3 @@
-using System.IO;
 using BaboJUPulse.Core.Providers.Antigravity;
 
 namespace BaboJUPulse.Antigravity.StatusLine;

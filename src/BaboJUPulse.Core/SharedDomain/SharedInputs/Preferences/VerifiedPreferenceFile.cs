@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 

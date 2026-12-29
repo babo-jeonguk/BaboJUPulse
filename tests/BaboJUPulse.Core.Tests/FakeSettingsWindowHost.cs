@@ -1,6 +1,5 @@
 using System.Threading.Channels;
 using BaboJUPulse.Core.Presentation.Settings;
-using BaboJUPulse.Core.SharedDomain.Startup;
 
 namespace BaboJUPulse.Core.Tests;
 

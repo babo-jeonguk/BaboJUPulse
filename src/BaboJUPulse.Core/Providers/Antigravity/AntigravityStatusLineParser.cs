@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using System.Text.Json;
 using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;

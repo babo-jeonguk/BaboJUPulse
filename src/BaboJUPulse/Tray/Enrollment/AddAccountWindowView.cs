@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Controls;
 using BaboJUPulse.Core.Presentation.Enrollment;
 using BaboJUPulse.Tray.SharedUi;
 

@@ -1,7 +1,6 @@
 using System.Text;
 using BaboJUPulse.Core.Presentation.Enrollment;
 using BaboJUPulse.Core.Providers.OpenCodeGo;
-using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Core.Tests;
 

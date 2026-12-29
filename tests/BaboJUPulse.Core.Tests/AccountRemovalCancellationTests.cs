@@ -1,5 +1,3 @@
-using BaboJUPulse.Core.SharedDomain.Accounts;
-
 namespace BaboJUPulse.Core.Tests;
 
 public sealed class AccountRemovalCancellationTests

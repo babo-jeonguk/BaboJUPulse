@@ -1,4 +1,3 @@
-using System.IO;
 using System.Text.Json;
 using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 

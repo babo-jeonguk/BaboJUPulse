@@ -19,7 +19,10 @@ public sealed class SettingsCoordinator : IDisposable
 
     public CancellationToken LifetimeToken => _workGate.Token;
 
-    /// <summary>Completes after a stop, once every admitted load, window, and Apply has ended.</summary>
+    /// <summary>
+    /// Completes after a stop, once every admitted load, window, and Apply, and every cancellation
+    /// callback, has ended.
+    /// </summary>
     public Task Completion => _workGate.Completion;
 
     public async Task LoadAsync(CancellationToken cancellationToken)
@@ -104,8 +107,8 @@ public sealed class SettingsCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Returns true when admitted work still runs after <paramref name="grace"/>;
-    /// <see cref="Completion"/> tracks its end.
+    /// Returns true when admitted work or a cancellation callback still runs after
+    /// <paramref name="grace"/>; <see cref="Completion"/> tracks its end.
     /// </summary>
     public Task<bool> StopAsync(TimeSpan grace) =>
         _workGate.StopAsync(grace, _window.CloseActiveWindowForShutdown);

@@ -106,6 +106,7 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
 
     public bool IsExplicitManual => _isExplicitManual;
 
+    /// <summary>Does not start a read.</summary>
     public void UpdateAccount(QuotaAccount account)
     {
         ArgumentNullException.ThrowIfNull(account);

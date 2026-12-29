@@ -1,6 +1,9 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>Names a provider implementation, not an account, workspace, or subscription.</summary>
+/// <summary>
+/// Names a provider implementation, not an account, workspace, or subscription. It is not secret, and
+/// it must stay the same across versions.
+/// </summary>
 public readonly record struct ProviderId
 {
     public const int MaximumLength = 64;

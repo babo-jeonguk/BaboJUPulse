@@ -211,8 +211,8 @@ public sealed class LocalAccountStore : IDisposable
         UpdateCoreAsync(configuration, configuration, durableValidator: null, cancellationToken);
 
     /// <summary>
-    /// The expected record is the one that the caller last read or wrote. Do not load it again for this
-    /// call, because a stale caller must get a conflict.
+    /// Pass the record that the caller last read or wrote as the expected one. Loading it again for this
+    /// call would hide a change in protected ownership.
     /// </summary>
     internal Task<AccountStoreResult> UpdateAsync(
         AccountConfiguration expected,

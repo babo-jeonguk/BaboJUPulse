@@ -2,12 +2,6 @@ using System.ComponentModel;
 
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
-/// <summary>
-/// The uncommitted notification settings draft. It keeps raw text and last valid pairs,
-/// allows temporary crossing while typing, clamps sliders at partner constraints, and
-/// delegates final validation to <see cref="NotificationPreferences.TryCreate"/> even
-/// when notifications are disabled.
-/// </summary>
 public sealed class NotificationPreferencesDraft : INotifyPropertyChanged
 {
     private readonly Dictionary<NotificationThresholdKind, int> _lastValid = [];

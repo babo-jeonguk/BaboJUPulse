@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// What a finished read means for the attempt that asked for it: the observation to retain
-/// or the failure to show, and whether the account is read again after the usual interval,
-/// after a growing backoff, or not at all. It decides only; the coordinator applies it.
-/// </summary>
 internal readonly record struct QuotaReadOutcome
 {
     private QuotaReadOutcome(QuotaObservation observation)
@@ -41,9 +36,6 @@ internal readonly record struct QuotaReadOutcome
 
     internal bool BacksOff { get; }
 
-    /// <summary>
-    /// An observation of another account counts as an account mismatch.
-    /// </summary>
     internal static QuotaReadOutcome Of(QuotaReadResult result, QuotaAccount account)
     {
         if (result.Observation is not { } observation)

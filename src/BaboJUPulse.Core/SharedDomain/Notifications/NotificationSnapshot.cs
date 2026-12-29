@@ -3,12 +3,8 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
 /// <summary>
-/// One current resource reading presented to the notification policy. <see cref="Percent"/>
-/// is null when the reading is unavailable, unsupported, warming up, stale, retained, or has
-/// no verified percentage. A null value is not zero. <see cref="ContinuityInterrupted"/> is
-/// set when a publication between evaluations was unavailable, invalid,
-/// below-threshold, or out of order, so a coalesced latest reading cannot hide a break in
-/// an incomplete sustained streak. It never supplies recovery evidence by itself.
+/// <see cref="Percent"/> is null, not zero, without a current verified percentage.
+/// <see cref="ContinuityInterrupted"/> reports a break between evaluations that the latest reading hides.
 /// </summary>
 internal sealed record NotificationResourceObservation(
     double? Percent,
@@ -16,17 +12,11 @@ internal sealed record NotificationResourceObservation(
     bool ContinuityInterrupted = false);
 
 /// <summary>
-/// One listed Account with the quota state its owner reported for this evaluation. A null
-/// state is no evidence for an alert, and no reason to forget one: the read could not be
-/// resolved, or the Account is just being removed and is not listed next time.
+/// A null state is no evidence for an alert and no reason to forget one: the read could not be
+/// resolved, or the **Account** is just being removed.
 /// </summary>
 internal sealed record NotificationQuotaSource(QuotaAccountId AccountId, QuotaAccountState? State);
 
-/// <summary>
-/// One bounded evaluation input assembled from the latest published readings and the current
-/// quota states. It contains no sampling history, provider payload, account alias, or formatted
-/// presentation string.
-/// </summary>
 internal sealed record NotificationSnapshot
 {
     public NotificationSnapshot(
@@ -61,9 +51,8 @@ internal sealed record NotificationSnapshot
     public DateTimeOffset Now { get; }
 
     /// <summary>
-    /// A monotonic timestamp used for cooldown and submission-rate decisions. The app
-    /// supplies a source that is not affected by wall-clock changes; tests may omit it and
-    /// receive a deterministic fallback derived from <see cref="Now"/>.
+    /// The app passes a source that wall-clock changes do not affect. Without one, as in tests, this is
+    /// derived from <see cref="Now"/>.
     /// </summary>
     public long MonotonicTicks { get; }
 

@@ -7,10 +7,6 @@ public enum CpuTimesReadStatus
     Failed,
 }
 
-/// <summary>
-/// The outcome of one native CPU-time acquisition attempt. A failure and an
-/// unsupported processor-group layout remain distinguishable.
-/// </summary>
 public sealed record CpuTimesReadResult
 {
     private CpuTimesReadResult(CpuTimesReadStatus status, CpuTimes? times)

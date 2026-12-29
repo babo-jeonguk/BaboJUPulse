@@ -4,10 +4,8 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 namespace BaboJUPulse.Core.Presentation.Popup.Metrics;
 
 /// <summary>
-/// Projects one coherent GPU acquisition into its two rows and its tooltip headline.
-/// Availability, freshness, units, capacity, and retained observations stay explicit per
-/// metric. Shared GPU memory has no row; it only decides whether a headline without a
-/// current utilization reads as stale.
+/// Shared GPU memory has no row. It only decides whether a headline without a current utilization reads
+/// as stale.
 /// </summary>
 internal static class GpuMetricsPresenter
 {

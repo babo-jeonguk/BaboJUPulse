@@ -14,17 +14,13 @@ internal sealed record SettingsTestOptions
 
     internal FakeStartupRegistrationStore? Startup { get; init; }
 
-    /// <summary>Whether reading the display file waits for its release.</summary>
     internal bool HoldDisplayRead { get; init; }
 
-    /// <summary>Whether reading the notification file waits for its release.</summary>
     internal bool HoldNotificationRead { get; init; }
 
-    /// <summary>Whether a waiting read of the display file ends when it is canceled.</summary>
     internal bool DisplayReadObservesCancellation { get; init; }
 }
 
-/// <summary>Fake files and a fake startup store behind the real sessions.</summary>
 internal sealed class SettingsTestStorage : IAsyncDisposable
 {
     internal const string DisplayPath = "display-preferences.json";

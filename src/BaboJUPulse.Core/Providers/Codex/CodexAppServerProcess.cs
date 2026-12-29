@@ -5,11 +5,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Codex;
 
-/// <summary>
-/// Owns one short-lived Codex app-server child. Standard output is read through a
-/// bounded line reader, standard error is drained without logging, and cancellation or
-/// disposal terminates the owned process tree.
-/// </summary>
 internal sealed class CodexAppServerProcess : IAsyncDisposable
 {
     private readonly Process _process;
@@ -310,6 +305,7 @@ internal sealed class CodexAppServerProcess : IAsyncDisposable
         }
     }
 
+    /// <summary>Never log what the process writes here.</summary>
     private static async Task DrainErrorAsync(StreamReader reader)
     {
         var buffer = new char[4096];

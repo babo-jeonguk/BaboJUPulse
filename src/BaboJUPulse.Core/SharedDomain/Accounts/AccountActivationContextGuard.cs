@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Shared adapter between the persisted Account Collection and an optional
-/// provider-local activation context validator. It keeps the provider composition
-/// resolver and context failure vocabulary out of the settings service.
-/// </summary>
 internal static class AccountActivationContextGuard
 {
     internal static Func<AccountConfiguration, IReadOnlyList<AccountConfiguration>, AccountOperationResult?>?

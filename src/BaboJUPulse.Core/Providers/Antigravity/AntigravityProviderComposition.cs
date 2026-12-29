@@ -4,10 +4,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
 /// <summary>
-/// Antigravity-specific composition. New enrollment selects the explicit manual CLI
-/// source; a legacy passive record keeps its original local capture behavior. The shared
-/// account code sees only the provider composition contract and never learns which
-/// acquisition mode a record uses.
+/// New enrollment uses the manual CLI source. A legacy passive record keeps its local capture.
 /// </summary>
 public sealed class AntigravityProviderComposition :
     IProviderLocalStateEnrollment,
@@ -39,10 +36,6 @@ public sealed class AntigravityProviderComposition :
 
     public ProviderId ProviderId => AntigravityQuotaProvider.AntigravityProviderId;
 
-    /// <summary>
-    /// Validates and normalizes the intended account email for the legacy passive mode.
-    /// The value is transient UI input and is never persisted.
-    /// </summary>
     public static bool TryNormalizeIntendedEmail(string? value, out string normalized) =>
         AntigravityIdentityMarker.TryNormalizeEmail(value, out normalized);
 

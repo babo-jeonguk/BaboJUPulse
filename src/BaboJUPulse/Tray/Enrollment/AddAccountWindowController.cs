@@ -5,11 +5,6 @@ using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// Owns one Add account invocation: initialization, explicit confirmation, native close,
-/// teardown, and stale UI suppression after the window closes. The flow decides whether a
-/// dismissal is accepted.
-/// </summary>
 internal sealed class AddAccountWindowController
 {
     private readonly AddAccountWindow _window;

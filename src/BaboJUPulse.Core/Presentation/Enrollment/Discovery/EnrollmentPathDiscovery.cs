@@ -3,9 +3,8 @@ using System.Collections.ObjectModel;
 namespace BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 
 /// <summary>
-/// The bounded result of one read-only discovery pass. <see cref="IsComplete"/> is false
-/// when a bound truncated the search or an inaccessible location or source failure left
-/// the result partial; callers then keep manual selection instead of guessing.
+/// <see cref="IsComplete"/> is false when a bound, an inaccessible location, or a source failure left
+/// the result partial.
 /// </summary>
 public sealed record EnrollmentDiscoveryResult(
     IReadOnlyList<string> Candidates,
@@ -21,14 +20,6 @@ public sealed record EnrollmentDiscoveryResult(
         Complete(Array.Empty<string>());
 }
 
-/// <summary>
-/// Bounded read-only Windows-style local path discovery for Add account enrollment.
-/// It searches explicit local absolute PATH entries for exact executable names, or one
-/// Claude Code configuration directory from an explicit environment setting or the
-/// default user profile location. It never searches the current directory, network
-/// paths, wrappers, reparse redirects, or arbitrary directory contents, and never
-/// launches a candidate or reads credentials or configuration contents.
-/// </summary>
 public static class EnrollmentPathDiscovery
 {
     public const int MaximumPathEntries = 64;

@@ -1,9 +1,6 @@
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// A deterministic clock and timer source for tests. Advancing the clock fires due
-/// timers synchronously; no wall-clock waiting or sleeping is involved.
-/// </summary>
+/// <summary>Advancing the clock fires due timers synchronously.</summary>
 internal sealed class ManualTimeProvider : TimeProvider
 {
     private readonly object _gate = new();

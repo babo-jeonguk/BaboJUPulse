@@ -5,11 +5,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Strict, bounded reader for the versioned **Account Collection**. Envelope corruption
-/// fails closed; record problems are isolated and make the collection read-only. The
-/// reader never exposes raw record content.
-/// </summary>
 internal static class AccountCollectionReader
 {
     private const int LegacyVersion = 2;

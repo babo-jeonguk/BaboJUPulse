@@ -1,15 +1,7 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
 
-/// <summary>
-/// Pure CPU delta arithmetic. The caller owns baseline selection and recovery.
-/// </summary>
 public static class CpuUtilizationCalculator
 {
-    /// <summary>
-    /// Calculates busy-time utilization from a valid previous baseline and a later
-    /// observation. Invalid, reset, skewed, or overflowing deltas return false
-    /// instead of producing a clamped or substituted value.
-    /// </summary>
     public static bool TryCalculate(CpuTimes previous, CpuTimes current, out double percent)
     {
         ArgumentNullException.ThrowIfNull(previous);

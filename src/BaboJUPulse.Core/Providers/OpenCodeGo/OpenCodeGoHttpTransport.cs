@@ -17,11 +17,8 @@ internal sealed record OpenCodeGoUsageFetch(
 }
 
 /// <summary>
-/// The OpenCode Go transport boundary. The fixed destinations, GET method, bearer header,
-/// redirect/cookie/proxy policy, response bound, timeouts, and status mapping stay here;
-/// the provider owns key binding. The Console status is read first, because the usage
-/// endpoint rounds each percentage down. Any Console failure falls through to the usage
-/// endpoint, which decides what an error of the key means.
+/// The Console is read first because the usage endpoint rounds each percentage down. Only the usage
+/// endpoint decides what an error of the key means.
 /// </summary>
 internal sealed class OpenCodeGoHttpTransport : IDisposable
 {

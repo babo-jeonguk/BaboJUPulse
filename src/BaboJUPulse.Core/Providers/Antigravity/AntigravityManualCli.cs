@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// Why an explicitly selected Antigravity CLI target was rejected without executing it.
-/// The values are sanitized classifications; a path, signature blob, and raw metadata do
-/// not cross this boundary.
-/// </summary>
 public enum AntigravityCliRejection
 {
     None,
@@ -16,12 +11,6 @@ public enum AntigravityCliRejection
     MetadataUnavailable,
 }
 
-/// <summary>
-/// The non-executing result of inspecting one selected executable. An accepted target
-/// carries the exact canonical path and optional best-effort version metadata. Eligibility
-/// requires only a native Windows x64 image and a trusted publisher signature; a version
-/// resource is descriptive and never required or matched against a fixed release catalog.
-/// </summary>
 public sealed record AntigravityCliExecutableCheck(
     AntigravityCliRejection Rejection,
     string? CanonicalPath,
@@ -35,21 +24,13 @@ public sealed record AntigravityCliExecutableCheck(
         new(rejection, null, null);
 }
 
-/// <summary>
-/// A non-executing executable inspection boundary. The Windows implementation verifies
-/// the native image, architecture, and publisher signature. Version metadata is optional
-/// descriptive data, not an eligibility gate. It must not run
-/// <c>--version</c>, <c>--help</c>, a probe invocation, an install, or an update.
-/// </summary>
+/// <summary>An implementation must not run the executable, not even with <c>--version</c>.</summary>
 public interface IAntigravityCliExecutableProbe
 {
     AntigravityCliExecutableCheck Inspect(string executablePath);
 }
 
-/// <summary>
-/// The bounded process result. Only standard output is retained for parsing; standard
-/// error is never surfaced, logged, or persisted.
-/// </summary>
+/// <summary>Standard error must never be shown, logged, or stored.</summary>
 public enum AntigravityCliRunOutcome
 {
     Success,
@@ -66,21 +47,13 @@ public sealed record AntigravityCliRunResult(
     AntigravityCliRunOutcome Outcome,
     ReadOnlyMemory<byte> StandardOutput)
 {
-    /// <summary>
-    /// True when the owned tree could not be confirmed empty after termination or a job
-    /// query failed. The source must not claim complete containment in that case.
-    /// </summary>
+    /// <summary>True when the owned process tree could not be confirmed empty.</summary>
     public bool ContainmentUnverified { get; init; }
 
     public static AntigravityCliRunResult Failed(AntigravityCliRunOutcome outcome) =>
         new(outcome, ReadOnlyMemory<byte>.Empty);
 }
 
-/// <summary>
-/// Runs exactly one fixed-argument CLI process. The implementation owns shell disabling,
-/// hidden window creation, redirected and bounded streams, strict UTF-8, the 18-second
-/// deadline, and the owned process tree. It must never be used for an arbitrary command.
-/// </summary>
 public interface IAntigravityCliRunner
 {
     Task<AntigravityCliRunResult> RunAsync(

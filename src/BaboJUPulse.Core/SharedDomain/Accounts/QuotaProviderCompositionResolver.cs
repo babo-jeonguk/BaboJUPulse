@@ -3,12 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// A small composition-owned lookup over the known provider compositions. It is not a
-/// provider registry: callers still select an explicit composition for enrollment, and
-/// this type only resolves a saved non-secret provider identifier for runtime
-/// construction.
-/// </summary>
 public sealed class QuotaProviderCompositionResolver
 {
     private readonly ReadOnlyDictionary<string, IQuotaProviderComposition> _compositions;

@@ -2,10 +2,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// The legacy version-2 singular account envelope. It is read only for lazy migration;
-/// new writes use <see cref="AccountCollectionFile"/> version 3.
-/// </summary>
+/// <summary>The version-2 envelope with one account. It is only read, to migrate it.</summary>
 public sealed record AccountConfigurationFile
 {
     public int Version { get; init; }
@@ -13,10 +10,6 @@ public sealed record AccountConfigurationFile
     public AccountConfiguration? Account { get; init; }
 }
 
-/// <summary>
-/// The version-3 account collection envelope. The per-account record is unchanged, so a
-/// version-2 record migrates without regeneration or re-enrollment.
-/// </summary>
 public sealed record AccountCollectionFile
 {
     public const int CurrentVersion = 3;
@@ -45,16 +38,9 @@ public sealed record AccountConfiguration
 
     public required string BindingFingerprint { get; init; }
 
-    /// <summary>
-    /// Opaque reference to the protected provider secret for a user-supplied-key
-    /// account. It is not the secret and is absent for delegated-login accounts.
-    /// </summary>
+    /// <summary>Names the protected secret of a user-supplied key. Null for a delegated login.</summary>
     public Guid? ProviderSecretKeyId { get; init; }
 
-    /// <summary>
-    /// Opaque protected-entry targets that could not be deleted during a previous
-    /// transaction. Removal retries them before the configuration is removed.
-    /// </summary>
     public IReadOnlyList<string>? PendingCleanupTargets { get; init; }
 
     public QuotaAuthorizationKind? AuthorizationKind { get; init; }

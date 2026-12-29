@@ -1,11 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
 
-/// <summary>
-/// Owns the CPU baseline and retained sample. A temporary acquisition failure keeps
-/// the baseline so the next successful read can recover. An invalid delta is treated
-/// as a counter reset or skew: the baseline is discarded, the next valid read becomes
-/// the new baseline, and no value is fabricated for the invalid interval.
-/// </summary>
 public sealed class CpuUtilizationTracker
 {
     private CpuTimes? _baseline;

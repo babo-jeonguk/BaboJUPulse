@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
-/// <summary>
-/// Owns the bounded quota condition state and the eligibility, identity, hysteresis,
-/// rearm, and observed-recovery rules. It reads only typed current observations and never
-/// calls a provider or changes an account record.
-/// </summary>
 internal sealed class QuotaNotificationPolicy
 {
     private readonly ProviderCatalog _providers;
@@ -41,13 +36,6 @@ internal sealed class QuotaNotificationPolicy
         _lastObservationAt.Clear();
     }
 
-    /// <summary>
-    /// Marks the current conditions as having lost evaluation continuity across a
-    /// wall-clock discontinuity. Fired state and cooldown are preserved; positive evidence
-    /// in the first following observation can rearm a condition, but the unobserved
-    /// transition never produces a recovery alert. Disablement, identity change, window
-    /// lifecycle change, settings change, or process restart still discard state normally.
-    /// </summary>
     internal void SuspendContinuity()
     {
         foreach (var state in _conditions.Values)
@@ -128,9 +116,6 @@ internal sealed class QuotaNotificationPolicy
                 out var remaining) ||
             observedAt != candidate.EvaluatedAt)
         {
-            // The candidate must still describe the exact current observation. A changed
-            // observation, identity, enablement, readiness, or expired reset is rejected
-            // before submission instead of displaying stale values.
             return false;
         }
 
@@ -248,8 +233,6 @@ internal sealed class QuotaNotificationPolicy
         var recoveryWasSuspended = quota.RecoveryContinuitySuspended;
         if (isNewContent)
         {
-            // Only new content re-establishes evaluation continuity. Re-evaluating the same
-            // passive content does not clear the suspension or confirm a transition.
             quota.RecoveryContinuitySuspended = false;
         }
 
@@ -279,13 +262,11 @@ internal sealed class QuotaNotificationPolicy
             {
                 if (!isNewContent)
                 {
-                    // Unchanged passive content cannot confirm a recovery transition.
                     return;
                 }
 
-                // The transition happened while evaluation continuity was lost. The fresh
-                // high observation rearms the condition, but no recovery is inferred from
-                // the missing interval or reported as an observed recovery.
+                // Nobody observed the transition, so this rearms the condition without reporting a
+                // recovery.
                 quota.IsFired = false;
                 quota.NextAllowedAlertTicks = monotonicTicks + _options.PerConditionCooldown.Ticks;
                 return;

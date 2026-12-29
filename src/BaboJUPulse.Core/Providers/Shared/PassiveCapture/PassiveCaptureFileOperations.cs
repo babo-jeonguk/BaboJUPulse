@@ -13,9 +13,8 @@ internal sealed record PassiveCaptureFileReadResult(
     byte[] Content);
 
 /// <summary>
-/// Bounded, atomic file primitives for a fixed capture directory. A temporary file is
-/// created in the same directory, flushed, and moved over the destination so a reader
-/// sees a complete old or new file, never a partial write.
+/// Writes a temporary file in the same directory and moves it over the destination, so that a reader
+/// never sees a partial write.
 /// </summary>
 internal static class PassiveCaptureFileOperations
 {

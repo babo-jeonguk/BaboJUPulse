@@ -3,9 +3,7 @@ using System.Xml.Linq;
 namespace BaboJUPulse.ArchitectureTests;
 
 /// <summary>
-/// Source-contract checks for the secondary tray dialogs. The Windows WPF assembly cannot
-/// run in the portable test process, so these protect the shared semantic theme usage,
-/// scrollability, styled error callouts, work-area attachment, and critical named controls.
+/// The WPF assembly cannot run in the portable test process, so these tests read its sources.
 /// </summary>
 [Trait("Category", "RepositoryPolicy")]
 public sealed class DialogVisualContractTests

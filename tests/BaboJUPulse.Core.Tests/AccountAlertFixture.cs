@@ -4,10 +4,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// One Account with two low windows in a real runtime set, read by the alert delivery. The
-/// second window waits for the global interval after the first alert.
-/// </summary>
+/// <summary>The second window waits for the global interval after the first alert.</summary>
 internal sealed class AccountAlertFixture : IDisposable
 {
     private readonly TestAccount _account = TestAccount.Create("fake", "Work");
@@ -34,7 +31,7 @@ internal sealed class AccountAlertFixture : IDisposable
 
     internal AccountRuntime Runtime => _set.GetOrCreate(_account.Configuration);
 
-    /// <summary>Activates the Account and waits until its low state is current.</summary>
+    /// <summary>Returns when the low state is current.</summary>
     internal async Task ActivateAsync()
     {
         var runtime = Runtime;
@@ -52,7 +49,7 @@ internal sealed class AccountAlertFixture : IDisposable
     internal async Task RemoveAsync() =>
         Assert.False(await BoundedWait.ForAsync(_set.RemoveAsync(_accountId), "the account removal"));
 
-    /// <summary>Evaluates and returns how many alerts were raised.</summary>
+    /// <summary>Returns how many alerts were raised.</summary>
     internal int Evaluate() => _alerts.Evaluate();
 
     internal int EvaluateAfterTheInterval() => _alerts.EvaluateAfter(30);
@@ -69,7 +66,6 @@ internal sealed class AccountAlertFixture : IDisposable
 
 internal static class AccountAlertRuntimes
 {
-    /// <summary>Names the Account to the alerts and makes it read as low.</summary>
     internal static QuotaRefreshFakeProvider CreateLowProvider(
         NotificationDeliveryHarness alerts,
         QuotaAccount account)

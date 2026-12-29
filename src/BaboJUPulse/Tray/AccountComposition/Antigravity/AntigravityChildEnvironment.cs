@@ -2,10 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
-/// <summary>
-/// Builds the child-only environment block for the manual Antigravity CLI without changing
-/// the parent process environment. The CLI self-update is turned off for this child only.
-/// </summary>
 internal static class AntigravityChildEnvironment
 {
     internal const string DisableAutoUpdateVariable = "AGY_CLI_DISABLE_AUTO_UPDATE";

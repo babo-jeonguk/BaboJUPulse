@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Construction inputs for one refresh coordinator. The defaults preserve the shared
-/// automatic provider behavior; an explicit manual source opts out of automatic startup
-/// and scheduled reads and accepts only direct manual requests.
-/// </summary>
 public sealed record QuotaRefreshCoordinatorOptions
 {
     public QuotaRefreshPolicy Policy { get; init; } = QuotaRefreshPolicy.Default;

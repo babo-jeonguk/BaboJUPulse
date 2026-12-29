@@ -2,14 +2,6 @@ using System.Globalization;
 
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
-/// <summary>
-/// Reconciles a user's account order with a current **Account Collection** snapshot.
-/// A confirmed, readable collection prunes removed identifiers. A read-only, unreadable,
-/// or unavailable collection preserves absent identifiers instead of guessing ownership.
-/// New identifiers append in a deterministic local-ID order. When a non-authoritative
-/// union exceeds the stored bound, previously preserved identifiers win and surplus newly
-/// observed identifiers are left for deterministic presentation append.
-/// </summary>
 public static class AccountOrderReconciler
 {
     public static IReadOnlyList<Guid> Reconcile(
@@ -50,11 +42,6 @@ public static class AccountOrderReconciler
                 .ToArray();
         }
 
-        // A non-authoritative snapshot must not silently discard an identifier that a
-        // previous durable order preserved. Every preserved position is kept, and newly
-        // observed current identifiers fill any remaining capacity. If the union exceeds
-        // the existing 32-entry bound, the surplus identifiers are the newly observed
-        // ones, which presentation appends deterministically as unlisted accounts.
         var maximum = DisplayPreferencesValidator.MaximumAccountOrderEntries;
         var result = new List<Guid>(Math.Min(
             draftCurrent.Count + preservedOrder.Count,
@@ -76,8 +63,7 @@ public static class AccountOrderReconciler
 
             if (configured.Contains(accountId))
             {
-                // Fill preserved current-account slots from the draft order so a
-                // temporarily absent ID keeps its position relative to its siblings.
+                // A temporarily absent identifier keeps its position among the others.
                 var fill = draftIndex < draftCurrent.Count ? draftCurrent[draftIndex++] : accountId;
                 if (resultIds.Add(fill))
                 {

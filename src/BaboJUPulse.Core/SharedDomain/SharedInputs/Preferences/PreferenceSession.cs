@@ -7,17 +7,10 @@ internal enum PreferenceCommitOutcome
     Canceled,
 }
 
-/// <summary>The outcome of one commit and the value that is applied after it.</summary>
 internal readonly record struct PreferenceCommit<TPreferences>(
     PreferenceCommitOutcome Outcome,
     TPreferences Applied);
 
-/// <summary>
-/// The shared session lifecycle of one preference document. It shares one initial load,
-/// admits one settings session at a time, keeps the applied value, and decides whether a
-/// commit may still be published. The owner supplies the load and the write, and keeps
-/// every rule about the content of its document.
-/// </summary>
 internal sealed class PreferenceSession<TPreferences, TLoadResult>
     where TPreferences : class
     where TLoadResult : class
@@ -32,11 +25,8 @@ internal sealed class PreferenceSession<TPreferences, TLoadResult>
     private bool _loadRecorded;
     private bool _accepting = true;
 
-    /// <param name="load">Reads the document.</param>
-    /// <param name="preferencesOf">Takes the preferences out of a load result.</param>
     /// <param name="unreadable">
-    /// The result of an expected storage failure. Its preferences are the defaults that
-    /// apply until the first load is recorded.
+    /// The result after an expected storage failure. Its defaults apply until the first load is recorded.
     /// </param>
     internal PreferenceSession(
         Func<CancellationToken, Task<TLoadResult>> load,
@@ -97,11 +87,7 @@ internal sealed class PreferenceSession<TPreferences, TLoadResult>
         return result;
     }
 
-    /// <summary>
-    /// Waits for the shared initial load, then admits one settings session. A concurrent
-    /// request returns false without creating a second draft or re-applying the startup
-    /// load over a later committed preference.
-    /// </summary>
+    /// <summary>Waits for the initial load. Returns false while another session is open.</summary>
     internal async Task<bool> TryBeginSettingsAsync(CancellationToken cancellationToken)
     {
         try
@@ -119,11 +105,8 @@ internal sealed class PreferenceSession<TPreferences, TLoadResult>
     internal void EndSettings() => Volatile.Write(ref _settingsActive, 0);
 
     /// <summary>
-    /// Runs one write and applies its value. The write receives the applied value and
-    /// returns the value to apply, or null when storage failed. A commit before the first
-    /// load has been recorded is canceled without writing. A failed or canceled write keeps
-    /// the applied value, and a write that finishes after <see cref="Stop"/> is not
-    /// published.
+    /// The write gets the applied value and returns the value to apply, or null when the storage
+    /// failed.
     /// </summary>
     internal async Task<PreferenceCommit<TPreferences>> CommitAsync(
         Func<TPreferences, CancellationToken, Task<TPreferences?>> write,

@@ -10,11 +10,7 @@ using BaboJUPulse.SharedPlatform;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Owns the notification-area icon, its callback window, and its menu. The icon is
-/// registered with the documented Shell_NotifyIcon API and re-added on the shell's
-/// TaskbarCreated broadcast, which restores a single icon after an Explorer restart.
-/// Registration failure is explicit so startup can close instead of leaving an
-/// inaccessible background process.
+/// The shell broadcasts TaskbarCreated after an Explorer restart; the icon must then be added again.
 /// </summary>
 internal sealed class TrayIconHost : IDisposable
 {
@@ -75,14 +71,7 @@ internal sealed class TrayIconHost : IDisposable
         _ = NativeMethods.ShellNotifyIcon(NativeMethods.NotifyIconModify, ref data);
     }
 
-    /// <summary>
-    /// Submits one bounded local notification through the documented notification-area
-    /// info balloon. <c>NIF_REALTIME</c> discards the balloon when the shell cannot display
-    /// it immediately instead of presenting a time-sensitive observation later, while
-    /// <c>NIIF_RESPECT_QUIET_TIME</c> keeps Windows quiet time and notification settings in
-    /// control. A true result only means the shell accepted the request; it is not a claim
-    /// that the user saw it.
-    /// </summary>
+    /// <summary>True means that the shell accepted the request, not that the user saw it.</summary>
     public bool TryShowNotification(NotificationMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);

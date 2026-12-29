@@ -1,11 +1,8 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
 /// <summary>
-/// Decides which rows of one acquisition's counters belong to the selected GPU. Rows of
-/// recognized software adapters are ignored; a malformed name, an unknown adapter, no
-/// matching row, or more than one physical node rejects that counter only. The physical
-/// nodes seen on selected rows are reported even for a rejected counter, because the
-/// tracker must notice a changed mapping before it publishes the other counters.
+/// The physical nodes of selected rows are reported even for a rejected counter, so that the tracker
+/// notices a changed mapping before it publishes the other counters.
 /// </summary>
 internal sealed class GpuCounterAttribution
 {
@@ -21,8 +18,8 @@ internal sealed class GpuCounterAttribution
     }
 
     /// <summary>
-    /// Returns the selected rows in input order, or a reason and no rows. The physical
-    /// nodes are distinct and ascending in both cases.
+    /// The rows keep the input order. The physical nodes are distinct and ascending, also with a
+    /// reason.
     /// </summary>
     internal (GpuUnavailableReason? Reason, IReadOnlyList<TRow> Rows, IReadOnlyList<uint> PhysicalNodes)
         Attribute<TItem, TRow>(

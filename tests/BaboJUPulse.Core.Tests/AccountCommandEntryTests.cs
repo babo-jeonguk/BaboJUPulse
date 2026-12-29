@@ -2,9 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// The entry rules that Enable, Disable, and Update Account Alias share.
-/// </summary>
 public sealed class AccountCommandEntryTests
 {
     [Theory]

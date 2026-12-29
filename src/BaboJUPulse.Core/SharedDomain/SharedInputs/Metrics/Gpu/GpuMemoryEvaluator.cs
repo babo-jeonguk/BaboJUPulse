@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// Pure adapter-memory validation. A valid counter contributes exactly one matching
-/// instance for the selected adapter and node; its exact signed-to-unsigned value is
-/// retained or rejected without clamping.
-/// </summary>
 public static class GpuMemoryEvaluator
 {
     public static GpuMemoryEvaluation Evaluate(

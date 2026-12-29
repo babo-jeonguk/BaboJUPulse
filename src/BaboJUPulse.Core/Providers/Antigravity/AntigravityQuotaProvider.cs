@@ -2,13 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// Deep Antigravity adapter behind the shared quota port. It verifies the local capture
-/// generation, context marker, and keyed email comparison marker, maps only documented
-/// remaining fractions, and labels the value time as a local content receipt rather than
-/// a backend sample. Bucket IDs are opaque and are never mapped to invented model groups
-/// or durations.
-/// </summary>
 public sealed class AntigravityQuotaProvider : IQuotaProvider
 {
     private const string BindingDomain = "antigravity.local-capture";

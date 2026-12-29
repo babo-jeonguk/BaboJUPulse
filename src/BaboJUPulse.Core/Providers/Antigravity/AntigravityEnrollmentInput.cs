@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// The entered values of an Antigravity **Account**. New enrollment selects the explicit
-/// manual CLI source and names only the user-chosen executable. The alias is a label, not a
-/// verified subscription identity.
-/// </summary>
 public sealed class AntigravityEnrollmentInput : EnrollmentInput
 {
     private readonly string _executablePath;

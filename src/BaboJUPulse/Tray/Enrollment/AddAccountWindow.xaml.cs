@@ -4,11 +4,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// One tray-themed single-column Add account window. Its controller owns coordinator
-/// transitions, one mounted editor, and collapsed Details shell state; no
-/// provider chooser, Back/Continue step, or side rail exists.
-/// </summary>
 public partial class AddAccountWindow : Window
 {
     private readonly AddAccountWindowController _controller;

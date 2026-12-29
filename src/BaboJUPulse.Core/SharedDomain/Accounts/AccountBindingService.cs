@@ -25,11 +25,6 @@ public sealed class BindingSecret
     public string Target { get; }
 }
 
-/// <summary>
-/// Creates, persists, and removes one account's local binding material. Only the keyed
-/// fingerprint and opaque key identifier reach configuration; the secret key goes to
-/// the injected protected key store.
-/// </summary>
 public sealed class AccountBindingService
 {
     private const int BindingKeyBytes = 32;

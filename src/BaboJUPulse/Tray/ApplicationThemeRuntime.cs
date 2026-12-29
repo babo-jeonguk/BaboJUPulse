@@ -2,10 +2,6 @@ using System.Windows;
 
 namespace BaboJUPulse.Tray;
 
-/// <summary>
-/// Owns the application-lifetime system theme monitor and window DWM theme helper. The
-/// tray surface and dialog hosts receive their theme attachment explicitly from this owner.
-/// </summary>
 internal sealed class ApplicationThemeRuntime : IDisposable
 {
     private readonly SystemThemeMonitor _monitor;

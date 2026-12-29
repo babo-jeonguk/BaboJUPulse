@@ -2,11 +2,6 @@ using System.Windows;
 
 namespace BaboJUPulse.Tray.SharedUi;
 
-/// <summary>
-/// Applies the Settings switch CheckStates with transitions only when motion is requested,
-/// the switch is loaded and visible, and the OS client-area animation preference is enabled.
-/// The preference is read for each transition rather than through static subscriptions.
-/// </summary>
 internal sealed class SettingsSwitchVisualStateManager : VisualStateManager
 {
     protected override bool GoToStateCore(

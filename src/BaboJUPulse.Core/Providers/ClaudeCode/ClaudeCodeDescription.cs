@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
-/// <summary>
-/// What shared code needs to know about Claude Code.
-/// Several **Accounts** are possible because each **Account** uses an
-/// explicitly declared configuration directory.
-/// </summary>
 public static class ClaudeCodeDescription
 {
     private static readonly ProviderFailureText ReadFailed = new("Couldn't read limits from Claude Code.");

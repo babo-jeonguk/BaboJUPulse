@@ -4,11 +4,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
 
 namespace BaboJUPulse.Core.Sampling;
 
-/// <summary>
-/// Runs CPU, RAM, and optional GPU sampling as independent loops and publishes each
-/// reading through its own callback. A slow or failing collector cannot delay its
-/// siblings, and cancellation stops all loops without publishing an in-flight result.
-/// </summary>
 public sealed class SystemMetricsMonitor : IDisposable
 {
     private static readonly TimeSpan DefaultShutdownGrace = TimeSpan.FromSeconds(2);
@@ -110,8 +105,8 @@ public sealed class SystemMetricsMonitor : IDisposable
     }
 
     /// <summary>
-    /// An unfinished stop operation, exposed so the application can observe a fault
-    /// that occurs after <see cref="StopAsync"/> returned a timeout.
+    /// Lets the application observe a fault that occurs after <see cref="StopAsync"/> returned a
+    /// timeout.
     /// </summary>
     public Task Completion
     {
@@ -125,9 +120,7 @@ public sealed class SystemMetricsMonitor : IDisposable
     }
 
     /// <summary>
-    /// Starts every configured loop on an independent long-running task. The synchronous
-    /// portion of a native read can therefore block only its own loop, and no loop can
-    /// wait for another to reach its first await.
+    /// Long-running tasks, so that the synchronous part of a native read blocks only its own loop.
     /// </summary>
     public void Start()
     {
@@ -149,11 +142,7 @@ public sealed class SystemMetricsMonitor : IDisposable
     }
 
     /// <summary>
-    /// Requests cancellation asynchronously and waits at most <paramref name="grace"/>
-    /// for all loops to finish. The result reports whether completion was observed, a
-    /// fault occurred, or uncooperative work outlived the grace period. Work that is
-    /// still running keeps ownership of its cancellation source; cleanup is deferred
-    /// until it completes, and late publications are suppressed by the loop.
+    /// Work that is still running keeps its cancellation source, which is released when the work ends.
     /// </summary>
     public Task<SamplingShutdownResult> StopAsync(TimeSpan grace)
     {
@@ -175,9 +164,8 @@ public sealed class SystemMetricsMonitor : IDisposable
     }
 
     /// <summary>
-    /// Requests cancellation without blocking. Callers that need completion evidence
-    /// use <see cref="StopAsync"/>; this fallback only keeps the owned cancellation
-    /// source reachable until running work finishes.
+    /// Does not wait. The work has ended when <see cref="StopAsync"/> does not time out, or when
+    /// <see cref="Completion"/> completes.
     /// </summary>
     public void Dispose() =>
         _ = StopAsync(DefaultShutdownGrace);

@@ -3,11 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Loads and changes local state for one explicit **QuotaAccountId**. Operations on
-/// different Accounts use independent runtime gates; only the short collection write is
-/// serialized. A failed activation leaves the saved state disabled or unchanged.
-/// </summary>
 public sealed class AccountSettingsService
 {
     private readonly LocalAccountStore _store;
@@ -40,11 +35,6 @@ public sealed class AccountSettingsService
         _validateActivationContext = AccountActivationContextGuard.CreateValidator(compositions);
     }
 
-    /// <summary>
-    /// Activates every valid enabled record independently. One unreadable record makes
-    /// the collection read-only before any record is adopted. A failed account does not
-    /// prevent another account from loading.
-    /// </summary>
     public async Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken)
     {
         using var operation = _runtimes.TryBeginOperation();
@@ -156,10 +146,7 @@ public sealed class AccountSettingsService
         }
     }
 
-    /// <summary>
-    /// Single-record compatibility seam used by the existing account lifecycle tests.
-    /// Production callers always name an explicit <see cref="QuotaAccountId"/>.
-    /// </summary>
+    /// <summary>Only tests use this. Production names the <see cref="QuotaAccountId"/>.</summary>
     internal async Task<AccountOperationResult> EnableAsync(CancellationToken cancellationToken) =>
         await WithSingleAccountAsync(
             accountId => EnableAsync(accountId, cancellationToken)).ConfigureAwait(false);
@@ -206,11 +193,9 @@ public sealed class AccountSettingsService
             cancellationToken);
 
     /// <summary>
-    /// The entry that Enable, Disable, and Update Account Alias share: admission, target
-    /// lookup, the account lifecycle gate, reconciliation with the stored record, and
-    /// release. <paramref name="change"/> runs at most once, under the gate, with the
-    /// configuration read after reconciliation. Remove and Rebind find their target in a
-    /// different order, so they keep their own entry.
+    /// <paramref name="change"/> runs at most once, under the gate, with the configuration read after
+    /// reconciliation. Remove and Rebind find their target in a different order, so they have their own
+    /// entry.
     /// </summary>
     private async Task<AccountOperationResult> ChangeConfiguredAccountAsync(
         QuotaAccountId accountId,

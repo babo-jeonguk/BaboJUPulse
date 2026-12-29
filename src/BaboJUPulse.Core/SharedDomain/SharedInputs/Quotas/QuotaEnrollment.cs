@@ -2,11 +2,6 @@ using System.Collections.ObjectModel;
 
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// The verified provider identity and display information obtained during an explicit
-/// account enrollment. The binding material stays in memory; only its keyed
-/// fingerprint is persisted. Provider settings are opaque to shared account code.
-/// </summary>
 public sealed record QuotaEnrollment
 {
     public QuotaEnrollment(

@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// The result of an explicit account enrollment or rebind. A failure uses the same
-/// provider-independent categories as a quota read.
-/// </summary>
 public sealed class QuotaEnrollmentResult
 {
     private QuotaEnrollmentResult(QuotaEnrollment? enrollment, QuotaReadFailure? failure)

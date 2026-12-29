@@ -1,8 +1,7 @@
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
 /// <summary>
-/// Turns the inherited environment into the one a usage read gets. Ported from TasteCode
-/// (Apache-2.0) limits.ts and cli-runtime.ts, conduit (MIT) claude-sdk-env.ts,
+/// Ported from TasteCode (Apache-2.0) limits.ts and cli-runtime.ts, conduit (MIT) claude-sdk-env.ts,
 /// codex-minibar (Apache-2.0) claude.rs, and CodexBar (MIT) ClaudeCLISession.swift; see
 /// THIRD_PARTY_NOTICES.md.
 /// </summary>
@@ -11,8 +10,8 @@ internal static class ClaudeCodeChildEnvironment
     internal const string ConfigDirectoryVariable = "CLAUDE_CONFIG_DIR";
 
     /// <summary>
-    /// Variables that would replace the folder's own sign-in or route it elsewhere, and
-    /// variables of another runtime that would load into the child.
+    /// They replace the folder's own sign-in, route it elsewhere, or load another runtime into the
+    /// child.
     /// </summary>
     private static readonly string[] Removed =
     [

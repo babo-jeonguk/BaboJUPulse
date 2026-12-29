@@ -3,10 +3,6 @@ using BaboJUPulse.Core.SharedDomain.Startup;
 
 namespace BaboJUPulse.Core.Presentation.Settings;
 
-/// <summary>
-/// Runs one Settings window turn: session admission, snapshot refresh, window
-/// presentation, preview callbacks, startup confirmation, and sequential Apply handling.
-/// </summary>
 internal sealed class SettingsWindowPresenter
 {
     private readonly Action<string> _showQuotaNotice;

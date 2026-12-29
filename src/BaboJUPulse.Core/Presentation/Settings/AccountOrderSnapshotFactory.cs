@@ -5,16 +5,11 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Presentation.Settings;
 
 /// <summary>
-/// Maps the local **Account Collection** load result to the compact ordering surface.
-/// Invalid or ambiguously owned collections remain non-authoritative so absent
-/// identifiers are preserved rather than treated as confirmed removals.
+/// An invalid or ambiguous collection is not authoritative, so its missing accounts do not count as
+/// removed.
 /// </summary>
 public static class AccountOrderSnapshotFactory
 {
-    /// <summary>
-    /// Reads configured accounts for the display-order settings surface. This is a
-    /// non-provider local read and never activates, binds, or edits an Account.
-    /// </summary>
     public static async Task<AccountOrderSnapshot> ReadAsync(
         AccountManager accounts,
         CancellationToken cancellationToken)

@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// One receipt's allowlisted content after the enrollment-scoped identity comparison.
-/// The raw email and conversation identifier do not leave this boundary.
-/// </summary>
 internal sealed record AntigravitySnapshotDraft(
     AntigravitySnapshotIdentityState IdentityState,
     string? IdentityMarker,

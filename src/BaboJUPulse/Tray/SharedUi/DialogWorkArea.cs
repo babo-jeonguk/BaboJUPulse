@@ -6,12 +6,8 @@ using System.Windows.Threading;
 namespace BaboJUPulse.Tray.SharedUi;
 
 /// <summary>
-/// Keeps a secondary tray dialog inside the selected monitor work area. The computed
-/// bounds use the same DIP conversion as the **Tray Popup** so mixed-DPI monitors and
-/// negative origins behave consistently. Ordinary <see cref="Attach"/> callers are
-/// clamp-only; <see cref="AttachCentered"/> explicitly opts a dialog into centering on
-/// the original tray owner's monitor work area for each show, while later DPI changes
-/// only clamp it.
+/// <see cref="Attach"/> only clamps. <see cref="AttachCentered"/> also centers each show on the monitor
+/// of the original tray owner; later DPI changes only clamp.
 /// </summary>
 internal static class DialogWorkArea
 {

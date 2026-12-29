@@ -2,7 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>Claude Code accounts through the shared account services and a fake Claude Code.</summary>
 public sealed class ClaudeCodeAccountTests : IDisposable
 {
     private readonly ClaudeCodeTestChild _first = new();

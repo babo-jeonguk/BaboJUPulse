@@ -3,12 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
 
-/// <summary>
-/// Guards publication from one account generation. A new generation suppresses every
-/// late result from the previous generation, including a read that finishes after a
-/// disable, removal, or rebind. The guard is a small testable seam separate from the
-/// provider adapter.
-/// </summary>
 public sealed class QuotaPublicationGate
 {
     private static long _nextRuntimeGeneration;
@@ -38,10 +32,7 @@ public sealed class QuotaPublicationGate
         }
     }
 
-    /// <summary>
-    /// Adds the session-local runtime generation to a state that is read outside a
-    /// publication callback. The consumer uses it only to discard stale condition state.
-    /// </summary>
+    /// <summary>Adds the runtime generation, which a consumer uses only to discard stale state.</summary>
     public QuotaAccountState? Annotate(QuotaAccountState? state)
     {
         lock (_gate)
@@ -52,10 +43,6 @@ public sealed class QuotaPublicationGate
         }
     }
 
-    /// <summary>
-    /// Publishes a state annotated with the runtime generation guarded by this instance. A
-    /// late result from a replaced generation is suppressed.
-    /// </summary>
     public bool TryPublishState(
         object generation,
         QuotaAccountState state,

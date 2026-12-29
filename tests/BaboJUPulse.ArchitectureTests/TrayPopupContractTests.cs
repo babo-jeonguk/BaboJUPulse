@@ -3,10 +3,7 @@ using System.Xml.Linq;
 namespace BaboJUPulse.ArchitectureTests;
 
 /// <summary>
-/// Source-contract checks for the compact Tray Popup shell. The WPF application assembly
-/// cannot run in the portable test process, so these protect the semantic theme usage,
-/// arc and meter instantiation rules, notice placement, accessible names, and code-behind
-/// routing behavior that later slices and reviews depend on.
+/// The WPF assembly cannot run in the portable test process, so these tests read its sources.
 /// </summary>
 [Trait("Category", "RepositoryPolicy")]
 public sealed class TrayPopupContractTests

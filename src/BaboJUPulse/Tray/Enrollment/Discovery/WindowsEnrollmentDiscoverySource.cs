@@ -3,13 +3,6 @@ using BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 
 namespace BaboJUPulse.Tray.Enrollment.Discovery;
 
-/// <summary>
-/// Read-only Windows metadata source for enrollment path discovery. It reads environment
-/// variables, file attributes, and directory-handle identity metadata on a bounded worker
-/// task, rejects reparse points along every path component, reports network drives
-/// explicitly, and never opens a candidate for data or reads credentials or configuration
-/// contents.
-/// </summary>
 internal sealed class WindowsEnrollmentDiscoverySource : IEnrollmentDiscoverySource
 {
     public string? GetEnvironmentVariable(string name) =>

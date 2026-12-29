@@ -23,11 +23,6 @@ internal sealed record AntigravityManualUsageParseResult(
         new([], kind);
 }
 
-/// <summary>
-/// Parses the bounded print-mode usage response. Only structured status and command data
-/// are authoritative. Human-readable response text may classify a provider error but is
-/// never retained, logged, or used as quota data.
-/// </summary>
 internal static partial class AntigravityManualUsageParser
 {
     internal const int MaximumBytes = 1024 * 1024;

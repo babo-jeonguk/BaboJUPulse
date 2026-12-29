@@ -3,13 +3,6 @@ using Microsoft.Win32;
 
 namespace BaboJUPulse.Tray.Settings;
 
-/// <summary>
-/// The Windows registry boundary for the current-user **Startup Registration**. It opens
-/// only the documented current-user Run key, reads with environment expansion disabled,
-/// and exposes one value name at a time to the platform-neutral store. It never launches a
-/// stored command, reads undocumented startup-approval data, or touches another
-/// application's value.
-/// </summary>
 internal sealed class WindowsStartupRegistrationRegistry : IStartupRegistrationRegistry
 {
     internal const string ValueName = "BaboJUPulse";

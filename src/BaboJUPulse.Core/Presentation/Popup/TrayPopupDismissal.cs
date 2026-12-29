@@ -1,10 +1,9 @@
 namespace BaboJUPulse.Core.Presentation.Popup;
 
 /// <summary>
-/// Decides when the Tray Popup opens, stays, and closes. It remembers only that the popup is
-/// opening or that the app is exiting. Everything else is read from the window when a decision
-/// is made, so an event that is late, repeated, reordered, or missing cannot leave a wrong state
-/// behind. Dispatcher-confined.
+/// Remembers only that the popup is opening or that the app is exiting. The rest is read from the
+/// window at each decision, so a late, repeated, or missing event cannot leave a wrong state.
+/// Dispatcher-confined.
 /// </summary>
 public sealed class TrayPopupDismissal
 {
@@ -31,8 +30,8 @@ public sealed class TrayPopupDismissal
     private bool CanTakeFocus => _window.IsVisible && !_window.HasOwnDialog;
 
     /// <summary>
-    /// Opens the popup for the user. This always asks for activation, because a window can report
-    /// itself active while another program is still in front.
+    /// Always asks for activation, because a window can report itself active while another program is
+    /// in front.
     /// </summary>
     public void Open()
     {
@@ -77,8 +76,7 @@ public sealed class TrayPopupDismissal
     }
 
     /// <summary>
-    /// Ends the time in which focus changes are startup noise. A popup that is not active by
-    /// then gets one more activation, and closes if that fails.
+    /// A popup that is not active by then gets one more activation, and closes if that fails.
     /// </summary>
     public void EndOpeningGuard()
     {
@@ -109,7 +107,7 @@ public sealed class TrayPopupDismissal
         RequestSettle();
     }
 
-    /// <summary>Asks for a new decision because an own dialog or a manual read changed.</summary>
+    /// <summary>Call this when an own dialog or a manual read changed.</summary>
     public void RequestSettle()
     {
         if (!_window.IsVisible)
@@ -154,7 +152,6 @@ public sealed class TrayPopupDismissal
         }
     }
 
-    /// <summary>Hides the popup and ends every later open, activation, and decision.</summary>
     public void BeginExit()
     {
         IsExiting = true;

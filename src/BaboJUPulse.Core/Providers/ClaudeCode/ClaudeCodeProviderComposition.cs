@@ -3,12 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
-/// <summary>
-/// Claude Code-specific composition. It owns the consent gate, the configuration-folder
-/// setting, duplicate-folder validation, and adapter construction. Accounts saved by an
-/// earlier release read a status line capture; they are never read again, but removing one
-/// still deletes the capture files it owns.
-/// </summary>
 public sealed class ClaudeCodeProviderComposition :
     IProviderLocalStateCleanup,
     IProviderEnrollmentContextValidator,
@@ -86,11 +80,6 @@ public sealed class ClaudeCodeProviderComposition :
             bindingVerifier);
     }
 
-    /// <summary>
-    /// Deletes the capture files of an account saved by an earlier release. An account that
-    /// reads Claude Code directly owns no local files. Incomplete references fail closed,
-    /// so the record stays and removal can be retried.
-    /// </summary>
     public Task<bool> RemoveLocalStateAsync(
         IReadOnlyDictionary<string, string> providerSettings,
         CancellationToken cancellationToken)

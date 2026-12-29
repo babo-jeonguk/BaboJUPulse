@@ -4,9 +4,6 @@ using System.Windows.Data;
 
 namespace BaboJUPulse.Tray.SharedUi;
 
-/// <summary>
-/// Shows an element only when the bound string has non-whitespace content.
-/// </summary>
 internal sealed class NonEmptyStringToVisibilityConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>

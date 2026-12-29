@@ -5,12 +5,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
-/// <summary>
-/// Provider-local, domain-separated one-way digest of the user-supplied key. The digest
-/// is transient binding material only: it is never persisted, logged, displayed, or used
-/// as the local account identifier. The shared store keeps only the existing keyed
-/// fingerprint over this material.
-/// </summary>
+/// <summary>The digest must never be stored, logged, shown, or used as an account identifier.</summary>
 internal static class OpenCodeGoKeyBinding
 {
     private const string Domain = "BaboJUPulse/OpenCodeGo/usage-key/v1";

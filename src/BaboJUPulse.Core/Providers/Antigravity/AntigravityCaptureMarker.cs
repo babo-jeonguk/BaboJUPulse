@@ -18,11 +18,6 @@ internal enum AntigravityMarkerParseOutcome
     UnsupportedVersion,
 }
 
-/// <summary>
-/// The marker is routing metadata and keyed comparison material created at enrollment.
-/// It is not a secret and proves only that a helper names the currently active local
-/// capture generation and that a receipt matched the intended email comparison marker.
-/// </summary>
 internal static class AntigravityCaptureMarkerSerializer
 {
     internal const int CurrentVersion = 1;

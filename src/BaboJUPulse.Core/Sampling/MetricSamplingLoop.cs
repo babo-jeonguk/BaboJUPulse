@@ -1,13 +1,5 @@
 namespace BaboJUPulse.Core.Sampling;
 
-/// <summary>
-/// Runs one collector's sequential sampling loop. A tick waits for the previous
-/// acquisition, so the same collector cannot overlap itself. A result that arrives
-/// after cancellation is not published, which keeps late work away from a closing
-/// host. Independent loops isolate a slow or failing collector. An unexpected
-/// exception produces an explicit failed reading and then faults the loop, so the
-/// failure is visible instead of silently freezing the last value.
-/// </summary>
 public sealed class MetricSamplingLoop<T>
 {
     private readonly TimeSpan _interval;

@@ -2,10 +2,7 @@ using System.Globalization;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Namespaced target naming for per-account binding keys. The local account and key
-/// identifiers are opaque UUIDs; no provider identity is part of the target.
-/// </summary>
+/// <summary>A target must not contain a user or account identity of the provider.</summary>
 public static class AccountKeyTarget
 {
     public const string Namespace = "BaboJUPulse/";
@@ -26,11 +23,6 @@ public static class AccountKeyTarget
         return target.StartsWith(Namespace, StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// Validates an entry target against the exact owning account scope and one of the
-    /// two supported target shapes. A corrupt configuration must not be able to name a
-    /// different account or an unrelated credential for deletion.
-    /// </summary>
     public static bool IsValidAccountTarget(
         string target,
         string providerId,
@@ -61,19 +53,12 @@ public static class AccountKeyTarget
     }
 }
 
-/// <summary>
-/// Narrow boundary for the protected per-account binding key. A production
-/// implementation uses Windows Credential Manager; tests use an in-memory store.
-/// </summary>
 public interface IAccountKeyStore
 {
     void Write(string target, ReadOnlySpan<byte> key);
 
     byte[]? Read(string target);
 
-    /// <summary>
-    /// Deletes one namespaced entry. Returns true when the entry is deleted or was
-    /// already absent; false reports a deletion that could not be completed.
-    /// </summary>
+    /// <summary>Returns true also when the entry was already absent.</summary>
     bool Delete(string target);
 }

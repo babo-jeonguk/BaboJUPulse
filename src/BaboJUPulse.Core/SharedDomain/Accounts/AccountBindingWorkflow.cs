@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Activation boundary used by the account binding workflow. The production
-/// implementation owns the refresh runtime; tests can observe or fail activation
-/// without starting a provider process.
-/// </summary>
 public interface IAccountActivation
 {
     Task<QuotaActivationOutcome> ActivateAsync(
@@ -15,11 +10,6 @@ public interface IAccountActivation
         CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// Persists a verified enrollment as a local account. New accounts and rebinds write
-/// the new key and configuration before activation. A failed activation removes the new
-/// key and restores the previous configuration when one existed.
-/// </summary>
 public sealed class AccountBindingWorkflow
 {
     private readonly LocalAccountStore _store;
@@ -62,9 +52,8 @@ public sealed class AccountBindingWorkflow
         BindNewCoreAsync(request, enrollment, providerSecret, accountId: null, cancellationToken);
 
     /// <summary>
-    /// Binds a new Account with the exact local identity reserved by the caller. The
-    /// enrollment workflow uses this so cleanup and recovery can name that record even
-    /// when the Provider already has sibling Accounts.
+    /// The caller reserves the identity, so that cleanup and recovery can name this record among
+    /// sibling Accounts.
     /// </summary>
     public Task<AccountOperationResult> BindNewAsync(
         AccountEnrollmentRequest request,
@@ -605,13 +594,12 @@ public sealed class AccountBindingWorkflow
         {
             if (!cleanupVerified)
             {
-                // The durable record still names the unfinished cleanup targets. Keep it
-                // recoverable even when the caller's token was already canceled.
+                // The record still names the unfinished cleanup targets, so it is kept even after a
+                // cancellation.
                 throw CleanupFailure("The account removal cleanup did not complete.", exception);
             }
 
-            // Cleanup was already verified. Commit the durable removal without the
-            // canceled token, but do not claim success for a canceled operation.
+            // The cleanup is verified, so the removal is committed even after a cancellation.
             var removed = await AccountBindingService
                 .TryRemoveAsync(_store, configuration, CancellationToken.None)
                 .ConfigureAwait(false);

@@ -5,7 +5,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>One Claude Code folder, its composition, and the key its account is bound with.</summary>
 internal sealed class ClaudeCodeProviderFixture : IDisposable
 {
     internal static readonly DateTimeOffset Start = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);

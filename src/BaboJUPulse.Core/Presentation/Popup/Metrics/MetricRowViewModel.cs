@@ -5,10 +5,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
 namespace BaboJUPulse.Core.Presentation.Popup.Metrics;
 
-/// <summary>
-/// One of the four fixed metric rows in the **Tray Popup**. The owner updates it when a
-/// reading arrives and again on every freshness tick.
-/// </summary>
 public sealed class MetricRowViewModel : INotifyPropertyChanged
 {
     private string _label;

@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// One per-Account lifecycle gate. It keeps a late release after teardown from faulting
-/// and defers disposal of its semaphore until every admitted holder or waiter is gone.
-/// New waits are rejected once the owning runtime set stops admitting operations.
-/// </summary>
 internal sealed class AccountLifecycleGate : IDisposable
 {
     private readonly object _sync = new();

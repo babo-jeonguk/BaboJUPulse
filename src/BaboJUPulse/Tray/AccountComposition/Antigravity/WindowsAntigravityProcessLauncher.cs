@@ -7,10 +7,8 @@ using Microsoft.Win32.SafeHandles;
 namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
-/// Creates one suspended process, assigns it to an owned job object before resume, and
-/// exposes only tree termination and completion operations. Standard input is closed
-/// after launch so the child observes end-of-input. This type owns every native handle
-/// and keeps the process handle referenced until each bounded native wait completes.
+/// Standard input is closed after the launch, so that the child sees its end. The process handle stays
+/// referenced until each native wait ends.
 /// </summary>
 internal sealed class WindowsAntigravityProcessLauncher : IAntigravityCliProcess
 {

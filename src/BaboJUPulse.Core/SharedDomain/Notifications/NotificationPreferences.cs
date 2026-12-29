@@ -1,11 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
-/// <summary>
-/// The local, non-secret opt-in choice for local desktop notifications. Notifications are
-/// off by default, resource and quota categories are independently selectable, and the
-/// thresholds are bounded. The document never contains an Account identity, alias,
-/// credential, metric history, or provider payload.
-/// </summary>
 public sealed record NotificationPreferences
 {
     public const int DefaultResourceHighPercent = 90;
@@ -59,10 +53,6 @@ public sealed record NotificationPreferences
         QuotaClearRemainingPercent = quotaClearRemainingPercent;
     }
 
-    /// <summary>
-    /// The first-run state: global notifications off, both categories off, and the
-    /// documented conservative default thresholds.
-    /// </summary>
     public static NotificationPreferences Default { get; } = new(
         isEnabled: false,
         resourceAlertsEnabled: false,
@@ -86,11 +76,6 @@ public sealed record NotificationPreferences
 
     public int QuotaClearRemainingPercent { get; }
 
-    /// <summary>
-    /// Validates a user-edited draft without throwing at the UI boundary. The returned
-    /// preferences are present only when <see cref="NotificationPreferencesValidationResult.IsValid"/>
-    /// is true.
-    /// </summary>
     public static NotificationPreferencesValidationResult TryCreate(
         bool isEnabled,
         bool resourceAlertsEnabled,

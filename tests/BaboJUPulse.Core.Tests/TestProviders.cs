@@ -10,10 +10,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// The four real descriptions, in the order that the application uses, and the modules
-/// that tests build with them.
-/// </summary>
+/// <summary>The descriptions are in the order that the application uses.</summary>
 internal static class TestProviders
 {
     internal static ProviderCatalog Catalog { get; } = new(

@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// A mapped PDH per-item status. Only valid and new data carry a usable value;
-/// missing and invalid instances stay unavailable.
-/// </summary>
 public enum GpuCounterItemStatus
 {
     ValidData,

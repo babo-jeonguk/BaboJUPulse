@@ -45,6 +45,10 @@ public sealed class ProviderCatalogTests
     }
 
     [Fact]
+    public void AnUnlistedSavedIdentifierIsShownExactlyAsItIsStored() =>
+        Assert.Equal(" Custom-Provider ", TestProviders.Catalog.NameOf(" Custom-Provider "));
+
+    [Fact]
     public void DescriptionKeepsItsFactsWhenTheInputsChange()
     {
         var sentence = new ProviderFailureText("Original");

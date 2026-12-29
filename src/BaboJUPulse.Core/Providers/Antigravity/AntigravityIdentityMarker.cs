@@ -3,12 +3,6 @@ using System.Text;
 
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>
-/// Derives an enrollment-scoped keyed comparison from the documented account email.
-/// The raw email is transient and is never persisted or logged. The marker is a local
-/// equality check, not verified subscription identity, a secret, or an authentication
-/// proof.
-/// </summary>
 internal static class AntigravityIdentityMarker
 {
     internal const int SaltBytes = 32;

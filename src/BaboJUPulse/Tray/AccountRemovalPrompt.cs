@@ -4,10 +4,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray;
 
-/// <summary>
-/// The explicit local-effects confirmation for removing one **Account**. It is separate
-/// from the controller so the controller does not own message-box policy.
-/// </summary>
 internal static class AccountRemovalPrompt
 {
     internal static bool Confirm(

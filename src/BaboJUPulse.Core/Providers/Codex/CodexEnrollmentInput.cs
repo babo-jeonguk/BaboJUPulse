@@ -2,10 +2,6 @@ using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Core.Providers.Codex;
 
-/// <summary>
-/// The entered values of a Codex **Account**. It also reads the same values from a saved
-/// configuration; shared account code never reads these keys.
-/// </summary>
 public sealed class CodexEnrollmentInput : EnrollmentInput
 {
     private readonly string _executablePath;

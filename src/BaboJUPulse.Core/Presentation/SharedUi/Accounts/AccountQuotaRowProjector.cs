@@ -32,9 +32,6 @@ internal sealed record AccountQuotaRowProjection(
     string WindowsText,
     string LastSyncText);
 
-/// <summary>
-/// Projects one account state into compact quota windows and per-row capability flags.
-/// </summary>
 internal static class AccountQuotaRowProjector
 {
     private const string EmptySlotText = "—";

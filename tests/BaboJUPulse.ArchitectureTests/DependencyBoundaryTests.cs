@@ -7,11 +7,6 @@ using static ArchUnitNET.Fluent.Slices.SliceRuleDefinition;
 
 namespace BaboJUPulse.ArchitectureTests;
 
-/// <summary>
-/// ADR-0002's ArchUnitNET trigger applies now that the walking skeleton has a
-/// separate pure production assembly. These tests protect the inward dependency
-/// direction that lets the metric and sampling logic run without Windows or WPF.
-/// </summary>
 public sealed class DependencyBoundaryTests
 {
     private static readonly Architecture CoreArchitecture = new ArchLoader()

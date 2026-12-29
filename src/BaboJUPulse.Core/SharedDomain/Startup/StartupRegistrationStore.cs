@@ -2,12 +2,6 @@ using System.Security;
 
 namespace BaboJUPulse.Core.SharedDomain.Startup;
 
-/// <summary>
-/// Platform-neutral store for the current-user **Startup Registration**. It opens the
-/// documented Run key through a narrow registry boundary, distinguishes an absent value
-/// from a malformed kind, writes the exact command line supplied by the Core contract, and
-/// deletes only the product-owned value. A read never creates or modifies the key or value.
-/// </summary>
 public sealed class StartupRegistrationStore : IStartupRegistrationStore
 {
     private readonly IStartupRegistrationRegistry _registry;
@@ -82,9 +76,8 @@ public sealed class StartupRegistrationStore : IStartupRegistrationStore
         }
         catch (Exception exception) when (exception is IOException or ArgumentException)
         {
-            // A failed kind read is ambiguous. Only an explicit second observation that
-            // the product value is gone may authorize the absent state; otherwise the
-            // failure stays unavailable and no mutation can be authorized from it.
+            // A failed read of the kind is ambiguous. Only a second look that no longer finds the
+            // value proves that it is absent.
             if (!ContainsProductValue(key.GetValueNames()))
             {
                 return StartupRegistrationRegistryValueKind.Missing;

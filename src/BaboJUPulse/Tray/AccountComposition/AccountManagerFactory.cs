@@ -9,10 +9,6 @@ using BaboJUPulse.Tray.AccountComposition.Credentials;
 
 namespace BaboJUPulse.Tray.AccountComposition;
 
-/// <summary>
-/// Application composition root for the four known provider compositions and the local
-/// account collection.
-/// </summary>
 internal static class AccountManagerFactory
 {
     internal static AccountCollectionOwner AcquireOwnership() =>

@@ -7,11 +7,6 @@ public enum GpuAdapterSelectionStatus
     MultipleHardwareAdapters,
 }
 
-/// <summary>
-/// Chooses the one non-software adapter the initial GPU contract supports. A missing
-/// or multiple hardware adapter is an explicit unsupported outcome; there is no
-/// guessed default and no cross-adapter aggregation.
-/// </summary>
 public sealed record GpuAdapterSelection
 {
     private GpuAdapterSelection(GpuAdapterSelectionStatus status, GpuAdapterDescriptor? adapter)

@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// The result of one quota read: either an account-scoped observation or an explicit
-/// failure. The two states are never combined.
-/// </summary>
 public sealed class QuotaReadResult
 {
     private QuotaReadResult(QuotaObservation? observation, QuotaReadFailure? failure)
@@ -18,10 +14,6 @@ public sealed class QuotaReadResult
 
     public bool IsSuccess => Observation is not null;
 
-    /// <summary>
-    /// The explicit failure, or a transient classification when a provider returned
-    /// neither an observation nor a failure.
-    /// </summary>
     public QuotaReadFailure FailureOrDefault =>
         Failure ?? new QuotaReadFailure(QuotaFailureKind.Transient);
 

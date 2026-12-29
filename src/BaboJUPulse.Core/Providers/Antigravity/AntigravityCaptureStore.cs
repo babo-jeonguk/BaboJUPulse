@@ -14,12 +14,6 @@ internal sealed record AntigravityCaptureReadResult(
         new(null, kind);
 }
 
-/// <summary>
-/// Owns the fixed Antigravity capture directory, generation marker, identity comparison
-/// material, snapshot, and coordination boundary. The helper writes only through this
-/// type; the adapter reads only through this type; removal deletes only app-owned
-/// targets under the same lock.
-/// </summary>
 internal sealed class AntigravityCaptureStore
 {
     private static readonly TimeSpan CoordinationTimeout = TimeSpan.FromSeconds(2);
@@ -223,11 +217,8 @@ internal sealed class AntigravityCaptureStore
         Remove(generation, contextMarker: null, cancellationToken);
 
     /// <summary>
-    /// Deletes only the named generation directory. An absent named target is an
-    /// idempotent success. A present directory is deleted only when its marker is missing
-    /// (a partial creation) or belongs to the named generation and context. An unreadable
-    /// or mismatched marker fails closed so the recoverable record and its references are
-    /// retained for retry.
+    /// An absent directory counts as removed. A missing marker means a partial creation; an unreadable
+    /// or foreign one keeps the files so that removal can be retried.
     /// </summary>
     internal bool Remove(
         Guid generation,

@@ -4,11 +4,6 @@ using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// WPF adapter for one Add account invocation. It owns the single modal window lifetime,
-/// gates a second Add request while an invocation is active, projects availability and
-/// handles read-only tray notices, and routes confirmations only to the active editor.
-/// </summary>
 internal sealed class AccountAddFlowHost : IAddAccountFlowHost
 {
     private readonly AccountManager _accountManager;

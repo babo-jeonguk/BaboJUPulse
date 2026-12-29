@@ -13,11 +13,6 @@ public enum SettingsSection
     Startup,
 }
 
-/// <summary>
-/// The single staged draft behind the unified Settings window. It composes the
-/// account-order, notification, and startup drafts, tracks dirty/valid state and
-/// per-section errors, and resets or reverts each section without touching durable state.
-/// </summary>
 public sealed class SettingsDraft : INotifyPropertyChanged
 {
     private readonly DisplayPreferencesDraft _accountDraft;

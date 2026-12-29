@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# Validate tracked and untracked Markdown documentation without building the app.
-# Checks relative links, heading fragments, Git-ignored targets, local absolute
-# paths, table shape, fenced code closure, and the public-content policy.
-# Failures report a rule identifier, a safe repository-relative file label, and
-# a line number. Link targets and matching text are not printed.
-#
-# Usage:
-#   scripts/check-documentation.sh                 # all tracked/untracked Markdown
-#   scripts/check-documentation.sh --files <path>  # scan named files
+# Never print a link target or matching text: it can be private.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"

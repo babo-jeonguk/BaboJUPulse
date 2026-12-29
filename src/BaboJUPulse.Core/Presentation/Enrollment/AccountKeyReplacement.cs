@@ -5,20 +5,12 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Presentation.Enrollment;
 
 /// <summary>
-/// Replaces the user-supplied key of one **Account**: it removes the **Account** after the
-/// user confirmed that, asks for the new key, and enrolls a new **Account**. Nothing is
-/// created again when the user gives no key after the removal.
+/// Removes the **Account** and enrolls a new one. If the user gives no key after the removal, nothing
+/// is created again.
 /// </summary>
 public static class AccountKeyReplacement
 {
-    /// <param name="accounts">The collection that holds the **Account**.</param>
-    /// <param name="accountId">The **Account** to replace.</param>
-    /// <param name="confirm">Asks whether to remove the **Account** and its key.</param>
-    /// <param name="askForKey">
-    /// Asks for the new key, and returns null when there is none. The result is disposed here.
-    /// </param>
-    /// <param name="show">Shows the notice of a failed removal or enrollment.</param>
-    /// <param name="cancellationToken">Ends the replacement when the application stops.</param>
+    /// <param name="askForKey">Returns null when there is no key. The result is disposed here.</param>
     public static async Task RunAsync(
         AccountManager accounts,
         QuotaAccountId accountId,

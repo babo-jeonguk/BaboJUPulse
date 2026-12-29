@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// The busiest physical engine's summed process utilization for one adapter.
-/// The raw percentage is retained; saturation is explicit above 100.
-/// </summary>
 public sealed record GpuEngineAggregation
 {
     public GpuEngineAggregation(
@@ -37,9 +33,8 @@ public sealed record GpuEngineAggregation
 }
 
 /// <summary>
-/// A successful engine aggregation, an explicit unavailable reason, or the first
-/// rate-counter baseline. Detected nodes are returned even on some failures so the
-/// tracker can reject inconsistent mapping instead of guessing.
+/// Detected nodes are also returned with some failures, so that the tracker can reject an inconsistent
+/// mapping.
 /// </summary>
 public sealed record GpuEngineEvaluation
 {

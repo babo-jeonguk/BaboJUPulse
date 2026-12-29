@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Resolves the saved provider composition and supplies its optional protected provider
-/// secret. The shared runtime keeps the provider-independence decision here instead of
-/// branching on a provider identity.
-/// </summary>
 internal sealed class AccountProviderFactory
 {
     private readonly QuotaProviderCompositionResolver _compositions;

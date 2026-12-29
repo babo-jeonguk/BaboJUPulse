@@ -9,14 +9,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Tray;
 
-/// <summary>
-/// Owns UI-thread delivery for the tray surface. Sampling publishes the latest result
-/// into a bounded buffer and asks for one drain; the drain and the freshness tick run
-/// on the dispatcher. Stopping the updater suppresses a queued drain and further
-/// publications before the tray resources are released. <see cref="QuotaDisplayDelivery"/>
-/// decides what each account row shows. <see cref="NotificationDelivery"/> receives the metric
-/// readings here and reads the quota states itself.
-/// </summary>
 internal sealed class TrayUiUpdater
 {
     private readonly TrayPopupViewModel _viewModel;
@@ -103,10 +95,7 @@ internal sealed class TrayUiUpdater
         }
     }
 
-    /// <summary>
-    /// Marks one Account as changed. It can run under the Account's locks, so it only schedules
-    /// the read.
-    /// </summary>
+    /// <summary>Can run under the account's locks, so it only schedules the read.</summary>
     public void InvalidateQuota(QuotaAccountId accountId)
     {
         if (_stopped || _dispatcher.HasShutdownStarted)
@@ -120,10 +109,7 @@ internal sealed class TrayUiUpdater
         }
     }
 
-    /// <summary>
-    /// Evaluates freshness and updates the tooltip immediately, for example when the
-    /// Tray Popup is reopening after the dispatcher was busy.
-    /// </summary>
+    /// <summary>For use when the popup reopens after the dispatcher was busy.</summary>
     public void RefreshNow()
     {
         if (_stopped)

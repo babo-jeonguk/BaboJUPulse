@@ -10,12 +10,6 @@ public enum NotificationPreferencesLoadStatus
     UnsupportedVersion,
 }
 
-/// <summary>
-/// The applied notification preferences and whether the durable document was missing,
-/// valid, invalid, or an unsupported version. Invalid content falls back to the
-/// all-off defaults and the original bytes are preserved until an explicit reset or
-/// successful apply replaces them.
-/// </summary>
 public sealed record NotificationPreferencesLoadResult(
     NotificationPreferences Preferences,
     NotificationPreferencesLoadStatus Status)
@@ -47,13 +41,7 @@ public sealed record NotificationPreferencesStoreResult(NotificationPreferencesS
         NotificationPreferencesStoreOutcome.StorageFailure);
 }
 
-/// <summary>
-/// Stores the small non-secret notification preference document beside the **Account
-/// Collection** and display preferences, never inside either of them. A missing file
-/// means all notifications are off. A successful save is a same-directory atomic
-/// replacement, and a failed save leaves the previous file intact. The caller must
-/// already hold the application-lifetime collection owner.
-/// </summary>
+/// <summary>The caller must already hold the collection owner.</summary>
 public sealed class NotificationPreferencesStore
 {
     public const int MaximumFileBytes = VerifiedPreferenceFile.MaximumFileBytes;
@@ -131,10 +119,6 @@ public sealed class NotificationPreferencesStore
         return replaced ? NotificationPreferencesStoreResult.Success : NotificationPreferencesStoreResult.StorageFailure;
     }
 
-    /// <summary>
-    /// Explicitly resets notifications to the all-off missing-file state. The prior bytes
-    /// are removed only by this user-approved action.
-    /// </summary>
     public Task<NotificationPreferencesStoreResult> ResetAsync(CancellationToken cancellationToken) =>
         Task.FromResult(_file.TryReset(cancellationToken)
             ? NotificationPreferencesStoreResult.Success

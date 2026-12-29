@@ -330,8 +330,6 @@ parse_targeted() {
     order_selected
 }
 
-# --- Change-scoped validation -------------------------------------------------
-
 VERIFIED_REF=refs/worktree/babojupulse/verified
 
 # Every gate CI runs, in run order. The last three have no local counterpart. A

@@ -3,20 +3,11 @@ using System.Text;
 
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Verifies that an observed provider identity still matches the binding recorded for
-/// a local account. The key is owned by the credential store; this interface keeps the
-/// key and the stored fingerprint behind the adapter's verification boundary.
-/// </summary>
 public interface IQuotaBindingVerifier
 {
     bool Matches(QuotaBindingMaterial material);
 }
 
-/// <summary>
-/// Creates and checks keyed binding fingerprints. The stored value is an HMAC over the
-/// canonical binding material; raw provider identifiers never reach configuration.
-/// </summary>
 public static class QuotaBindingFingerprint
 {
     public const int MinimumKeyBytes = 16;

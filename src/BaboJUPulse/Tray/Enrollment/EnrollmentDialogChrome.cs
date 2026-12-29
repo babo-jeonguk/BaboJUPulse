@@ -7,12 +7,7 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// Shared window wiring for the Add account chooser, provider enrollment dialogs, and
-/// the standalone Rebind dialog. It owns header drag, Escape and close handling, focus
-/// cues and initial focus, and the Details disclosure lifetime. One instance is attached
-/// per dialog and disposed when the window closes.
-/// </summary>
+/// <summary>Attach one instance to each dialog, and dispose it when the window closes.</summary>
 internal sealed class EnrollmentDialogChrome
 {
     private readonly Window _window;

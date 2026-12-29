@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
 
-/// <summary>
-/// One available physical-RAM reading. The exact used and total bytes are retained;
-/// percentage is derived from those bytes. GiB formatting belongs to presentation.
-/// </summary>
 public sealed record RamUsageSample
 {
     public RamUsageSample(ulong usedBytes, ulong totalBytes, DateTimeOffset observedAt)

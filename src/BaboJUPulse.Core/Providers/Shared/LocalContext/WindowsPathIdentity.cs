@@ -5,10 +5,7 @@ using Microsoft.Win32.SafeHandles;
 namespace BaboJUPulse.Core.Providers.Shared.LocalContext;
 
 /// <summary>
-/// Resolves an existing Windows directory through an OS handle. The final normalized path
-/// includes the volume GUID and long component names, so drive substitution, junctions,
-/// symbolic links, and short-name aliases that the managed path API cannot canonicalize
-/// either resolve to the same physical directory or fail closed.
+/// Uses an OS handle because the managed path API does not resolve drive substitutions or short names.
 /// </summary>
 internal static class WindowsPathIdentity
 {

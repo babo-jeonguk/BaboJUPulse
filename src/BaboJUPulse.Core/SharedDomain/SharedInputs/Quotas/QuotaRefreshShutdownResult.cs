@@ -8,8 +8,7 @@ public enum QuotaRefreshShutdownOutcome
 }
 
 /// <summary>
-/// The observed outcome of stopping one account's quota refresh. A timeout means the
-/// work was still running after the grace period; it does not mean cancellation failed.
+/// A timeout means that the work still ran after the grace, not that the cancellation failed.
 /// </summary>
 public sealed record QuotaRefreshShutdownResult
 {

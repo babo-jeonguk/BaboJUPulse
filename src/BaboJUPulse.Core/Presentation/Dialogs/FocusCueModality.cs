@@ -8,11 +8,6 @@ public enum FocusCueInput
     ModifierOnly,
 }
 
-/// <summary>
-/// Tracks whether Settings inset focus cues should be shown outside high contrast.
-/// Pointer input suppresses cues until keyboard navigation or activation; editing and
-/// modifier-only input never changes the modality.
-/// </summary>
 public sealed class FocusCueModality
 {
     public bool IsKeyboardMode { get; private set; }

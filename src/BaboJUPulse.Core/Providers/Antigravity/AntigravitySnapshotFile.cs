@@ -7,10 +7,6 @@ internal sealed record AntigravityExistingSnapshot(
     bool CanWrite,
     AntigravityCaptureSnapshot? Snapshot);
 
-/// <summary>
-/// Owns bounded snapshot reading and atomic publication. A missing or oversized old
-/// snapshot can be replaced with a new valid receipt; an unreadable file cannot.
-/// </summary>
 internal static class AntigravitySnapshotFile
 {
     internal static AntigravityExistingSnapshot ReadExisting(

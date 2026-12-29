@@ -6,10 +6,6 @@ public enum RamUsageAvailability
     Failed,
 }
 
-/// <summary>
-/// The current physical-RAM outcome, plus the last successful sample when retained.
-/// A retained sample keeps its original observation time and is stale.
-/// </summary>
 public sealed record RamUsageReading
 {
     private RamUsageReading(

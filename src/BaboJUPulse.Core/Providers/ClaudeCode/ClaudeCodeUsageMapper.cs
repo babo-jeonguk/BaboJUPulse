@@ -5,10 +5,9 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
 /// <summary>
-/// Maps Claude Code's `get_usage` answer to quota windows. Ported from `mapClaudeUsage`
-/// in TasteCode (Apache-2.0), packages/adapter-claude-code/src/limits.ts at 4d0479b; see
-/// THIRD_PARTY_NOTICES.md. Every known field is checked before any value is used, so a
-/// changed shape is a failed read and never a guessed value.
+/// Ported from `mapClaudeUsage` in TasteCode (Apache-2.0), packages/adapter-claude-code/src/limits.ts
+/// at 4d0479b; see THIRD_PARTY_NOTICES.md. Check every known field before using any value, so that a
+/// changed shape is a failed read.
 /// </summary>
 internal static class ClaudeCodeUsageMapper
 {
@@ -166,7 +165,6 @@ internal static class ClaudeCodeUsageMapper
         }
     }
 
-    /// <summary>The used percentage from 0 to 100, or null when Claude reports none.</summary>
     private static decimal? ReadPercent(JsonElement window)
     {
         if (!window.TryGetProperty("utilization", out var utilization))
@@ -207,7 +205,6 @@ internal static class ClaudeCodeUsageMapper
             : throw Invalid();
     }
 
-    /// <summary>An absent or null optional object is skipped; any other shape is invalid.</summary>
     private static bool TryGetObject(JsonElement parent, string name, out JsonElement value)
     {
         if (!parent.TryGetProperty(name, out value) || value.ValueKind == JsonValueKind.Null)

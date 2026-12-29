@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Provider-independent enrollment and rebind workflow over the account collection.
-/// Provider-specific settings and the enrollment read stay in the injected composition;
-/// shared code owns the local reservation, account binding transaction, and activation.
-/// </summary>
 public sealed class AccountEnrollmentWorkflow
 {
     private readonly AccountRuntimeSet _runtimes;
@@ -176,11 +171,6 @@ public sealed class AccountEnrollmentWorkflow
         return result;
     }
 
-    /// <summary>
-    /// A failed enrollment can leave its own committed record with cleanup references.
-    /// Adopt only that exact local Account into a disabled runtime so the user can retry
-    /// removal; it never authorizes a read or adopts a sibling record.
-    /// </summary>
     private async Task AdoptRecoverableAccountAsync(
         QuotaAccountId accountId,
         CancellationToken cancellationToken)
@@ -230,10 +220,7 @@ public sealed class AccountEnrollmentWorkflow
             .ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Single-record compatibility seam used by the existing lifecycle tests. Production
-    /// callers always name an explicit <see cref="QuotaAccountId"/>.
-    /// </summary>
+    /// <summary>Only tests use this. Production names the <see cref="QuotaAccountId"/>.</summary>
     internal async Task<AccountOperationResult> RebindAsync(
         AccountEnrollmentRequest request,
         CancellationToken cancellationToken)

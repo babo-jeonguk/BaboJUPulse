@@ -2,10 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
-/// <summary>
-/// Finds the current eligible observation for a quota condition so delivery-time
-/// revalidation and evaluation share one definition of a valid source.
-/// </summary>
 internal static class QuotaNotificationLookup
 {
     internal static bool TryFindCurrentWindow(
@@ -40,7 +36,6 @@ internal static class QuotaNotificationLookup
 
             foreach (var candidate in observation.Windows)
             {
-                // An elapsed reset instant is not current eligible evidence.
                 if (string.Equals(candidate.Key, windowKey, StringComparison.Ordinal) &&
                     !candidate.IsExpiredAt(snapshot.Now) &&
                     candidate.RemainingPercent is decimal remainingPercent)

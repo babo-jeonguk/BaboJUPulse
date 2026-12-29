@@ -8,11 +8,6 @@ public enum CpuUtilizationAvailability
     Failed,
 }
 
-/// <summary>
-/// The current CPU utilization outcome, plus the last successful sample when it is
-/// retained for display. A retained sample keeps its original observation time and
-/// is stale; it is never presented as the current reading.
-/// </summary>
 public sealed record CpuUtilizationReading
 {
     private CpuUtilizationReading(

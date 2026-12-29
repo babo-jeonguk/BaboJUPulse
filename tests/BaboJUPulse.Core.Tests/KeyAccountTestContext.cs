@@ -5,10 +5,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// One account manager over a real store and one fake provider that needs a key from the
-/// user.
-/// </summary>
 internal sealed class KeyAccountTestContext : IDisposable
 {
     private readonly AccountBindingTestContext _binding = new();
@@ -46,7 +42,6 @@ internal sealed class KeyAccountTestContext : IDisposable
     }
 }
 
-/// <summary>A provider that records each key it receives and answers as told.</summary>
 internal sealed class KeyProviderComposition(FakeQuotaProviderComposition inner)
     : IProviderSecretComposition, IUserSuppliedKeyEnrollment, IProviderLocalStateCleanup
 {

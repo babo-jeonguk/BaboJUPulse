@@ -1,6 +1,5 @@
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>One seeded random history of a Tray Popup window and the rules it must keep.</summary>
 internal sealed class TrayPopupHistory
 {
     private readonly Random _random;

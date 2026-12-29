@@ -4,10 +4,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// Drives the production delivery module with a scripted clock, settable quota states, and a
-/// recording sink.
-/// </summary>
 internal sealed class NotificationDeliveryHarness
 {
     private Action? _beforeQuotaRead;
@@ -48,7 +44,7 @@ internal sealed class NotificationDeliveryHarness
             quotaLowRemainingPercent: 10,
             quotaClearRemainingPercent: 15);
 
-    /// <summary>Advances both clocks, evaluates, and returns how many alerts were attempted.</summary>
+    /// <summary>Advances both clocks. Returns how many alerts were attempted.</summary>
     internal int EvaluateAfter(double seconds)
     {
         Clock.Advance(TimeSpan.FromSeconds(seconds));

@@ -1,9 +1,8 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
 
 /// <summary>
-/// <c>GetSystemTimes</c> aggregates all processors only when the system has at most
-/// 64 processors in one active processor group. A group-only reading is not
-/// system-wide CPU utilization.
+/// <c>GetSystemTimes</c> covers the whole system only with one active processor group of at most 64
+/// processors.
 /// </summary>
 public static class ProcessorGroupCoverage
 {

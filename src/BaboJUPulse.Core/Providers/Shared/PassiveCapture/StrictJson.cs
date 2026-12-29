@@ -3,12 +3,7 @@ using System.Text.Unicode;
 
 namespace BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
-/// <summary>
-/// Strict shared JSON validation for passive payloads and local snapshots. Invalid UTF-8,
-/// malformed escaped UTF-16, and duplicate property names are rejected at every object
-/// depth because the last-wins behavior of a normal JSON DOM is not acceptable for quota
-/// data.
-/// </summary>
+/// <summary>Duplicate names are rejected because a normal JSON DOM silently keeps the last value.</summary>
 internal static class StrictJson
 {
     internal static bool HasNoDuplicateProperties(ReadOnlySpan<byte> utf8)
@@ -83,8 +78,8 @@ internal static class StrictJson
         }
         catch (InvalidOperationException)
         {
-            // The reader rejects malformed escaped UTF-16, such as an unpaired surrogate,
-            // through this documented transcoding exception.
+            // The reader reports malformed escaped UTF-16, such as an unpaired surrogate, with this
+            // exception.
             value = null;
             return false;
         }

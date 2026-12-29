@@ -2,12 +2,6 @@ using System.Globalization;
 
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
-/// <summary>
-/// One small preference document on disk. Reads are bounded, a replacement is staged beside
-/// the document and read back before it takes its place, and a failed or canceled
-/// replacement leaves the previous document intact. The owning store decides what the text
-/// means and supplies the check for it.
-/// </summary>
 internal sealed class VerifiedPreferenceFile
 {
     internal const int MaximumFileBytes = 64 * 1024;
@@ -16,10 +10,7 @@ internal sealed class VerifiedPreferenceFile
     private readonly string _preferenceName;
     private readonly Func<string, bool> _isValid;
 
-    /// <param name="filePath">The document path.</param>
-    /// <param name="fileSystem">The file operations.</param>
     /// <param name="preferenceName">The document's own name, not a path or user input.</param>
-    /// <param name="isValid">Whether the store can load the given text.</param>
     internal VerifiedPreferenceFile(
         string filePath,
         IPreferenceFileSystem fileSystem,
@@ -53,11 +44,9 @@ internal sealed class VerifiedPreferenceFile
         _fileSystem.ReadAllTextAsync(FilePath, MaximumFileBytes, cancellationToken);
 
     /// <summary>
-    /// Returns true only when the staged document replaced the previous one. An expected
-    /// storage failure or text the store cannot load returns false; cancellation throws.
+    /// Returns false after an expected storage failure or for text that the store cannot load.
+    /// Cancellation throws, and is observed until the replacement starts.
     /// </summary>
-    /// <param name="serialize">Produces the text once the directory is ready.</param>
-    /// <param name="cancellationToken">Observed until the replacement starts.</param>
     internal async Task<bool> TryReplaceAsync(Func<string> serialize, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(serialize);
@@ -85,9 +74,6 @@ internal sealed class VerifiedPreferenceFile
                 return false;
             }
 
-            // The last precommit cancellation boundary. Once the same-directory replace
-            // starts, the outcome is either a verified commit or a storage failure; a
-            // cancellation observed after the replace must not hide durable success.
             cancellationToken.ThrowIfCancellationRequested();
             _fileSystem.MoveReplace(temporaryPath, FilePath);
             temporaryPath = null;
@@ -107,8 +93,7 @@ internal sealed class VerifiedPreferenceFile
     }
 
     /// <summary>
-    /// Deletes the document. An absent document is a success, and cancellation is observed
-    /// only before the delete.
+    /// An absent document counts as success. Cancellation is observed only before the delete.
     /// </summary>
     internal bool TryReset(CancellationToken cancellationToken)
     {

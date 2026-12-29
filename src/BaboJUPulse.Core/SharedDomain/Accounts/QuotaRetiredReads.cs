@@ -1,9 +1,7 @@
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
 /// <summary>
-/// Remembers the reads that outlived the bounded stop of an already detached coordinator,
-/// so this Account can report them and wait for them before it starts another read. It does
-/// not own their resources: the stopped coordinator releases those when its read ends.
+/// Does not own the resources of a read. The stopped coordinator releases them when the read ends.
 /// </summary>
 internal sealed class QuotaRetiredReads
 {
@@ -11,7 +9,7 @@ internal sealed class QuotaRetiredReads
     private readonly List<Task> _reads = [];
 
     /// <summary>
-    /// Adds the actual completion of a detached coordinator, not its bounded stop result.
+    /// <paramref name="completion"/> is the actual end of the read, not the result of the bounded stop.
     /// </summary>
     internal void Add(Task completion)
     {
@@ -32,11 +30,7 @@ internal sealed class QuotaRetiredReads
             TaskScheduler.Default);
     }
 
-    /// <summary>
-    /// Completes when every currently retired read has actually finished. It does not
-    /// wait for a bounded grace and is used by a collection that keeps a removed runtime
-    /// alive until its owned work ends.
-    /// </summary>
+    /// <summary>Completes when every retired read has ended, without a time limit.</summary>
     internal Task Completion => Task.WhenAll(Snapshot());
 
     internal async Task<bool> WaitAsync(
@@ -61,8 +55,8 @@ internal sealed class QuotaRetiredReads
     }
 
     /// <summary>
-    /// Whether the read ended within the grace, whatever its result was. Cancellation
-    /// throws only while the read is still running, and it never cancels the read.
+    /// Returns true when the read ended within the grace, also with a failure. Cancellation never
+    /// cancels the read.
     /// </summary>
     internal static async Task<bool> WaitForActualEndAsync(
         Task completion,

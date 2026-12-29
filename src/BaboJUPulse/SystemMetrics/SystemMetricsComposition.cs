@@ -8,10 +8,7 @@ using BaboJUPulse.SystemMetrics.Ram;
 
 namespace BaboJUPulse.SystemMetrics;
 
-/// <summary>
-/// Composes the independent CPU, RAM, and GPU sources with the shared monitor. The
-/// monitor owns the GPU source so native cleanup follows the in-flight loop lifetime.
-/// </summary>
+/// <summary>The monitor owns the GPU source, so that native cleanup waits for the read in progress.</summary>
 internal static class SystemMetricsComposition
 {
     internal static SystemMetricsMonitor Create(

@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
-/// <summary>
-/// The fixed app-owned file layout for one passive capture generation. The generation
-/// directory is derived only from a validated identifier; payload fields and command
-/// arguments cannot select an arbitrary path.
-/// </summary>
 internal sealed class PassiveCapturePaths
 {
     internal const string MarkerFileName = "capture.json";

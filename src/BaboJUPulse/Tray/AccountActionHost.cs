@@ -9,8 +9,7 @@ using BaboJUPulse.Tray.SharedUi;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Runs account dialogs and manager operations for the tray popup. The caller resolves
-/// the target <see cref="QuotaAccountId"/> from the clicked row before entering here.
+/// The caller resolves the <see cref="QuotaAccountId"/> from the clicked row before it calls this.
 /// </summary>
 internal sealed class AccountActionHost
 {

@@ -10,9 +10,8 @@ using BaboJUPulse.Tray.SharedUi;
 namespace BaboJUPulse.Tray;
 
 /// <summary>
-/// Hosts the account dialogs and user intent for the tray popup. Every action resolves
-/// the target **QuotaAccountId** from the invoked row before it awaits, so a later
-/// selection change can never redirect the operation to another **Account**.
+/// Every action takes the **QuotaAccountId** from the invoked row before it awaits, so that a later
+/// selection change cannot redirect it.
 /// </summary>
 internal sealed class AccountUiController : IDisposable
 {
@@ -89,7 +88,7 @@ internal sealed class AccountUiController : IDisposable
         return secondarySettingsTimedOut || accountsTimedOut;
     }
 
-    /// <summary>The one display handoff of the tray. The updater shares it and stops it.</summary>
+    /// <summary>The updater shares this instance and stops it.</summary>
     internal QuotaDisplayDelivery QuotaDisplay { get; }
 
     internal AccountManager AccountManager => _accountManager;

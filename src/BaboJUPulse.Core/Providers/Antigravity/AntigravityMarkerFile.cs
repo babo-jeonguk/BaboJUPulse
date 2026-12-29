@@ -7,10 +7,6 @@ internal sealed record AntigravityMarkerReadResult(
     AntigravityMarkerParseOutcome Outcome,
     AntigravityCaptureMarker? Marker);
 
-/// <summary>
-/// Owns marker reading, generation/context verification, and atomic marker creation. The
-/// marker carries only opaque routing metadata and keyed comparison material.
-/// </summary>
 internal static class AntigravityMarkerFile
 {
     internal static AntigravityMarkerReadResult Read(PassiveCapturePaths paths)

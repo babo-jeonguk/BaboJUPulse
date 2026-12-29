@@ -34,11 +34,6 @@ public static class StartupConfirmationMessages
     };
 }
 
-/// <summary>
-/// The staged Start with Windows state. It records a sanitized observed registration
-/// snapshot and a pending explicit intent; no registry write occurs until the caller
-/// commits, confirms, and executes it against the exact original observation.
-/// </summary>
 public sealed class StartupRegistrationDraft : INotifyPropertyChanged
 {
     private const string GeneralCaveat =

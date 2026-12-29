@@ -427,7 +427,6 @@ public sealed class EnrollmentDiscoveryFieldTests
         }
     }
 
-    /// <summary>A serialized owner context whose posted work runs only when the test says so.</summary>
     private sealed class QueuedContext : SynchronizationContext
     {
         private readonly ConcurrentQueue<(SendOrPostCallback Callback, object? State)> _posted = new();

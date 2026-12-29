@@ -8,10 +8,6 @@ internal enum QuotaTestShape
     FakeSecondProvider,
 }
 
-/// <summary>
-/// Test-only scenario for the shared refresh loop. It hides provider, clock, policy,
-/// and observation construction so behavior tests cross the coordinator contract.
-/// </summary>
 internal sealed class QuotaRefreshScenario : IDisposable
 {
     private readonly DateTimeOffset _start;
@@ -114,6 +110,8 @@ internal sealed class QuotaRefreshScenario : IDisposable
     internal bool RequestScheduled() => _coordinator.RequestRefresh(QuotaRefreshTrigger.Scheduled);
 
     internal QuotaAccountState GetState() => _coordinator.GetState();
+
+    internal void UpdateAccount(QuotaAccount account) => _coordinator.UpdateAccount(account);
 
     internal void Advance(TimeSpan duration)
     {

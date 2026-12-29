@@ -6,10 +6,7 @@ using BaboJUPulse.Core.Presentation.Enrollment;
 namespace BaboJUPulse.Tray.Enrollment;
 
 /// <summary>
-/// Owns provider tile selection and keyboard navigation in the Add account selector.
-/// Disabled providers remain visible but cannot become selected through mouse, keyboard,
-/// or UI Automation; native ListBoxItem peers expose enabled state and the persistent
-/// reason in visible text and HelpText.
+/// Disabled providers stay visible, but mouse, keyboard, and UI Automation cannot select them.
 /// </summary>
 internal sealed class AddAccountSelectionView
 {

@@ -6,9 +6,6 @@ public enum MemoryStatusReadStatus
     Failed,
 }
 
-/// <summary>
-/// The outcome of one native physical-memory acquisition attempt.
-/// </summary>
 public sealed record MemoryStatusReadResult
 {
     private MemoryStatusReadResult(MemoryStatusReadStatus status, MemoryStatus? memoryStatus)

@@ -4,10 +4,7 @@ using BaboJUPulse.Core.SharedDomain.Notifications;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// The real settings modules over fake files, a fake startup store, and fake windows. Two
-/// accounts exist, and the saved order is second, first unless a test says otherwise.
-/// </summary>
+/// <summary>Two accounts exist, and the saved order is second, first unless a test says otherwise.</summary>
 internal sealed class SettingsTestContext : IAsyncDisposable
 {
     internal static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);

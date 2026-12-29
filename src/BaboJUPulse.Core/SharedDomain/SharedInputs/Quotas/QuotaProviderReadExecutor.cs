@@ -1,11 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Runs one provider read with the shared timeout and retired-read ownership. A read that
-/// outlives the cleanup grace is retained until it actually finishes, so an operation lease
-/// and its provider resources are not released early. The coordinator owns admission and
-/// state transitions; this type owns only read completion.
-/// </summary>
 internal sealed class QuotaProviderReadExecutor
 {
     private readonly IQuotaProvider _provider;

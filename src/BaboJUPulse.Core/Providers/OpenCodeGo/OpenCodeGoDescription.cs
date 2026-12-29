@@ -2,10 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
-/// <summary>
-/// What shared code needs to know about OpenCode Go.
-/// Several **Accounts** are possible because each **Account** uses a separately supplied key.
-/// </summary>
 public static class OpenCodeGoDescription
 {
     public static ProviderDescription Value { get; } = new(OpenCodeGoProvider.ProviderId, "OpenCode Go")

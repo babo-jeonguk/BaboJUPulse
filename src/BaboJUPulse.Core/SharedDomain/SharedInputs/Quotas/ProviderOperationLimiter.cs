@@ -1,20 +1,11 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Bounds owned provider work without exposing a scheduler. A slot is released only
-/// when the operation actually finishes.
-/// </summary>
+/// <summary>A slot is released only when the operation has ended, also after a timeout.</summary>
 public interface IProviderOperationLimiter
 {
     Task<IDisposable> AcquireAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// Bounds the number of simultaneous owned provider operations across Accounts. A slot
-/// is held for the actual lifetime of an operation, including a timed-out read that is
-/// still running and owned by a retired coordinator. The limiter is a resource guard,
-/// not a priority scheduler.
-/// </summary>
 internal sealed class ProviderOperationLimiter : IProviderOperationLimiter, IDisposable
 {
     public const int DefaultMaximumConcurrentOperations = 4;
@@ -102,9 +93,7 @@ internal sealed class ProviderOperationLimiter : IProviderOperationLimiter, IDis
 
     private void ReleaseLease()
     {
-        // The semaphore is still alive because it is disposed only after the last
-        // outstanding lease has released it. A timed-out shutdown therefore cannot turn
-        // a late read completion into an ObjectDisposedException.
+        // The semaphore is disposed only after the last lease, so a late release cannot throw.
         _slots.Release();
         lock (_gate)
         {

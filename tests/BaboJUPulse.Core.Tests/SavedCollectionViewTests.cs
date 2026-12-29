@@ -3,7 +3,6 @@ using BaboJUPulse.Core.Presentation.Settings;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>What the application shows from one read of the saved **Account Collection**.</summary>
 public sealed class SavedCollectionViewTests
 {
     [Fact]

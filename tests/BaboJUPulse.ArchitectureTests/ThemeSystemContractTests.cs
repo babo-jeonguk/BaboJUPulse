@@ -3,9 +3,7 @@ using System.Xml.Linq;
 namespace BaboJUPulse.ArchitectureTests;
 
 /// <summary>
-/// Source-contract checks for the WPF design system. The Windows application assembly
-/// cannot run in the portable test process, so these protect the dictionary keys,
-/// template parts, and interop boundaries that later UI slices depend on.
+/// The WPF assembly cannot run in the portable test process, so these tests read its sources.
 /// </summary>
 [Trait("Category", "RepositoryPolicy")]
 public sealed class ThemeSystemContractTests

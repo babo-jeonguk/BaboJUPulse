@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Composition entry point for the shared account runtime. It keeps provider selection
-/// details out of the runtime type while preserving the small injected seam used by
-/// tests and the application host.
-/// </summary>
 public static class AccountRuntimeFactory
 {
     public static AccountRuntime Create(

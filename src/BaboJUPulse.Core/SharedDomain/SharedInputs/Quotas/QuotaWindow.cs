@@ -1,29 +1,19 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Whether a quota value is consumed capacity or remaining capacity. The direction is
-/// provider data and is never inferred from the window name.
-/// </summary>
+/// <summary>Provider data, never inferred from the name of the window.</summary>
 public enum QuotaWindowDirection
 {
     Consumed,
     Remaining,
 }
 
-/// <summary>
-/// The unit of a <see cref="QuotaWindow"/> value. A percentage and an amount are not
-/// interchangeable.
-/// </summary>
 public enum QuotaWindowValueKind
 {
     Percent,
     Amount,
 }
 
-/// <summary>
-/// One provider-defined quota window. The key is opaque and provider-scoped. Primary
-/// and secondary windows are distinct keys; no universal window schedule is assumed.
-/// </summary>
+/// <summary>The key is opaque and belongs to one provider.</summary>
 public sealed record QuotaWindow
 {
     public const int MaximumKeyLength = 128;
@@ -131,16 +121,12 @@ public sealed record QuotaWindow
 
     public TimeSpan? Duration { get; }
 
-    /// <summary>
-    /// The used percentage, whichever direction the provider reports. An amount window has
-    /// none. It says nothing about whether the window is still current.
-    /// </summary>
+    /// <summary>Null for an amount window. It does not tell whether the window is still current.</summary>
     internal decimal? UsedPercent => PercentAs(QuotaWindowDirection.Consumed);
 
     /// <summary>
-    /// <see cref="UsedPercent"/> as a meter position. A remaining reading is converted before
-    /// it is subtracted, so the last binary digit can differ from the converted decimal, and
-    /// with it a rounding or a tone that sits exactly on a boundary.
+    /// A remaining reading is converted before it is subtracted, so the last binary digit can differ
+    /// from a converted <see cref="UsedPercent"/>, and with it a rounding or a tone on a boundary.
     /// </summary>
     internal double? UsedPercentAsDouble
     {
@@ -156,12 +142,11 @@ public sealed record QuotaWindow
         }
     }
 
-    /// <summary>The remaining percentage, under the same rules as <see cref="UsedPercent"/>.</summary>
     internal decimal? RemainingPercent => PercentAs(QuotaWindowDirection.Remaining);
 
     /// <summary>
-    /// Whether the reported reset instant has been reached. That ends the reading; it does
-    /// not prove that the provider reset the quota.
+    /// At and after the reported reset time. This ends the reading but does not prove that the quota
+    /// was reset.
     /// </summary>
     internal bool IsExpiredAt(DateTimeOffset now) => ResetsAt is { } reset && reset <= now;
 

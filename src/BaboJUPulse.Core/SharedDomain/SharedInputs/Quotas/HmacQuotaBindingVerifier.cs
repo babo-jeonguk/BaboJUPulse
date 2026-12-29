@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// A binding verifier over one account's protected key and stored fingerprint.
-/// Disposing the verifier zeroes its copy of the key.
-/// </summary>
 public sealed class HmacQuotaBindingVerifier : IQuotaBindingVerifier, IDisposable
 {
     private readonly byte[] _key;

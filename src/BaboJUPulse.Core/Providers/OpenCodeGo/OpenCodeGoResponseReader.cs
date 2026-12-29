@@ -3,10 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
-/// <summary>
-/// Reads a bounded successful response and maps its document. Oversize bodies and
-/// invalid JSON fail closed without exposing the raw document.
-/// </summary>
 internal static class OpenCodeGoResponseReader
 {
     internal static async Task<OpenCodeGoUsageFetch> ReadAsync(

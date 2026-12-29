@@ -1,12 +1,5 @@
 namespace BaboJUPulse.Core.Providers.Shared.LocalContext;
 
-/// <summary>
-/// Produces a comparable identity for a local directory without reading its contents.
-/// On Windows the identity comes from a directory handle and its final volume-GUID path,
-/// so links, junctions, drive substitutions, and short names resolve to the same physical
-/// directory. A path whose identity cannot be read fails closed rather than being reported
-/// as a distinct context.
-/// </summary>
 internal static class LocalDirectoryIdentity
 {
     internal static bool TryGetIdentity(

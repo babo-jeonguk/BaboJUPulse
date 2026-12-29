@@ -2,10 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Codex;
 
-/// <summary>
-/// What shared code needs to know about Codex.
-/// Several **Accounts** are possible because each **Account** uses an existing Codex home.
-/// </summary>
 public static class CodexDescription
 {
     public static ProviderDescription Value { get; } = new(CodexQuotaProvider.CodexProviderId, "Codex")

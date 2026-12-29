@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// One coherent GPU acquisition publication. The adapter label is a display label;
-/// utilization, dedicated memory, and shared memory each keep their own availability,
-/// reason, and retained sample.
-/// </summary>
 public sealed record GpuMetricsReading
 {
     public GpuMetricsReading(

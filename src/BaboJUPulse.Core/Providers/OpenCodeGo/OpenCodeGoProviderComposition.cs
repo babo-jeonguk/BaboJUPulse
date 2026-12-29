@@ -3,11 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.OpenCodeGo;
 
-/// <summary>
-/// OpenCode Go-specific composition. It owns the consent gate, the transient key
-/// enrollment path, the fixed request options, and adapter construction. Shared account
-/// code never sees a key, digest, endpoint, or provider setting for this provider.
-/// </summary>
 public sealed class OpenCodeGoProviderComposition :
     IProviderSecretComposition,
     IUserSuppliedKeyEnrollment

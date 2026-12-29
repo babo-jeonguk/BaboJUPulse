@@ -1,11 +1,6 @@
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
-/// <summary>
-/// Timing and capacity rules for the deterministic notification policy. The freshness
-/// values mirror the existing display freshness intervals; the policy never changes a
-/// collector cadence. The remaining values are conservative Alpha defaults, not hardware
-/// or medical safety limits.
-/// </summary>
+/// <summary>The freshness values mirror the display freshness intervals.</summary>
 internal sealed record NotificationPolicyOptions
 {
     public static NotificationPolicyOptions Default { get; } = new();

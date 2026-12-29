@@ -1,10 +1,6 @@
 namespace BaboJUPulse.Core.Presentation.Enrollment;
 
-/// <summary>
-/// Shared single-invocation gate held by the tray action host so overlapping Add account
-/// requests cannot create a second window. It is a process-local UI admission guard, not
-/// a provider reservation or persisted ownership boundary.
-/// </summary>
+/// <summary>Stops a second window only. It is not a provider reservation.</summary>
 public sealed class AddAccountInvocationGate
 {
     private int _active;

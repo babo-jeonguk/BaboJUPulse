@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Facade for the local **Account Collection**. Enrollment, composition resolution,
-/// local settings, and every running refresh runtime are separate modules; lifecycle
-/// commands target one explicit **QuotaAccountId** and never an alias or list index.
-/// </summary>
 public sealed class AccountManager : IDisposable
 {
     private readonly LocalAccountStore _store;
@@ -53,27 +48,21 @@ public sealed class AccountManager : IDisposable
 
     public ProviderCatalog Providers { get; }
 
-    /// <summary>The providers that can enroll an **Account** in this application.</summary>
     public IReadOnlyList<ProviderId> SupportedProviders => _enrollment.Providers;
 
-    /// <summary>
-    /// Reads the saved **Account Collection** once. It never calls a provider and never
-    /// activates, binds, or edits an **Account**.
-    /// </summary>
     public Task<LocalAccountLoadResult> ReadSavedCollectionAsync(CancellationToken cancellationToken) =>
         _store.LoadAsync(cancellationToken);
 
     public AccountConfiguration? GetConfiguration(QuotaAccountId accountId) =>
         _runtimes.TryGet(accountId, out var runtime) ? runtime.Configuration : null;
 
-    /// <summary>The Accounts that exist now. A runtime without an Account yet is left out.</summary>
     public IReadOnlyList<QuotaAccountId> AccountIds =>
         [.. _runtimes.Runtimes.Select(runtime => runtime.Account).OfType<QuotaAccount>().Select(account => account.AccountId)];
 
     public bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state) =>
         _runtimes.TryReadCurrentState(accountId, out state);
 
-    /// <summary>Loads the saved **Account Collection** and starts its enabled **Accounts**.</summary>
+    /// <summary>Also starts the enabled **Accounts**.</summary>
     public Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken) =>
         _settings.LoadAsync(cancellationToken);
 
@@ -120,10 +109,6 @@ public sealed class AccountManager : IDisposable
     public bool TryRequestRefresh(QuotaAccountId accountId, QuotaRefreshTrigger trigger) =>
         _runtimes.TryGet(accountId, out var runtime) && runtime.TryRequestRefresh(trigger);
 
-    /// <summary>
-    /// Requests the refresh of the row action: one explicit manual attempt when the active
-    /// coordinator is explicit-manual, and the existing Manual trigger otherwise.
-    /// </summary>
     public bool TryRequestRowRefresh(QuotaAccountId accountId, out QuotaAccountState? explicitAdmission)
     {
         explicitAdmission = null;

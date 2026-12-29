@@ -3,10 +3,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
 /// <summary>
-/// Claude Code adapter behind the shared quota port. Each read starts the installed
-/// `claude.exe` once for the account's configuration folder and maps its usage answer.
-/// The binding is the folder, not the person signed in there: Claude Code's answer does
-/// not name an account.
+/// The binding is the folder, not the person signed in there: the answer does not name an account.
 /// </summary>
 public sealed class ClaudeCodeQuotaProvider : IQuotaProvider
 {
@@ -79,7 +76,6 @@ public sealed class ClaudeCodeQuotaProvider : IQuotaProvider
         return _bindingVerifier?.Matches(material) == true ? null : QuotaFailureKind.AccountMismatch;
     }
 
-    /// <summary>Accepts the folder only after one read that reports at least one limit.</summary>
     internal async Task<QuotaEnrollmentResult> EnrollAsync(CancellationToken cancellationToken)
     {
         if (CreateBindingMaterial() is not { } material)

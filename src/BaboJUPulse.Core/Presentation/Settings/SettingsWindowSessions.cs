@@ -4,12 +4,6 @@ using BaboJUPulse.Core.SharedDomain.Startup;
 
 namespace BaboJUPulse.Core.Presentation.Settings;
 
-/// <summary>
-/// The display, notification, and startup sessions one Settings window needs together.
-/// A window turn runs only after all three admit it, and every admission it took is
-/// released when the turn ends in any way. Loads, commits, and sequential Apply stay with
-/// the individual sessions; their operation hosts own real completion.
-/// </summary>
 public sealed class SettingsWindowSessions
 {
     public SettingsWindowSessions(
@@ -33,8 +27,7 @@ public sealed class SettingsWindowSessions
     public StartupRegistrationSession Startup { get; }
 
     /// <summary>
-    /// A checkpoint for work that is already admitted. It does not promise that a later
-    /// stop will not arrive.
+    /// For work that is already admitted. A stop can still arrive right after this returns.
     /// </summary>
     public bool CanContinue(bool isStopping, CancellationToken cancellationToken) =>
         !isStopping &&
@@ -43,11 +36,7 @@ public sealed class SettingsWindowSessions
         Notifications.IsAccepting &&
         Startup.IsAccepting;
 
-    /// <summary>
-    /// Runs one window turn when every session admits it. A refusal, stop, or cancellation
-    /// before admission completes without running the turn. The returned task covers the
-    /// whole turn, and continuations stay on the caller's context.
-    /// </summary>
+    /// <summary>A refusal completes without running the turn. The task covers the whole turn.</summary>
     public async Task RunIfAdmittedAsync(
         Func<bool> isStopping,
         Func<CancellationToken, Task> run,
@@ -99,10 +88,6 @@ public sealed class SettingsWindowSessions
         }
     }
 
-    /// <summary>
-    /// Refuses later turns on all three sessions. An admitted turn keeps its admissions
-    /// until it ends.
-    /// </summary>
     public void StopAdmission()
     {
         Display.Stop();

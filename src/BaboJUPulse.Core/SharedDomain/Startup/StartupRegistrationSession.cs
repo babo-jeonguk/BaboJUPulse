@@ -1,11 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.Startup;
 
-/// <summary>
-/// Admits one startup settings surface at a time and decides whether a result may still be
-/// presented. A read or mutation that finishes after teardown is returned as canceled so a
-/// closing UI is not published. Mutations are still owned and serialized by the operation
-/// host; this boundary adds settings admission and late-publication suppression.
-/// </summary>
 public sealed class StartupRegistrationSession
 {
     private readonly StartupRegistrationOperationHost _operations;

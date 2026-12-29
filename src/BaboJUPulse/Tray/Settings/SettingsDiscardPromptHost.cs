@@ -2,11 +2,6 @@ using System.Windows;
 
 namespace BaboJUPulse.Tray.Settings;
 
-/// <summary>
-/// Owns one Settings turn's modal discard prompt. It attaches the current dialog theme
-/// before showing, tracks the active child for focus and shutdown, and releases its lock
-/// while ShowDialog is modal.
-/// </summary>
 internal sealed class SettingsDiscardPromptHost
 {
     private readonly Action<Window> _attachDialogTheme;

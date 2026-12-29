@@ -3,11 +3,8 @@ using BaboJUPulse.Core.SharedDomain.Notifications;
 namespace BaboJUPulse.ArchitectureTests;
 
 /// <summary>
-/// A source-contract regression test for the Windows shell submission adapter. The WPF
-/// application assembly cannot run in the portable test process, so this verifies the
-/// documented NOTIFYICONDATAW flag values, the composition that reaches submission, and
-/// the native info-buffer limits. It is not proof of Windows display or quiet-time
-/// behavior; those remain a Windows runtime gate.
+/// The WPF assembly cannot run in the portable test process, so these tests read its sources. They do
+/// not prove how Windows shows a notification.
 /// </summary>
 [Trait("Category", "RepositoryPolicy")]
 public sealed class NotificationShellContractTests

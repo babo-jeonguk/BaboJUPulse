@@ -3,9 +3,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
 /// <summary>
-/// What shared code needs to know about Antigravity.
-/// Only one **Account** is possible because its documented local sign-in and settings file do
-/// not provide independent concurrent contexts.
+/// One **Account** only: the local sign-in and settings file give no independent concurrent contexts.
 /// </summary>
 public static class AntigravityDescription
 {

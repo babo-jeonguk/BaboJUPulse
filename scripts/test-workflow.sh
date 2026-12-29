@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# Synthetic cases for the workflow entry points. Uses temporary Git repositories
-# and stubbed GitHub commands. It never contacts GitHub and never uses private
-# data.
+# Never contact GitHub or use real private data in these cases.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -163,8 +161,6 @@ make_repository() {
     git -C "$base/seed" push -q -u origin main
 }
 
-# --- Review range ------------------------------------------------------------
-
 range_fixture="$fixture/range"
 make_repository "$range_fixture"
 range_seed="$range_fixture/seed"
@@ -213,8 +209,6 @@ run_at "$validate_fixture/subdirectory" "$root/scripts/workflow/validate.sh" tar
 assert_exit 1 "validate from subdirectory"
 assert_contains "validate: repository=" "validate from subdirectory"
 assert_contains "validate: check=docs result=fail" "validate from subdirectory"
-
-# --- Validation selection, ordering, and prerequisites ----------------------
 
 dotnet_stub="$bin/dotnet"
 dotnet_log="$fixture/dotnet.log"
@@ -465,8 +459,6 @@ for project in "$root"/tests/*/*Tests.csproj; do
     esac
 done
 
-# --- Verified commit record --------------------------------------------------
-
 commit_file App.cs 'class Second { }'
 commit_file global.json '{}'
 changed
@@ -547,8 +539,6 @@ assert_contains "no merge base" "validate changed unrelated history"
 git -C "$changed_fixture" update-ref refs/remotes/origin/main "$main_sha"
 restore_fixture "$main_sha"
 forget_verified_commit
-
-# --- Failed prerequisites and concurrent changes ----------------------------
 
 commit_file App.cs 'class Third { }'
 app_head=$(git -C "$changed_fixture" rev-parse HEAD)
@@ -657,8 +647,6 @@ assert_check_order "$configuration " "validate changed configuration"
 assert_test_command "validate changed configuration" BaboJUPulse.ArchitectureTests \
     --filter 'Category=RepositoryPolicy&FullyQualifiedName!~.DocumentationValidationTests.'
 
-# --- Targeted and full validation --------------------------------------------
-
 : > "$dotnet_log"
 run_at "$changed_fixture" "$validate" targeted --test --build --build
 assert_exit 0 "validate targeted reversed duplicated flags"
@@ -706,8 +694,6 @@ unset STUB_DOTNET_COMMIT_ON STUB_DOTNET_REPO
 assert_exit 3 "validate full concurrent HEAD change"
 assert_contains "validate: concurrent change detected" "validate full concurrent HEAD change"
 git -C "$changed_fixture" reset -q --hard "$full_base"
-
-# --- Merge readiness ---------------------------------------------------------
 
 merge_head="1111111111111111111111111111111111111111"
 merge_other="2222222222222222222222222222222222222222"

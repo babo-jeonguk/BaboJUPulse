@@ -70,7 +70,6 @@ internal sealed class FakeSettingsWindow(SettingsDraft draft, SettingsWindowActi
 
     internal SettingsWindowActions Actions { get; } = actions;
 
-    /// <summary>Every call that the window received, in order.</summary>
     internal List<string> Calls { get; } = [];
 
     internal bool RefuseBusy { get; set; }
@@ -111,10 +110,8 @@ internal sealed class FakeSettingsWindow(SettingsDraft draft, SettingsWindowActi
         Close();
     }
 
-    /// <summary>Closes the window as the user does.</summary>
     internal void Close() => _closed.Set();
 
-    /// <summary>Requests Apply as the button does.</summary>
     internal Task ApplyAsync() => Actions.ApplyAsync().WaitAsync(SettingsTestContext.Timeout);
 
     internal void WaitUntilClosed(TimeSpan timeout) =>

@@ -1,20 +1,12 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// How the provider's quota state reaches BaboJUPulse. A passive source may only
-/// update while another program is active, so the source time can be older than the
-/// receipt time and must not be presented as a fresh backend read.
-/// </summary>
+/// <summary>A passive receipt must not be presented as a fresh backend read.</summary>
 public enum QuotaDeliveryMode
 {
     OnDemand,
     Passive,
 }
 
-/// <summary>
-/// The provider interface that produced a quota observation. It is descriptive
-/// provenance, not a provider request or response.
-/// </summary>
 public sealed record QuotaSource
 {
     public const int MaximumInterfaceNameLength = 96;

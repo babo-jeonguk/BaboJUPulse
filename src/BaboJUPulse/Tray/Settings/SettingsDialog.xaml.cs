@@ -4,10 +4,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;
 
-/// <summary>
-/// The unified Settings window shell. It binds to one draft and forwards Apply and
-/// lifecycle requests to its view composition, never writing preferences directly.
-/// </summary>
 public partial class SettingsDialog : Window
 {
     private readonly SettingsDialogView _view;

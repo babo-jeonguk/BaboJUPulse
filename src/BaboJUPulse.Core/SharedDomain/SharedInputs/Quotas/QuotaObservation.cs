@@ -3,9 +3,7 @@ using System.Collections.ObjectModel;
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 /// <summary>
-/// What the observation time represents. A provider source time is known only when the
-/// provider actually supplied one; otherwise the local acquisition or local content
-/// receipt time is a conservative fallback and must not be presented as a source time.
+/// Without a provider time, a local time is the fallback. It must not be presented as a source time.
 /// </summary>
 public enum QuotaObservationTimeBasis
 {
@@ -14,12 +12,6 @@ public enum QuotaObservationTimeBasis
     AcquisitionFallback,
 }
 
-/// <summary>
-/// The observed quota state of one <see cref="QuotaAccount"/>. It carries the source
-/// and acquisition times, zero or more provider-defined windows, and an optional
-/// banked-reset count. It never contains a provider token, credential, raw protocol
-/// field, or another account's data.
-/// </summary>
 public sealed record QuotaObservation
 {
     public const int MaximumPlanLabelLength = 64;
@@ -78,9 +70,6 @@ public sealed record QuotaObservation
 
     public QuotaSource Source { get; }
 
-    /// <summary>
-    /// Creates an observation whose value time is a provider-supplied source time.
-    /// </summary>
     public static QuotaObservation WithProviderSource(
         QuotaAccount account,
         QuotaSource source,
@@ -99,11 +88,7 @@ public sealed record QuotaObservation
             planLabel,
             QuotaObservationTimeBasis.ProviderSource);
 
-    /// <summary>
-    /// Creates an observation whose value time is the actual acquisition time because
-    /// the provider did not supply a source timestamp. Presentation must label it as an
-    /// acquisition fallback rather than a provider source time.
-    /// </summary>
+    /// <summary>Presentation must label this time as an acquisition time, not as a provider time.</summary>
     public static QuotaObservation WithAcquisitionFallback(
         QuotaAccount account,
         QuotaSource source,
@@ -121,10 +106,6 @@ public sealed record QuotaObservation
             planLabel,
             QuotaObservationTimeBasis.AcquisitionFallback);
 
-    /// <summary>
-    /// Creates a passive observation whose value time is a local content receipt. The
-    /// last receipt remains separate and the backend source time stays unknown.
-    /// </summary>
     public static QuotaObservation WithLocalContentReceipt(
         QuotaAccount account,
         QuotaSource source,
@@ -143,16 +124,12 @@ public sealed record QuotaObservation
             QuotaObservationTimeBasis.LocalContentReceipt);
 
     /// <summary>
-    /// The value-content time: the provider source time when known, a local content
-    /// receipt for a passive source, or the acquisition time as an explicit fallback.
-    /// It is not the time a later refresh ran.
+    /// The provider time, the content receipt of a passive source, or the acquisition time as a
+    /// fallback. It is not the time of a later refresh.
     /// </summary>
     public DateTimeOffset ObservedAt { get; }
 
-    /// <summary>
-    /// When BaboJUPulse last received this observation. It is the last successful sync
-    /// or local receipt time and is separate from the value-content time.
-    /// </summary>
+    /// <summary>The last successful sync or local receipt.</summary>
     public DateTimeOffset AcquiredAt { get; }
 
     public QuotaObservationTimeBasis TimeBasis { get; }

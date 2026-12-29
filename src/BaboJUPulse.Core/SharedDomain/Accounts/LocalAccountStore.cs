@@ -11,19 +11,15 @@ public enum AccountCollectionProblemKind
     AccountLimitExceeded,
 }
 
-/// <summary>
-/// A non-destructive description of a record-level collection problem. It never carries
-/// raw record content, credentials, or capture material.
-/// </summary>
+/// <summary>Never carries raw record content.</summary>
 public sealed record AccountCollectionProblem(
     AccountCollectionProblemKind Kind,
     Guid? AccountId,
     string Reason);
 
 /// <summary>
-/// The typed result of reading the local account configuration. A collection with any
-/// problem is read-only recovery: <see cref="Accounts"/> exposes uniquely valid records
-/// for display only and never authorizes a read, cleanup, or rewrite.
+/// With any problem, <see cref="Accounts"/> is for display only. It authorizes no read, cleanup, or
+/// rewrite.
 /// </summary>
 public sealed record LocalAccountLoadResult
 {
@@ -100,26 +96,13 @@ public sealed record AccountStoreResult(AccountStoreOutcome Outcome)
     public static AccountStoreResult ReadOnly { get; } = new(AccountStoreOutcome.ReadOnly);
 }
 
-/// <summary>
-/// Stores the local non-secret **Account Collection**. Version-2 reads are migrated
-/// lazily on the first successful mutation. Every mutation is account-scoped, serialized
-/// in-process and across processes through a same-directory lease, and written through a
-/// same-directory temporary file. Invalid or ambiguously owned records make the whole
-/// collection read-only rather than silently rewriting or dropping them.
-/// </summary>
 public sealed class LocalAccountStore : IDisposable
 {
-    /// <summary>
-    /// This release permits up to 32 configured or recoverable Accounts in total,
-    /// including disabled and cleanup-incomplete records. The schema does not encode
-    /// this implementation guard, and it is not a provider entitlement.
-    /// </summary>
     public const int MaximumEnrollmentSlots = 32;
 
     /// <summary>
-    /// A larger parse bound lets the reader report an over-capacity collection as a
-    /// read-only record problem instead of treating every oversized file as an
-    /// unreadable envelope. It is not a product promise and never enables a write.
+    /// Above the supported limit, so that a collection with too many records is reported as read-only
+    /// instead of unreadable.
     /// </summary>
     public const int MaximumParsedRecords = MaximumEnrollmentSlots * 2;
 
@@ -153,10 +136,7 @@ public sealed class LocalAccountStore : IDisposable
 
     public string FilePath => _filePath;
 
-    /// <summary>
-    /// The current user's local **Account Collection** path. The application-lifetime
-    /// owner and the store must use this same path.
-    /// </summary>
+    /// <summary>The collection owner and the store must use this same path.</summary>
     public static string DefaultFilePath => CreateDefaultPath();
 
     public async Task<LocalAccountLoadResult> LoadAsync(CancellationToken cancellationToken)
@@ -167,10 +147,6 @@ public sealed class LocalAccountStore : IDisposable
         return AccountCollectionReader.Read(read, _providers);
     }
 
-    /// <summary>
-    /// Adds one new Account only when the collection is healthy, the provider-local
-    /// policy permits another record, and the account identity is unique.
-    /// </summary>
     public Task<AccountStoreResult> AddAsync(
         AccountConfiguration configuration,
         CancellationToken cancellationToken)
@@ -229,21 +205,14 @@ public sealed class LocalAccountStore : IDisposable
             },
             cancellationToken);
 
-    /// <summary>
-    /// Replaces exactly one existing record by its local account identity only when the
-    /// protected ownership still matches the record the caller inspected. It never
-    /// creates a missing record, changes an unrelated record, or overwrites a newer
-    /// binding with stale references.
-    /// </summary>
     public Task<AccountStoreResult> UpdateAsync(
         AccountConfiguration configuration,
         CancellationToken cancellationToken) =>
         UpdateCoreAsync(configuration, configuration, durableValidator: null, cancellationToken);
 
     /// <summary>
-    /// Replaces one record only when the current record still matches the expected
-    /// protected ownership. Rebinds and rollbacks pass the exact record version they
-    /// wrote so a stale transaction cannot overwrite a newer binding.
+    /// Pass the record that the caller last read or wrote as the expected one. Loading it again for this
+    /// call would hide a change in protected ownership.
     /// </summary>
     internal Task<AccountStoreResult> UpdateAsync(
         AccountConfiguration expected,
@@ -315,20 +284,12 @@ public sealed class LocalAccountStore : IDisposable
             cancellationToken);
     }
 
-    /// <summary>
-    /// Removes exactly one record by its local account identity. An already-absent record
-    /// is a successful idempotent retry.
-    /// </summary>
+    /// <summary>An absent record counts as success.</summary>
     public Task<AccountStoreResult> RemoveAsync(
         Guid accountId,
         CancellationToken cancellationToken) =>
         RemoveCoreAsync(accountId, expected: null, cancellationToken);
 
-    /// <summary>
-    /// Removes one account only if its protected ownership still matches the record the
-    /// caller inspected. A concurrent rebind or replacement produces an explicit conflict
-    /// instead of deleting the newer record with stale references.
-    /// </summary>
     internal Task<AccountStoreResult> RemoveAsync(
         AccountConfiguration expected,
         CancellationToken cancellationToken)

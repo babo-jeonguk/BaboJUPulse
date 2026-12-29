@@ -4,9 +4,8 @@ using System.Text;
 namespace BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
 /// <summary>
-/// Bounded cross-process coordination for one capture generation. The helper, the
-/// adapter's read, and removal use the same named mutex so a late writer cannot race a
-/// marker deletion. A crash abandons the mutex; the next waiter proceeds conservatively.
+/// The helper, the reader, and removal use the same mutex, so that a late writer cannot race a marker
+/// deletion.
 /// </summary>
 internal sealed class PassiveCaptureLock : IDisposable
 {

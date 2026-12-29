@@ -3,13 +3,9 @@ using System.Text.RegularExpressions;
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
 /// <summary>
-/// Finds the native `claude.exe` to start. The first folder with a `claude` command
-/// decides, as in a terminal: this process's PATH, then the PATH Windows gives a process
-/// started now, then the folders that installers use. An npm install puts `claude.cmd`
-/// there; its target is started directly. Ported from TasteCode (Apache-2.0) at 4d0479b,
-/// packages/proc/src/desktop-path.ts and `nativeShimTarget` in cli.ts; see
-/// THIRD_PARTY_NOTICES.md. Unlike TasteCode, a shim without a native target is not
-/// started through cmd.exe.
+/// The first folder with a `claude` command decides, as in a terminal. Ported from TasteCode
+/// (Apache-2.0) at 4d0479b, packages/proc/src/desktop-path.ts and `nativeShimTarget` in cli.ts; see
+/// THIRD_PARTY_NOTICES.md.
 /// </summary>
 internal static partial class ClaudeCodeExecutable
 {

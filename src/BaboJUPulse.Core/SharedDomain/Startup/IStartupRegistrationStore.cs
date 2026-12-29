@@ -1,9 +1,8 @@
 namespace BaboJUPulse.Core.SharedDomain.Startup;
 
 /// <summary>
-/// The result of a read-only registry inspection. <see cref="Missing"/> is not an error;
-/// <see cref="Malformed"/> means a value exists but cannot be interpreted as the expected
-/// string command, and <see cref="Unavailable"/> means the state could not be observed.
+/// <see cref="Missing"/> is not an error. <see cref="Malformed"/> means that a value exists but is not
+/// the expected string.
 /// </summary>
 public enum StartupRegistrationStoreReadStatus
 {
@@ -13,30 +12,16 @@ public enum StartupRegistrationStoreReadStatus
     Unavailable,
 }
 
-/// <summary>
-/// A read-only observation from the platform registry boundary. The store never creates
-/// or modifies a key during a read.
-/// </summary>
 public sealed record StartupRegistrationStoreReadResult(
     StartupRegistrationStoreReadStatus Status,
     string? Value = null,
     StartupRegistrationFailure? Failure = null);
 
-/// <summary>
-/// The outcome of one explicit registry mutation. A successful result means the platform
-/// call reported success; it is not a verification that the final observed state matches
-/// the requested state.
-/// </summary>
+/// <summary>Success is the report of the platform call, not a verified final state.</summary>
 public sealed record StartupRegistrationStoreMutationResult(
     bool IsSuccess,
     StartupRegistrationFailure? Failure = null);
 
-/// <summary>
-/// The narrow platform boundary for the current-user **Startup Registration**. The
-/// contract exposes only read, write, and delete of the product-owned value. It does not
-/// expose another application's entries, undocumented startup approval data, policy
-/// configuration, or command execution.
-/// </summary>
 public interface IStartupRegistrationStore
 {
     Task<StartupRegistrationStoreReadResult> ReadAsync(CancellationToken cancellationToken);

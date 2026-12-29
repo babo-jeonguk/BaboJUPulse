@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.Providers.Codex;
 
-/// <summary>
-/// Codex-specific process configuration. Only an explicitly selected executable and
-/// optional Codex home are accepted; no shell, WSL executable, or arbitrary argument
-/// string is allowed.
-/// </summary>
 public sealed record CodexProviderOptions
 {
     public const int DefaultMaximumMessageChars = 1024 * 1024;

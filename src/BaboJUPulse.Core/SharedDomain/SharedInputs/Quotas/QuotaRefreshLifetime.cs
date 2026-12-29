@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Owns the long-running task and cancellation resources for one quota refresh loop.
-/// It keeps task scheduling, bounded shutdown, and deferred resource disposal out of the
-/// policy/state module.
-/// </summary>
 internal sealed class QuotaRefreshLifetime : IDisposable
 {
     private static readonly TimeSpan DefaultShutdownGrace = TimeSpan.FromSeconds(2);

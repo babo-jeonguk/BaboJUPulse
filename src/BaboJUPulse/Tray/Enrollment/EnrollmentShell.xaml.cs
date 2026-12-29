@@ -5,11 +5,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// Shared single-column shell for Add account and standalone enrollment windows. It
-/// owns the tray-themed header, scrolling body, validation/feedback callouts, one
-/// collapsed Details disclosure, compact footer status/actions, and window chrome.
-/// </summary>
 internal sealed partial class EnrollmentShell : UserControl, IEnrollmentFeedback
 {
     private EnrollmentDialogChrome? _chrome;

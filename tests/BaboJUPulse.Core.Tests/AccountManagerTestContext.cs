@@ -3,10 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// One account manager over a real store in a temporary directory, an in-memory key
-/// store, and fake provider compositions.
-/// </summary>
 internal sealed class AccountManagerTestContext : IDisposable
 {
     private readonly AccountBindingTestContext _binding = new();

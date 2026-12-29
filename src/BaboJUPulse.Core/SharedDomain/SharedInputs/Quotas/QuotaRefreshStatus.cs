@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// The refresh reason. Manual and popup-open requests share the same minimum age and
-/// cannot bypass a suspended or backoff state.
-/// </summary>
 public enum QuotaRefreshTrigger
 {
     Startup,
@@ -12,10 +8,6 @@ public enum QuotaRefreshTrigger
     PopupOpen,
 }
 
-/// <summary>
-/// The provider-independent refresh state rendered by the shared presentation layer.
-/// A retained observation keeps its original observation and acquisition times.
-/// </summary>
 public enum QuotaRefreshStatus
 {
     Waiting,

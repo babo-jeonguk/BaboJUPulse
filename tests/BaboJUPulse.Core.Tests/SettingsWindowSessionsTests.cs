@@ -120,6 +120,33 @@ public sealed class SettingsWindowSessionsTests
     }
 
     [Fact]
+    public async Task TheTurnRunsInTheContextOfTheCallerAfterAPendingLoad()
+    {
+        using var fileSystem = new DisplayPreferencesGatedFileSystem(new TestPreferenceFileSystem())
+        {
+            BlockReads = true,
+        };
+        using var context = new WindowSessionsContext(fileSystem);
+        var caller = new MarkedSynchronizationContext();
+        SynchronizationContext? ranIn = null;
+
+        var turn = caller.Start(() => context.Sessions.RunIfAdmittedAsync(
+            NotStopping,
+            _ =>
+            {
+                ranIn = SynchronizationContext.Current;
+                return Task.CompletedTask;
+            },
+            CancellationToken.None));
+        await fileSystem.EnteredRead;
+        Assert.False(turn.IsCompleted);
+        fileSystem.ReleaseRead();
+        await turn;
+
+        Assert.Same(caller, ranIn);
+    }
+
+    [Fact]
     public async Task AnUnexpectedNotificationLoadFailureReleasesTheDisplaySessionAndPropagates()
     {
         var failure = new TimeoutException("Injected unexpected read failure.");

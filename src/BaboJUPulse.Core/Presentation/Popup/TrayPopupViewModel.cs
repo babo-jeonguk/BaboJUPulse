@@ -67,10 +67,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         private set => SetField(ref _hasPreferencesNotice, value);
     }
 
-    /// <summary>
-    /// The last account action result. It stays only while the selected account has nothing
-    /// newer to show, so a tick, a publication, or a selection change can clear it.
-    /// </summary>
+    /// <summary>Stays only while the selected account has nothing newer to show.</summary>
     public string QuotaNoticeText
     {
         get => _quotaNoticeText;
@@ -83,10 +80,6 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         private set => SetField(ref _hasQuotaNotice, value);
     }
 
-    /// <summary>
-    /// Persistent state of the local **Account Collection**. It is independent of the
-    /// selected account and of transient action notices.
-    /// </summary>
     public string AccountCollectionNoticeText
     {
         get => _accountCollectionNoticeText;
@@ -145,7 +138,6 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>Explains a loaded **Account Collection** that needs recovery or is empty.</summary>
     public void ShowLoadedCollection(LocalAccountLoadResult load)
     {
         ArgumentNullException.ThrowIfNull(load);
@@ -177,12 +169,6 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         HasQuotaNotice = true;
     }
 
-    /// <summary>
-    /// Retains one distinct account-operation fallback notice with its severity until it
-    /// is read and dismissed. It is independent of regular quota notices, collection
-    /// recovery, and quota refresh. Identical messages are deduplicated and warning
-    /// severity wins over information for the same message.
-    /// </summary>
     public void ShowFeedbackNotice(string message, TrayNoticeSeverity severity)
     {
         var notice = new TrayFeedbackNotice(message, severity);
@@ -223,10 +209,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         }
     }
 
-    /// <summary>
-    /// Publishes a persistent collection-level notice. It replaces a transient action
-    /// notice so the same recovery reason is not shown twice.
-    /// </summary>
+    /// <summary>Replaces a transient action notice, so that the same reason is not shown twice.</summary>
     public void ShowAccountCollectionNotice(string message)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
@@ -241,10 +224,7 @@ public sealed class TrayPopupViewModel : INotifyPropertyChanged
         HasAccountCollectionNotice = false;
     }
 
-    /// <summary>
-    /// Ages the system metrics and the tray text built from them. The account rows age in
-    /// <see cref="QuotaDisplayDelivery.ReconcileVisible"/>.
-    /// </summary>
+    /// <summary>The account rows age in <see cref="QuotaDisplayDelivery.ReconcileVisible"/>.</summary>
     public void RefreshMetricFreshness()
     {
         Metrics.RefreshFreshness();

@@ -1,15 +1,7 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// One available shared GPU memory sample. Shared usage is bytes only; no
-/// denominator or percentage is established for it.
-/// </summary>
 public sealed record GpuSharedMemorySample(ulong UsedBytes, DateTimeOffset ObservedAt);
 
-/// <summary>
-/// The current shared GPU memory outcome plus the last successful sample when
-/// retained. A retained sample keeps its original observation time and is stale.
-/// </summary>
 public sealed record GpuSharedMemoryReading
 {
     private GpuSharedMemoryReading(

@@ -2,10 +2,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Providers.Codex;
 
-/// <summary>
-/// Internal protocol failure translated to a provider-independent quota failure
-/// category. The message is a fixed diagnostic category, never a raw provider payload.
-/// </summary>
+/// <summary>The message must be a fixed category, never provider text.</summary>
 internal sealed class CodexProtocolException : Exception
 {
     internal CodexProtocolException(QuotaFailureKind kind, string message)

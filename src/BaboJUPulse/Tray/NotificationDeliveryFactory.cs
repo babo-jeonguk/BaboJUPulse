@@ -4,9 +4,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Tray;
 
-/// <summary>
-/// Connects alert delivery to the tray icon and to the Accounts whose quota states it reads.
-/// </summary>
 internal static class NotificationDeliveryFactory
 {
     /// <param name="accounts">Null when the account collection could not be opened.</param>

@@ -1,9 +1,6 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// What the user reads before adding an **Account** of one **Provider**: the row, the
-/// Details facts, and the one consent sentence. An icon is a resource key of the host.
-/// </summary>
+/// <summary>An icon is a resource key of the host.</summary>
 public sealed record ProviderEnrollmentText(
     string IconKey,
     string RowSubline,

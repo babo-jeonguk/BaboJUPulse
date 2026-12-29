@@ -20,6 +20,28 @@ public sealed class QuotaRefreshCoordinatorTests
     }
 
     [Fact]
+    public async Task UpdatingTheAccountKeepsTheObservation()
+    {
+        using var scenario = new QuotaRefreshScenario();
+        scenario.Provider.ReturnsSuccess();
+        scenario.StartScenario();
+        var before = await scenario.WaitAsync();
+        await scenario.WaitUntilWorkerWaitsAsync();
+
+        scenario.UpdateAccount(new QuotaAccount(
+            scenario.Account.AccountId,
+            scenario.Account.ProviderId,
+            "New alias",
+            scenario.Account.AuthorizationKind));
+
+        var after = scenario.GetState();
+        Assert.Equal("New alias", after.Account.Alias);
+        Assert.NotNull(after.Observation);
+        Assert.Same(before.Observation, after.Observation);
+        await scenario.StopAsync();
+    }
+
+    [Fact]
     public async Task ManualRefreshRespectsMinimumAgeThenWakesTheLoop()
     {
         using var scenario = new QuotaRefreshScenario();

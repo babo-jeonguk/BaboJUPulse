@@ -5,9 +5,8 @@ using System.Threading.Channels;
 namespace BaboJUPulse.Core.Providers.ClaudeCode;
 
 /// <summary>
-/// The control messages of one Claude Code process: it asks for the usage, and it answers
-/// what the process asks meanwhile. Ported from `ClaudeCliQuery` in TasteCode (Apache-2.0)
-/// at 4d0479b, cli-runtime.ts; see THIRD_PARTY_NOTICES.md.
+/// Ported from `ClaudeCliQuery` in TasteCode (Apache-2.0) at 4d0479b, cli-runtime.ts; see
+/// THIRD_PARTY_NOTICES.md.
 /// </summary>
 internal sealed class ClaudeCodeConversation
 {
@@ -18,20 +17,22 @@ internal sealed class ClaudeCodeConversation
     private readonly TaskCompletionSource<JsonElement> _usage = new(
         TaskCreationOptions.RunContinuationsAsynchronously);
 
-    /// <summary>Lines to write, so a process that does not read its input never stops the reading.</summary>
+    /// <summary>Queued, so that a process that does not read its input never stops the reading.</summary>
     private readonly Channel<string> _outgoing = Channel.CreateUnbounded<string>();
 
     private readonly ClaudeCodeProcess _process;
 
-    /// <summary>The latest message was an error result; its text explains the exit that follows.</summary>
+    /// <summary>
+    /// The text of the latest message when it was an error. It explains the exit that follows.
+    /// </summary>
     private string? _errorResult;
 
     internal ClaudeCodeConversation(ClaudeCodeProcess process) => _process = process;
 
-    /// <summary>The usage answer, or a <see cref="ClaudeCodeRequestException"/>.</summary>
+    /// <summary>Fails with a <see cref="ClaudeCodeRequestException"/>.</summary>
     internal Task<JsonElement> Usage => _usage.Task;
 
-    /// <summary>Asks for the usage, and ends when the process has closed its output.</summary>
+    /// <summary>Still runs after the usage has arrived. Await <see cref="Usage"/> for that.</summary>
     internal Task RunAsync()
     {
         Send("control_request", Guid.NewGuid().ToString("D"), "request", new JsonObject
@@ -64,8 +65,7 @@ internal sealed class ClaudeCodeConversation
     }
 
     /// <summary>
-    /// Keeps reading to the end after the answer, so a closing process never waits on a
-    /// full pipe.
+    /// Reads to the end even after the answer, so that a closing process never waits on a full pipe.
     /// </summary>
     private async Task ReadOutputAsync()
     {
@@ -104,7 +104,6 @@ internal sealed class ClaudeCodeConversation
         }
         catch (JsonException)
         {
-            // Not a protocol line.
         }
     }
 
@@ -153,7 +152,6 @@ internal sealed class ClaudeCodeConversation
         }
     }
 
-    /// <summary>Declines or refuses what the process asks; a usage read grants nothing.</summary>
     private void Answer(JsonElement message)
     {
         var subtype = Text(Property(message, "request"), "subtype");
@@ -209,7 +207,6 @@ internal sealed class ClaudeCodeConversation
         return string.IsNullOrEmpty(text) ? null : text;
     }
 
-    /// <summary>The named property, or an undefined element when there is none.</summary>
     private static JsonElement Property(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value)
             ? value

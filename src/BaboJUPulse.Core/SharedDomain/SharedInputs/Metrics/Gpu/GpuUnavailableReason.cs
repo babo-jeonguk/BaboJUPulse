@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// Why a GPU metric has no current value. Unsupported capability and a temporary
-/// acquisition failure are distinct reasons, not zero values.
-/// </summary>
 public enum GpuUnavailableReason
 {
     None,

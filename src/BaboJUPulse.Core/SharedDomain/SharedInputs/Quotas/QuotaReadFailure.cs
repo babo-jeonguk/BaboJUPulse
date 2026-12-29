@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// A provider-independent classification of a failed quota read. The categories are
-/// operational states, not raw protocol errors, HTTP statuses, or exception text.
-/// </summary>
 public enum QuotaFailureKind
 {
     AuthRequired,
@@ -26,10 +22,7 @@ public enum QuotaFailureKind
     ExecutableRejected,
 }
 
-/// <summary>
-/// An explicit failed quota read. It contains no raw provider response, token, account
-/// identifier, or process detail.
-/// </summary>
+/// <summary>Contains no raw provider response, token, account identifier, or process detail.</summary>
 public sealed record QuotaReadFailure
 {
     public QuotaReadFailure(QuotaFailureKind kind, TimeSpan? retryAfter = null)

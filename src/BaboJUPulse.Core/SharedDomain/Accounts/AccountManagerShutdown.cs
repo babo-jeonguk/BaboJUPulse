@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Keeps application-lifetime collection ownership and owned runtime resources alive
-/// through a timed-out shutdown. A timed-out read is still owned work; ownership is
-/// released only after it actually completes or the process exits.
-/// </summary>
 internal static class AccountManagerShutdown
 {
     internal static void Dispose(
@@ -40,8 +35,6 @@ internal static class AccountManagerShutdown
         }
         finally
         {
-            // Ownership is released last, after every owned runtime and the store have
-            // stopped accepting or performing Account work.
             runtimes.Dispose();
             store.Dispose();
             ownership?.Dispose();

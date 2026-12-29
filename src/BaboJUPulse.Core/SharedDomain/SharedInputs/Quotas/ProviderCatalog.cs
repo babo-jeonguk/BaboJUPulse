@@ -1,9 +1,6 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// The descriptions of the supported providers, in the order of the Add account window.
-/// The application entry point builds one catalog and passes it to the modules that need it.
-/// </summary>
+/// <summary>The descriptions are in the order of the Add account window.</summary>
 public sealed class ProviderCatalog
 {
     private readonly Dictionary<string, ProviderDescription> _byId = new(StringComparer.Ordinal);
@@ -30,16 +27,13 @@ public sealed class ProviderCatalog
             ? provider
             : ProviderDescription.Unknown(providerId);
 
-    /// <summary>The name for a saved identifier. One that is not listed is shown exactly as it is stored.</summary>
+    /// <summary>An identifier that is not listed is shown exactly as it is stored.</summary>
     public string NameOf(string savedProviderId) =>
         _byId.TryGetValue(new ProviderId(savedProviderId).Value, out var provider)
             ? provider.Name
             : savedProviderId;
 
-    /// <summary>
-    /// Applies the rule to a saved identifier exactly as it is stored. An identifier that
-    /// is not listed permits one **Account**.
-    /// </summary>
+    /// <summary>An identifier that is not listed permits one **Account**.</summary>
     public bool AllowsMultipleAccounts(string savedProviderId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(savedProviderId);

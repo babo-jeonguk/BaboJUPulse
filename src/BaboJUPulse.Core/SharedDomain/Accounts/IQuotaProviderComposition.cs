@@ -3,10 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Provider-independent enrollment input for one local account. Provider-specific
-/// values travel only as opaque settings consumed by that provider's composition.
-/// </summary>
 public sealed record AccountEnrollmentRequest
 {
     public AccountEnrollmentRequest(
@@ -49,11 +45,6 @@ public sealed record AccountEnrollmentRequest
     public IReadOnlyDictionary<string, string> ProviderSettings { get; }
 }
 
-/// <summary>
-/// Composition-owned provider operations. The shared account runtime and enrollment
-/// workflow use this seam; a provider module owns its settings, enrollment read, and
-/// adapter construction.
-/// </summary>
 public interface IQuotaProviderComposition
 {
     ProviderId ProviderId { get; }
@@ -68,9 +59,8 @@ public interface IQuotaProviderComposition
 }
 
 /// <summary>
-/// Optional provider-owned refresh policy for a saved Account. A composition that does
-/// not implement this keeps the shared automatic refresh default. The capability is read
-/// from the saved, non-secret provider settings and performs no provider request.
+/// Without this, a saved **Account** keeps the automatic refresh. The policy comes from the saved
+/// settings, without a provider request.
 /// </summary>
 public interface IProviderRefreshPolicy
 {
@@ -78,17 +68,15 @@ public interface IProviderRefreshPolicy
 }
 
 /// <summary>
-/// A callback evaluated inside the collection write lease. It returns a rejected store
-/// outcome when a Provider-local context became invalid after the pre-check.
+/// Runs inside the collection write lease and returns a rejection when a context became invalid after
+/// the first check.
 /// </summary>
 internal delegate AccountStoreOutcome? AccountStoreDurableValidator(
     IReadOnlyList<AccountConfiguration> accounts);
 
 /// <summary>
-/// Optional provider-local enrollment guard for context that must not collide with a
-/// sibling Account. The shared workflow passes the persisted collection and the Account
-/// being rebound, if any; a Provider that does not implement this has no local context
-/// rule. The implementation must not perform a provider request or inspect credentials.
+/// Rejects a local context that collides with a sibling **Account**. It must not call the provider or
+/// read credentials.
 /// </summary>
 public interface IProviderEnrollmentContextValidator
 {
@@ -99,11 +87,8 @@ public interface IProviderEnrollmentContextValidator
 }
 
 /// <summary>
-/// Optional provider-local guard evaluated before a persisted Account is activated on
-/// restart or re-enable. It rechecks the saved local context against the complete
-/// collection, so a directory that became unavailable or collides with a sibling is
-/// reported as an account-local failure instead of starting a refresh. It must not
-/// perform a provider request, read directory contents, or inspect credentials.
+/// Checks the saved context again before activation. It must not call the provider, read directory
+/// contents, or read credentials.
 /// </summary>
 public interface IProviderActivationContextValidator
 {
@@ -112,10 +97,7 @@ public interface IProviderActivationContextValidator
         IReadOnlyList<AccountConfiguration> accounts);
 }
 
-/// <summary>
-/// Optional capability for a provider whose account is authorized by a key that
-/// BaboJUPulse owns. The key is transient input and never part of the shared request.
-/// </summary>
+/// <summary>The key is transient input and never part of the shared request.</summary>
 public interface IUserSuppliedKeyEnrollment
 {
     Task<QuotaEnrollmentResult> EnrollAsync(
@@ -124,11 +106,7 @@ public interface IUserSuppliedKeyEnrollment
         CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// Optional capability for a composition that needs the protected provider secret when
-/// it constructs an adapter. An empty value means the protected secret is missing and
-/// must fail closed without a provider request.
-/// </summary>
+/// <summary>An empty secret means that it is missing. Fail closed then, without a provider request.</summary>
 public interface IProviderSecretComposition : IQuotaProviderComposition
 {
     IQuotaProvider CreateProvider(
@@ -138,11 +116,7 @@ public interface IProviderSecretComposition : IQuotaProviderComposition
 }
 
 /// <summary>
-/// Optional capability for a provider whose enrollment owns non-credential local files.
-/// The provider allocates the opaque references during enrollment without touching the
-/// filesystem. Shared binding saves the durable configuration reference first, then asks
-/// the provider to create the owned state, so a failed save cannot orphan an unreferenced
-/// marker and a partial creation keeps a reference that removal can retry.
+/// The reference is saved before the provider creates its files, so that removal can always find them.
 /// </summary>
 public interface IProviderLocalStateEnrollment : IQuotaProviderComposition
 {
@@ -152,9 +126,8 @@ public interface IProviderLocalStateEnrollment : IQuotaProviderComposition
 }
 
 /// <summary>
-/// Optional capability for a provider that owns non-credential local files. Shared
-/// removal calls it before deleting the account record so an old helper cannot recreate
-/// removed state and a failed cleanup keeps the generation reference for retry.
+/// Removal calls this before it deletes the record, so that an old helper cannot recreate the files and
+/// a failed cleanup can be retried.
 /// </summary>
 public interface IProviderLocalStateCleanup : IQuotaProviderComposition
 {

@@ -3,9 +3,8 @@ using System.Security.Cryptography;
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
 /// <summary>
-/// Transient protected provider secret owned by one local account. It is written to the
-/// protected key store during enrollment and is never part of configuration, an
-/// enrollment DTO, logs, or UI state. Disposing it zeroes the mutable byte buffer.
+/// Never part of the configuration, an enrollment request, a log, or UI state. Disposal zeroes the
+/// buffer.
 /// </summary>
 public sealed class ProviderSecret : IDisposable
 {

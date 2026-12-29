@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Builds the persisted rebind record and its pending protected-entry cleanup list. It
-/// stays outside the binding transaction so the transaction remains readable and its
-/// type coupling stays bounded.
-/// </summary>
 internal static class AccountRebindConfigurationFactory
 {
     internal static AccountConfiguration Create(

@@ -2,11 +2,6 @@ using System.Collections.ObjectModel;
 
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// The constant facts that shared code needs about one **Provider**. Each provider folder
-/// defines its own description, so shared code never decides by provider identifier. The
-/// names are display choices, not verified identity or capability claims.
-/// </summary>
 public sealed class ProviderDescription
 {
     public ProviderDescription(ProviderId providerId, string name)
@@ -24,10 +19,7 @@ public sealed class ProviderDescription
     /// <summary>The name where the user must also see that the context is unverified.</summary>
     public string AccountLabel { get; init; }
 
-    /// <summary>
-    /// Whether several **Accounts** can exist, because each has an independently selected
-    /// local context. The default is one, so an unknown **Provider** fails closed.
-    /// </summary>
+    /// <summary>False by default, so that an unknown **Provider** fails closed.</summary>
     public bool AllowsMultipleAccounts { get; init; }
 
     /// <summary>Whether a new sign-in can be confirmed to belong to the same account.</summary>
@@ -36,7 +28,7 @@ public sealed class ProviderDescription
     /// <summary>Null when the row picks its two meters from the reported windows.</summary>
     public ProviderRowWindows? RowWindows { get; init; }
 
-    /// <summary>The provider's own sentences. A missing kind uses the shared sentence.</summary>
+    /// <summary>A missing kind uses the shared sentence.</summary>
     public IReadOnlyDictionary<QuotaFailureKind, ProviderFailureText> FailureTexts
     {
         get;
@@ -49,6 +41,5 @@ public sealed class ProviderDescription
     public ProviderEnrollmentText Enrollment { get; init; } =
         new("Icon.Settings", "One account in this release.", [], string.Empty);
 
-    /// <summary>The conservative description of a **Provider** that is not in the catalog.</summary>
     public static ProviderDescription Unknown(ProviderId providerId) => new(providerId, providerId.Value);
 }

@@ -11,10 +11,8 @@ public enum StartupRegistrationOperation
 }
 
 /// <summary>
-/// The outcome of one explicit startup registration operation. A durable mutation whose
-/// final state was observed as expected is <see cref="Succeeded"/>. A mutation that may
-/// have been applied but could not be verified is <see cref="VerificationFailed"/>; a
-/// cancellation observed before the platform call is <see cref="Canceled"/>.
+/// <see cref="VerificationFailed"/> means that the change may have been applied. <see cref="Canceled"/>
+/// means that the platform was not called.
 /// </summary>
 public enum StartupRegistrationOperationOutcome
 {
@@ -26,10 +24,6 @@ public enum StartupRegistrationOperationOutcome
     Canceled,
 }
 
-/// <summary>
-/// The result of one explicit startup registration operation and the final state that was
-/// observed. Callers may present the message and need not inspect raw registry content.
-/// </summary>
 public sealed record StartupRegistrationOperationResult(
     StartupRegistrationOperation Operation,
     StartupRegistrationOperationOutcome Outcome,
@@ -41,12 +35,6 @@ public sealed record StartupRegistrationOperationResult(
             StartupRegistrationOperationOutcome.AlreadySatisfied;
 }
 
-/// <summary>
-/// Owns and serializes startup registration reads and mutations. One mutation runs at a
-/// time, shutdown stops admission and cancels admitted work, and <see cref="Completion"/>
-/// tracks the actual end of owned work so the application-lifetime collection owner is not
-/// released early. Reads are non-mutating and do not create the Run key or a value.
-/// </summary>
 public sealed class StartupRegistrationOperationHost : IDisposable
 {
     private static readonly StartupRegistrationSnapshot UnknownState = new(
@@ -67,15 +55,11 @@ public sealed class StartupRegistrationOperationHost : IDisposable
         _currentCommand = currentCommand;
     }
 
-    /// <summary>
-    /// The token is captured by the caller before disposal and cancelled when shutdown
-    /// stops admission. Reading the token after <see cref="Dispose"/> is not supported.
-    /// </summary>
+    /// <summary>Read this before <see cref="Dispose"/>. A later read is not supported.</summary>
     public CancellationToken LifetimeToken => _engine.LifetimeToken;
 
     /// <summary>
-    /// Completes only after every admitted read, enable, disable, repair, or remove has
-    /// actually ended. The bounded <see cref="StopAsync"/> result is not this completion.
+    /// Completes when all admitted work has ended, not when <see cref="StopAsync"/> times out.
     /// </summary>
     public Task Completion => _engine.Completion;
 
@@ -114,11 +98,7 @@ public sealed class StartupRegistrationOperationHost : IDisposable
             expectedState,
             cancellationToken);
 
-    /// <summary>
-    /// Stops admission and cancels admitted work. Returns true when admitted operations did
-    /// not end within <paramref name="grace"/>; <see cref="Completion"/> still tracks their
-    /// actual end so ownership is not released early.
-    /// </summary>
+    /// <summary>Returns true when admitted work still runs after <paramref name="grace"/>.</summary>
     public Task<bool> StopAsync(TimeSpan grace) => _engine.StopAsync(grace);
 
     public void Dispose() => _engine.Dispose();
@@ -259,8 +239,7 @@ public sealed class StartupRegistrationOperationHost : IDisposable
         StartupRegistrationSnapshot before,
         OperationPlan plan)
     {
-        // Verification is deliberately non-cancelable: a cancellation observed after the
-        // platform call may still have left a durable change.
+        // Not cancelable: a cancellation after the platform call may still have left a durable change.
         var observed = await ReadCoreAsync(CancellationToken.None).ConfigureAwait(false);
         if (observed.Status == plan.ExpectedStatus)
         {

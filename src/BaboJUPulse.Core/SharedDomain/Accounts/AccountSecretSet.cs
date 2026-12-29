@@ -3,11 +3,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// The two protected entries written for one local account: the keyed binding key and
-/// an optional provider-owned secret. It owns their targets and zeroing so the binding
-/// workflow does not spread raw secret buffers across its public methods.
-/// </summary>
+/// <summary>Disposal zeroes both secrets.</summary>
 internal sealed class AccountSecretSet : IDisposable
 {
     private readonly BindingSecret _binding;

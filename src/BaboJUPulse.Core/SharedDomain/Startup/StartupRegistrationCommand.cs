@@ -1,11 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.Startup;
 
-/// <summary>
-/// Why the running executable cannot be used as a current-user startup target. The
-/// command line is built only from one validated absolute executable path; a missing,
-/// ambiguous, unsupported, or overlong target is rejected instead of truncated or
-/// replaced with another launcher.
-/// </summary>
 public enum StartupRegistrationCommandFailure
 {
     MissingExecutable,
@@ -17,23 +11,11 @@ public enum StartupRegistrationCommandFailure
     TooLong,
 }
 
-/// <summary>
-/// The exact quoted command line for one current-user **Startup Registration**. It
-/// contains one absolute executable path and no arguments, shell, environment expansion,
-/// or alternate launcher.
-/// </summary>
 public sealed record StartupRegistrationCommand
 {
-    /// <summary>
-    /// The documented Run/RunOnce data limit: the command line is no longer than 260
-    /// characters. The limit applies to the stored command line, including quotes.
-    /// </summary>
+    /// <summary>The documented limit of a Run value, including the quotes.</summary>
     public const int MaximumCommandLineLength = 260;
 
-    /// <summary>
-    /// The unpackaged Alpha registers only its own apphost. A different file name is not
-    /// treated as the same executable identity.
-    /// </summary>
     public const string ExpectedExecutableFileName = "BaboJUPulse.exe";
 
     private StartupRegistrationCommand(string executablePath, string commandLine)
@@ -46,11 +28,6 @@ public sealed record StartupRegistrationCommand
 
     public string CommandLine { get; }
 
-    /// <summary>
-    /// Builds the exact quoted command line for a supported absolute local drive path.
-    /// UNC, device-namespace, stream, malformed component, reserved-device-name, and
-    /// non-canonical forms are rejected instead of being treated as app-owned.
-    /// </summary>
     public static StartupRegistrationCommandResult Create(string? executablePath)
     {
         if (string.IsNullOrWhiteSpace(executablePath))
@@ -80,9 +57,8 @@ public sealed record StartupRegistrationCommand
     }
 
     /// <summary>
-    /// Recognizes an existing value as an app-owned BaboJUPulse command. This is an exact
-    /// shape check, not a claim that the target still exists or that another application
-    /// did not write the value.
+    /// Checks the exact shape. This does not prove that the target exists or that BaboJUPulse wrote the
+    /// value.
     /// </summary>
     public static bool TryParseOwned(string? value, out StartupRegistrationCommand? command)
     {
@@ -119,8 +95,7 @@ public sealed record StartupRegistrationCommand
             return StartupRegistrationCommandFailure.NotAbsolute;
         }
 
-        // Only a local drive-letter path is supported. UNC and device-namespace paths have
-        // ambiguous or unsupported launch semantics for this unpackaged Alpha.
+        // UNC and device-namespace paths have ambiguous or unsupported launch semantics.
         if (path[0] == '\\' || path[1] == ':')
         {
             if (path[0] == '\\')
@@ -232,11 +207,6 @@ public sealed record StartupRegistrationCommand
     }
 }
 
-/// <summary>
-/// The result of building a **Startup Registration** command line from the running
-/// executable. A failure is explicit so the UI can explain why registration is
-/// unavailable without substituting another target.
-/// </summary>
 public sealed record StartupRegistrationCommandResult
 {
     private StartupRegistrationCommandResult(

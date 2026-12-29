@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
 
-/// <summary>
-/// Validates physical-memory readings and retains the last successful sample.
-/// Each successful read is independent; there is no baseline to preserve.
-/// </summary>
 public sealed class RamUsageTracker
 {
     private RamUsageSample? _lastAvailable;

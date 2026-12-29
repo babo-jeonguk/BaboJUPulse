@@ -3,9 +3,9 @@ using System.Globalization;
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
 /// <summary>
-/// A parsed PDH GPU Engine instance. The observed shape is
-/// <c>pid_&lt;n&gt;_luid_&lt;hi&gt;_&lt;lo&gt;_phys_&lt;n&gt;_eng_&lt;n&gt;_engtype_&lt;type&gt;</c>;
-/// the engine type is metadata, not an identity.
+/// Observed shape:
+/// <c>pid_&lt;n&gt;_luid_&lt;hi&gt;_&lt;lo&gt;_phys_&lt;n&gt;_eng_&lt;n&gt;_engtype_&lt;type&gt;</c>.
+/// The engine type is metadata, not an identity.
 /// </summary>
 public readonly record struct GpuEngineInstance(
     string InstanceName,
@@ -15,10 +15,7 @@ public readonly record struct GpuEngineInstance(
     uint EngineIndex,
     string EngineType);
 
-/// <summary>
-/// A parsed PDH GPU Adapter Memory instance. The observed shape is
-/// <c>luid_&lt;hi&gt;_&lt;lo&gt;_phys_&lt;n&gt;</c>.
-/// </summary>
+/// <summary>Observed shape: <c>luid_&lt;hi&gt;_&lt;lo&gt;_phys_&lt;n&gt;</c>.</summary>
 public readonly record struct GpuMemoryInstance(
     string InstanceName,
     GpuLuid Luid,

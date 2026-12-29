@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Application-owned refresh defaults for one account. The stale age is independent of
-/// refresh failures, and the minimum manual age prevents a popup opening or button
-/// press from bypassing a recent read or a transient backoff.
-/// </summary>
 public sealed record QuotaRefreshPolicy
 {
     public static QuotaRefreshPolicy Default { get; } = new();
@@ -88,11 +83,6 @@ public sealed record QuotaRefreshPolicy
 
     public TimeSpan CleanupGrace { get; }
 
-    /// <summary>
-    /// Bounded wait for a timed-out previous coordinator to finish its outstanding read
-    /// before a replacement activation may start. Exceeding it defers activation instead
-    /// of allowing overlapping provider reads.
-    /// </summary>
     public TimeSpan ActivationCompletionGrace { get; }
 
     public TimeSpan TransientBackoffBase { get; }

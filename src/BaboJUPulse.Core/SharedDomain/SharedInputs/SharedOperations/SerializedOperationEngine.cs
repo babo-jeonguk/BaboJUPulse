@@ -1,10 +1,6 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.SharedOperations;
 
-/// <summary>
-/// Runs admitted operations one at a time for the operation host that owns it. It stops
-/// admission at shutdown, cancels admitted work, and completes only when the admitted work
-/// actually ends. A bounded <see cref="StopAsync"/> timeout is not a completion claim.
-/// </summary>
+/// <summary>A <see cref="StopAsync"/> timeout does not mean that the work has ended.</summary>
 internal sealed class SerializedOperationEngine : IDisposable
 {
     private readonly SemaphoreSlim _operations = new(1, 1);

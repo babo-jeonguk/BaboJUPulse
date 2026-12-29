@@ -5,11 +5,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Writes one version-3 collection through a same-directory temporary file, validates
-/// the exact bytes by reading them back, and only then replaces the committed file. A
-/// failed precommit step leaves the previous file intact.
-/// </summary>
 internal static class AccountCollectionWriter
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()

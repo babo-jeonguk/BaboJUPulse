@@ -3,10 +3,6 @@ using System.Globalization;
 
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
-/// <summary>
-/// One configured **Account** available to the settings draft. The local
-/// <see cref="QuotaAccountId"/> is the ordering key; the label is never used to route.
-/// </summary>
 public sealed record AccountOrderEntry(
     Guid AccountId,
     string ProviderName,
@@ -58,20 +54,10 @@ public sealed record AccountOrderEntry(
     private string ShortId => AccountId.ToString("N", CultureInfo.InvariantCulture)[..6];
 }
 
-/// <summary>
-/// A read-only snapshot of configured accounts for the ordering surface. A read-only or
-/// unreadable collection is not authoritative, so absent identifiers are preserved rather
-/// than treated as confirmed removals.
-/// </summary>
 public sealed record AccountOrderSnapshot(
     IReadOnlyList<AccountOrderEntry> Accounts,
     bool IsAuthoritative);
 
-/// <summary>
-/// The uncommitted account-order draft. It never changes durable preferences or the
-/// applied view state until the caller saves it successfully. Ordering is by local
-/// account ID and saving always writes the fixed metric layout.
-/// </summary>
 public sealed class DisplayPreferencesDraft
 {
     private IReadOnlyList<Guid> _baselineVisibleOrder;

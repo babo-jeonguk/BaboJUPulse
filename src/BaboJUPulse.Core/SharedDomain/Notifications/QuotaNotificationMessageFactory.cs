@@ -3,10 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
-/// <summary>
-/// Builds the bounded, privacy-preserving text for quota candidates. It is separate from
-/// condition state so the policy keeps one concern and one small dependency surface.
-/// </summary>
 internal static class QuotaNotificationMessageFactory
 {
     internal static NotificationCandidate CreateLow(

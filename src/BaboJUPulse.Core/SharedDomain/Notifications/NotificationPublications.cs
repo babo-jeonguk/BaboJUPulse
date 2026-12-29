@@ -4,17 +4,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
 
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
-/// <summary>
-/// Bounded latest-publication state for Resource Alerts. It keeps one current reading and one
-/// continuity marker per resource. Quota states are not kept here; their owner is read for
-/// each snapshot. A resource publication at or above the current high
-/// threshold continues the candidate streak; an unavailable, non-finite, below-threshold,
-/// or out-of-order publication marks that a hidden interruption happened before the next
-/// evaluation snapshot. The marker breaks an incomplete dwell but never rearms a fired
-/// condition by itself. The type keeps no history and starts no collector or provider
-/// request. <see cref="NotificationDelivery"/> serializes access; this type is not
-/// independently thread-safe.
-/// </summary>
+/// <summary>Not thread-safe: <see cref="NotificationDelivery"/> serializes access.</summary>
 internal sealed class NotificationPublications
 {
     private readonly ResourcePublication _cpu = new();
@@ -78,20 +68,14 @@ internal sealed class NotificationPublications
         _gpuAdapterLabel = null;
     }
 
-    /// <summary>
-    /// Builds the snapshot for one policy evaluation and consumes any continuity
-    /// interruptions observed since the previous evaluation.
-    /// </summary>
+    /// <summary>Consumes the interruptions since the previous evaluation.</summary>
     internal NotificationSnapshot CreateEvaluationSnapshot(
         DateTimeOffset now,
         long monotonicTicks,
         IReadOnlyList<NotificationQuotaSource> quotas) =>
         CreateSnapshot(now, monotonicTicks, quotas, consumeContinuity: true);
 
-    /// <summary>
-    /// Builds a detached view of the current publications for delivery-time revalidation
-    /// without consuming an interruption that the policy has not evaluated yet.
-    /// </summary>
+    /// <summary>Does not consume an interruption that the policy has not evaluated yet.</summary>
     internal NotificationSnapshot CreateCurrentSnapshot(
         DateTimeOffset now,
         long monotonicTicks,

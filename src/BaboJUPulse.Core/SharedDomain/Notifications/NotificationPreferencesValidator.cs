@@ -18,11 +18,6 @@ internal sealed record NotificationPreferencesParseResult(
         NotificationPreferences.Default);
 }
 
-/// <summary>
-/// Strict parser and serializer for the versioned notification preference document. It
-/// rejects duplicate properties, unknown shape, out-of-range thresholds, and unsupported
-/// versions without rewriting the original input.
-/// </summary>
 internal static class NotificationPreferencesValidator
 {
     internal const int CurrentVersion = 1;

@@ -1,10 +1,7 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
 /// <summary>
-/// One available dedicated GPU memory sample. Capacity is the DXGI dedicated video
-/// memory value; a percentage is present only when capacity is positive and usage
-/// does not exceed it. Bytes remain valid in the zero-capacity and above-capacity
-/// cases.
+/// The percentage is null when the capacity is zero or below the usage. The bytes stay valid.
 /// </summary>
 public sealed record GpuDedicatedMemorySample
 {
@@ -27,10 +24,6 @@ public sealed record GpuDedicatedMemorySample
             : null;
 }
 
-/// <summary>
-/// The current dedicated GPU memory outcome plus the last successful sample when
-/// retained. A retained sample keeps its original observation time and is stale.
-/// </summary>
 public sealed record GpuDedicatedMemoryReading
 {
     private GpuDedicatedMemoryReading(

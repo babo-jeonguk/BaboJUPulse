@@ -1,8 +1,7 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
 /// <summary>
-/// The accepted raw utilization ceiling. Values above 100 through this bound are
-/// retained as saturated measurements; values above it are unavailable.
+/// Raw values above 100 up to this limit are kept as saturated. Higher values are unavailable.
 /// </summary>
 public static class GpuUtilizationLimits
 {
@@ -17,10 +16,6 @@ public enum GpuMetricAvailability
     Unsupported,
 }
 
-/// <summary>
-/// One available GPU utilization sample. A raw value above 100 through the accepted
-/// tolerance is retained and flagged as saturated instead of being silently clamped.
-/// </summary>
 public sealed record GpuUtilizationSample
 {
     public GpuUtilizationSample(double percent, DateTimeOffset observedAt)
@@ -41,10 +36,6 @@ public sealed record GpuUtilizationSample
     public DateTimeOffset ObservedAt { get; }
 }
 
-/// <summary>
-/// The current GPU utilization outcome plus the last successful sample when retained.
-/// A retained sample keeps its original observation time and is stale.
-/// </summary>
 public sealed record GpuUtilizationReading
 {
     private GpuUtilizationReading(

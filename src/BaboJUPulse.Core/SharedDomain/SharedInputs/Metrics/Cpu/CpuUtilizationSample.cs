@@ -1,8 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
 
-/// <summary>
-/// One available system-wide CPU utilization reading, as busy-time percentage.
-/// </summary>
 public sealed record CpuUtilizationSample
 {
     public CpuUtilizationSample(double percent, DateTimeOffset observedAt)

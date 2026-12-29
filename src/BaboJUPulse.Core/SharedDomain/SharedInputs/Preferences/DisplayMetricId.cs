@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
-/// <summary>
-/// Stable identifiers for the supported display metrics. The identifier is not a
-/// label, index, or localized string, so visibility and ordering survive presentation
-/// changes.
-/// </summary>
 public enum DisplayMetricId
 {
     CpuUtilization,
@@ -14,9 +9,6 @@ public enum DisplayMetricId
     RamUsage,
 }
 
-/// <summary>
-/// Stable serialized metric identifiers and their default order.
-/// </summary>
 public static class DisplayMetricIds
 {
     public const string CpuUtilization = "cpuUtilization";

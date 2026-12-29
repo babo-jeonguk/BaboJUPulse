@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// One adapter-memory counter outcome. Dedicated and shared usage are evaluated
-/// independently; a missing or invalid sibling counter does not suppress a valid one.
-/// </summary>
 public sealed record GpuMemoryEvaluation
 {
     private GpuMemoryEvaluation(ulong? usedBytes, GpuUnavailableReason? reason, IReadOnlyList<uint> physicalNodes)

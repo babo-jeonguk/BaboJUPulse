@@ -1,9 +1,7 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 /// <summary>
-/// Reads the authoritative current state for one local Account. A true result with a
-/// null state is a confirmed absence; false means the owner could not resolve the
-/// account transiently and the caller must retry later rather than removing or replaying
-/// an old payload.
+/// True with a null state confirms that the **Account** is absent. False means that it could not be
+/// resolved now: try again later, and neither remove the **Account** nor show an old state.
 /// </summary>
 public delegate bool TryReadQuotaState(QuotaAccountId accountId, out QuotaAccountState? state);

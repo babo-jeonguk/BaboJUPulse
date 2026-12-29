@@ -6,25 +6,8 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
 /// <summary>
-/// Owns local alert delivery from publication to the synchronous sink call. Resource
-/// publications, committed preferences, evaluation, and stop share one gate, so none of them
-/// can run between the evaluation of a candidate and its admission to the sink.
-///
-/// Quota states are not published here. An evaluation reads them from their owner, and reads
-/// the candidate's Account again right before admission. That last read decides: an Account
-/// that changes after it can no longer take the alert back. The reads run under the gate and
-/// take the Account locks, so a caller must never call this module while it holds one.
-///
-/// Alerts start with <see cref="NotificationPreferences.Default"/>, which is off, until
-/// preferences are applied. The host calls <see cref="Evaluate"/> on the thread that owns
-/// the sink; the other operations may come from any thread. The sink runs under the gate
-/// and must not wait for another thread that needs this module.
-///
-/// One evaluation submits at most one notification, one global interval separates
-/// attempts, and simultaneous candidates take deterministic turns. There is no queue: a
-/// candidate that is not selected is re-evaluated from current state later. An attempt is
-/// counted whether the sink reports delivery, suppression, or failure, so a failing sink
-/// cannot create a retry storm.
+/// Do not call this while holding an Account lock: an evaluation takes those locks under the gate. The
+/// sink also runs under the gate and must not wait for a thread that needs this module.
 /// </summary>
 public sealed class NotificationDelivery
 {
@@ -40,8 +23,6 @@ public sealed class NotificationDelivery
     private int _rotation;
     private bool _stopped;
 
-    /// <param name="accountIds">The Accounts that exist now.</param>
-    /// <param name="tryReadQuota">Reads the current state of one of them.</param>
     public NotificationDelivery(
         INotificationSink sink,
         TimeProvider timeProvider,
@@ -102,11 +83,6 @@ public sealed class NotificationDelivery
         }
     }
 
-    /// <summary>
-    /// Applies committed preferences. Every condition starts from a new baseline, so a new
-    /// threshold or a newly enabled category does not replay history. The latest
-    /// publications and the global attempt interval are kept.
-    /// </summary>
     public void ApplyPreferences(NotificationPreferences preferences)
     {
         ArgumentNullException.ThrowIfNull(preferences);
@@ -122,8 +98,7 @@ public sealed class NotificationDelivery
     }
 
     /// <summary>
-    /// Evaluates the latest publications and the current quota states, and submits at most one
-    /// notification.
+    /// Call this on the thread that owns the sink. The other operations may come from any thread.
     /// </summary>
     public void Evaluate()
     {
@@ -155,9 +130,8 @@ public sealed class NotificationDelivery
     }
 
     /// <summary>
-    /// Ends delivery and clears the publications. After a call from another thread returns,
-    /// no sink call is running and none will start. A call from inside the sink returns at
-    /// once and only prevents further submissions.
+    /// After a call from another thread returns, no sink call is running and none will start. A call
+    /// from inside the sink returns at once and only prevents further submissions.
     /// </summary>
     public void Stop()
     {
@@ -169,9 +143,8 @@ public sealed class NotificationDelivery
     }
 
     /// <summary>
-    /// Takes the next candidate in turn that is still valid now and counts the attempt. The
-    /// current state is read again for each candidate: the Account can change on another thread,
-    /// and reading the clock can let the same thread publish, apply preferences, or stop.
+    /// The state is read again for each candidate: an **Account** can change on another thread, and
+    /// reading the clock can let this thread publish, apply preferences, or stop.
     /// </summary>
     private NotificationCandidate? SelectAdmissible(IReadOnlyList<NotificationCandidate> candidates)
     {

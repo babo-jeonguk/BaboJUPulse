@@ -3,11 +3,7 @@ using System.Text;
 
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Opaque in-memory material that identifies a verified provider binding. It can
-/// contain provider user or workspace identifiers, so it is never persisted, logged,
-/// or rendered. Only a keyed fingerprint derived from it is stored.
-/// </summary>
+/// <summary>Can contain provider user or workspace identifiers. Never persist, log, or render it.</summary>
 public sealed class QuotaBindingMaterial
 {
     private readonly string _canonicalValue;
@@ -16,11 +12,6 @@ public sealed class QuotaBindingMaterial
 
     internal string CanonicalValue => _canonicalValue;
 
-    /// <summary>
-    /// Builds a canonical, length-prefixed encoding so adjacent identifier values
-    /// cannot collide by concatenation. Empty parts are rejected rather than treated
-    /// as an absent identity.
-    /// </summary>
     public static QuotaBindingMaterial FromStableParts(params string[] parts)
     {
         ArgumentNullException.ThrowIfNull(parts);

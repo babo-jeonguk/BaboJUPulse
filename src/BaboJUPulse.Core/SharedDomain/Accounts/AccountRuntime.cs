@@ -2,12 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Holds the running quota runtime for one local account. Provider construction comes
-/// from the injected composition; this type owns the per-account refresh coordinator,
-/// retained local state, and the publication gate that prevents an old account
-/// generation from reaching the UI.
-/// </summary>
 public sealed class AccountRuntime : IDisposable, IAccountActivation
 {
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
@@ -55,10 +49,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
 
     internal Task RetiredReadsCompletion => _retiredReads.Completion;
 
-    /// <summary>
-    /// Completes only after the active coordinator and every retired read owned by this
-    /// Account have actually finished. A bounded stop timeout does not satisfy this.
-    /// </summary>
+    /// <summary>Completes when every read has ended, not when a stop times out.</summary>
     internal Task Completion
     {
         get
@@ -117,9 +108,8 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     }
 
     /// <summary>
-    /// Reads the current state, enablement, and lifecycle version as one coherent immutable
-    /// snapshot. A caller must not pair a state from one read with an enablement flag from a
-    /// separate read while a provider publication or local invalidation may be running.
+    /// State, enablement, and lifecycle version belong to one moment. Do not combine values from
+    /// separate calls.
     /// </summary>
     public QuotaAccountState? GetCurrentState() =>
         TryReadCurrentState(out var state) ? state : null;
@@ -198,10 +188,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         return true;
     }
 
-    /// <summary>
-    /// Stamps a captured state, or returns null when the runtime has moved on since the
-    /// capture. A read may then try again; an admission stays admitted without a state.
-    /// </summary>
+    /// <summary>Returns null when the runtime has moved on since the capture.</summary>
     private QuotaAccountState? StampIfCurrent(
         QuotaAccountState? captured,
         long lifecycle,
@@ -306,11 +293,8 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     }
 
     /// <summary>
-    /// Stops the previous coordinator and confirms that its outstanding read has actually
-    /// completed before a replacement may start. A timed-out stop is given one bounded,
-    /// cancellable grace to finish; otherwise activation is deferred and this runtime
-    /// publishes that explicit state without starting the replacement. A coordinator that
-    /// did not finish stays attached, because its retained observation is still shown.
+    /// A coordinator that did not finish stays attached, because its retained observation is still
+    /// shown.
     /// </summary>
     private async Task<bool> StopPreviousCoordinatorAsync(
         QuotaRefreshCoordinator previousCoordinator,
@@ -334,10 +318,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     }
 
     /// <summary>
-    /// Stops the active coordinator and waits for every retired owned read before an
-    /// enrollment validation read or a replacement activation may start. Returns false
-    /// when a non-cooperative read is still running after the bounded grace; the caller
-    /// reports an explicit deferral instead of overlapping provider work.
+    /// Returns false when a read still runs after the grace. The caller must then defer its work.
     /// </summary>
     public async Task<bool> PrepareForEnrollmentAsync(CancellationToken cancellationToken)
     {
@@ -490,9 +471,8 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     }
 
     /// <summary>
-    /// Stops and clears this Account. Returns true when an owned read outlived the bounded
-    /// stop grace; the caller must retain this runtime until
-    /// <see cref="RetiredReadsCompletion"/> completes before disposing it.
+    /// Returns true when a read still runs after the grace. The caller must then keep this runtime
+    /// until <see cref="RetiredReadsCompletion"/> completes.
     /// </summary>
     public async Task<bool> RemoveAsync()
     {
@@ -523,8 +503,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
                 _retiredReads.Add(coordinator.Completion);
             }
 
-            // After a stop, this only closes the handle. The read keeps its lease and
-            // provider until it ends.
+            // A running read keeps its lease and provider until it ends.
             coordinator.Dispose();
         }
 
@@ -627,9 +606,9 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
     }
 
     /// <summary>
-    /// The coordinator can publish while it is being started, under the state gate and its
-    /// own gate. So the callback reads the lifecycle without the state gate, and the
-    /// publication gate stays held until the state is delivered.
+    /// The coordinator can publish while it starts, under the state gate and its own gate. So the
+    /// callback reads the lifecycle without the state gate, and the publication gate stays held until
+    /// the state is delivered.
     /// </summary>
     private Action<QuotaAccountState> CreatePublisher(object generation) =>
         state =>
@@ -676,10 +655,7 @@ public sealed class AccountRuntime : IDisposable, IAccountActivation
         PublishLocalSnapshot(localState, lifecycle);
     }
 
-    /// <summary>
-    /// Publishes a local state. Unlike a provider result, it does not need a current
-    /// generation: an Account that was never activated has none.
-    /// </summary>
+    /// <summary>Needs no current generation: an **Account** that was never activated has none.</summary>
     private void PublishLocalSnapshot(QuotaAccountState localState, long lifecycle)
     {
         if (_publicationGate.Annotate(localState) is { } annotated)

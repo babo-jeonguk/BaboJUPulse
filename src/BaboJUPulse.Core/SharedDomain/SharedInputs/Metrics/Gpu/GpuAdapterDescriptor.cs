@@ -1,8 +1,7 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
 /// <summary>
-/// Session-local adapter metadata from DXGI. The description is a display label,
-/// not an identity; the LUID is the join key to PDH instances.
+/// The description is a label, not an identity. The LUID joins the adapter to its PDH instances.
 /// </summary>
 public sealed record GpuAdapterDescriptor
 {

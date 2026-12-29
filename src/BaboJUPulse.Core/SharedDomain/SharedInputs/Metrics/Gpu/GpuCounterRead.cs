@@ -8,10 +8,6 @@ public enum GpuCounterReadStatus
     CollectionFailed,
 }
 
-/// <summary>
-/// One counter array from a GPU acquisition. Format or counter failure is isolated
-/// per counter; a query collection failure affects every counter.
-/// </summary>
 public sealed record GpuCounterRead<T>
 {
     internal GpuCounterRead(GpuCounterReadStatus status, IReadOnlyList<T> items)

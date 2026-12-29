@@ -2,7 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>The entered value that an enrollment check rejected.</summary>
 public enum EnrollmentInputField
 {
     Alias,
@@ -12,16 +11,8 @@ public enum EnrollmentInputField
     Consent,
 }
 
-/// <summary>
-/// The first rejected value and the sentence that tells the user what to correct.
-/// </summary>
 public sealed record EnrollmentInputError(EnrollmentInputField Field, string Message);
 
-/// <summary>
-/// The values that a user enters for one new **Account**. Each provider defines its own
-/// input, checks it, and turns it into the shared request. The provider composition checks
-/// the request again when it enrolls.
-/// </summary>
 public abstract class EnrollmentInput
 {
     private readonly string _alias;
@@ -34,7 +25,6 @@ public abstract class EnrollmentInput
 
     protected abstract string ConsentRequiredMessage { get; }
 
-    /// <summary>Checks the alias, then the values of the provider, then the consent.</summary>
     public EnrollmentInputError? Check(bool consentGranted) =>
         CheckAlias() ??
         CheckValues() ??

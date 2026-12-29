@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// Pure GPU utilization aggregation. Valid process contributions on one physical
-/// engine are summed; the busiest engine is the adapter estimate. Different engines
-/// and adapters are never added or averaged.
-/// </summary>
 public static class GpuEngineEvaluator
 {
     private const double MaximumAcceptedEngineSum = GpuUtilizationLimits.MaximumPercent;

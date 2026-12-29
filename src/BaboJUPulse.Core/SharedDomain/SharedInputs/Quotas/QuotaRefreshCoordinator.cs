@@ -1,12 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Owns the refresh policy for one account. It runs at most one read at a time,
-/// coalesces additional requests while a read is in flight, applies jittered scheduled
-/// and transient backoff, retains the last successful observation, and suppresses a
-/// late result after the account is stopped. A provider-specific detail does not cross
-/// this boundary.
-/// </summary>
 public sealed partial class QuotaRefreshCoordinator : IDisposable
 {
     private QuotaAccount _account;
@@ -111,15 +104,8 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
         internal bool AllowsNotifications { get; }
     }
 
-    /// <summary>
-    /// Whether this coordinator belongs to an explicit manual source.
-    /// </summary>
     public bool IsExplicitManual => _isExplicitManual;
 
-    /// <summary>
-    /// Replaces the display-only account metadata, for example after an alias change.
-    /// It does not read the provider or alter the retained observation.
-    /// </summary>
     public void UpdateAccount(QuotaAccount account)
     {
         ArgumentNullException.ThrowIfNull(account);
@@ -135,9 +121,6 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
         }
     }
 
-    /// <summary>
-    /// Starts the account loop and publishes an initial waiting state.
-    /// </summary>
     public void Start()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -164,11 +147,8 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Requests an automatic refresh trigger. An explicit manual source rejects every
-    /// trigger, including Manual; automatic sources keep their existing behavior.
-    /// Returns false when the request is coalesced into an in-flight read, blocked by the
-    /// manual minimum age, blocked by transient backoff, or blocked by an auth/mismatch
-    /// suspension.
+    /// Returns false when the request is coalesced or blocked. An explicit manual source rejects every
+    /// trigger, also Manual.
     /// </summary>
     public bool RequestRefresh(QuotaRefreshTrigger trigger)
     {
@@ -196,8 +176,7 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Admits at most one explicit manual attempt and returns the immutable admission-edge
-    /// snapshot captured before the waiting worker can take it.
+    /// <paramref name="admission"/> is captured before the waiting worker can take the attempt.
     /// </summary>
     public bool TryRequestExplicitManual(out QuotaAccountState? admission) =>
         TryRequestExplicitManual(static () => true, out admission);
@@ -236,10 +215,6 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
         return true;
     }
 
-    /// <summary>
-    /// Returns the current state with freshness and manual-refresh availability
-    /// evaluated at the current time.
-    /// </summary>
     public QuotaAccountState GetState()
     {
         lock (_gate)
@@ -249,21 +224,18 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
     }
 
     /// <summary>
-    /// The last accepted observation alone, read without the gate. The account runtime asks
-    /// for it while it holds its own gate and while a publication may hold this one.
+    /// Read without the gate: the runtime asks for it under its own gate, while a publication may hold
+    /// this one.
     /// </summary>
     internal QuotaObservation? ReadRetainedObservation() => _observation;
 
     /// <summary>
-    /// The refresh loop completion. It completes only after any outstanding provider
-    /// read has finished, so owned resources are not released before the work ends.
+    /// Completes after an outstanding read has ended, so that its resources are not released early.
     /// </summary>
     public Task Completion => _lifetime.Completion;
 
     /// <summary>
-    /// Requests cancellation and waits at most <paramref name="grace"/> for the loop to
-    /// finish. A timed-out result does not claim that the work or its resources were
-    /// released; the late result is still suppressed by the stop request.
+    /// A timeout does not mean that the work has ended. Its late result is still suppressed.
     /// </summary>
     public Task<QuotaRefreshShutdownResult> StopAsync(TimeSpan grace)
     {
@@ -283,8 +255,8 @@ public sealed partial class QuotaRefreshCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Stops like <see cref="StopAsync"/> without waiting: from here on the coordinator
-    /// accepts no request and publishes nothing.
+    /// Like <see cref="StopAsync"/>, but without waiting. From here on, no request is accepted and
+    /// nothing is published.
     /// </summary>
     public void Dispose()
     {

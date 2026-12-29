@@ -39,11 +39,6 @@ internal interface IPreferenceFileSystem
     void CreateDirectory(string path);
 }
 
-/// <summary>
-/// The physical same-directory file operations shared by non-secret preference documents.
-/// It reads bounded strict UTF-8 text, writes through a temporary file, and treats only a
-/// confirmed absent target as a successful delete.
-/// </summary>
 internal sealed class PhysicalPreferenceFileSystem : IPreferenceFileSystem
 {
     private static readonly UTF8Encoding StrictUtf8Instance = new(

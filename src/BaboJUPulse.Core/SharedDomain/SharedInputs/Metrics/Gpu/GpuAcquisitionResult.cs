@@ -7,11 +7,7 @@ public enum GpuAcquisitionStatus
     Unsupported,
 }
 
-/// <summary>
-/// The immutable outcome of one native GPU acquisition. A successful acquisition can
-/// still carry a per-counter failure; a failed or unsupported acquisition affects all
-/// metrics for that observation.
-/// </summary>
+/// <summary>A successful acquisition can still carry a failure of one counter.</summary>
 public sealed record GpuAcquisitionResult
 {
     private GpuAcquisitionResult(

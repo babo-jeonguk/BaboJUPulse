@@ -2,12 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Narrow seam for provider-owned non-credential local files. Creation runs only after
-/// the durable account configuration is saved, so a failed save cannot orphan an
-/// unreferenced marker. Removal runs before the configuration and protected entries are
-/// deleted, so a failed cleanup keeps the reference needed for a safe retry.
-/// </summary>
 public sealed class AccountLocalState
 {
     private readonly Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>>

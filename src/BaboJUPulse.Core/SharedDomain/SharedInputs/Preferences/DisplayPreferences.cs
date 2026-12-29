@@ -1,16 +1,7 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
-/// <summary>
-/// One supported metric in the user's display order with its independent visibility.
-/// A hidden metric remains sampled; this value never controls collection.
-/// </summary>
 public sealed record DisplayMetricPreference(DisplayMetricId Id, bool Visible);
 
-/// <summary>
-/// The validated, non-secret display preferences. Account order contains only local
-/// <c>QuotaAccountId</c> values and never a provider, alias, index, or
-/// authentication context.
-/// </summary>
 public sealed record DisplayPreferences
 {
     private static readonly DisplayPreferences DefaultValue = new()
@@ -36,10 +27,6 @@ public enum DisplayPreferencesLoadStatus
     UnsupportedVersion,
 }
 
-/// <summary>
-/// A preference load result. Missing or invalid state falls back to safe display defaults;
-/// invalid or unsupported content is never rewritten by the load itself.
-/// </summary>
 public sealed record DisplayPreferencesLoadResult(
     DisplayPreferences Preferences,
     DisplayPreferencesLoadStatus Status)

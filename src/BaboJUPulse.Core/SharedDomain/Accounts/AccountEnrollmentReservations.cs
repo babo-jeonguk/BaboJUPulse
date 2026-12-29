@@ -2,15 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// In-process **Enrollment Reservation** shared by every provider composition. It reads
-/// the current collection and reserves a slot inside one admission boundary, so a caller
-/// cannot resume with a stale count after another enrollment committed. It rejects a
-/// concurrent second add for a single-account Provider and bounds pending attempts
-/// together with the persisted collection. The persisted collection rechecks the same
-/// provider and capacity policy under its write lease, so the reservation is not the
-/// durability boundary.
-/// </summary>
 public sealed class AccountEnrollmentReservations
 {
     private readonly ProviderCatalog _providers;
@@ -26,12 +17,6 @@ public sealed class AccountEnrollmentReservations
         _providers = providers;
     }
 
-    /// <summary>
-    /// Reads the collection and reserves one slot inside one admission boundary, then
-    /// runs the provider-independent enrollment work. A committed reservation transitions
-    /// from pending to configured before activation so the record and its reservation are
-    /// not counted twice.
-    /// </summary>
     internal async Task<AccountOperationResult> RunAdmittedAsync(
         string providerId,
         Func<CancellationToken, Task<LocalAccountLoadResult>> loadAsync,
@@ -67,8 +52,8 @@ public sealed class AccountEnrollmentReservations
 
         lock (_gate)
         {
-            // A commit waiting behind this admission snapshot is still counted as
-            // pending. That can reject conservatively, but it cannot exceed the bound.
+            // A commit that waits behind this snapshot still counts as pending. This can reject too
+            // early, but it never exceeds the limit.
             if (load.Accounts.Count + _totalReserved >= LocalAccountStore.MaximumEnrollmentSlots)
             {
                 return EnrollmentAdmissionResult.LimitReached(load);
@@ -248,10 +233,7 @@ public sealed class AccountEnrollmentReservations
             _providerId = providerId;
         }
 
-        /// <summary>
-        /// The provider record is now durable, so its pending slot becomes a configured
-        /// record. The Provider-local reservation stays held until the operation finishes.
-        /// </summary>
+        /// <summary>The provider-local reservation stays held until the operation finishes.</summary>
         internal async Task MarkCommittedAsync()
         {
             using var admission = await _owner

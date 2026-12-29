@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.Startup;
 
-/// <summary>
-/// Sanitized user-facing text for startup registration failures. Messages describe the
-/// affected operation and the next safe action; they never include raw registry values,
-/// user paths, exception text, or account data.
-/// </summary>
 public static class StartupRegistrationMessages
 {
     public const string ConflictingEntry =

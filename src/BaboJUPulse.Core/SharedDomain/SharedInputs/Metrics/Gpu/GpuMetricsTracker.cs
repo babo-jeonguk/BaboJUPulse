@@ -1,11 +1,6 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-/// <summary>
-/// Owns the selected GPU adapter snapshot, physical-node mapping, and retained last
-/// successful samples. A temporary failure retains stale values; an unsupported
-/// environment is explicit. A changed adapter or mapping invalidates the snapshot and
-/// withholds values until the source is recreated.
-/// </summary>
+/// <summary>A changed adapter or mapping withholds all values until the source is recreated.</summary>
 public sealed class GpuMetricsTracker
 {
     private GpuAdapterDescriptor? _selectedAdapter;

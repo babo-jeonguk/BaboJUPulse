@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Selects the explicit provider composition for enrollment and rebind. It is the host's
-/// small lookup, not a provider registry shared by runtime or presentation. All provider
-/// workflows share one enrollment reservation set and one operation bound.
-/// </summary>
 internal sealed class AccountEnrollmentCoordinator
 {
     private readonly Dictionary<string, AccountEnrollmentWorkflow> _enrollments;

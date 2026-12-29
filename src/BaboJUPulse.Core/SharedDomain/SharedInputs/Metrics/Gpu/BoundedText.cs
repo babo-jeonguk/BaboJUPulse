@@ -1,9 +1,7 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
 /// <summary>
-/// Reads a fixed-size UTF-16 field up to its first null terminator. Native callers
-/// create a span over a verified field boundary, so the conversion never reads past
-/// the field and never includes data after the terminator.
+/// Reads up to the first null terminator. The caller's span must end at the field boundary.
 /// </summary>
 public static class BoundedText
 {

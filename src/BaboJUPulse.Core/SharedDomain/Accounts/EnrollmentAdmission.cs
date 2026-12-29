@@ -2,11 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// The small shared admission boundary for a new Account: the stage capacity, the
-/// Provider-local single/multiple rule, and an optional Provider context collision check.
-/// It performs no provider request and owns no persisted state.
-/// </summary>
 internal static class EnrollmentAdmission
 {
     internal static AccountOperationResult EnrollmentLimitFailure() =>
@@ -29,8 +24,8 @@ internal static class EnrollmentAdmission
     }
 
     /// <summary>
-    /// A callback evaluated inside the collection write lease, so a concurrent process
-    /// cannot add a colliding Provider context between the pre-check and the durable write.
+    /// Runs inside the write lease, so that another process cannot add a colliding context between the
+    /// check and the write.
     /// </summary>
     internal static AccountStoreDurableValidator?
         CreateDurableValidator(
@@ -63,11 +58,6 @@ internal static class EnrollmentAdmission
         };
     }
 
-    /// <summary>
-    /// Builds the durable validator for restoring an existing record's own context during
-    /// rebind rollback. It prevents a rollback from reclaiming a context that a sibling
-    /// Account acquired after the rebind commit.
-    /// </summary>
     internal static AccountStoreDurableValidator? CreateDurableValidatorForConfiguration(
         IQuotaProviderComposition composition,
         AccountConfiguration configuration)

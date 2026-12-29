@@ -2,12 +2,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// The rebind transaction for a delegated-login Account. It owns the persisted update,
-/// activation, rollback, and old-binding cleanup, but not the caller's lifecycle gate.
-/// Keeping it separate from new-account binding keeps both modules within the repository
-/// coupling threshold.
-/// </summary>
+/// <summary>The caller holds the lifecycle gate.</summary>
 internal sealed class AccountRebindTransaction
 {
     private readonly LocalAccountStore _store;
@@ -272,9 +267,8 @@ internal sealed class AccountRebindTransaction
             return false;
         }
 
-        // The deleted target is now absent. Drop its retry reference; a failure here is
-        // harmless because removal retries an already-absent target, but the record then
-        // keeps a stale cleanup reference until that removal.
+        // The target is deleted, so its retry reference can go. A failure here is harmless, because
+        // removal accepts an absent target.
         _ = await AccountBindingService
             .TryUpdateAsync(_store, rollbackRecord, previous, CancellationToken.None)
             .ConfigureAwait(false);

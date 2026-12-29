@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
-/// <summary>
-/// The supported resource metrics for a local notification. GPU shared memory is excluded
-/// because it has no verified percentage denominator, and temperature remains deferred.
-/// </summary>
 internal enum NotificationMetric
 {
     CpuUtilization,
@@ -32,11 +28,6 @@ internal enum NotificationConditionKind
     Quota,
 }
 
-/// <summary>
-/// A stable condition identity. A resource condition is keyed by metric; a quota condition
-/// is keyed by local account, provider, and the provider-scoped window key. An alias,
-/// index, or formatted value is never part of the key.
-/// </summary>
 internal sealed record NotificationConditionKey(
     NotificationConditionKind Kind,
     NotificationMetric? Metric,
@@ -58,11 +49,6 @@ internal sealed record NotificationConditionKey(
     };
 }
 
-/// <summary>
-/// One deterministic notification candidate. The title and body are bounded and sanitized
-/// by <see cref="NotificationMessage"/>; they never contain an account ID, alias, token,
-/// path, key, or raw provider payload.
-/// </summary>
 internal sealed record NotificationCandidate(
     NotificationConditionKey Key,
     NotificationCandidateKind Kind,
@@ -71,10 +57,6 @@ internal sealed record NotificationCandidate(
     NotificationSeverity Severity,
     DateTimeOffset EvaluatedAt);
 
-/// <summary>
-/// The bounded, sanitized text submitted to the operating system. A successful submission
-/// is not proof that the user saw it: Windows and the user may suppress or hide it.
-/// </summary>
 public sealed record NotificationMessage
 {
     public const int MaximumTitleLength = 63;
@@ -145,10 +127,6 @@ public readonly record struct NotificationDeliveryResult(NotificationDeliveryOut
     public static NotificationDeliveryResult Rejected { get; } = new(NotificationDeliveryOutcome.Rejected);
 }
 
-/// <summary>
-/// The narrow delivery boundary. A sink failure or suppression is reported to the caller
-/// but never changes monitoring or quota state, and it is never retried automatically.
-/// </summary>
 public interface INotificationSink
 {
     NotificationDeliveryResult Publish(NotificationMessage message);

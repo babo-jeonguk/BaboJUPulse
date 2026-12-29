@@ -20,11 +20,6 @@ internal sealed record DisplayPreferencesParseResult(
         DisplayPreferences.Default);
 }
 
-/// <summary>
-/// Strict parser for the versioned display preference document. It rejects duplicate
-/// properties, unknown shape, duplicate or unknown metric identifiers, duplicate account
-/// identifiers, and oversized account order arrays without rewriting the input.
-/// </summary>
 internal static class DisplayPreferencesValidator
 {
     internal const int CurrentVersion = 1;

@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>
-/// Stable, non-secret identifier for a <see cref="Provider"/> implementation. It is
-/// not a provider account, workspace, or subscription identifier.
-/// </summary>
 public readonly record struct ProviderId
 {
     public const int MaximumLength = 64;

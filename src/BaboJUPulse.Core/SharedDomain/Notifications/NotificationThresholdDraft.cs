@@ -11,12 +11,6 @@ public enum NotificationThresholdKind
     QuotaClear,
 }
 
-/// <summary>
-/// One editable notification threshold value. Text entry may temporarily be blank,
-/// out of range, or cross its partner while the owner coordinates validation and slider
-/// bounds. The raw text is kept invariant-culture and digits-only. Quota thresholds are
-/// edited as used percentages; the saved preferences keep the remaining percentage.
-/// </summary>
 public sealed class NotificationThresholdDraft : INotifyPropertyChanged
 {
     private string _rawText;
@@ -109,7 +103,6 @@ public sealed class NotificationThresholdDraft : INotifyPropertyChanged
     internal static bool IsAlert(NotificationThresholdKind kind) =>
         kind is NotificationThresholdKind.ResourceHigh or NotificationThresholdKind.QuotaLow;
 
-    /// <summary>Converts a used percentage to a remaining percentage, or back.</summary>
     internal static int InvertPercent(int percent) => 100 - percent;
 
     internal static string Format(int value) => value.ToString(CultureInfo.InvariantCulture);

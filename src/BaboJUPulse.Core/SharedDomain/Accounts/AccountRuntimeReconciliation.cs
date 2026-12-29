@@ -12,11 +12,8 @@ internal enum AccountReconciliationOutcome
 }
 
 /// <summary>
-/// Keeps one running **Account** aligned with the recoverable record that is actually
-/// persisted. A failed enrollment or rebind can leave a newer configuration and pending
-/// protected-entry targets on disk while the runtime still holds no account or an older
-/// binding. Lifecycle operations adopt that exact record before they write or delete
-/// credentials, so pending cleanup references cannot be overwritten.
+/// A failed enrollment or rebind can leave a newer record on disk than the running one. It is adopted
+/// before any write, so that its pending cleanup targets are not lost.
 /// </summary>
 internal static class AccountRuntimeReconciliation
 {

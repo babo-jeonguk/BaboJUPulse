@@ -1,10 +1,8 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 /// <summary>
-/// The state of one refresh attempt: whether a read may start, the reservation and take of
-/// a manual attempt, and how a finished read changes the retained observation, failure,
-/// suspension, and next due time. Everything here is read and written under the
-/// coordinator's gate, except the retained observation, which can also be read without it.
+/// Everything here is read and written under the gate, except the retained observation, which can also
+/// be read without it.
 /// </summary>
 public sealed partial class QuotaRefreshCoordinator
 {
@@ -27,8 +25,7 @@ public sealed partial class QuotaRefreshCoordinator
     private bool _suspended;
 
     /// <summary>
-    /// Whether a new read may start at all. A timed-out provider read still blocks it,
-    /// because the attempt can end before the read does.
+    /// A timed-out read still blocks a new one, because the attempt can end before the read does.
     /// </summary>
     private bool CanStartReadLocked() =>
         _started &&
@@ -38,10 +35,7 @@ public sealed partial class QuotaRefreshCoordinator
         _manualPhase == ManualPhase.Idle &&
         !_reader.IsOutstandingReadActive;
 
-    /// <summary>
-    /// Whether the minimum age and the backoff allow a read the user asked for. A
-    /// scheduled read does not ask.
-    /// </summary>
+    /// <summary>Only for a read that the user asked for. A scheduled read does not ask.</summary>
     private bool IsManualWindowOpenLocked(DateTimeOffset now)
     {
         var isUnderBackoff =
@@ -62,10 +56,7 @@ public sealed partial class QuotaRefreshCoordinator
         PublishCurrentLocked(now);
     }
 
-    /// <summary>
-    /// Settles the attempt. The caller publishes last, because the publisher can ask for
-    /// the next attempt.
-    /// </summary>
+    /// <summary>The caller publishes last, because the publisher can ask for the next attempt.</summary>
     private void CompleteReadLocked(QuotaReadResult result, DateTimeOffset now)
     {
         var outcome = QuotaReadOutcome.Of(result, _account);

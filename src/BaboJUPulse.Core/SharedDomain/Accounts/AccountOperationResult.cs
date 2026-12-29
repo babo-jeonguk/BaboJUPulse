@@ -34,11 +34,7 @@ public sealed record AccountOperationResult
 
     public bool IsCleanupIncomplete { get; }
 
-    /// <summary>
-    /// The exact local Account that this successful enrollment created, when one exists.
-    /// UI and recovery routing use this identity instead of selecting a Provider's first
-    /// or last record.
-    /// </summary>
+    /// <summary>The **Account** that this enrollment created.</summary>
     public QuotaAccountId? AccountId { get; }
 
     public static AccountOperationResult Success { get; } =

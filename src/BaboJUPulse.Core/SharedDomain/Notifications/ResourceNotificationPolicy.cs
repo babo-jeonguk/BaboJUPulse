@@ -2,13 +2,6 @@ using System.Globalization;
 
 namespace BaboJUPulse.Core.SharedDomain.Notifications;
 
-/// <summary>
-/// Owns the bounded resource-alert condition state and its sustained-sample, hysteresis,
-/// rearm, and cooldown rules. It is separate from quota state so each policy keeps one
-/// concern and a small dependency surface. A changed GPU display label is a conservative
-/// invalidation because the old condition no longer has known mapping context; equal
-/// labels do not prove that two samples came from the same hardware adapter.
-/// </summary>
 internal sealed class ResourceNotificationPolicy
 {
     private static readonly NotificationConditionKey CpuKey =
@@ -51,12 +44,6 @@ internal sealed class ResourceNotificationPolicy
         _gpuAdapterLabel = null;
     }
 
-    /// <summary>
-    /// Breaks an incomplete sustained streak after a wall-clock discontinuity without
-    /// discarding a fired condition or its monotonic cooldown. The next distinct fresh
-    /// sample starts a new dwell baseline, and missing evidence never rearms a fired
-    /// condition.
-    /// </summary>
     internal void SuspendContinuity()
     {
         foreach (var state in _conditions.Values)
@@ -181,12 +168,8 @@ internal sealed class ResourceNotificationPolicy
 
         if (observation.ContinuityInterrupted)
         {
-            // A publication arrived between evaluations that cannot support a
-            // sustained streak: an unavailable or non-finite sample, a value below the
-            // high threshold, or an out-of-order observation. Break incomplete dwell
-            // before considering the coalesced latest reading. Fired state and its
-            // monotonic cooldown remain untouched; a visible low sample below still
-            // provides the only positive recovery evidence.
+            // An interruption that the latest reading hides breaks the dwell. It does not rearm a
+            // fired condition: only a visible low sample does.
             state.StreakStartedMonotonicTicks = null;
             state.LastSampleMonotonicTicks = null;
         }
@@ -195,8 +178,6 @@ internal sealed class ResourceNotificationPolicy
         {
             if (observation.ObservedAt < last)
             {
-                // A delayed or out-of-order content time is not continuity evidence. It
-                // breaks an incomplete dwell and never rearms the fired condition.
                 state.StreakStartedMonotonicTicks = null;
                 state.LastSampleMonotonicTicks = null;
                 return;
@@ -204,9 +185,7 @@ internal sealed class ResourceNotificationPolicy
 
             if (observation.ObservedAt == last)
             {
-                // Equal content time identifies the same observation even if a repeated
-                // publication carries a different value. It does not advance sustained
-                // elapsed time and it does not break the existing continuity.
+                // An equal content time means the same observation, even with another value.
                 return;
             }
         }

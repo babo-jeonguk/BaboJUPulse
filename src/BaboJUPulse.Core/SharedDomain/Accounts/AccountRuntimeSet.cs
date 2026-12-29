@@ -2,12 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.SharedDomain.Accounts;
 
-/// <summary>
-/// Owns one <see cref="AccountRuntime"/> per local **QuotaAccountId**. It reuses the
-/// account-scoped coordinator and publication gate rather than introducing a scheduler
-/// or a provider registry. A removed runtime is retained only until its owned reads
-/// actually complete.
-/// </summary>
 public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
 {
     private readonly TimeProvider _timeProvider;
@@ -49,9 +43,6 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         _publish = publish;
     }
 
-    /// <summary>
-    /// The shared bound for enrollment validation, regular reads, and retired reads.
-    /// </summary>
     public IProviderOperationLimiter OperationLimiter => _operationLimiter;
 
     public IReadOnlyList<AccountRuntime> Runtimes
@@ -115,9 +106,8 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
     }
 
     /// <summary>
-    /// Returns the lifecycle gate for one Account. A gate is created with the runtime
-    /// and released only when the whole set is disposed, so an in-flight removal cannot
-    /// race a newly created gate.
+    /// A gate is kept until the whole set is disposed, so that a running removal cannot race a new
+    /// gate.
     /// </summary>
     internal AccountLifecycleGate GetLifecycleGate(QuotaAccountId accountId)
     {
@@ -143,10 +133,7 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         }
     }
 
-    /// <summary>
-    /// Admits one in-process Account operation. Once shutdown starts, new operations are
-    /// rejected and <see cref="Completion"/> waits for the admitted ones to finish.
-    /// </summary>
+    /// <summary>Returns null once shutdown has started.</summary>
     internal IDisposable? TryBeginOperation()
     {
         lock (_gate)
@@ -235,10 +222,7 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         return await runtime.StopAsync().ConfigureAwait(false);
     }
 
-    /// <summary>
-    /// Removes one Account. Returns true when the runtime still owns an outstanding read
-    /// and was retained until that read completes.
-    /// </summary>
+    /// <summary>Returns true when a read still runs. The runtime is then kept until that read ends.</summary>
     public async Task<bool> RemoveAsync(QuotaAccountId accountId)
     {
         AccountRuntime runtime;
@@ -282,10 +266,6 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
         return false;
     }
 
-    /// <summary>
-    /// Stops every owned runtime concurrently, so the overall wait is bounded by one
-    /// stop grace rather than one grace per Account.
-    /// </summary>
     public Task<bool> StopAllAsync()
     {
         lock (_gate)
@@ -310,10 +290,8 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
     }
 
     /// <summary>
-    /// Closes admission, lets already-admitted Account operations finish, stops every
-    /// runtime they created, and waits for every owned read to actually complete. This is
-    /// the ownership-drain boundary for application shutdown; <see cref="StopAllAsync"/>
-    /// alone is bounded and may not include a runtime created by admitted work.
+    /// Unlike <see cref="StopAllAsync"/>, also waits for admitted operations and for reads that outlive
+    /// the grace.
     /// </summary>
     public async Task<bool> StopAndCompleteAsync()
     {
@@ -344,9 +322,7 @@ public sealed class AccountRuntimeSet : IAccountActivation, IDisposable
     }
 
     /// <summary>
-    /// Completes only after every owned runtime, including one retained after a timed-out
-    /// stop or removal, and every admitted Account operation has actually finished. The
-    /// bounded shutdown result does not satisfy this separately.
+    /// Completes when every runtime, also a removed one, and every admitted operation has ended.
     /// </summary>
     public Task Completion
     {

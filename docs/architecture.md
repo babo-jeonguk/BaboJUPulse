@@ -43,9 +43,15 @@ At startup the process requests software rendering for all WPF surfaces before t
 
 The four adapters do not use each other. They may use `Shared`, and it uses none of them. From the rest of Core, they use only `SharedDomain.Accounts` and `SharedDomain.SharedInputs.Quotas`. `LocalContext` and `PassiveCapture` do not use each other or another part of Core. No other folder of Core uses `Providers`.
 
-`Core.Quotas` holds only the folder `Discovery`, the lookup of the local paths that the enrollment suggests. Only the enrollment uses it.
+`Core.Presentation` has one folder for each feature and one for what they share. Each namespace equals its folder:
 
-`Core.Presentation` has one folder and namespace for each feature. `Accounts` holds the account list, its rows, and the notices about an account operation; `Metrics` holds the metric rows. `Enrollment` uses `Accounts`. `Popup` holds the view model and the behavior of the **Tray Popup** and uses all three. `Settings` uses `Popup` and `Accounts`. What several features share stays in `Core.Presentation` itself and uses none of the folders. The same cycle test covers these namespaces.
+- `Popup` holds the view model and the behavior of the **Tray Popup**. Its folder `Metrics` holds the metric rows and the buffer of the latest readings.
+- `Settings` holds the Settings draft, its Apply, the sessions, and the coordinator of the window with its work gate.
+- `Enrollment` holds the Add account flow, its availability, and the key replacement. Its folder `Discovery` looks up the local paths that the enrollment suggests.
+- `Dialogs` holds the focus-cue state and the record of whether a prompt was shown. Only the app uses it.
+- `SharedUi` holds what the features share. `Accounts` holds the account list, its rows, the removal of an **Account**, and the notices about an account operation; `Popup`, `Settings`, and `Enrollment` use it. `SharedVisuals` holds the tones and the usage thresholds that select them; `Accounts` and `Popup/Metrics` use it.
+
+The features may use `SharedUi`, and it uses none of them. `SharedVisuals` uses no other folder. `Metrics` and `Discovery` do not use their parent folder. The features do not use each other, with two exceptions: `SettingsCoordinatorContext`, `SettingsInitialLoad`, and `SettingsWindowPresenter` in `Settings` use the view model of `Popup`, and `TrayPopupViewModel` in `Popup` uses one message of `Enrollment`. From the rest of Core, `Core.Presentation` uses only `SharedDomain`, and no other folder of Core uses `Core.Presentation`. The cycle test covers all these namespaces.
 
 In the app, a file lies in the folder that uses it, and what several folders use lies in a shared folder. Each namespace equals its folder. `SystemMetrics` holds the host and the composition of the metric sampling. Its folders `Cpu`, `Gpu`, and `Ram` hold the Windows source of each metric. `SharedPlatform` holds the Windows declarations that both the metric sources and `Tray` use.
 

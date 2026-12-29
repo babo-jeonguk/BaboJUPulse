@@ -4,10 +4,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
-/// <summary>
-/// Ordered compact list of the local **Account Collection**. Selection is by
-/// **QuotaAccountId**; an alias is never used to look up or route an operation.
-/// </summary>
 public sealed class AccountListViewModel : INotifyPropertyChanged
 {
     private readonly Dictionary<Guid, QuotaAccountState> _states = [];
@@ -69,12 +65,6 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
             !state.IsSuspended &&
             state.Status == QuotaRefreshStatus.Refreshing);
 
-    /// <summary>
-    /// Applies a committed local-ID order. Existing item instances move without changing
-    /// the selected <see cref="QuotaAccountId"/>; identifiers absent from the order
-    /// append deterministically. Any active draft preview is cleared, including an empty
-    /// committed order restoring the concrete baseline presentation.
-    /// </summary>
     public void ApplyAccountOrder(IReadOnlyList<Guid> accountOrder)
     {
         ArgumentNullException.ThrowIfNull(accountOrder);
@@ -95,9 +85,8 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
     }
 
     /// <summary>
-    /// Shows an uncommitted effective order in the popup without changing the saved
-    /// baseline. The first preview captures the concrete current order so Cancel or a
-    /// failed save can restore an empty-baseline presentation exactly.
+    /// The first preview captures the current order, so that it can be restored even when no order was
+    /// saved.
     /// </summary>
     public void PreviewAccountOrder(IReadOnlyList<Guid> accountOrder)
     {
@@ -177,10 +166,6 @@ public sealed class AccountListViewModel : INotifyPropertyChanged
         RaiseExplicitManualRunningIfChanged(wasRunning);
     }
 
-    /// <summary>
-    /// Shows the state a row already has again, so that a window whose reset time has passed
-    /// expires on screen. It neither adds a row nor changes the selection.
-    /// </summary>
     internal void RefreshCachedRow(QuotaAccountId accountId)
     {
         var item = Items.FirstOrDefault(candidate => candidate.AccountId == accountId);

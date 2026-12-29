@@ -4,22 +4,13 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Presentation.Enrollment;
 
-/// <summary>
-/// One stable Add account provider choice. Selection eligibility is independent from
-/// presentation so disabled providers remain visible with a persistent reason.
-/// </summary>
+/// <summary>A provider that cannot be chosen stays visible with its reason.</summary>
 public sealed record AddAccountProviderOption(
     ProviderId ProviderId,
     ProviderEnrollmentPresentation Presentation,
     bool CanSelect,
     string Reason);
 
-/// <summary>
-/// One coherent Add account availability snapshot derived from an **Account Collection**
-/// read, the supported provider set, and the provider-local **Enrollment Reservation**
-/// policy. Collection-wide recovery or capacity guidance is separated from per-provider
-/// reasons.
-/// </summary>
 public sealed record AddAccountAvailability(
     IReadOnlyList<AddAccountProviderOption> Options,
     string? StatusMessage,
@@ -57,12 +48,6 @@ public sealed record AddAccountAvailability(
     }
 }
 
-/// <summary>
-/// Projects one coherent reason-bearing option for each described provider, in catalog
-/// order, from a single local collection read. It shares the provider-local policy and
-/// never infers "Already added" from a missing or filtered list. Unknown providers are not
-/// appended as extra tiles.
-/// </summary>
 public static class AddAccountAvailabilityProjector
 {
     public const string AlreadyAddedReason = "Already added";
@@ -73,11 +58,6 @@ public static class AddAccountAvailabilityProjector
     private const string AccountLimitMessage =
         "The local limit of 32 configured or recoverable accounts has been reached. Remove an account before adding another.";
 
-    /// <summary>
-    /// Reads one coherent availability snapshot for the Add account window from the
-    /// current local **Account Collection** and the supported providers. It never enables
-    /// a provider from a stale list or mutates local state.
-    /// </summary>
     public static async Task<AddAccountAvailability> ReadAsync(
         AccountManager accounts,
         CancellationToken cancellationToken)

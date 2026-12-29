@@ -3,10 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
-/// <summary>
-/// Shared conservative policy for quota meters, status tones, compact account statuses,
-/// and unverified-context indicators.
-/// </summary>
 internal static class QuotaPresentationPolicy
 {
     internal static bool CanShowCurrentMeters(QuotaAccountState state, bool isEnabled)

@@ -3,10 +3,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
-/// <summary>
-/// Removes one **Account** after the user confirmed its exact effects. An account that no
-/// longer resolves is explained, and is neither confirmed nor removed.
-/// </summary>
+/// <summary>An account that no longer resolves is explained, and is neither confirmed nor removed.</summary>
 public static class AccountRemoval
 {
     public static Task RunAsync(

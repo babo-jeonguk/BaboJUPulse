@@ -21,12 +21,6 @@ public sealed record SettingsApplyResult(
     bool StartupApplied,
     string? Announcement);
 
-/// <summary>
-/// Applies one unified Settings draft in a fixed sequence: account order, notifications,
-/// then startup registration. Confirmations and validation happen before any write.
-/// Successful section baselines are adopted immediately, the sequence stops at the first
-/// failure or cancellation, and no publication occurs after teardown or cancellation.
-/// </summary>
 public sealed class SettingsApplyCoordinator
 {
     private const string AccountLoadError =

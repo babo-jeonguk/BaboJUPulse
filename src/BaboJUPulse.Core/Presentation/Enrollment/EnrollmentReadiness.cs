@@ -22,11 +22,6 @@ public readonly record struct EnrollmentReadiness(
     EnrollmentStatusTone Tone,
     bool CanConfirm);
 
-/// <summary>
-/// Computes the enrollment footer caption and primary-action availability. Precedence is
-/// error, then required fields, then consent, then ready; the enrollment service validation
-/// remains authoritative when the user confirms.
-/// </summary>
 public static class EnrollmentReadinessEvaluator
 {
     public static EnrollmentReadiness Evaluate(

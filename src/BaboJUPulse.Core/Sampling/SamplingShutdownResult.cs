@@ -8,9 +8,8 @@ public enum SamplingShutdownOutcome
 }
 
 /// <summary>
-/// The observed outcome of stopping metric sampling. A timeout means the work was
-/// still running after the grace period; it does not mean cancellation failed or that
-/// the work's resources were released.
+/// A timeout means that work still ran after the grace period, not that cancellation failed or that
+/// resources were released.
 /// </summary>
 public sealed record SamplingShutdownResult
 {

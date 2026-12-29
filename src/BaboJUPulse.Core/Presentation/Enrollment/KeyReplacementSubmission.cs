@@ -3,10 +3,7 @@ using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Core.Presentation.Enrollment;
 
-/// <summary>
-/// The confirmed new key of an **Account** and the request that enrolls it. It owns the key
-/// buffer from its construction, before the key dialog closes. Disposal zeroes the buffer.
-/// </summary>
+/// <summary>Owns the key buffer from its construction. Disposal zeroes the buffer.</summary>
 public sealed class KeyReplacementSubmission : IDisposable
 {
     private byte[]? _key;

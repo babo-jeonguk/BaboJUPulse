@@ -3,10 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
-/// <summary>
-/// What removing one **Account** deletes and what it leaves for the user, limited to the
-/// facts that apply to that account.
-/// </summary>
 public sealed record AccountRemovalPresentation(
     string AccountName,
     string ProviderName,

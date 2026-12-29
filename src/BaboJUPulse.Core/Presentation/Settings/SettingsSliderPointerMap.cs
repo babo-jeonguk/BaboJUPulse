@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.Presentation.Settings;
 
-/// <summary>
-/// Pure pointer-to-value mapping for a Settings threshold slider. The visual track
-/// always spans the fixed track range; the mapped value is tick-rounded and clamped
-/// to the slider's current legal range. Invalid geometry fails closed.
-/// </summary>
 public static class SettingsSliderPointerMap
 {
     public static bool TryMapToValue(

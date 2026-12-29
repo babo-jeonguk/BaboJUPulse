@@ -4,10 +4,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
-/// <summary>
-/// One compact row in the Tray Popup account list. The local **QuotaAccountId** is the
-/// routing identity; the alias is only a label and duplicate aliases are allowed.
-/// </summary>
 public sealed class AccountListItemViewModel : INotifyPropertyChanged
 {
     private readonly ProviderCatalog _providers;
@@ -308,11 +304,6 @@ public sealed class AccountListItemViewModel : INotifyPropertyChanged
         RefreshDisplayAlias();
     }
 
-    /// <summary>
-    /// A duplicate alias never selects an Account. When two rows share a label, a short
-    /// suffix of the local **QuotaAccountId** keeps the rows distinguishable without
-    /// exposing a provider identity.
-    /// </summary>
     public void SetDisambiguator(bool show)
     {
         _showDisambiguator = show;

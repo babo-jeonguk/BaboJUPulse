@@ -4,11 +4,6 @@ using BaboJUPulse.Core.SharedDomain.Startup;
 
 namespace BaboJUPulse.Core.Presentation.Settings;
 
-/// <summary>
-/// Owns the unified Settings preference and startup operation hosts together with their
-/// sessions. Shutdown stops admission, starts every bounded host stop before awaiting,
-/// and exposes actual completion so the application owner is not released early.
-/// </summary>
 public sealed class SettingsSessionOwnership : IDisposable
 {
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);
@@ -18,8 +13,6 @@ public sealed class SettingsSessionOwnership : IDisposable
     private readonly NotificationPreferencesOperationHost _notificationOperations;
     private readonly StartupRegistrationOperationHost _startupOperations;
 
-    /// <param name="startupStore">Where the startup registration is stored.</param>
-    /// <param name="currentCommand">The registration of the running executable.</param>
     public SettingsSessionOwnership(
         IStartupRegistrationStore startupStore,
         StartupRegistrationCommandResult currentCommand)
@@ -56,7 +49,7 @@ public sealed class SettingsSessionOwnership : IDisposable
 
     public SettingsWindowSessions Sessions { get; }
 
-    /// <summary>Why this executable cannot be registered for startup, or null if it can.</summary>
+    /// <summary>Null when this executable can be registered for startup.</summary>
     public string? CurrentExecutableFailureMessage { get; }
 
     /// <summary>Completes after a stop, once the work of all three hosts has ended.</summary>

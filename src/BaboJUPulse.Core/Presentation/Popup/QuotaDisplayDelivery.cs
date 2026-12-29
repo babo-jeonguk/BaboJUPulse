@@ -4,10 +4,8 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Presentation.Popup;
 
 /// <summary>
-/// Hands quota state to the account rows: the result of one row refresh, a drained batch of
-/// changed accounts, and the periodic pass over the visible rows. It caches no quota state,
-/// only the ids it could not resolve, which the next reconciliation retries. Its caller runs
-/// every operation on the display thread and owns the scheduling.
+/// Keeps no quota state, only the ids that it could not resolve. The caller runs every operation on the
+/// display thread.
 /// </summary>
 public sealed class QuotaDisplayDelivery
 {
@@ -32,12 +30,6 @@ public sealed class QuotaDisplayDelivery
             return false;
         };
 
-    /// <summary>
-    /// Shows the result of one refresh request on the row that was activated. Only an
-    /// admitted explicit-manual request changes the row: its admission state when there is
-    /// one, otherwise one current read. It leaves the pending reconciliation alone, and
-    /// <see cref="StopReconciliation"/> does not reject a request that was already admitted.
-    /// </summary>
     public void PresentRowRefresh(
         AccountListItemViewModel row,
         bool admitted,
@@ -59,7 +51,6 @@ public sealed class QuotaDisplayDelivery
         }
     }
 
-    /// <summary>Applies the current state of each changed account, in the given order.</summary>
     public void ReconcileDirty(IReadOnlyList<QuotaAccountId> dirtyAccountIds)
     {
         ArgumentNullException.ThrowIfNull(dirtyAccountIds);
@@ -70,11 +61,8 @@ public sealed class QuotaDisplayDelivery
     }
 
     /// <summary>
-    /// Updates each row that is visible now once: with its current state, or with the state
-    /// it already shows when the current one is unresolved, so that its windows still expire.
-    /// Then it retries the unresolved accounts that had no row when it started.
-    /// An exception from a read ends the pass, and the rows not visited yet are not aged. The
-    /// quota notice is checked first, against the selected state from before the reads.
+    /// An exception from a read ends the pass. The notice is checked first, against the selected state
+    /// from before the reads.
     /// </summary>
     public void ReconcileVisible()
     {
@@ -94,7 +82,6 @@ public sealed class QuotaDisplayDelivery
         ReconcileDirty(deferredOnly);
     }
 
-    /// <summary>Ends both reconciliations and drops the unresolved ids.</summary>
     public void StopReconciliation()
     {
         lock (_gate)

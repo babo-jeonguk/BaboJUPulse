@@ -6,26 +6,18 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Presentation.Enrollment;
 
 /// <summary>
-/// Moves the entered key out of its control into a new buffer, or returns false when the
-/// control is empty. The buffer is assigned before the control is cleared, so the caller
-/// owns it, and must zero it, even when clearing the control throws.
+/// Returns false when the control is empty. The buffer is assigned before the control is cleared, so
+/// the caller must zero it even when clearing throws.
 /// </summary>
 public delegate bool TryTakeEnrollmentKey(out byte[] key);
 
 /// <summary>The entered key of an open form, and the sentence for an empty control.</summary>
 public sealed record EnrollmentKeySource(TryTakeEnrollmentKey TryTake, string MissingMessage);
 
-/// <summary>
-/// Enrolls one **Account** from an admitted form and tells the Add account flow how it
-/// ended. The caller has already checked the values and the consent.
-/// </summary>
+/// <summary>The caller has already checked the values and the consent.</summary>
 public static class AddAccountSubmission
 {
-    /// <summary>
-    /// The key buffer is zeroed on every path. The form is reset, in the caller's context,
-    /// before every returned result except a committed **Account**. An unexpected exception
-    /// propagates without a reset.
-    /// </summary>
+    /// <summary>An unexpected exception propagates without a form reset.</summary>
     public static async Task<AddAccountSubmissionResult> RunAsync(
         AccountManager accounts,
         ProviderId providerId,

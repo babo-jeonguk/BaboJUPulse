@@ -4,17 +4,12 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
 /// <summary>
-/// What the user reads after an account operation that did not succeed. The text does not
-/// expose keys, HTTP status, raw provider responses, exception detail, or account
+/// The text must not contain keys, HTTP status, provider responses, exception detail, or account
 /// identifiers.
 /// </summary>
 public sealed record AccountOperationNotice(string Text, bool IsInformation)
 {
-    /// <summary>
-    /// Runs one operation and shows its notice in the caller's context. A success and a
-    /// cancellation show nothing. An expected local failure of the operation, or of showing
-    /// its notice, becomes a notice, and any other exception propagates.
-    /// </summary>
+    /// <summary>A success and a cancellation show nothing. An unexpected exception propagates.</summary>
     public static async Task RunAsync(
         Func<Task<AccountOperationResult>> operation,
         Action<AccountOperationNotice> show,

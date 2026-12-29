@@ -6,11 +6,7 @@ public enum TrayNoticeSeverity
     Warning,
 }
 
-/// <summary>
-/// One finite, sanitized account-operation feedback notice retained in the **Tray Popup**.
-/// Severity is presentation metadata; the message remains plain product guidance and is
-/// never derived from raw provider output, credentials, or local paths.
-/// </summary>
+/// <summary>The message must not contain provider output, credentials, or local paths.</summary>
 public sealed class TrayFeedbackNotice
 {
     public TrayFeedbackNotice(string message, TrayNoticeSeverity severity)

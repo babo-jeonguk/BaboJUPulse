@@ -1,10 +1,7 @@
 namespace BaboJUPulse.Core.Presentation.Dialogs;
 
 /// <summary>
-/// Tracks one modal prompt presentation. Rendered content or a normal modal dismissal
-/// means the prompt was presented; an exception after Loaded but before ContentRendered
-/// does not. Fallback reporting is latched so a failed notice or startup prompt reports
-/// at most one fallback.
+/// An exception after Loaded but before ContentRendered means that the prompt was not presented.
 /// </summary>
 public sealed class PromptPresentationLatch
 {

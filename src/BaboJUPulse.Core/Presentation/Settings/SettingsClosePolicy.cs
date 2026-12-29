@@ -14,11 +14,6 @@ public enum SettingsCloseDecision
     ConfirmDiscard,
 }
 
-/// <summary>
-/// Decides how a Settings close request proceeds from the close intent and the current
-/// dirty, busy, and confirming facts. Window dismissal is distinct from the explicit
-/// Cancel action, and shutdown bypasses every prompt and guard.
-/// </summary>
 public static class SettingsClosePolicy
 {
     public static SettingsCloseDecision Decide(

@@ -4,10 +4,8 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
 /// <summary>
-/// Text of one provider-defined quota window for a row tooltip and its accessible help.
-/// Every percentage is shown as used, whatever direction the provider reports; an amount
-/// never becomes a percentage. A window whose reset time has passed is shown as expired
-/// rather than current.
+/// Every percentage is shown as used, whatever direction the provider reports. An amount never becomes
+/// a percentage.
 /// </summary>
 internal sealed class QuotaWindowView
 {

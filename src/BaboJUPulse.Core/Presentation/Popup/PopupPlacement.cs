@@ -2,23 +2,12 @@ namespace BaboJUPulse.Core.Presentation.Popup;
 
 public readonly record struct PopupPosition(double Left, double Top);
 
-/// <summary>
-/// A placement and size result. Units are provided by the caller and are expected to be
-/// device-independent, so a caller converts the selected monitor work area from pixels
-/// before using this calculation.
-/// </summary>
+/// <summary>The caller chooses the unit. It must be device-independent, not pixels.</summary>
 public readonly record struct PopupBounds(double Left, double Top, double Width, double Height);
 
-/// <summary>
-/// A physical-pixel window rectangle computed against a monitor work area. The caller
-/// converts it to the target monitor's device-independent units when assigning WPF bounds.
-/// </summary>
+/// <summary>Physical pixels of a monitor work area.</summary>
 public readonly record struct PhysicalBounds(int Left, int Top, int Width, int Height);
 
-/// <summary>
-/// Places the Tray Popup at the bottom-right of a monitor work area and clamps its size
-/// so it cannot exceed that work area. Negative monitor origins are preserved.
-/// </summary>
 public static class PopupPlacement
 {
     public static PopupPosition CalculateBottomRight(
@@ -38,8 +27,6 @@ public static class PopupPlacement
             popupWidth,
             popupHeight,
             margin);
-        // Preserve the historical position-only contract: a popup larger than the work
-        // area begins at the work-area origin rather than at the margin.
         return new PopupPosition(
             bounds.Width < popupWidth ? workAreaLeft : bounds.Left,
             bounds.Height < popupHeight ? workAreaTop : bounds.Top);
@@ -106,9 +93,7 @@ public static class PopupPlacement
     }
 
     /// <summary>
-    /// Centers a window of the desired device-independent size inside a physical monitor
-    /// work area using the target monitor's DPI scale. The size is bounded by the work area
-    /// minus the margin in both dimensions, and the result is rounded in physical pixels.
+    /// The desired size is device-independent; the work area and the result are physical pixels.
     /// </summary>
     public static PhysicalBounds CalculateCenteredOnMonitor(
         int workAreaLeft,

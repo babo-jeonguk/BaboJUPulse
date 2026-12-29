@@ -10,11 +10,6 @@ internal sealed record SettingsRecoveryState(
     bool NotificationRecoveryPending,
     string? NotificationRecoveryMessage);
 
-/// <summary>
-/// Shares the display and notification initial loads and their one-time UI publication.
-/// Invalid or unsupported documents keep their recovery flag and original bytes until an
-/// explicit successful Apply changes them.
-/// </summary>
 internal sealed class SettingsInitialLoad
 {
     private readonly AccountListViewModel _accountList;

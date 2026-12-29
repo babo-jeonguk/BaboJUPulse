@@ -1,11 +1,8 @@
 namespace BaboJUPulse.Core.Presentation.Settings;
 
 /// <summary>
-/// Tracks coordinator admission, bounded shutdown waiting, actual work completion, and
-/// one-time lifetime source disposal without blocking a thread. The shutdown deadline
-/// starts at admission, the dialog close request is issued promptly, cancellation has a
-/// single owner shared by Stop and Dispose, and cancellation callbacks are tracked
-/// separately from the bounded stop result.
+/// The grace period starts when the stop is requested. Stop and Dispose share one cancellation, and
+/// its callbacks are not part of the stop result.
 /// </summary>
 internal sealed class CoordinatorWorkGate : IDisposable
 {

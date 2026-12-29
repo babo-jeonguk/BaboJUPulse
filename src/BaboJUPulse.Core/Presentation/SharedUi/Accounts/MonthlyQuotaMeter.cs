@@ -2,11 +2,7 @@ using BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 
 namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
-/// <summary>
-/// The compact monthly quota line, measured as percentage used like the shorter windows.
-/// A missing percentage leaves the line visible with its display text and detail, while
-/// zero used is a valid meter value.
-/// </summary>
+/// <summary>A missing percentage keeps the line visible with its text. Zero used is a valid value.</summary>
 public sealed record MonthlyQuotaMeter(
     string Label,
     double? UsedPercent,

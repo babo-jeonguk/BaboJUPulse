@@ -1,10 +1,5 @@
 namespace BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 
-/// <summary>
-/// The provider enrollment surface that may offer one or more local path candidates.
-/// Discovery is read-only metadata inspection only; it never launches a candidate or
-/// reads credentials, configuration contents, or transcripts.
-/// </summary>
 public enum EnrollmentDiscoveryTarget
 {
     CodexExecutable,
@@ -19,11 +14,8 @@ public enum EnrollmentDiscoveryPathKind
 }
 
 /// <summary>
-/// The physical identity of an existing local directory obtained from Windows directory
-/// handle <c>FileIdInfo</c> metadata: the 64-bit volume serial number plus the full
-/// 128-bit file ID represented as two 64-bit values. It is used only to compare
-/// current-directory aliases and duplicate PATH locations, never to read directory
-/// contents or establish subscription identity.
+/// The volume serial number and the 128-bit file ID of <c>FileIdInfo</c>. It compares directories only
+/// and proves nothing about a subscription.
 /// </summary>
 public readonly record struct EnrollmentDiscoveryDirectoryIdentity(
     ulong VolumeSerialNumber,
@@ -31,11 +23,8 @@ public readonly record struct EnrollmentDiscoveryDirectoryIdentity(
     ulong FileIdHigh);
 
 /// <summary>
-/// One bounded metadata observation for a local path. A source must not follow an
-/// untrusted reparse redirect to establish this result and must report a network target
-/// or a reparse point explicitly so discovery excludes it. A usable directory carries its
-/// physical directory identity when the source can obtain it reliably; absence means
-/// discovery cannot safely compare aliases or duplicates.
+/// A source must report a network target or a reparse point, and must not follow it. Without an
+/// identity, discovery cannot compare aliases or duplicates.
 /// </summary>
 public readonly record struct EnrollmentDiscoveryPathStatus(
     bool Exists,
@@ -63,12 +52,7 @@ public readonly record struct EnrollmentDiscoveryPathStatus(
         new(Exists: true, isDirectory, isReparsePoint, isNetwork, IsAccessible: true);
 }
 
-/// <summary>
-/// Read-only environment and metadata seam for enrollment path discovery. The Windows
-/// implementation reads only environment variables, file attributes, and directory-handle
-/// identity metadata without reading contents; synthetic tests supply controlled paths,
-/// statuses, identities, and cancellation behavior.
-/// </summary>
+/// <summary>An implementation must not read file or directory contents.</summary>
 public interface IEnrollmentDiscoverySource
 {
     string? GetEnvironmentVariable(string name);

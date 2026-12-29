@@ -8,11 +8,8 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 namespace BaboJUPulse.Core.Presentation.Popup.Metrics;
 
 /// <summary>
-/// The one projection of the latest metric readings: the fixed rows and the **Tray Icon**
-/// tooltip text. It keeps the last delivered reading per collector and decides
-/// availability, freshness, and retained values once, so the rows and the tooltip cannot
-/// disagree. An update projects only its own metric; <see cref="RefreshFreshness"/> ages
-/// every metric that has a reading. Use it from one thread.
+/// The rows and the tooltip share this projection, so that they cannot disagree. Use it from one
+/// thread.
 /// </summary>
 public sealed class MetricPresentationViewModel
 {

@@ -12,12 +12,6 @@ public enum SettingsCloseState
     Closed,
 }
 
-/// <summary>
-/// Owns one Settings window's close lifecycle: policy decisions, asynchronous discard
-/// prompt scheduling, generation checks, one-shot close permission, and terminal shutdown.
-/// WPF stays in the Tray host; this type only schedules and reports transitions through
-/// injected callbacks and never persists preference or draft state.
-/// </summary>
 public sealed class SettingsCloseWorkflow
 {
     private readonly object _gate = new();
@@ -185,11 +179,9 @@ public sealed class SettingsCloseWorkflow
     }
 
     /// <summary>
-    /// Marks the owner closing terminal state and attempts a forced close without waiting.
-    /// The Tray host's close callback is expected to close a loaded window synchronously
-    /// (raising <see cref="MarkClosed"/>) or defer until it loads. If a close attempt
-    /// throws, is vetoed, or remains deferred, the state stays <see cref="SettingsCloseState.Stopping"/>
-    /// with no close in flight so a later explicit shutdown request can retry once.
+    /// The host's close callback must close a loaded window synchronously, or defer until it loads.
+    /// After a failed close the state stays <see cref="SettingsCloseState.Stopping"/>, so that a later
+    /// request can retry.
     /// </summary>
     public void BeginShutdown()
     {

@@ -1,10 +1,6 @@
 namespace BaboJUPulse.Core.Presentation.Settings;
 
-/// <summary>
-/// Owns the Settings window for the tray: the shared first load of the preferences, one
-/// window at a time, Apply, and shutdown. Load and open on the thread that owns the
-/// windows; continuations stay on that context. A stop may come from any thread.
-/// </summary>
+/// <summary>Load and open on the thread that owns the windows. A stop may come from any thread.</summary>
 public sealed class SettingsCoordinator : IDisposable
 {
     private readonly CoordinatorWorkGate _workGate = new();
@@ -21,16 +17,11 @@ public sealed class SettingsCoordinator : IDisposable
         _window = new SettingsWindowPresenter(context, _initialLoad, _workGate);
     }
 
-    /// <summary>Canceled when Settings stops.</summary>
     public CancellationToken LifetimeToken => _workGate.Token;
 
     /// <summary>Completes after a stop, once every admitted load, window, and Apply has ended.</summary>
     public Task Completion => _workGate.Completion;
 
-    /// <summary>
-    /// Loads the preferences and publishes them, or shares a load that already succeeded.
-    /// A load that failed or was canceled is tried again on the next request.
-    /// </summary>
     public async Task LoadAsync(CancellationToken cancellationToken)
     {
         if (!_workGate.TryEnter())
@@ -51,10 +42,7 @@ public sealed class SettingsCoordinator : IDisposable
         }
     }
 
-    /// <summary>
-    /// Opens the Settings window and completes when it has closed. While a window is
-    /// opening or open, brings that one to the front instead.
-    /// </summary>
+    /// <summary>Completes when the window has closed.</summary>
     public async Task OpenSettingsAsync(CancellationToken cancellationToken)
     {
         var admitted = false;
@@ -113,8 +101,8 @@ public sealed class SettingsCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Closes the window and cancels admitted work. Returns true if that work did not end
-    /// within <paramref name="grace"/>; <see cref="Completion"/> still tracks its end.
+    /// Returns true when admitted work still runs after <paramref name="grace"/>;
+    /// <see cref="Completion"/> tracks its end.
     /// </summary>
     public Task<bool> StopAsync(TimeSpan grace) =>
         _workGate.StopAsync(grace, _window.CloseActiveWindowForShutdown);

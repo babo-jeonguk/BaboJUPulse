@@ -2,11 +2,7 @@ using BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 
 namespace BaboJUPulse.Core.Presentation.Enrollment;
 
-/// <summary>
-/// What the Add editor shows for its target now, as one immediate notification.
-/// <see cref="InvalidateConsent"/> tells the view to clear a consent that was granted for
-/// the previous context. It never grants consent and must not be replayed later.
-/// </summary>
+/// <see cref="InvalidateConsent"/> clears a consent for the previous context. Never replay it later.
 /// <param name="Choices">Empty, or two or more candidates that need an explicit choice.</param>
 public sealed record EnrollmentDiscoveryChange(
     string Text,
@@ -14,13 +10,7 @@ public sealed record EnrollmentDiscoveryChange(
     bool InvalidateConsent);
 
 /// <summary>
-/// Owns the discovery lifetime of one mounted Add editor: when a read-only lookup may
-/// start, which run may still publish, and which changes invalidate consent. A unique
-/// candidate prefills only an untouched target, several candidates wait for an explicit
-/// choice, and an explicit edit, Browse, or choice ends discovery for this editor.
-///
-/// The owner calls every member on one serialized context, and the render callback runs
-/// there synchronously. A change is reported only when something changed.
+/// Call every member on one serialized context. The render callback runs there synchronously.
 /// </summary>
 public sealed class EnrollmentDiscoveryField
 {
@@ -36,10 +26,7 @@ public sealed class EnrollmentDiscoveryField
     private IReadOnlyList<string> _choices = NoChoices;
 
     /// <param name="source">Null disables the lookup; edits still invalidate consent.</param>
-    /// <param name="initialCodexHome">
-    /// The current Add Codex home, or null when the editor has none. It changes the approved
-    /// context but is never discovered.
-    /// </param>
+    /// <param name="initialCodexHome">Null when the editor has none. It is never discovered.</param>
     public EnrollmentDiscoveryField(
         EnrollmentDiscoveryTarget target,
         IEnrollmentDiscoverySource? source,
@@ -76,10 +63,7 @@ public sealed class EnrollmentDiscoveryField
         Retired,
     }
 
-    /// <summary>
-    /// Starts a lookup when the target is still open, replacing one that is outstanding. The
-    /// task covers that run through its cleanup, even when a later run replaces it.
-    /// </summary>
+    /// <summary>The task covers that run through its cleanup, even when a later run replaces it.</summary>
     public Task ActivateAsync()
     {
         if (_source is not { } source)
@@ -103,10 +87,6 @@ public sealed class EnrollmentDiscoveryField
         return RunAsync(source, run);
     }
 
-    /// <summary>
-    /// Stops the outstanding run and keeps the target, choices, and consent. An untouched
-    /// target can be activated again.
-    /// </summary>
     public void Cancel()
     {
         if (_phase == DiscoveryPhase.Searching)
@@ -152,10 +132,6 @@ public sealed class EnrollmentDiscoveryField
         _render?.Invoke(new EnrollmentDiscoveryChange(_text, _choices, InvalidateConsent: true));
     }
 
-    /// <summary>
-    /// Ends this editor's discovery for good. Nothing is rendered afterwards, and a run that
-    /// ignores cancellation finishes on its own.
-    /// </summary>
     public void Detach()
     {
         _phase = DiscoveryPhase.Retired;

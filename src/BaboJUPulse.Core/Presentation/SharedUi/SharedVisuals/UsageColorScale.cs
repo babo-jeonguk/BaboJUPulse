@@ -1,9 +1,5 @@
 namespace BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 
-/// <summary>
-/// Maps a consumed metric percentage to the shared presentation tone scale used by
-/// compact system metric gauges and quota rows.
-/// </summary>
 public static class UsageColorScale
 {
     public const double CautionThresholdPercent = 55.0;

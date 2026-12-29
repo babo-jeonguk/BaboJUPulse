@@ -13,10 +13,8 @@ public enum AddAccountFlowPhase
 }
 
 /// <summary>
-/// Immutable snapshot of one Add account invocation. A monotonically increasing editor
-/// epoch identifies the currently mounted editor; selection changes, refreshes that lose
-/// the selected provider, submission transitions, and dismissal all invalidate older
-/// editor generations.
+/// The epoch identifies the mounted editor. It only rises, and every change that replaces the editor
+/// invalidates older epochs.
 /// </summary>
 public sealed record AddAccountFlowState(
     AddAccountFlowPhase Phase,
@@ -49,11 +47,6 @@ public sealed record AddAccountSubmissionConfirmation(
     ProviderId ProviderId,
     long EditorEpoch);
 
-/// <summary>
-/// Result of one admitted enrollment submission. A committed result carries the exact
-/// returned local **QuotaAccountId**; a definite cancellation is distinct from a
-/// cleanup-incomplete or indeterminate outcome.
-/// </summary>
 public sealed record AddAccountSubmissionResult(
     AddAccountSubmissionOutcome Outcome,
     QuotaAccountId? AccountId = null,
@@ -79,11 +72,6 @@ public sealed record AddAccountSubmissionResult(
         new(AddAccountSubmissionOutcome.NoEligibleTarget, FailureMessage: message);
 }
 
-/// <summary>
-/// Narrow host port for one Add invocation. The coordinator reads availability and asks
-/// the host to submit only the explicitly confirmed active editor; it never sees WPF,
-/// input controls, credentials, filesystem discovery, or clipboard state.
-/// </summary>
 public interface IAddAccountFlowHost
 {
     Task<AddAccountAvailability> GetAvailabilityAsync(CancellationToken cancellationToken);
@@ -95,11 +83,6 @@ public interface IAddAccountFlowHost
     void ApplyState(AddAccountFlowState state);
 }
 
-/// <summary>
-/// Portable Add account invocation state machine. It owns selection identity, editor
-/// generations, duplicate admission, confirmation refresh, and terminal outcomes while
-/// the host persists sandboxed input ownership and UI lifetime.
-/// </summary>
 public sealed class AddAccountFlowCoordinator
 {
     public const string BusyMessage = "Adding account…";
@@ -313,10 +296,9 @@ public sealed class AddAccountFlowCoordinator
     }
 
     /// <summary>
-    /// Asks to close without an account. True means the flow is closed, or already was; the
-    /// host can receive the closed state before this returns. False means it stays open while
-    /// an admitted operation, or the recheck that presents its outcome, still runs; nothing
-    /// changes and the request is not saved. The caller serializes calls on this flow.
+    /// True means closed; the host can receive the closed state before this returns. False means an
+    /// admitted operation still runs, and the request is not saved. The caller serializes calls on this
+    /// flow.
     /// </summary>
     public bool Dismiss()
     {

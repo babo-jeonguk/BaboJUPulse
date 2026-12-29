@@ -10,4 +10,11 @@
     <InternalsVisibleTo Include="BaboJUPulse.Antigravity.NativeTests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Rejects a forbidden reference between folders; config.nsdepcop holds the rules. -->
+    <PackageReference Include="NsDepCop" Version="3.4.0">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,12 @@
+<NsDepCopConfig IsEnabled="true" ParentCanDependOnChildImplicitly="true">
+  <!-- ADR-0028: siblings never use each other. Only a shared folder may be used by its parent and by everything
+       else below that parent. A new shared folder needs one rule of the same form. -->
+  <Allowed From="*" To="System.*" />
+  <Allowed From="*" To="Microsoft.*" />
+  <Allowed From="/^BaboJUPulse\.Core(?!\.SharedDomain(\.|$))(\..+)?$/" To="BaboJUPulse.Core.SharedDomain.*" />
+  <Allowed From="/^BaboJUPulse\.Core\.SharedDomain(?!\.SharedInputs(\.|$))(\..+)?$/" To="BaboJUPulse.Core.SharedDomain.SharedInputs.*" />
+  <Allowed From="/^BaboJUPulse\.Core\.SharedDomain\.SharedInputs(?!\.SharedOperations(\.|$))(\..+)?$/" To="BaboJUPulse.Core.SharedDomain.SharedInputs.SharedOperations.*" />
+  <Allowed From="/^BaboJUPulse\.Core\.Providers(?!\.Shared(\.|$))(\..+)?$/" To="BaboJUPulse.Core.Providers.Shared.*" />
+  <Allowed From="/^BaboJUPulse\.Core\.Presentation(?!\.SharedUi(\.|$))(\..+)?$/" To="BaboJUPulse.Core.Presentation.SharedUi.*" />
+  <Allowed From="/^BaboJUPulse\.Core\.Presentation\.SharedUi(?!\.SharedVisuals(\.|$))(\..+)?$/" To="BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals.*" />
+</NsDepCopConfig>

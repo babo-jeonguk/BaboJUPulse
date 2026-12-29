@@ -1,0 +1,9 @@
+<NsDepCopConfig IsEnabled="true" ParentCanDependOnChildImplicitly="true">
+  <!-- ADR-0028: siblings never use each other. Only a shared folder may be used by its parent and by everything
+       else below that parent. A new shared folder needs one rule of the same form. -->
+  <Allowed From="*" To="System.*" />
+  <Allowed From="*" To="Microsoft.*" />
+  <Allowed From="*" To="BaboJUPulse.Core.*" />
+  <Allowed From="/^BaboJUPulse(?!\.SharedPlatform(\.|$))(\..+)?$/" To="BaboJUPulse.SharedPlatform.*" />
+  <Allowed From="/^BaboJUPulse\.Tray(?!\.SharedUi(\.|$))(\..+)?$/" To="BaboJUPulse.Tray.SharedUi.*" />
+</NsDepCopConfig>

@@ -5,11 +5,6 @@ using System.Windows.Input;
 
 namespace BaboJUPulse.Tray.SharedUi;
 
-/// <summary>
-/// One owned, tray-themed confirmation or notice. Confirmations default to and focus
-/// their negative action; only the explicit affirmative click sets DialogResult true.
-/// Notices use a focused/default OK and never produce a decision result.
-/// </summary>
 public partial class PulsePromptDialog : Window
 {
     private readonly bool _isDecision;

@@ -8,10 +8,8 @@ using BaboJUPulse.Tray.SharedUi;
 namespace BaboJUPulse.Tray.Settings;
 
 /// <summary>
-/// Pointer press/drag support for one Settings threshold slider. Presses on the fixed
-/// visual track jump and drag through the slider's legal bounds; thumb-origin presses
-/// remain on the native Thumb drag path. Only the primary mouse stream is subscribed;
-/// WPF promotion supplies pen/touch pointer input through that same stream.
+/// Handles the primary mouse stream only, because WPF promotes pen and touch input to it. A press on
+/// the thumb stays on the native drag path.
 /// </summary>
 internal sealed class SettingsSliderPointerDragBehavior : IDisposable
 {

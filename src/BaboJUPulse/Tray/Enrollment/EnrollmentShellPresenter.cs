@@ -5,10 +5,6 @@ using BaboJUPulse.Core.Presentation.Enrollment;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// Shared shell presentation mutations (header, details, footer readiness, status, and
-/// action visibility) used by the Add account and standalone enrollment windows.
-/// </summary>
 internal static class EnrollmentShellPresenter
 {
     internal static void SetHeader(

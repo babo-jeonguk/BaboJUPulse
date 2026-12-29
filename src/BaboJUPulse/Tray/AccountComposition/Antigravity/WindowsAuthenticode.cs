@@ -3,10 +3,7 @@ using BaboJUPulse.Core.Providers.Antigravity;
 
 namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
-/// <summary>
-/// Verifies an embedded Authenticode signature with WinVerifyTrust and reads the signer
-/// subject from the signed PKCS#7 message. It never loads or executes the image.
-/// </summary>
+/// <summary>Never loads or runs the image.</summary>
 internal static class WindowsAuthenticode
 {
     private const uint QueryObjectFile = 1;

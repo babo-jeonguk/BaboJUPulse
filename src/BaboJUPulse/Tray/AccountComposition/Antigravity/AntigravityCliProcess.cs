@@ -2,10 +2,6 @@ using System.IO;
 
 namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
-/// <summary>
-/// The bounded result of waiting for the direct child. A native wait failure is distinct
-/// from a timeout so the runner can report unverified containment instead of success.
-/// </summary>
 internal enum AntigravityProcessWaitOutcome
 {
     Signaled,
@@ -13,10 +9,6 @@ internal enum AntigravityProcessWaitOutcome
     Failed,
 }
 
-/// <summary>
-/// The bounded result of querying the owned job object. A query failure is distinct from
-/// a timeout so the runner can report unverified containment instead of success.
-/// </summary>
 internal enum AntigravityTreeWaitOutcome
 {
     Empty,
@@ -24,11 +16,6 @@ internal enum AntigravityTreeWaitOutcome
     Failed,
 }
 
-/// <summary>
-/// The process operations the runner needs. The production implementation owns the native
-/// process, job, and stream handles; tests replace it to exercise arbitration deterministically.
-/// The runner must never return success unless every operation completed within its bounds.
-/// </summary>
 internal interface IAntigravityCliProcess : IAsyncDisposable
 {
     Stream StandardOutput { get; }
@@ -45,8 +32,7 @@ internal interface IAntigravityCliProcess : IAsyncDisposable
 }
 
 /// <summary>
-/// The result of attempting to start one owned process. A failed launch reports whether the
-/// termination of the partially created process could not be verified.
+/// After a failed launch, true when the end of the partially created process could not be confirmed.
 /// </summary>
 internal sealed record AntigravityCliProcessLaunchResult(
     IAntigravityCliProcess? Process,

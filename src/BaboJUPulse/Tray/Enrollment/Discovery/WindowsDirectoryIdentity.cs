@@ -5,11 +5,8 @@ using Microsoft.Win32.SafeHandles;
 namespace BaboJUPulse.Tray.Enrollment.Discovery;
 
 /// <summary>
-/// Reads a local directory's physical identity from Windows directory-handle FileIdInfo
-/// metadata: the 64-bit volume serial number plus the full 128-bit file ID (two 64-bit
-/// values). It opens the directory without reading contents or following reparse points,
-/// validates the directory/reparse attributes on the same handle, and fails closed when
-/// FileIdInfo metadata is unavailable without falling back to a 64-bit index.
+/// Never fall back to the 64-bit file index when FileIdInfo is unavailable. Reparse points are not
+/// followed.
 /// </summary>
 internal static class WindowsDirectoryIdentity
 {

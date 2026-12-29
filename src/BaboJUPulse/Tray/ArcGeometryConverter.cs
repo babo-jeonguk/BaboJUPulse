@@ -5,10 +5,7 @@ using System.Windows.Media;
 
 namespace BaboJUPulse.Tray;
 
-/// <summary>
-/// Converts a 0..100 percentage into a frozen clockwise 240-degree arc PathGeometry on
-/// the 88x88 coordinate space used by the compact Tray Popup gauge tiles.
-/// </summary>
+/// <summary>A 240-degree clockwise arc in the 88x88 coordinate space of the gauge tiles.</summary>
 internal sealed class ArcGeometryConverter : IValueConverter
 {
     private const double CenterX = 44.0;

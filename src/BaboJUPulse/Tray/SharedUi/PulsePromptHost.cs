@@ -40,22 +40,18 @@ internal sealed record PulsePromptMessage
 
     internal PulsePromptTone Tone { get; }
 
-    /// <summary>Optional secondary line under the body, such as a provider name.</summary>
+    /// <summary>A secondary line under the body, such as a provider name.</summary>
     internal string Caption { get; init; } = string.Empty;
 
-    /// <summary>Optional consequence rows; when present the body names their subject.</summary>
+    /// <summary>When there are any, the body must name their subject.</summary>
     internal IReadOnlyList<PulsePromptEffect> Effects { get; init; } = [];
 }
 
-/// <summary>One consequence row in a prompt, colored by whether it destroys something.</summary>
 internal sealed record PulsePromptEffect(string Label, string Text, bool IsDestructive);
 
 /// <summary>
-/// Small UI-thread presentation boundary for owned confirmations and notices. Each
-/// display gets a fresh PulsePromptDialog instance with the invoking window as owner.
-/// Duplicate confirmations are rejected without consent; completed notices are retained
-/// while another prompt is active so concurrent cleanup feedback is not lost. No lock is
-/// held across modal dispatch.
+/// A second confirmation is refused without consent. A notice waits while another prompt is open, so
+/// that it is not lost.
 /// </summary>
 internal sealed class PulsePromptHost
 {
@@ -146,10 +142,7 @@ internal sealed class PulsePromptHost
         _ = presentation.ReportFallbackOnce(() => ReportUnpresentedNotice(message));
     }
 
-    /// <summary>
-    /// The sole ownerless presentation path, reserved for startup failure before a valid
-    /// visible tray owner exists. It never synthesizes or reopens a tray host.
-    /// </summary>
+    /// <summary>Only for a startup failure before a visible tray owner exists.</summary>
     internal PromptPresentationLatch ShowOwnerlessNotice(PulsePromptMessage message)
     {
         ArgumentNullException.ThrowIfNull(message);

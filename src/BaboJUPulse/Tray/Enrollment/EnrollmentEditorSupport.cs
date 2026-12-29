@@ -26,7 +26,6 @@ internal interface IEnrollmentEditor : IDisposable
 
     void FreezeForSubmission();
 
-    /// <summary>The values that are entered now.</summary>
     EnrollmentInput Input { get; }
 
     FrameworkElement ControlOf(EnrollmentInputField field);
@@ -35,15 +34,10 @@ internal interface IEnrollmentEditor : IDisposable
 
     FrameworkElement? FocusInitial();
 
-    /// <summary>The entered key, for a provider that needs one.</summary>
+    /// <summary>Null when the provider needs no key.</summary>
     EnrollmentKeySource? KeySource { get; }
 }
 
-/// <summary>
-/// Editor-local input listener and explicit detach lifetime. Each mounted editor owns its
-/// own field handlers, discovery view, consent box, and sensitive controls; disposal
-/// clears values once and cannot observe or mutate a replacement editor.
-/// </summary>
 internal sealed class EnrollmentEditorSupport : IDisposable
 {
     private readonly Action _inputChanged;

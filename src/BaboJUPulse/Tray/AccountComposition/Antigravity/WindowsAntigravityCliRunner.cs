@@ -3,13 +3,6 @@ using BaboJUPulse.Core.Providers.Antigravity;
 
 namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
-/// <summary>
-/// Runs exactly one fixed-argument Antigravity CLI process. The process launcher owns the
-/// suspended launch, job object, and hidden redirected streams. This type enforces the
-/// 18-second acquisition deadline, the 1 MiB per-stream bound, concurrent draining, and
-/// awaited tree termination. Success requires a natural tree completion and a clean stream
-/// drain within that single deadline; forced termination is always a failure.
-/// </summary>
 internal sealed class WindowsAntigravityCliRunner : IAntigravityCliRunner
 {
     internal const int MaximumStreamBytes = 1024 * 1024;
@@ -176,8 +169,6 @@ internal sealed class WindowsAntigravityCliRunner : IAntigravityCliRunner
         Task<StreamReadResult> stderrTask,
         CancellationTokenSource readCancellation)
     {
-        // The direct child exited. Success still requires exit code 0, a naturally empty
-        // owned tree, and complete bounded streams before the same acquisition deadline.
         while (true)
         {
             if (signal.Task.IsCompletedSuccessfully)

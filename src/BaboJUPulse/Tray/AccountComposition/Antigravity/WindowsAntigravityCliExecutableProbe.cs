@@ -4,13 +4,6 @@ using BaboJUPulse.Core.Providers.Antigravity;
 
 namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
-/// <summary>
-/// Inspects an explicitly selected executable without starting it. The gate requires a
-/// rooted existing file, a native AMD64 PE32+ image, and a valid Authenticode signature
-/// whose signer is Google and chains to a trusted root. Version metadata is best effort and descriptive only; an unknown, absent, or unreadable
-/// version resource never makes an otherwise trusted native executable eligible or
-/// ineligible. Any unavailable required metadata fails closed.
-/// </summary>
 internal sealed class WindowsAntigravityCliExecutableProbe : IAntigravityCliExecutableProbe
 {
     private const ushort Amd64Machine = 0x8664;

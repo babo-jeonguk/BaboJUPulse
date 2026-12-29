@@ -12,13 +12,11 @@ internal interface IEnrollmentFeedback
 }
 
 /// <summary>
-/// Shows the provider's input check in the form, and holds the OpenCode Go PasswordBox
-/// copy/readiness helpers. The confirm handlers still run the authoritative checks;
-/// per-keystroke footer readiness only observes non-empty required fields and consent.
+/// The confirm handlers run the authoritative checks. The footer only looks for empty required fields
+/// and the consent.
 /// </summary>
 internal static class EnrollmentDialogInput
 {
-    /// <summary>Shows a rejected value at its own control.</summary>
     internal static bool Validate(IEnrollmentEditor editor, IEnrollmentFeedback feedback)
     {
         ArgumentNullException.ThrowIfNull(editor);

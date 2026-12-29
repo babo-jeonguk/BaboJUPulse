@@ -5,9 +5,8 @@ using Microsoft.Win32.SafeHandles;
 namespace BaboJUPulse.Tray.AccountComposition.Antigravity;
 
 /// <summary>
-/// The single native boundary for the manual Antigravity CLI source. It creates a
-/// suspended process, assigns it to a job object before resume, and owns the process tree
-/// and redirected streams. No other file in the application declares these APIs.
+/// Assign the suspended process to its job object before resuming it; otherwise a child could escape
+/// the job.
 /// </summary>
 internal static partial class AntigravityNativeMethods
 {

@@ -4,10 +4,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;
 
-/// <summary>
-/// Shows the WPF Settings dialog over the tray popup, together with its discard prompt and
-/// the shared startup confirmation.
-/// </summary>
 internal sealed class SettingsDialogHost : ISettingsWindowHost
 {
     private readonly Window _popup;

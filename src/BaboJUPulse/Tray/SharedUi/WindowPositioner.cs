@@ -35,11 +35,6 @@ internal static class WindowPositioner
             : CalculateForMonitor(monitor, desiredWidth, desiredHeight);
     }
 
-    /// <summary>
-    /// Centers a secondary dialog on the work area of the monitor nearest the original
-    /// tray owner, falling back to the dialog monitor only when there is no owner and to
-    /// the primary work area only when the monitor lookup fails.
-    /// </summary>
     public static PopupBounds CalculateCenteredForDialog(
         nint ownerHandle,
         nint dialogHandle,

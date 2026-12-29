@@ -114,10 +114,6 @@ public partial class App : System.Windows.Application, IDisposable
         _popup = popup;
         _themeRuntime.AttachPopup(popup);
 
-        // Take the application-lifetime collection owner before exposing the tray or
-        // starting sampling. A confirmed second instance must not create a duplicate
-        // tray or monitoring host; an access or storage failure keeps the ordinary
-        // tray-first failure presentation.
         CreateAccountUiController(
             providers,
             popup,

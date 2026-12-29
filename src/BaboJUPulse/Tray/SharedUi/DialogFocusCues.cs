@@ -6,10 +6,7 @@ using BaboJUPulse.Core.Presentation.Dialogs;
 
 namespace BaboJUPulse.Tray.SharedUi;
 
-/// <summary>
-/// Window-owned focus-cue modality. Cues are hidden after pointer input
-/// until keyboard navigation or activation, and are always shown in high contrast.
-/// </summary>
+/// <summary>High contrast always shows the cues.</summary>
 public static class DialogFocusCues
 {
     public static readonly DependencyProperty ShowCuesProperty =

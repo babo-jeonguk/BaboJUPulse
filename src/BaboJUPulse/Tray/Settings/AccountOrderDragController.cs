@@ -9,12 +9,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;
 
-/// <summary>
-/// Pointer drag handling for the unified Settings account-order list. It uses a
-/// dialog-local typed Guid payload, midpoint insertion slots, an insertion line adorner,
-/// edge scrolling, and a drag threshold from the grip only. It never writes preferences;
-/// the supplied callback routes the drop through the draft.
-/// </summary>
 internal sealed class AccountOrderDragController
 {
     internal const string DragFormat = "BaboJUPulse.Tray.Settings.AccountOrderId";

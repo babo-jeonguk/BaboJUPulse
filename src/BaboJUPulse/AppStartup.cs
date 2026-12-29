@@ -11,17 +11,8 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse;
 
-/// <summary>
-/// Converts the expected local startup failures into one visible failure path without
-/// making the application host own the full exception taxonomy. The native fallback is
-/// the sole emergency presentation when the themed startup prompt cannot be shown.
-/// </summary>
 internal static class AppStartup
 {
-    /// <summary>
-    /// Requests software rendering for every WPF surface in the process. Must run before
-    /// the first surface is created; individual windows set no render mode.
-    /// </summary>
     internal static void RequestSoftwareRendering() =>
         RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
 

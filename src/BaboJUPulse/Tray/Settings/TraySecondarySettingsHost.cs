@@ -8,11 +8,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;
 
-/// <summary>
-/// Owns the unified Settings session lifecycle for the tray tree. It opens Settings for
-/// the tray controller and retains operation completion so the application-lifetime
-/// owner is kept until admitted work actually ends.
-/// </summary>
 internal sealed class TraySecondarySettingsHost : IDisposable
 {
     private static readonly TimeSpan ShutdownGrace = TimeSpan.FromSeconds(2);

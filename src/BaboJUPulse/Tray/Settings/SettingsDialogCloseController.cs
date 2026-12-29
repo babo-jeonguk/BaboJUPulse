@@ -7,10 +7,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;
 
-/// <summary>
-/// Per-window Settings close and discard-prompt UI lifecycle: prompt scheduling, queued
-/// edit blocking, one-shot close permission, focus restoration, and terminal shutdown.
-/// </summary>
 internal sealed class SettingsDialogCloseController
 {
     private readonly SettingsDialog _dialog;

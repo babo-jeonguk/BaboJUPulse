@@ -6,7 +6,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>The one mapping from a **Provider** to its WPF editor.</summary>
 internal static class AddAccountEditorFactory
 {
     internal static IEnrollmentEditor? Create(ProviderId providerId) =>

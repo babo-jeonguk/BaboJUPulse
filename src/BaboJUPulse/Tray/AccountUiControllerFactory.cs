@@ -15,15 +15,8 @@ using BaboJUPulse.Tray.Settings;
 
 namespace BaboJUPulse.Tray;
 
-/// <summary>
-/// Composes the account manager, secondary settings surfaces, and tray account controller.
-/// The application-lifetime collection owner is acquired before the tray or metric host is
-/// exposed, so a confirmed second instance exits without creating a duplicate monitoring
-/// host. The controller itself remains a user-intent router.
-/// </summary>
 internal static class AccountUiControllerFactory
 {
-    /// <summary>The descriptions in the order of the Add account window.</summary>
     internal static ProviderCatalog CreateProviderCatalog() =>
         new(
             [

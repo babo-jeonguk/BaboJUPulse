@@ -5,10 +5,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;
 
-/// <summary>
-/// Owned confirmation for ordinary Settings dismissal when staged changes are dirty.
-/// Keep editing is the default, initial, and cancel action; only Discard consents.
-/// </summary>
 public partial class SettingsDiscardDialog : Window
 {
     public SettingsDiscardDialog()

@@ -7,10 +7,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// Mounts at most one active provider editor for the Add account shell, owns its
-/// explicit detach/clear lifecycle, and keeps Details bound to that provider.
-/// </summary>
 internal sealed class AddAccountEditorHost
 {
     private readonly EnrollmentShell _shell;

@@ -2,9 +2,6 @@ using System.Runtime.InteropServices;
 
 namespace BaboJUPulse.SharedPlatform;
 
-/// <summary>
-/// Holds the Windows declarations that the metric sources and the tray share.
-/// </summary>
 internal static partial class NativeMethods
 {
     internal const ushort AllProcessorGroups = 0xFFFF;

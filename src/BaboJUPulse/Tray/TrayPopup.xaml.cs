@@ -49,10 +49,7 @@ public partial class TrayPopup : Window
 
     public void ShowNearCursor() => _windowController.Open();
 
-    /// <summary>
-    /// Hides the popup and ends its session when exit starts, so nothing can restore, activate,
-    /// or reopen it while shutdown waits. <see cref="CloseForExit"/> still closes the window.
-    /// </summary>
+    /// <summary>Does not close the window; <see cref="CloseForExit"/> does.</summary>
     public void BeginExit() => _windowController.BeginExit();
 
     public void CloseForExit() => _windowController.Exit();
@@ -237,9 +234,6 @@ public partial class TrayPopup : Window
     }
 }
 
-/// <summary>
-/// Carries the local QuotaAccountId of the row whose quick action was invoked.
-/// </summary>
 public sealed class AccountActionEventArgs(QuotaAccountId accountId) : EventArgs
 {
     public QuotaAccountId AccountId { get; } = accountId;

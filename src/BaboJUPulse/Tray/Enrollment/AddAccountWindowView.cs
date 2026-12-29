@@ -4,11 +4,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// Owns rendering of Add account coordinator state into the shared shell controls and
-/// mounts/unmounts the single active editor. It keeps lifecycle, confirmation, and
-/// native close handling in the window controller.
-/// </summary>
 internal sealed class AddAccountWindowView
 {
     private const string BusyMessage = "Adding account…";

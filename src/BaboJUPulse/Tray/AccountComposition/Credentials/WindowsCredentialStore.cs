@@ -5,11 +5,6 @@ using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Tray.AccountComposition.Credentials;
 
-/// <summary>
-/// Owns namespaced Windows Credential Manager generic entries used for per-account
-/// binding keys and provider-owned secrets. Entries are local-machine persistent for the
-/// current Windows user, not roaming. The store never scans unrelated credential targets.
-/// </summary>
 internal static class WindowsCredentialStore
 {
     // Windows Credential Manager caps a generic credential blob at 5 * 512 bytes.

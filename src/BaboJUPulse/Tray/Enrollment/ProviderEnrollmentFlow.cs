@@ -9,10 +9,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// The dialogs of the fixed standalone Rebind and Replace-key flows. They keep read-only
-/// prefill and fresh consent separate from Add account.
-/// </summary>
 internal sealed class ProviderEnrollmentFlow
 {
     private readonly AccountManager _accountManager;

@@ -7,10 +7,7 @@ using System.Windows.Threading;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// Owns the inline Details disclosure behavior: bounded scroll-overflow hint visibility
-/// and focus restoration to the disclosure header when a focused Details area collapses.
-/// </summary>
+/// <summary>Returns the focus to the header when a focused Details area collapses.</summary>
 internal sealed class EnrollmentDetailsController
 {
     private readonly Expander _expander;

@@ -5,9 +5,6 @@ using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray;
 
-/// <summary>
-/// Shows the notice of an account operation in the shared prompt.
-/// </summary>
 internal sealed class AccountOperationFeedback
 {
     private readonly TrayPopup _popup;

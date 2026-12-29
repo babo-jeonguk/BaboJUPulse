@@ -7,12 +7,6 @@ using BaboJUPulse.Tray.Enrollment.Discovery;
 
 namespace BaboJUPulse.Tray.Enrollment;
 
-/// <summary>
-/// WPF adapter for one <see cref="EnrollmentDiscoveryField"/>. It forwards control input to
-/// the field and shows each change on the target box, the candidate list, and the consent
-/// box. The field decides what may still be published; the view only binds controls and
-/// releases them when the editor retires.
-/// </summary>
 internal sealed class EnrollmentDiscoveryView
 {
     private readonly TextBox _targetTextBox;
@@ -104,8 +98,7 @@ internal sealed class EnrollmentDiscoveryView
     }
 
     /// <summary>
-    /// Starts the lookup without waiting. Expected failures leave manual entry available; an
-    /// unexpected one is recorded without its message, which could contain a local path.
+    /// Records an unexpected failure without its message, which could contain a local path.
     /// </summary>
     internal void Activate() =>
         _ = _field.ActivateAsync().ContinueWith(

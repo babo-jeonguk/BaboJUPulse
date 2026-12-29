@@ -107,8 +107,8 @@ public sealed class SettingsCoordinator : IDisposable
     }
 
     /// <summary>
-    /// Returns true if <paramref name="grace"/> ends before <see cref="Completion"/> is observed.
-    /// The stop then continues.
+    /// Returns true if this call stops waiting without observing <see cref="Completion"/>.
+    /// Timing out does not cancel the stop.
     /// </summary>
     public Task<bool> StopAsync(TimeSpan grace) =>
         _workGate.StopAsync(grace, _window.CloseActiveWindowForShutdown);

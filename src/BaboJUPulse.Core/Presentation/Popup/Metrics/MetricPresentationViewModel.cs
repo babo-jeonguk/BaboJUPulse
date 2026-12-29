@@ -5,7 +5,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
-namespace BaboJUPulse.Core.Presentation.Metrics;
+namespace BaboJUPulse.Core.Presentation.Popup.Metrics;
 
 /// <summary>
 /// The one projection of the latest metric readings: the fixed rows and the **Tray Icon**

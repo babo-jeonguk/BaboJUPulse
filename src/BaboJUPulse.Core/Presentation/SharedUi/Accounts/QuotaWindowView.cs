@@ -1,7 +1,7 @@
 using System.Globalization;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-namespace BaboJUPulse.Core.Presentation.Accounts;
+namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
 /// <summary>
 /// Text of one provider-defined quota window for a row tooltip and its accessible help.

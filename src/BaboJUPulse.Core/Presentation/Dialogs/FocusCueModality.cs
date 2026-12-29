@@ -1,4 +1,4 @@
-namespace BaboJUPulse.Core.Presentation;
+namespace BaboJUPulse.Core.Presentation.Dialogs;
 
 public enum FocusCueInput
 {

@@ -1,7 +1,7 @@
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-namespace BaboJUPulse.Core.Presentation.Accounts;
+namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
 /// <summary>
 /// Removes one **Account** after the user confirmed its exact effects. An account that no

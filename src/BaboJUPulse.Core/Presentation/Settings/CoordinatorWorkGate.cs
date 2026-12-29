@@ -1,4 +1,4 @@
-namespace BaboJUPulse.Core.Presentation;
+namespace BaboJUPulse.Core.Presentation.Settings;
 
 /// <summary>
 /// Tracks coordinator admission, bounded shutdown waiting, actual work completion, and

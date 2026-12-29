@@ -1,5 +1,5 @@
 using BaboJUPulse.Core.Presentation.Enrollment;
-using BaboJUPulse.Core.Quotas.Discovery;
+using BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 
 namespace BaboJUPulse.Core.Tests;
 

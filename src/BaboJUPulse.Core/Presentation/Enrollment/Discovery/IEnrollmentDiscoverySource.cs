@@ -1,4 +1,4 @@
-namespace BaboJUPulse.Core.Quotas.Discovery;
+namespace BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 
 /// <summary>
 /// The provider enrollment surface that may offer one or more local path candidates.

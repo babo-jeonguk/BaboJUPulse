@@ -1,5 +1,5 @@
-using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Presentation.Metrics;
+using BaboJUPulse.Core.Presentation.Popup.Metrics;
+using BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
 namespace BaboJUPulse.Core.Tests;

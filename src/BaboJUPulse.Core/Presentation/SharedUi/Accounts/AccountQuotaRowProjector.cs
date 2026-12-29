@@ -1,7 +1,8 @@
 using System.Globalization;
+using BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-namespace BaboJUPulse.Core.Presentation.Accounts;
+namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
 internal sealed record AccountQuotaMeterSlot(
     string Label,

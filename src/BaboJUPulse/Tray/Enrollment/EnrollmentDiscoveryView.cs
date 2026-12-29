@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using BaboJUPulse.Core.Presentation.Enrollment;
-using BaboJUPulse.Core.Quotas.Discovery;
+using BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 using BaboJUPulse.Tray.Enrollment.Discovery;
 
 namespace BaboJUPulse.Tray.Enrollment;

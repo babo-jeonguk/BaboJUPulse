@@ -1,8 +1,9 @@
 using System.ComponentModel;
 using System.Globalization;
+using BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
-namespace BaboJUPulse.Core.Presentation.Metrics;
+namespace BaboJUPulse.Core.Presentation.Popup.Metrics;
 
 /// <summary>
 /// One of the four fixed metric rows in the **Tray Popup**. The owner updates it when a

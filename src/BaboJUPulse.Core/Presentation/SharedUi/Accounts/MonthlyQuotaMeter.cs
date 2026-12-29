@@ -1,4 +1,6 @@
-namespace BaboJUPulse.Core.Presentation.Accounts;
+using BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
+
+namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
 /// <summary>
 /// The compact monthly quota line, measured as percentage used like the shorter windows.

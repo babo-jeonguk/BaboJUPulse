@@ -1,4 +1,4 @@
-namespace BaboJUPulse.Core.Presentation.Metrics;
+namespace BaboJUPulse.Core.Presentation.Popup.Metrics;
 
 /// <summary>
 /// Normalizes sampled hardware percentages for display meters. Non-finite values are

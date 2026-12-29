@@ -1,4 +1,4 @@
-namespace BaboJUPulse.Core.Presentation;
+namespace BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 
 public enum PresentationTone
 {

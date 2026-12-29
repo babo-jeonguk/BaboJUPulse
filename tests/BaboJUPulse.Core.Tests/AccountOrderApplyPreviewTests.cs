@@ -1,5 +1,5 @@
-using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Settings;
+using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
 namespace BaboJUPulse.Core.Tests;

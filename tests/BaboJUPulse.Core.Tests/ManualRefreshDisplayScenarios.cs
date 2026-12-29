@@ -1,8 +1,8 @@
 using System.ComponentModel;
-using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Presentation.Accounts;
-using BaboJUPulse.Core.Presentation.Metrics;
 using BaboJUPulse.Core.Presentation.Popup;
+using BaboJUPulse.Core.Presentation.Popup.Metrics;
+using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
+using BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 using static BaboJUPulse.Core.Tests.QuotaPresentationFixtures;

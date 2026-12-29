@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using BaboJUPulse.Core.Presentation.Accounts;
+using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 using BaboJUPulse.Core.Providers.ClaudeCode;
 using BaboJUPulse.Core.Providers.Codex;
 using BaboJUPulse.Core.SharedDomain.Accounts;

@@ -1,6 +1,6 @@
 using System.Windows;
-using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Enrollment;
+using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 using BaboJUPulse.Core.Providers.Codex;
 using BaboJUPulse.Core.Providers.OpenCodeGo;
 using BaboJUPulse.Core.SharedDomain.Accounts;

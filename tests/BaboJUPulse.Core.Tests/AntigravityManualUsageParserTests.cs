@@ -1,5 +1,5 @@
 using System.Text;
-using BaboJUPulse.Core.Presentation.Accounts;
+using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 using BaboJUPulse.Core.Providers.Antigravity;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 

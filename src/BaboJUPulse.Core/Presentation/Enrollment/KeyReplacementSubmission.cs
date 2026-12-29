@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Core.Presentation.Enrollment;
 

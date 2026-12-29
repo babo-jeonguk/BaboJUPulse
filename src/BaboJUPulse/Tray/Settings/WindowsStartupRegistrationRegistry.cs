@@ -1,5 +1,5 @@
 using System.IO;
-using BaboJUPulse.Core.Startup;
+using BaboJUPulse.Core.SharedDomain.Startup;
 using Microsoft.Win32;
 
 namespace BaboJUPulse.Tray.Settings;

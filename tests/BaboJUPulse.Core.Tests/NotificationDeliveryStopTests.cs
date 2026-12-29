@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Notifications;
+using BaboJUPulse.Core.SharedDomain.Notifications;
 using static BaboJUPulse.Core.Tests.NotificationDeliveryHarness;
 
 namespace BaboJUPulse.Core.Tests;

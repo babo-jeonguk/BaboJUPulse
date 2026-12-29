@@ -60,7 +60,7 @@ public sealed class DependencyBoundaryTests
     [Fact]
     public void SharedAccountLifecycleDoesNotDependOnProviderAdapters()
     {
-        var rule = Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Accounts")
+        var rule = Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.SharedDomain.Accounts")
             .Should().NotDependOnAny(
                 Types().That().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.Antigravity")
                     .Or().ResideInNamespaceOrBelow("BaboJUPulse.Core.Quotas.ClaudeCode")

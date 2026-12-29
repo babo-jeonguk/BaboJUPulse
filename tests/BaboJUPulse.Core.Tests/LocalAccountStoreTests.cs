@@ -1,6 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;

@@ -1,9 +1,9 @@
 using System.Windows;
-using BaboJUPulse.Core.Accounts;
-using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.Presentation.Settings;
-using BaboJUPulse.Core.Startup;
+using BaboJUPulse.Core.SharedDomain.Accounts;
+using BaboJUPulse.Core.SharedDomain.Notifications;
+using BaboJUPulse.Core.SharedDomain.Startup;
 using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;

@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation.Accounts;
+using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Presentation.Enrollment;

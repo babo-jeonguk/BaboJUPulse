@@ -24,8 +24,8 @@ public sealed class EnrollmentVisualContractTests
 
     private static readonly string[] RowRefreshCallerPaths =
     [
-        "src/BaboJUPulse.Core/Accounts/AccountManager.cs",
-        "src/BaboJUPulse.Core/Accounts/AccountRuntime.cs",
+        "src/BaboJUPulse.Core/SharedDomain/Accounts/AccountManager.cs",
+        "src/BaboJUPulse.Core/SharedDomain/Accounts/AccountRuntime.cs",
         "src/BaboJUPulse/Tray/AccountActionHost.cs",
     ];
 
@@ -519,7 +519,7 @@ public sealed class EnrollmentVisualContractTests
         Assert.DoesNotContain("Clipboard", coordinator, StringComparison.Ordinal);
         Assert.DoesNotContain("System.Windows", coordinator, StringComparison.Ordinal);
 
-        var accountManager = TrackedFiles.ReadText("src/BaboJUPulse.Core/Accounts/AccountManager.cs");
+        var accountManager = TrackedFiles.ReadText("src/BaboJUPulse.Core/SharedDomain/Accounts/AccountManager.cs");
         Assert.DoesNotContain("GetAvailableProvidersAsync", accountManager, StringComparison.Ordinal);
     }
 
@@ -811,7 +811,7 @@ public sealed class EnrollmentVisualContractTests
             StringComparison.Ordinal);
         Assert.DoesNotContain("ShowDialog()", MethodBody(accountUi, "bool Refresh"), StringComparison.Ordinal);
 
-        var accountManager = TrackedFiles.ReadText("src/BaboJUPulse.Core/Accounts/AccountManager.cs");
+        var accountManager = TrackedFiles.ReadText("src/BaboJUPulse.Core/SharedDomain/Accounts/AccountManager.cs");
         Assert.Equal(1, CountOccurrences(accountManager, ".TryRequestRowRefresh("));
         var callers = TrackedFiles.All()
             .Where(path =>

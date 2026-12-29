@@ -1,8 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation.Settings;
+using BaboJUPulse.Core.SharedDomain.Notifications;
 using BaboJUPulse.Tray.SharedUi;
 
 namespace BaboJUPulse.Tray.Settings;

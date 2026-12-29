@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Tray.AccountComposition.Credentials;
 

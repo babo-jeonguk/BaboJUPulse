@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas.OpenCodeGo;
+using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;

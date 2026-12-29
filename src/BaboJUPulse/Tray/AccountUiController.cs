@@ -1,8 +1,8 @@
 using System.Windows;
 using System.Windows.Threading;
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Popup;
+using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 using BaboJUPulse.Tray.Settings;
 using BaboJUPulse.Tray.SharedUi;

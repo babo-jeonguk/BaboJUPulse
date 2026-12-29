@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Notifications;
+using BaboJUPulse.Core.SharedDomain.Notifications;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 

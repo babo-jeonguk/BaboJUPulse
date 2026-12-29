@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Notifications;
+using BaboJUPulse.Core.SharedDomain.Notifications;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;

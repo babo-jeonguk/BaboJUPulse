@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Windows;
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Presentation.Enrollment;
+using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Tray.Enrollment;
 

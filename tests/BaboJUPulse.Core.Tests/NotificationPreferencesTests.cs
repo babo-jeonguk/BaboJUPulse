@@ -1,5 +1,5 @@
 using System.Text;
-using BaboJUPulse.Core.Notifications;
+using BaboJUPulse.Core.SharedDomain.Notifications;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
 namespace BaboJUPulse.Core.Tests;

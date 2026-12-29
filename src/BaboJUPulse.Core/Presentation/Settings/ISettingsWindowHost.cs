@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Startup;
+using BaboJUPulse.Core.SharedDomain.Startup;
 
 namespace BaboJUPulse.Core.Presentation.Settings;
 

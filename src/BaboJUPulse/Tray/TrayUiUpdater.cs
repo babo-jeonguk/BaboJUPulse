@@ -1,7 +1,7 @@
 using System.Windows.Threading;
-using BaboJUPulse.Core.Notifications;
 using BaboJUPulse.Core.Presentation.Metrics;
 using BaboJUPulse.Core.Presentation.Popup;
+using BaboJUPulse.Core.SharedDomain.Notifications;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;

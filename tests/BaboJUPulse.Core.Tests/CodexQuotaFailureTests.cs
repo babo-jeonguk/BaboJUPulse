@@ -1,6 +1,6 @@
 using System.IO;
-using BaboJUPulse.Core.Accounts;
 using BaboJUPulse.Core.Quotas.Codex;
+using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;

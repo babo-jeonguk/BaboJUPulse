@@ -1,6 +1,6 @@
 using BaboJUPulse.Core.Presentation.Popup;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
-using BaboJUPulse.Core.Startup;
+using BaboJUPulse.Core.SharedDomain.Startup;
 
 namespace BaboJUPulse.Core.Presentation.Settings;
 

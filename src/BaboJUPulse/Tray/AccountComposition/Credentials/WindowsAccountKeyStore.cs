@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Accounts;
+using BaboJUPulse.Core.SharedDomain.Accounts;
 
 namespace BaboJUPulse.Tray.AccountComposition.Credentials;
 

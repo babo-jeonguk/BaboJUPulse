@@ -111,6 +111,8 @@ internal sealed class QuotaRefreshScenario : IDisposable
 
     internal QuotaAccountState GetState() => _coordinator.GetState();
 
+    internal void UpdateAccount(QuotaAccount account) => _coordinator.UpdateAccount(account);
+
     internal void Advance(TimeSpan duration)
     {
         if (_time is ManualTimeProvider manual)

@@ -107,11 +107,15 @@ public sealed class DisplayPreferencesPresentationTests
         var second = QuotaAccountId.New();
         viewModel.UpdateQuota(first, State(first, "first", "codex"), isEnabled: true);
         viewModel.UpdateQuota(second, State(second, "second", "opencode-go"), isEnabled: true);
-        viewModel.AccountList.SelectedAccount =
-            viewModel.AccountList.Items.Single(item => item.AccountId.Value == first.Value);
+        var firstRow = viewModel.AccountList.Items.Single(item => item.AccountId.Value == first.Value);
+        var secondRow = viewModel.AccountList.Items.Single(item => item.AccountId.Value == second.Value);
+        viewModel.AccountList.ApplyAccountOrder([first.Value, second.Value]);
+        viewModel.AccountList.SelectedAccount = firstRow;
 
         viewModel.AccountList.ApplyAccountOrder([second.Value, first.Value]);
 
+        Assert.Same(secondRow, viewModel.AccountList.Items[0]);
+        Assert.Same(firstRow, viewModel.AccountList.Items[1]);
         Assert.Equal([second.Value, first.Value], viewModel.AccountList.Items.Select(item => item.AccountId.Value));
         Assert.Equal(first.Value, viewModel.AccountList.SelectedAccountId);
         Assert.Equal("first", viewModel.AccountList.SelectedAccount?.DisplayAlias);

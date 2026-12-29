@@ -68,14 +68,22 @@ public sealed class CodexQuotaFailureTests
         await CodexProcessTestSupport.AssertProcessGoneAsync(hangHome.Path);
     }
 
-    [Fact]
-    public async Task ShellAndWslExecutableNamesAreRejected()
+    [Theory]
+    [InlineData("wsl.exe")]
+    [InlineData("cmd.exe")]
+    [InlineData("powershell.exe")]
+    [InlineData("pwsh.exe")]
+    [InlineData("bash.exe")]
+    [InlineData("sh.exe")]
+    [InlineData("dash.exe")]
+    [InlineData("zsh.exe")]
+    public async Task ShellAndWslExecutableNamesAreRejected(string name)
     {
         using var home = new TempCodexHome("normal");
-        var wslPath = Path.Combine(home.Path, "wsl.exe");
-        await File.WriteAllTextAsync(wslPath, string.Empty);
+        var path = Path.Combine(home.Path, name);
+        await File.WriteAllTextAsync(path, string.Empty);
 
-        Assert.Throws<ArgumentException>(() => new CodexProviderOptions(wslPath, home.Path));
+        Assert.Throws<ArgumentException>(() => new CodexProviderOptions(path, home.Path));
     }
 
     [Fact]

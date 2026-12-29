@@ -48,6 +48,32 @@ public sealed class AntigravitySnapshotSerializerTests
     }
 
     [Fact]
+    public void AnUnknownSnapshotFieldIsIgnored()
+    {
+        var utf8 = Encoding.UTF8.GetBytes($$"""
+            {
+              "version": 2,
+              "generation": "{{Guid.NewGuid():D}}",
+              "contextMarker": "{{Guid.NewGuid():D}}",
+              "identityState": "identityUnavailable",
+              "planTier": "Pro",
+              "contentAccepted": false,
+              "sequence": 1,
+              "lastReceivedAt": "{{Start:O}}",
+              "contentReceivedAt": "{{Start:O}}",
+              "conflict": false,
+              "windows": [],
+              "addedLater": { "nested": "value" }
+            }
+            """);
+
+        Assert.Equal(
+            AntigravitySnapshotParseOutcome.Success,
+            AntigravityCaptureSnapshotSerializer.TryRead(utf8, out var snapshot));
+        Assert.Equal("Pro", snapshot?.PlanTier);
+    }
+
+    [Fact]
     public void InvalidEncodingInMarkerFailsSafelyAsMalformed()
     {
         var generation = Guid.NewGuid();

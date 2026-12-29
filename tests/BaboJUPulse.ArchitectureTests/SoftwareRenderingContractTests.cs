@@ -169,9 +169,6 @@ public sealed class SoftwareRenderingContractTests
     }
 }
 
-/// <summary>
-/// Reads parsed syntax, so that comments, strings, and disabled preprocessor branches do not count.
-/// </summary>
 internal static class SoftwareRenderingSyntax
 {
     internal static List<int> FindIfDirectiveLines(string source)

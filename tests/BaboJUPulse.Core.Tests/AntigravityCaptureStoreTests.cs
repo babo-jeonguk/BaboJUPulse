@@ -615,6 +615,21 @@ public sealed class AntigravityCaptureStoreTests : AntigravityCaptureTestBase
     }
 
     [Fact]
+    public async Task AnOversizedSnapshotIsReplacedByTheNextReceipt()
+    {
+        var store = CreateEnrolledStore(new ManualTimeProvider(Start));
+        var (generation, context, marker) = Enrollment;
+        var paths = PassiveCapturePaths.Create(Root, generation, PassiveCaptureLayout.Antigravity);
+        await File.WriteAllBytesAsync(
+            paths.SnapshotPath,
+            new byte[PassiveCapturePaths.MaximumFileBytes + 1]);
+
+        await WriteAsync(store, generation, context, StatusLine(quota: FractionalQuota));
+
+        Assert.Null(store.Read(generation, context, marker).Failure);
+    }
+
+    [Fact]
     public async Task RemovalInvalidatesGenerationAndOldWriterCannotRecreateState()
     {
         var store = CreateEnrolledStore(new ManualTimeProvider(Start));

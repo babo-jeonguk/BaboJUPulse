@@ -148,6 +148,12 @@ public sealed class QuotaDomainTests
             QuotaBindingFingerprint.Create(key, second));
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    public void BindingMaterialRejectsAnEmptyPart(string empty) =>
+        Assert.Throws<ArgumentException>(() => QuotaBindingMaterial.FromStableParts("codex.chatgpt", empty, "account-1"));
+
     [Fact]
     public void TransientBackoffIsCappedAndRetryAfterWins()
     {

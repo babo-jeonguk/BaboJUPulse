@@ -20,7 +20,9 @@ internal sealed class SettingsTestContext : IAsyncDisposable
     {
         _storage = new SettingsTestStorage(options, files);
         Coordinator = new SettingsCoordinator(new SettingsCoordinatorContext(
-            ViewModel,
+            ViewModel.AccountList,
+            ViewModel.ShowPreferencesNotice,
+            ViewModel.ShowQuotaNotice,
             _storage.Owner.Sessions,
             Accounts.LoadAsync,
             _storage.Owner.CurrentExecutableFailureMessage,

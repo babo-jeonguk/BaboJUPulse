@@ -1,3 +1,6 @@
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+
 namespace BaboJUPulse.ArchitectureTests;
 
 [Trait("Category", "RepositoryPolicy")]
@@ -131,7 +134,8 @@ public sealed class PromptPresentationFailureContractTests
             "() => _stopping,",
             host,
             StringComparison.Ordinal);
-        Assert.DoesNotContain("ShowQuotaNotice", host, StringComparison.Ordinal);
+        Assert.Equal(1, CountOccurrences(host, "ShowQuotaNotice"));
+        AssertSettingsContextArguments(host);
 
         var promptHost = TrackedFiles.ReadText(HostPath);
         Assert.Contains(
@@ -154,6 +158,33 @@ public sealed class PromptPresentationFailureContractTests
         Assert.Contains("_viewModel.ShowQuotaNotice(message)", controller, StringComparison.Ordinal);
         var factory = TrackedFiles.ReadText("src/BaboJUPulse/Tray/AccountUiControllerFactory.cs");
         Assert.Contains("viewModel.ShowQuotaNotice(message)", factory, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Holds the only allowed use of ShowQuotaNotice in the host. It is a direct call, and
+    /// showMessage is queued, so neither may take the place of the other.
+    /// </summary>
+    private static void AssertSettingsContextArguments(string host)
+    {
+        var creation = Assert.Single(
+            CSharpSyntaxTree.ParseText(host).GetRoot()
+                .DescendantNodes()
+                .OfType<ObjectCreationExpressionSyntax>(),
+            candidate => SettingsContractSyntax.Compact(candidate.Type) == "SettingsCoordinatorContext");
+        var arguments = Assert.IsType<ArgumentListSyntax>(creation.ArgumentList).Arguments;
+        Assert.Equal(
+            [
+                "viewModel.AccountList",
+                "viewModel.ShowPreferencesNotice",
+                "viewModel.ShowQuotaNotice",
+                "_sessionOwner.Sessions",
+                "cancellationToken=>AccountOrderSnapshotFactory.ReadAsync(accountManager,cancellationToken)",
+                "_sessionOwner.CurrentExecutableFailureMessage",
+                "notificationPreferencesApplied",
+                "showMessage",
+                "newSettingsDialogHost(popup,attachDialogTheme,_promptHost)",
+            ],
+            arguments.Select(SettingsContractSyntax.Compact));
     }
 
     private static void AssertOrdered(string scope, string first, string second)

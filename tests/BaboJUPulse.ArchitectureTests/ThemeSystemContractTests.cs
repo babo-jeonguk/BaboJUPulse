@@ -118,7 +118,7 @@ public sealed class ThemeSystemContractTests
     {
         foreach (var theme in new[] { "LightTheme.xaml", "DarkTheme.xaml", "HighContrastTheme.xaml" })
         {
-            var dictionary = LoadXml($"src/BaboJUPulse/Themes/{theme}");
+            var dictionary = LoadXml($"src/BaboJUPulse/SharedPlatform/Themes/{theme}");
             var keys = KeyedElements(dictionary).ToDictionary(
                 element => element.Attribute(XName.Get("Key", XamlNamespace))?.Value ?? string.Empty);
 
@@ -138,7 +138,7 @@ public sealed class ThemeSystemContractTests
             }
         }
 
-        var colors = LoadXml("src/BaboJUPulse/Themes/ThemeColors.xaml");
+        var colors = LoadXml("src/BaboJUPulse/SharedPlatform/Themes/ThemeColors.xaml");
         var merged = colors.Root?.Elements().Single().Elements().ToList() ?? [];
         var palette = Assert.Single(merged);
         Assert.Equal("LightTheme.xaml", palette.Attribute("Source")?.Value);
@@ -147,7 +147,7 @@ public sealed class ThemeSystemContractTests
     [Fact]
     public void TokenAndIconDictionariesExposeRequiredResources()
     {
-        var tokens = LoadXml("src/BaboJUPulse/Themes/Tokens.xaml");
+        var tokens = LoadXml("src/BaboJUPulse/SharedPlatform/Themes/Tokens.xaml");
         var tokenValues = KeyedElements(tokens).ToDictionary(
             element => element.Attribute(XName.Get("Key", XamlNamespace))?.Value ?? string.Empty,
             element => element.Value.Trim());
@@ -158,7 +158,7 @@ public sealed class ThemeSystemContractTests
         Assert.Equal("8", tokenValues["Radius.Flyout"]);
         Assert.Equal("2", tokenValues["Radius.Meter"]);
 
-        var icons = LoadXml("src/BaboJUPulse/Themes/Icons.xaml");
+        var icons = LoadXml("src/BaboJUPulse/SharedPlatform/Themes/Icons.xaml");
         var iconKeySet = KeyedElements(icons)
             .Select(element => element.Attribute(XName.Get("Key", XamlNamespace))?.Value ?? string.Empty)
             .ToHashSet(StringComparer.Ordinal);
@@ -174,7 +174,7 @@ public sealed class ThemeSystemContractTests
     [Fact]
     public void ControlStylesAreKeyedAndPreserveControlParts()
     {
-        var controls = LoadXml("src/BaboJUPulse/Themes/Controls.xaml");
+        var controls = LoadXml("src/BaboJUPulse/SharedPlatform/Themes/Controls.xaml");
         var styles = controls.Root?.Descendants()
             .Where(element => element.Name.LocalName == "Style")
             .ToList() ?? [];
@@ -189,7 +189,7 @@ public sealed class ThemeSystemContractTests
             Assert.Contains(key, styleKeys);
         }
 
-        var text = TrackedFiles.ReadText("src/BaboJUPulse/Themes/Controls.xaml");
+        var text = TrackedFiles.ReadText("src/BaboJUPulse/SharedPlatform/Themes/Controls.xaml");
         foreach (var part in new[]
                  {
                      "PART_ContentHost",
@@ -210,7 +210,7 @@ public sealed class ThemeSystemContractTests
     [Fact]
     public void ItemTemplatesRenderFocusOutlineAboveChrome()
     {
-        var controls = LoadXml("src/BaboJUPulse/Themes/Controls.xaml");
+        var controls = LoadXml("src/BaboJUPulse/SharedPlatform/Themes/Controls.xaml");
         foreach (var styleKey in new[] { "PulseComboBoxItem", "PulseListBoxItem" })
         {
             var style = FindStyle(controls, styleKey);
@@ -250,7 +250,7 @@ public sealed class ThemeSystemContractTests
     [Fact]
     public void InlineListBoxTemplateHasNoNestedScrollViewer()
     {
-        var controls = LoadXml("src/BaboJUPulse/Themes/Controls.xaml");
+        var controls = LoadXml("src/BaboJUPulse/SharedPlatform/Themes/Controls.xaml");
         var inlineStyle = FindStyle(controls, "PulseInlineListBox");
         var inlineTemplate = inlineStyle.Descendants()
             .Single(element => element.Name.LocalName == "ControlTemplate");
@@ -270,7 +270,7 @@ public sealed class ThemeSystemContractTests
     [Fact]
     public void MeterTrackRemainsVisibleWithHairlineBorder()
     {
-        var controls = LoadXml("src/BaboJUPulse/Themes/Controls.xaml");
+        var controls = LoadXml("src/BaboJUPulse/SharedPlatform/Themes/Controls.xaml");
         var metricStyle = FindStyle(controls, "PulseMetricMeter");
         var track = metricStyle.Descendants()
             .Single(element => Named(element) == "PART_Track");
@@ -293,10 +293,10 @@ public sealed class ThemeSystemContractTests
     public void AppAndTrayWireThemeLifetimeAndDwmChrome()
     {
         var appXaml = TrackedFiles.ReadText("src/BaboJUPulse/App.xaml");
-        Assert.Contains("Themes/ThemeColors.xaml", appXaml, StringComparison.Ordinal);
-        Assert.Contains("Themes/Tokens.xaml", appXaml, StringComparison.Ordinal);
-        Assert.Contains("Themes/Icons.xaml", appXaml, StringComparison.Ordinal);
-        Assert.Contains("Themes/Controls.xaml", appXaml, StringComparison.Ordinal);
+        Assert.Contains("\"SharedPlatform/Themes/ThemeColors.xaml\"", appXaml, StringComparison.Ordinal);
+        Assert.Contains("\"SharedPlatform/Themes/Tokens.xaml\"", appXaml, StringComparison.Ordinal);
+        Assert.Contains("\"SharedPlatform/Themes/Icons.xaml\"", appXaml, StringComparison.Ordinal);
+        Assert.Contains("\"SharedPlatform/Themes/Controls.xaml\"", appXaml, StringComparison.Ordinal);
 
         var native = Compact(TrackedFiles.ReadText("src/BaboJUPulse/SharedPlatform/NativeMethods.cs"));
         Assert.Contains("internalconstintWindowMessageSettingChange=0x001A;", native, StringComparison.Ordinal);

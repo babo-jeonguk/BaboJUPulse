@@ -35,7 +35,7 @@ public sealed class ProviderDescriptionContractTests
             presentations.Select(presentation => presentation.DisplayName).ToArray());
 
         var geometryKeys = GeometryKeys("src/BaboJUPulse/Tray/Enrollment/EnrollmentStyles.xaml")
-            .Concat(GeometryKeys("src/BaboJUPulse/Themes/Icons.xaml"))
+            .Concat(GeometryKeys("src/BaboJUPulse/SharedPlatform/Themes/Icons.xaml"))
             .ToHashSet(StringComparer.Ordinal);
         foreach (var presentation in presentations)
         {

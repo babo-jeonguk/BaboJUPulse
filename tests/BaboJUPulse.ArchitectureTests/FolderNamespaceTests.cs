@@ -18,7 +18,7 @@ public sealed class FolderNamespaceTests
     {
         var files = TrackedFiles.All()
             .Where(path => path.StartsWith($"src/{project}/", StringComparison.Ordinal) &&
-                path.EndsWith(".cs", StringComparison.Ordinal))
+                path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
         Assert.NotEmpty(files);
@@ -29,23 +29,23 @@ public sealed class FolderNamespaceTests
     private static IEnumerable<string> Failures(string path)
     {
         var expected = string.Join('.', path.Split('/')[1..^1]);
-        var root = CSharpSyntaxTree.ParseText(TrackedFiles.ReadText(path)).GetRoot();
-        if (root.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.DisabledTextTrivia)))
+        var root = CSharpSyntaxTree.ParseText(TrackedFiles.ReadText(path)).GetCompilationUnitRoot();
+        if (root.DescendantTrivia().Any(trivia => trivia.IsKind(SyntaxKind.IfDirectiveTrivia)))
         {
-            yield return $"{path} has conditional code, which this test cannot read.";
+            yield return $"{path} has an #if, so the compiler can see another namespace than this test.";
         }
 
-        foreach (var node in root.DescendantNodes())
+        if (!DeclaresNothing(root) && !DeclaresOnly(expected, root))
         {
-            if (node is BaseNamespaceDeclarationSyntax declaration && declaration.Name.ToString() != expected)
-            {
-                yield return $"{path} declares {declaration.Name}, not {expected}.";
-            }
-            else if (node is BaseTypeDeclarationSyntax or DelegateDeclarationSyntax &&
-                node.Parent is CompilationUnitSyntax)
-            {
-                yield return $"{path} declares a type outside {expected}.";
-            }
+            yield return $"{path} does not declare everything directly in one namespace {expected}.";
         }
     }
+
+    /// <summary>A file with only attributes or using directives, such as <c>AssemblyInfo.cs</c>.</summary>
+    private static bool DeclaresNothing(CompilationUnitSyntax root) => root.Members.Count == 0;
+
+    private static bool DeclaresOnly(string expected, CompilationUnitSyntax root) =>
+        root.Members is [BaseNamespaceDeclarationSyntax declaration] &&
+        declaration.Name.ToString() == expected &&
+        !declaration.Members.Any(member => member is BaseNamespaceDeclarationSyntax);
 }

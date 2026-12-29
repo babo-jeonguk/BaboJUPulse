@@ -58,6 +58,18 @@ public sealed class FolderRuleTests
             .Select(level => $"{level.Key}: {string.Join(", ", level.Select(folder => folder.Name))}"));
     }
 
+    /// <summary>Such a folder would get the namespace of another folder, or of Core, which all of the app may use.</summary>
+    [Theory]
+    [InlineData("BaboJUPulse.Core")]
+    [InlineData("BaboJUPulse")]
+    public void NoFolderGetsTheNamespaceOfAnother(string project)
+    {
+        var folders = SourceFolders(project);
+
+        Assert.NotEmpty(folders);
+        Assert.DoesNotContain(folders, folder => folder.Name.Contains('.') || folder is ("BaboJUPulse", "Core"));
+    }
+
     [Theory]
     [InlineData("BaboJUPulse.Core")]
     [InlineData("BaboJUPulse")]
@@ -65,9 +77,11 @@ public sealed class FolderRuleTests
     {
         var reference = Assert.Single(
             XDocument.Parse(TrackedFiles.ReadText($"src/{project}/{project}.csproj")).Descendants(),
-            element => element.Attributes().Any(attribute => attribute.Value == "NsDepCop"));
+            element => element.Attributes()
+                .Any(attribute => attribute.Value.Contains("NsDepCop", StringComparison.OrdinalIgnoreCase)));
 
         Assert.Equal(Package, reference.ToString(SaveOptions.DisableFormatting));
+        Assert.Equal(["ItemGroup", "Project"], reference.Ancestors().Select(element => element.Name.LocalName));
         Assert.Empty(reference.Ancestors().Attributes("Condition"));
     }
 
@@ -82,13 +96,18 @@ public sealed class FolderRuleTests
     private static string RuleFor((string Parent, string Name) folder) =>
         $"""<Allowed From="/^{Regex.Escape(folder.Parent)}(?!\.{folder.Name}(\.|$))(\..+)?$/" To="{folder.Parent}.{folder.Name}.*" />""";
 
-    /// <summary>Every folder with source files, here or below, whose name starts with Shared.</summary>
     private static (string Parent, string Name)[] SharedFolders(string project) =>
+        SourceFolders(project)
+            .Where(folder => folder.Name.StartsWith("Shared", StringComparison.Ordinal))
+            .ToArray();
+
+    /// <summary>Every folder of the project with source files, here or below.</summary>
+    private static (string Parent, string Name)[] SourceFolders(string project) =>
         TrackedFiles.All()
             .Where(path => path.StartsWith($"src/{project}/", StringComparison.Ordinal) &&
-                (path.EndsWith(".cs", StringComparison.Ordinal) || path.EndsWith(".xaml", StringComparison.Ordinal)))
+                (path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase) ||
+                    path.EndsWith(".xaml", StringComparison.OrdinalIgnoreCase)))
             .SelectMany(FoldersOf)
-            .Where(folder => folder.Name.StartsWith("Shared", StringComparison.Ordinal))
             .Distinct()
             .ToArray();
 

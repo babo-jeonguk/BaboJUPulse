@@ -32,8 +32,8 @@ An exception needs the maintainer and a change of this ADR.
 
 ### The tests
 
-- `FolderRuleTests` derives the expected rules from the tracked folders and compares them with each configuration as a whole. It fails for a missing or additional rule, for any other option, for a second shared folder on one level, for a project without the package, and for another `*.nsdepcop` file.
-- `FolderNamespaceTests` fails when a C# file declares another namespace than that of its folder.
+- `FolderRuleTests` derives the expected rules from the tracked folders and compares them with each configuration as a whole. It fails for a missing or additional rule, for any other option, for a second shared folder on one level, and for another `*.nsdepcop` file. It also fails for a folder that would get the namespace of another one: a folder with a dot in its name, or a folder `Core` directly in the app, whose namespace every folder of the app may use. Each project must reference the package directly in an `ItemGroup` of the project, without a condition.
+- `FolderNamespaceTests` requires that a C# file declares everything directly in one namespace, that of its folder. A file that declares nothing, such as `AssemblyInfo.cs`, needs no namespace. The test rejects every `#if`, because the compiler could then see another namespace than the test.
 
 These tests stay, because they see what the tool does not:
 
@@ -52,10 +52,11 @@ These tests stay, because they see what the tool does not:
 ### Negative and accepted risks
 
 - NsDepCop does not read XAML. For the four folders directly below `Tray`, `TrayFolderTests` does. No check covers the direction of a use in other XAML files.
-- It compares namespaces and not folders. `FolderNamespaceTests` closes this gap.
+- It compares namespaces and not folders. `FolderNamespaceTests` closes this gap, together with the check of folder names in `FolderRuleTests`. The sources of both projects therefore cannot use `#if`.
 - It does not see a dependency through reflection or through text, such as a type name or a resource path in a string.
 - The normal build does not read links in documentation comments, because the projects generate no documentation file. `dotnet format` and editors do read them. A link to a forbidden folder therefore passes the build and fails the format gate.
 - The environment variable `DisableNsDepCop`, set to `true` or `1`, switches the tool off for that machine, and the build then passes without a warning. CI does not set it, so a pull request is still checked.
+- NsDepCop stops at a maximum number of findings, by default 100, and reports `NSDEPCOP02`. The build still fails, but the list can be incomplete.
 - The time limit for one pattern is 100 ms, with a second attempt of 1 second. After that the tool reports `NSDEPCOP08`, so an overloaded computer can fail a correct build. A new run is then enough.
 - The build and the format gate take longer, by about a tenth. In three builds of both projects on Linux with eight processors, the compiler reported 10 to 15 percent of its analyzer time for NsDepCop (`-p:ReportAnalyzer=true`). Three runs before and three after, in turns, used on average 6 percent more processor time for the build and 12 percent more for `dotnet format`. Other work ran on the computer and single runs overlapped, so these numbers are only an estimate.
 - A new shared folder needs one new rule in the configuration. `FolderRuleTests` prints the missing rule.

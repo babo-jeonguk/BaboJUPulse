@@ -52,7 +52,7 @@ Local validation covers what a change touches. CI on the final head runs every g
 | Build, analyzer, dependency, or CI configuration | restore, format, build, repository-policy tests without `DocumentationValidationTests` | Core tests, the other Architecture tests, and the gates above |
 | Documentation, issue forms, and the documentation or public-content scripts | documentation checks | every .NET gate |
 | Workflow scripts and their tests | ShellCheck, workflow-script tests | every .NET gate |
-| Any path that no rule recognizes | all of the local gates above | Antigravity native tests, `DocumentationValidationTests`, helper publishing |
+| Any path that no rule recognizes, such as `config.nsdepcop` | all of the local gates above | Antigravity native tests, `DocumentationValidationTests`, helper publishing |
 
 Public-content checks always run, because a push publishes the content. The exact path patterns live in `select_for_path` in [`validate.sh`](../../scripts/workflow/validate.sh). The selection follows path patterns, not dependencies, so a change can still break a gate that was left to CI. Add an affected check when you know of one.
 
@@ -144,7 +144,7 @@ These checks run as tests and as a dedicated `Category=RepositoryPolicy` CI step
 | Null-forgiving policy | Every postfix `!` null-forgiving operator in tracked handwritten C#, including inactive preprocessor branches; a comment is not an exception |
 | Project policy | `NoWarn`, `WarningsNotAsErrors`, false `TreatWarningsAsErrors`/`EnableNETAnalyzers`/`RunAnalyzers*`/`CodeAnalysisTreatWarningsAsErrors`/`EnableDefaultCompileItems`, lowered `AnalysisLevel`, `AnalysisMode=None/Minimum`, disabled nullable, `Compile Remove`, `AutoGen` source exclusion, or `DefaultItemExcludes` for C# |
 | Nested configuration | Nested `.editorconfig`, `.globalconfig`, `Directory.Build.props`, or `Directory.Build.targets` overrides |
-| Folder rules | A `config.nsdepcop` that differs from the tracked shared folders in any rule or option, a second shared folder on one level, one of the two projects without NsDepCop 3.4.0, another `*.nsdepcop` file, or a C# file whose namespace is not its folder |
+| Folder rules | A `config.nsdepcop` that differs from the tracked shared folders in any rule or option, a second shared folder on one level, one of the two projects without a direct, unconditional reference to NsDepCop 3.4.0, another `*.nsdepcop` file, a folder that would get the namespace of another folder or of Core, a C# file that does not declare everything directly in the one namespace of its folder, or an `#if` in the sources of the two projects |
 | Banned symbols | Every active entry is required; removing or commenting out any entry fails the policy test |
 | Coupling thresholds | `CA1506(Type) <= 40` and `CA1506(Method) <= 20` |
 | CI policy | Mandatory steps exist, are unconditional, are not `continue-on-error`, and do not contain `\|\| true`, `\|\| exit 0`, `set +e`, or `exit 0`; required commands and the policy step are present; no-test runs fail; checkout uses full history; `build` always runs and requires every other job; PR edits rerun `pr-text` and not `build` |

@@ -4,7 +4,7 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>A saved account collection that more than one app run can open in turn.</summary>
+/// <summary>More than one app run can open this collection in turn.</summary>
 internal sealed class ClaudeCodeAccountFixture : IDisposable
 {
     private readonly AccountStoreTestSupport.TempStore _store = new();
@@ -85,7 +85,7 @@ internal sealed class ClaudeCodeAccountApp : IDisposable
             .Select(account => new QuotaAccountId(account.AccountId))
             .ToArray();
 
-    /// <summary>Adds the folder and returns the failure, or null after a success.</summary>
+    /// <summary>Returns null after a success.</summary>
     internal async Task<QuotaFailureKind?> AddAsync(string folder)
     {
         var result = await _enrollment.EnrollAsync(
@@ -138,7 +138,6 @@ internal static class ClaudeCodeAccountWorkflows
             TestProviders.Reservations());
 }
 
-/// <summary>The latest published state of each account.</summary>
 internal sealed class ClaudeCodeStateLog
 {
     private readonly object _gate = new();

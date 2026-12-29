@@ -81,7 +81,7 @@ public sealed class AccountManagerTests
             : context.Manager.TryRequestRefresh(accountId, QuotaRefreshTrigger.PopupOpen);
     }
 
-    /// <summary>Enrolls one Account and waits until its first read has ended.</summary>
+    /// <summary>Returns when the first read has ended.</summary>
     private static async Task<(QuotaAccountId AccountId, QuotaRefreshFakeProvider Provider)> EnrollAndReadAsync(
         AccountManagerTestContext context,
         string providerId)

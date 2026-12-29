@@ -4,10 +4,6 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace BaboJUPulse.ArchitectureTests;
 
-/// <summary>
-/// Source-contract checks that the desktop host requests software rendering once for the
-/// whole process at startup and owns no per-window render-mode override.
-/// </summary>
 [Trait("Category", "RepositoryPolicy")]
 public sealed class SoftwareRenderingContractTests
 {
@@ -174,8 +170,7 @@ public sealed class SoftwareRenderingContractTests
 }
 
 /// <summary>
-/// Syntax helpers for the software-rendering source contracts. They inspect parsed
-/// syntax so comments, strings, and disabled preprocessor branches are handled safely.
+/// Reads parsed syntax, so that comments, strings, and disabled preprocessor branches do not count.
 /// </summary>
 internal static class SoftwareRenderingSyntax
 {

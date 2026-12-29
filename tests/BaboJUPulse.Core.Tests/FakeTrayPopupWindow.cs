@@ -3,10 +3,9 @@ using BaboJUPulse.Core.Presentation.Popup;
 namespace BaboJUPulse.Core.Tests;
 
 /// <summary>
-/// Behaves like the real WPF window and raises events in the order measured on Windows: a
-/// dialog disables the popup, takes activation, and only then enters its modal loop. Closing
-/// enables the popup, usually activates it, and only then leaves the loop. It knows nothing
-/// about how <see cref="TrayPopupDismissal"/> decides.
+/// Raises events in the order measured on Windows: a dialog disables the popup, takes activation, and
+/// then enters its modal loop. Closing enables the popup, usually activates it, and then leaves the
+/// loop.
 /// </summary>
 internal sealed class FakeTrayPopupWindow : ITrayPopupWindow
 {

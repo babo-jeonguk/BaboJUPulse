@@ -29,7 +29,6 @@ internal sealed class FakeDiscoverySource : IEnrollmentDiscoverySource
 
     internal string? CurrentDirectory { get; set; }
 
-    /// <summary>Every inspection waits for this task before it answers.</summary>
     internal Task InspectionsHeldBy { get; set; } = Task.CompletedTask;
 
     internal List<(string Path, EnrollmentDiscoveryPathKind Kind)> Inspections { get; } = [];

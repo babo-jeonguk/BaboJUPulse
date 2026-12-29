@@ -5,10 +5,7 @@ using BaboJUPulse.Core.Providers.ClaudeCode;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// A temporary configuration folder that tells the fake Claude Code what to play and
-/// receives what that process saw.
-/// </summary>
+/// <summary>The folder tells the fake Claude Code what to play and receives what that process saw.</summary>
 internal sealed class ClaudeCodeTestChild : IDisposable
 {
     private readonly DirectoryInfo _folder = Directory.CreateTempSubdirectory("babojupulse-claude-folder-");

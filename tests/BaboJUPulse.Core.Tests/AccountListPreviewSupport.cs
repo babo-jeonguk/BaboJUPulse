@@ -46,9 +46,6 @@ internal static class AccountListPreviewSupport
         Assert.Equal(expected, list.Items.Select(item => item.AccountId.Value));
 }
 
-/// <summary>
-/// A popup list with a saved order and one dialog's staged order, wired to the real Apply.
-/// </summary>
 internal sealed class StagedAccountOrder
 {
     private readonly AccountListViewModel _list;

@@ -144,9 +144,6 @@ internal sealed class EndingReadFixture : IDisposable
 
     internal QuotaRefreshFakeProvider Provider { get; }
 
-    /// <summary>
-    /// The retired reads a subscriber sees when the removal is published.
-    /// </summary>
     internal Task? RetiredReadsAtRemoval { get; private set; }
 
     internal int PublicationCount

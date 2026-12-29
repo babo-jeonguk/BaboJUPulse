@@ -1,9 +1,5 @@
 namespace BaboJUPulse.ArchitectureTests;
 
-/// <summary>
-/// The controllers of the Settings window, for checks that no controller may contain a text or
-/// that all of them together contain it an exact number of times.
-/// </summary>
 internal static class SettingsSourceFiles
 {
     internal static string ReadInteractionControllers() => string.Concat(

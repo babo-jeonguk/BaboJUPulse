@@ -2,9 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Preferences;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>
-/// The physical preference file operations with a hook before or after each one.
-/// </summary>
 internal sealed class ScriptedPreferenceFileSystem : IPreferenceFileSystem
 {
     private readonly PhysicalPreferenceFileSystem _inner = PhysicalPreferenceFileSystem.Instance;

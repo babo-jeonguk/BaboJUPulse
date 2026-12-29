@@ -4,7 +4,6 @@ using BaboJUPulse.Core.Providers.OpenCodeGo;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>An open Add account form with an entered key.</summary>
 internal sealed class SubmissionTestForm
 {
     private readonly byte[] _key = Encoding.UTF8.GetBytes("new-key");

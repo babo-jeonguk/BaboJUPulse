@@ -3,7 +3,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>What one tick does to rows whose quota windows reach their reset time.</summary>
 public sealed class QuotaDisplayTickTests
 {
     [Fact]

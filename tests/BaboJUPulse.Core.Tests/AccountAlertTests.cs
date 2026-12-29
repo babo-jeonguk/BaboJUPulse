@@ -2,7 +2,6 @@ using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;
 
-/// <summary>Quota Alerts that read the state of real Account runtimes.</summary>
 public sealed class AccountAlertTests
 {
     [Fact]

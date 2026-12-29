@@ -1,6 +1,6 @@
 # Third-party notices
 
-BaboJUPulse contains code ported from the projects below. The ported code is C# under `src/BaboJUPulse.Core/Quotas/` and its tests; it was translated and changed for this application.
+BaboJUPulse contains code ported from the projects below. The ported code is C# under `src/BaboJUPulse.Core/Providers/` and its tests; it was translated and changed for this application.
 
 | Project | Source files | Used for | Licence |
 | --- | --- | --- | --- |

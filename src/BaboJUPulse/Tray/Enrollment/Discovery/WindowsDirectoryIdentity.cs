@@ -1,6 +1,6 @@
 using System.IO;
 using System.Runtime.InteropServices;
-using BaboJUPulse.Core.Quotas.Discovery;
+using BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 using Microsoft.Win32.SafeHandles;
 
 namespace BaboJUPulse.Tray.Enrollment.Discovery;

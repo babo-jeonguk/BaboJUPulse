@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Presentation.Metrics;
+using BaboJUPulse.Core.Presentation.Popup.Metrics;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Cpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Ram;

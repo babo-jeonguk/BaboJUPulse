@@ -1,4 +1,4 @@
-namespace BaboJUPulse.Core.Presentation.Metrics;
+namespace BaboJUPulse.Core.Presentation.Popup.Metrics;
 
 public enum MetricVisualState
 {

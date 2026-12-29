@@ -1,7 +1,7 @@
 using System.Globalization;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Metrics.Gpu;
 
-namespace BaboJUPulse.Core.Presentation.Metrics;
+namespace BaboJUPulse.Core.Presentation.Popup.Metrics;
 
 /// <summary>
 /// Projects one coherent GPU acquisition into its two rows and its tooltip headline.

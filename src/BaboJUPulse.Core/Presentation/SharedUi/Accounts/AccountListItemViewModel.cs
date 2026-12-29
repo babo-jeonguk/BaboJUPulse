@@ -1,7 +1,8 @@
 using System.ComponentModel;
+using BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-namespace BaboJUPulse.Core.Presentation.Accounts;
+namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
 /// <summary>
 /// One compact row in the Tray Popup account list. The local **QuotaAccountId** is the

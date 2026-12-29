@@ -1,6 +1,6 @@
-using BaboJUPulse.Core.Presentation;
-using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Popup;
+using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
+using BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
 namespace BaboJUPulse.Core.Tests;

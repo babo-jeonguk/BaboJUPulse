@@ -1,7 +1,7 @@
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-namespace BaboJUPulse.Core.Presentation.Accounts;
+namespace BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 
 /// <summary>
 /// What the user reads after an account operation that did not succeed. The text does not

@@ -5,8 +5,8 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using BaboJUPulse.Core.Presentation.Accounts;
 using BaboJUPulse.Core.Presentation.Popup;
+using BaboJUPulse.Core.Presentation.SharedUi.Accounts;
 using BaboJUPulse.SharedPlatform;
 
 namespace BaboJUPulse.Tray;

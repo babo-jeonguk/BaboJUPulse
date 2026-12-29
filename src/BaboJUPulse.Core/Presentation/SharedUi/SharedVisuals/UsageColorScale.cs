@@ -1,4 +1,4 @@
-namespace BaboJUPulse.Core.Presentation;
+namespace BaboJUPulse.Core.Presentation.SharedUi.SharedVisuals;
 
 /// <summary>
 /// Maps a consumed metric percentage to the shared presentation tone scale used by

@@ -1,4 +1,4 @@
-namespace BaboJUPulse.Core.Presentation;
+namespace BaboJUPulse.Core.Presentation.Dialogs;
 
 /// <summary>
 /// Tracks one modal prompt presentation. Rendered content or a normal modal dismissal

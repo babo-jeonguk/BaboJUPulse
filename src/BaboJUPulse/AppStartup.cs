@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Dialogs;
 using BaboJUPulse.Tray;
 using BaboJUPulse.Tray.SharedUi;
 

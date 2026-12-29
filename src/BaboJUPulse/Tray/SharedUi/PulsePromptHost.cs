@@ -6,7 +6,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Threading;
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Dialogs;
 using BaboJUPulse.Core.Presentation.Popup;
 
 namespace BaboJUPulse.Tray.SharedUi;

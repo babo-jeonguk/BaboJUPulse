@@ -1,7 +1,7 @@
 using System.Collections.ObjectModel;
 using System.IO;
 
-namespace BaboJUPulse.Core.Quotas.Discovery;
+namespace BaboJUPulse.Core.Presentation.Enrollment.Discovery;
 
 /// <summary>
 /// The bounded result of one read-only discovery pass. <see cref="IsComplete"/> is false

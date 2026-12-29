@@ -1,4 +1,4 @@
-using BaboJUPulse.Core.Presentation;
+using BaboJUPulse.Core.Presentation.Dialogs;
 
 namespace BaboJUPulse.Core.Tests;
 

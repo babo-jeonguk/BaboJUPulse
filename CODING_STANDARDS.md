@@ -106,6 +106,24 @@ Follow the [.NET naming guidelines](https://learn.microsoft.com/dotnet/standard/
 - Delete dead code. Do not keep commented-out implementations or unused extension points "for later".
 - Duplication is reviewed manually. Do not add a broad analyzer for it until a repeated, concrete failure justifies the maintenance cost; see [ADR-0002](docs/adr/0002-static-analysis-and-architecture-enforcement.md).
 
+## Comments
+
+### Comments say why
+
+**Would nothing be lost if the comment were deleted?**
+
+Keep only what cannot be read from the code itself: an external constraint, the reason for a counterintuitive choice, or the basis for a constant. Use the fewest words that cannot be misread. When intent is unclear, rename the symbol or narrow the type instead. Change history belongs in version control.
+
+Flag comments that excuse a fragile design or substitute for enforcing its constraints.
+
+### Contracts live in the strongest home
+
+**Does a comment state a contract that a stronger home could hold?**
+
+Place each contract in the first home that can hold it: types and names, then tests, then the owning doc when it spans modules or external systems. A contract of a single declaration that fits none of those stays in a comment at that declaration.
+
+Delete the comment when breaking the contract, as implementer or as caller, would fail a type check or test, or when the owning doc already states it. Otherwise move it to its home before deleting it.
+
 ## WPF and Windows specifics
 
 - Keep code-behind limited to view wiring. Business rules, collection, quota evaluation, and persistence belong in testable classes.

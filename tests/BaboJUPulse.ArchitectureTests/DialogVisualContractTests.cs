@@ -142,7 +142,7 @@ public sealed class DialogVisualContractTests
             style.Descendants().Where(element => element.Name.LocalName == "Setter"),
             setter => setter.Attribute("Property")?.Value == "Template");
 
-        var shared = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/Themes/Controls.xaml"));
+        var shared = XDocument.Parse(TrackedFiles.ReadText("src/BaboJUPulse/SharedPlatform/Themes/Controls.xaml"));
         var sharedToolTip = shared.Descendants().Single(element =>
             element.Name.LocalName == "Style"
             && element.Attribute(XName.Get("Key", XamlNamespace))?.Value == "PulseToolTip");
@@ -152,7 +152,7 @@ public sealed class DialogVisualContractTests
                 && setter.Attribute("Value")?.Value == "300");
         Assert.DoesNotContain(
             "SettingsToolTip",
-            TrackedFiles.ReadText("src/BaboJUPulse/Themes/Controls.xaml"),
+            TrackedFiles.ReadText("src/BaboJUPulse/SharedPlatform/Themes/Controls.xaml"),
             StringComparison.Ordinal);
     }
 

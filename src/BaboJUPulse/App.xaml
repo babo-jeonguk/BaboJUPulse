@@ -5,10 +5,10 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="Themes/ThemeColors.xaml" />
-                <ResourceDictionary Source="Themes/Tokens.xaml" />
-                <ResourceDictionary Source="Themes/Icons.xaml" />
-                <ResourceDictionary Source="Themes/Controls.xaml" />
+                <ResourceDictionary Source="SharedPlatform/Themes/ThemeColors.xaml" />
+                <ResourceDictionary Source="SharedPlatform/Themes/Tokens.xaml" />
+                <ResourceDictionary Source="SharedPlatform/Themes/Icons.xaml" />
+                <ResourceDictionary Source="SharedPlatform/Themes/Controls.xaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

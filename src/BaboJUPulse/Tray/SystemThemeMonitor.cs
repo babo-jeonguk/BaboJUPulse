@@ -143,7 +143,7 @@ internal sealed class SystemThemeMonitor : IDisposable
             AppVisualTheme.HighContrast => "HighContrastTheme.xaml",
             _ => "LightTheme.xaml",
         };
-        return new Uri($"/BaboJUPulse;component/Themes/{name}", UriKind.Relative);
+        return new Uri($"/BaboJUPulse;component/SharedPlatform/Themes/{name}", UriKind.Relative);
     }
 
     private static readonly string[] PaletteDictionaryNames =

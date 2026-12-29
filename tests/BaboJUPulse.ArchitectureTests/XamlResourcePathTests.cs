@@ -1,4 +1,6 @@
 using System.Xml.Linq;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace BaboJUPulse.ArchitectureTests;
 
@@ -25,6 +27,35 @@ public sealed class XamlResourcePathTests
 
         Assert.NotEmpty(resources);
         Assert.DoesNotContain(resources, item => !tracked.Contains(item.Resource));
+    }
+
+    /// <summary>The theme monitor builds its paths in code, so they are not in a XAML file.</summary>
+    [Fact]
+    public void EveryPathOfThemeUriNamesATrackedFile()
+    {
+        var tracked = TrackedFiles.All();
+        var resources = ThemeUriPaths();
+
+        Assert.NotEmpty(resources);
+        Assert.All(resources, resource => Assert.Contains(resource, tracked));
+    }
+
+    private static string[] ThemeUriPaths()
+    {
+        var source = TrackedFiles.ReadText("src/BaboJUPulse/Tray/SystemThemeMonitor.cs");
+        var method = SettingsContractSyntax.FindMethod(CSharpSyntaxTree.ParseText(source).GetRoot(), "ThemeUri");
+        var folder = ThemeUriFolder(method);
+        return method.DescendantNodes().OfType<SwitchExpressionArmSyntax>()
+            .Select(arm => folder + Assert.IsType<LiteralExpressionSyntax>(arm.Expression).Token.ValueText)
+            .ToArray();
+    }
+
+    private static string ThemeUriFolder(MethodDeclarationSyntax method)
+    {
+        var text = Assert.Single(method.DescendantNodes().OfType<InterpolatedStringTextSyntax>());
+        var uri = text.TextToken.ValueText;
+        Assert.StartsWith(ComponentPrefix, uri, StringComparison.Ordinal);
+        return AppFolder + uri[ComponentPrefix.Length..];
     }
 
     private static IEnumerable<string> ResourcePaths(string file) =>

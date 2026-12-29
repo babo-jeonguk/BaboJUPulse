@@ -16,6 +16,9 @@ The target boundaries are described in [Architecture](docs/architecture.md). The
 - UI hosts render state and forward user intent. They do not poll hardware, parse provider responses, decide quota semantics, or write settings directly.
 - Provider adapters translate provider-specific data into the shared quota model. Capabilities that a provider does not support are represented explicitly, not as zero or an empty string.
 - Windows interop belongs in a small boundary with a managed interface. Do not spread P/Invoke declarations across view models, collectors, and tests.
+- Put a file in the folder that uses it. Put what two or more folders use in the shared folder of their level, whose name starts with `Shared`. The namespace equals the folder, a folder name has no dot, and the sources of `BaboJUPulse.Core` and `BaboJUPulse` use no `#if`.
+- A folder of `BaboJUPulse.Core` or `BaboJUPulse` may use what lies below it, the shared folder of its own level, and the shared folders of the levels above it. It never uses a sibling or its parent, also not in a link of a documentation comment. The build rejects a forbidden reference, and the format gate rejects one in a link of a documentation comment; see [ADR-0028](docs/adr/0028-folder-dependencies.md).
+- A level has at most one shared folder. A new one needs its rule in `config.nsdepcop`; a failing `FolderRuleTests` prints it. Any other rule is an exception and needs the maintainer and a change of the ADR.
 - Dependencies point inward: infrastructure and UI may depend on domain/application contracts; domain code must not depend on them.
 - One process owns one concern. Do not introduce a background service, IPC channel, or plugin host until a documented requirement needs it.
 - Prefer composition at the application entry point. Do not use a static service locator or ambient global state to avoid passing a dependency.

@@ -9,8 +9,8 @@ The required CI workflow is [`.github/workflows/ci.yml`](../../.github/workflows
 | Gate | Enforces |
 | --- | --- |
 | Restore | Pinned NuGet source and transitive audit |
-| Format | `.editorconfig` formatting and style |
-| Build | Compiler, nullable analysis, warnings-as-errors, .NET analyzers, BannedApiAnalyzers |
+| Format | `.editorconfig` formatting and style; also the analyzers, which here read links in documentation comments |
+| Build | Compiler, nullable analysis, warnings-as-errors, .NET analyzers, BannedApiAnalyzers, and NsDepCop for references between folders, except links in documentation comments |
 | Test | Behavior tests and repository-invariant tests |
 | Repository policy | Syntax- and configuration-aware checks described below |
 | Documentation | Relative links, heading fragments, ignored and local-only targets, table shape, fence closure, and public-content policy |
@@ -52,7 +52,7 @@ Local validation covers what a change touches. CI on the final head runs every g
 | Build, analyzer, dependency, or CI configuration | restore, format, build, repository-policy tests without `DocumentationValidationTests` | Core tests, the other Architecture tests, and the gates above |
 | Documentation, issue forms, and the documentation or public-content scripts | documentation checks | every .NET gate |
 | Workflow scripts and their tests | ShellCheck, workflow-script tests | every .NET gate |
-| Any path that no rule recognizes | all of the local gates above | Antigravity native tests, `DocumentationValidationTests`, helper publishing |
+| Any path that no rule recognizes, such as `config.nsdepcop` | all of the local gates above | Antigravity native tests, `DocumentationValidationTests`, helper publishing |
 
 Public-content checks always run, because a push publishes the content. The exact path patterns live in `select_for_path` in [`validate.sh`](../../scripts/workflow/validate.sh). The selection follows path patterns, not dependencies, so a change can still break a gate that was left to CI. Add an affected check when you know of one.
 
@@ -78,7 +78,7 @@ If a gate fails, fix the cause and rerun. Do not suppress the diagnostic or narr
 | Resource ownership | `CA1001`, `CA1063`, `CA1816`, `CA2000`, `CA2213` | Event unsubscription and native handle lifetime |
 | Exception handling | `CA1031`, `CA2201` | Error-message quality and the correct boundary for a failure |
 | Complexity and coupling | `CA1502` and configured `CA1506` thresholds | God classes, method length, and whether an abstraction earns its keep |
-| Architecture boundaries and cycles | Repository configuration tests; compiler rejects project-reference cycles | Namespace cycles and domain/UI/provider dependency direction until separate assemblies exist; then ArchUnitNET |
+| Architecture boundaries and cycles | NsDepCop for references between folders of Core and of the app, under [ADR-0028](../adr/0028-folder-dependencies.md); ArchUnitNET tests for Windows-free Core, namespace cycles, and provider boundaries; `TrayFolderTests` for the XAML of `Tray`; compiler rejects project-reference cycles | Directions in other XAML files; dependencies through reflection or text |
 | Duplication | None | Review; introduce a focused analyzer only after a recurring failure |
 | Workflow shell correctness | ShellCheck with source following and SC2312 masked-status checks; SC2310 evaluated but not enabled | Whether a script's external command contract and filesystem assumptions are correct |
 | Security | CodeQL, NuGet audit, dependency review, secret scanning, banned TLS/process APIs | Threat modeling, credential handling, and data-flow review |
@@ -105,7 +105,7 @@ A narrow suppression for a documented false positive is reviewed like any other 
 
 ### Project-wide configuration change
 
-Changing `.editorconfig`, `Directory.Build.props`, `BannedSymbols.txt`, an analyzer package, or a CI gate changes the rules for everyone. It needs its own PR with:
+Changing `.editorconfig`, `Directory.Build.props`, `BannedSymbols.txt`, `config.nsdepcop`, an analyzer package, or a CI gate changes the rules for everyone. It needs its own PR with:
 
 - The diagnostic or gate being changed and the concrete problem it causes.
 - Evidence that the change does not reduce coverage for an existing class of defect.
@@ -144,6 +144,7 @@ These checks run as tests and as a dedicated `Category=RepositoryPolicy` CI step
 | Null-forgiving policy | Every postfix `!` null-forgiving operator in tracked handwritten C#, including inactive preprocessor branches; a comment is not an exception |
 | Project policy | `NoWarn`, `WarningsNotAsErrors`, false `TreatWarningsAsErrors`/`EnableNETAnalyzers`/`RunAnalyzers*`/`CodeAnalysisTreatWarningsAsErrors`/`EnableDefaultCompileItems`, lowered `AnalysisLevel`, `AnalysisMode=None/Minimum`, disabled nullable, `Compile Remove`, `AutoGen` source exclusion, or `DefaultItemExcludes` for C# |
 | Nested configuration | Nested `.editorconfig`, `.globalconfig`, `Directory.Build.props`, or `Directory.Build.targets` overrides |
+| Folder rules | A `config.nsdepcop` that differs from the tracked shared folders in any rule or option, a second shared folder on one level, one of the two projects without a direct, unconditional reference to NsDepCop 3.4.0, another `*.nsdepcop` file, a folder that would get the namespace of another folder or of Core, a C# file that does not declare everything directly in the one namespace of its folder, or an `#if` in the sources of the two projects |
 | Banned symbols | Every active entry is required; removing or commenting out any entry fails the policy test |
 | Coupling thresholds | `CA1506(Type) <= 40` and `CA1506(Method) <= 20` |
 | CI policy | Mandatory steps exist, are unconditional, are not `continue-on-error`, and do not contain `\|\| true`, `\|\| exit 0`, `set +e`, or `exit 0`; required commands and the policy step are present; no-test runs fail; checkout uses full history; `build` always runs and requires every other job; PR edits rerun `pr-text` and not `build` |
@@ -226,9 +227,9 @@ A repository-controlled guard is **not tamper-proof**. An agent with permission 
 - Tab-indented code blocks are not covered by the four-space heuristic. A fake link or malformed table inside a tab-indented block can be reported; normalize tabs or verify that case manually.
 - Prose local-path detection relies on the public-content checker's supported patterns. Link targets are rejected separately.
 - The local commit hook is bypassable and does not apply to contributors who did not run setup.
-- Architecture dependency tests and provider-boundary tests are deferred until separate assemblies or namespaces exist. See [ADR-0002](../adr/0002-static-analysis-and-architecture-enforcement.md).
+- NsDepCop does not read XAML and does not see a dependency through reflection or text. The ArchUnitNET tests load only Core. The normal build does not read links in documentation comments; the format gate and editors do. The environment variable `DisableNsDepCop` switches the tool off on one machine; CI does not set it. See [ADR-0028](../adr/0028-folder-dependencies.md).
 - The null-forgiving check rejects the operator; it does not prove that every other nullable annotation or nullability contract is honest.
-- An agent that can edit both code and validation can weaken a repository-controlled check. Maintainer review is required for any change to `.editorconfig`, `Directory.Build.props`, `BannedSymbols.txt`, `CodeMetricsConfig.txt`, the policy tests, `scripts/check-public-content.sh`, `scripts/check-documentation.sh`, or the workflows under `.github/workflows/`.
+- An agent that can edit both code and validation can weaken a repository-controlled check. Maintainer review is required for any change to `.editorconfig`, `Directory.Build.props`, `BannedSymbols.txt`, `CodeMetricsConfig.txt`, either `config.nsdepcop`, the policy tests, `scripts/check-public-content.sh`, `scripts/check-documentation.sh`, or the workflows under `.github/workflows/`.
 - The workflow scripts are mechanical aids. They do not decide whether an architecture change is acceptable, whether a review finding is valid, or whether a documentation-only delta is substantive.
 - ShellCheck covers `scripts/workflow/*.sh` and `scripts/test-workflow.sh` only. It does not lint the documentation, public-content, setup, or other repository scripts.
 - Workflow linting requires ShellCheck. A missing ShellCheck fails explicitly; it is not silently skipped.

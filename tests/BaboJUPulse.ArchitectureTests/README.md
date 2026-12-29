@@ -7,6 +7,8 @@ This project protects **repository policy invariants**:
 - Handwritten source contains no unapproved suppressions or generated-code markers.
 - Project and nested analyzer configuration cannot silently disable analysis.
 - Banned symbols remain active and coupling thresholds remain strict.
+- The folder rules in each `config.nsdepcop` match the tracked folders, both projects use NsDepCop, and each C# namespace equals its folder; see [ADR-0028](../../docs/adr/0028-folder-dependencies.md).
+- The folders of `Tray` keep their directions, including their XAML files, and each XAML resource path names a tracked file.
 - The CI workflow keeps the required, unconditional Windows gates and no-test runs fail.
 - Documentation validation (relative links, heading fragments, Git-ignored and local-only targets, table shape, fence closure, and public-content policy) runs through the shared checker.
 - `.scratch/` remains ignored.

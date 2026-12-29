@@ -8,7 +8,7 @@ public sealed record DisplayMetricPreference(DisplayMetricId Id, bool Visible);
 
 /// <summary>
 /// The validated, non-secret display preferences. Account order contains only local
-/// <see cref="Quotas.QuotaAccountId"/> values and never a provider, alias, index, or
+/// <c>QuotaAccountId</c> values and never a provider, alias, index, or
 /// authentication context.
 /// </summary>
 public sealed record DisplayPreferences

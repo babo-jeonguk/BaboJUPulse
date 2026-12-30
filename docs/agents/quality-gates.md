@@ -150,7 +150,7 @@ These checks run as tests and as a dedicated `Category=RepositoryPolicy` CI step
 | Coupling thresholds | `CA1506(Type) <= 40` and `CA1506(Method) <= 20` |
 | CI policy | Mandatory steps exist, are unconditional, are not `continue-on-error`, and do not contain `\|\| true`, `\|\| exit 0`, `set +e`, or `exit 0`; required commands and the policy step are present; no-test runs fail; checkout uses full history; `build` always runs and requires every other job; PR edits rerun `pr-text` and not `build` |
 | Documentation | Relative links and heading fragments resolve, Git-ignored and local absolute targets are rejected, table columns and fenced-code closure are checked, and public-content rules are applied |
-| Public content | Concrete local-only artifact references, local absolute paths, and obvious secrets are rejected; bare `.scratch/` convention mentions are allowed; failure output is limited to a rule identifier, safe file label, and line number |
+| Public content | Concrete local-only artifact references, local absolute paths, and obvious secrets are rejected; [Public-content coverage](#public-content-coverage-and-limits) lists what is allowed and the limits; failure output is limited to a rule identifier, safe file label, and line number |
 
 The null-forgiving policy test matches the Roslyn `SuppressNullableWarningExpression` syntax node. A self-written justification comment has no effect. Fix the invariant with explicit null checks, sound type modeling, or another non-suppressing implementation; a genuine exception is a maintainer-approved policy change, not an agent-authored annotation.
 
@@ -181,7 +181,7 @@ External links are not checked. Rate limits, authentication requirements, tempor
 The checker is a pattern-based pre-publication control, not a complete data-loss-prevention system.
 
 - It rejects concrete local-only artifact paths, common local absolute paths (including mounted Windows user paths and WSL UNC paths), file URLs, and obvious credential and private-key formats.
-- A bare `.scratch/` convention mention is allowed because contributors need to document the local workspace. A reference to a particular artifact below it is rejected.
+- A bare `.scratch/` convention mention is allowed because contributors need to document the local workspace. A reference to a particular artifact below it is rejected, except in the root `paseo.json`, whose commands name folders there. See [ADR-0030](../adr/0030-paseo-config-scratch-exception.md).
 - Failure output is deliberately redacted: rule identifier, safe file label, and line number only. The matching text is never printed, so a raw credential cannot leak while the checker reports it.
 - The local script is the practical pre-publication control for issue, PR, comment, and review text. Run it on the exact text before posting.
 - CI rechecks the PR title and body, PR commit messages, and all tracked text files. The `pr-text` workflow includes the `edited` type, so a title or body change is revalidated without repeating the build. Keep the workflows on `pull_request` with read-only permissions; do not switch to `pull_request_target` to inspect untrusted PR text.

@@ -77,6 +77,9 @@ scan_file() {
     local code
     local lines
     local line
+    local root_path=${file#"$root"/}
+
+    root_path=${root_path#./}
 
     # Most files match nothing, and one search shows it. A match or a failed
     # search goes through every rule. A pipe can be read only once, so it skips
@@ -90,6 +93,11 @@ scan_file() {
     fi
 
     for index in "${!rule_ids[@]}"; do
+        # ADR-0030: Paseo runs this file, and its commands name scratch folders.
+        if [ "$root_path" = "paseo.json" ] && [ "${rule_ids[index]}" = "scratch-artifact" ]; then
+            continue
+        fi
+
         set +e
         lines=$(grep -nE -- "${rule_patterns[index]}" "$file" 2>/dev/null \
             | sed -n 's/^\([0-9][0-9]*\):.*/\1/p' \

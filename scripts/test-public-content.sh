@@ -8,7 +8,8 @@ output="$(mktemp)"
 file_fixture="$(mktemp)"
 tracked_root="$(mktemp -d)"
 non_git_root="$(mktemp -d)"
-trap 'rm -f "$output" "$file_fixture"; rm -rf "$tracked_root" "$non_git_root"' EXIT
+paseo_root="$(mktemp -d)"
+trap 'rm -f "$output" "$file_fixture"; rm -rf "$tracked_root" "$non_git_root" "$paseo_root"' EXIT
 
 fail() {
     echo "FAIL: $1" >&2
@@ -238,6 +239,34 @@ assert_safe_output "tracked space filename" "github-token" "ghp_abcdefghijklmnop
 if ! grep -Fq "file=docs/secret%20file.md line=1" "$output"; then
     fail "expected the tracked path and line in the report"
 fi
+
+# ADR-0030: only the scratch-artifact rule, and only for paseo.json in the root.
+paseo_checker="$paseo_root/scripts/check-public-content.sh"
+mkdir -p "$paseo_root/scripts" "$paseo_root/docs"
+cp "$checker" "$paseo_checker"
+git -C "$paseo_root" init -q
+printf 'cp -R .scratch/design .\n' > "$paseo_root/paseo.json"
+git -C "$paseo_root" add paseo.json
+if ! bash "$paseo_checker" --tracked >"$output" 2>&1; then
+    fail "expected acceptance of a scratch folder in the tracked paseo.json"
+fi
+if ! bash "$paseo_checker" --files paseo.json >"$output" 2>&1; then
+    fail "expected acceptance of a scratch folder in paseo.json"
+fi
+cp "$paseo_root/paseo.json" "$paseo_root/docs/paseo.json"
+if bash "$paseo_checker" --files docs/paseo.json >"$output" 2>&1; then
+    fail "expected rejection of a scratch folder in a nested paseo.json"
+fi
+assert_safe_output "nested paseo.json" "scratch-artifact" ".scratch/design"
+if "$checker" --files "$paseo_root/paseo.json" >"$output" 2>&1; then
+    fail "expected rejection of a scratch folder in a paseo.json outside the repository"
+fi
+assert_safe_output "outside paseo.json" "scratch-artifact" ".scratch/design"
+printf 'token: ghp_abcdefghijklmnopqrstuvwxyz\n' >> "$paseo_root/paseo.json"
+if bash "$paseo_checker" --tracked >"$output" 2>&1; then
+    fail "expected rejection of a token in paseo.json"
+fi
+assert_safe_output "token in paseo.json" "github-token" "ghp_abcdefghijklmnopqrstuvwxyz"
 
 mkdir -p "$non_git_root/scripts"
 cp "$checker" "$non_git_root/scripts/check-public-content.sh"

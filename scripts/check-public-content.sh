@@ -91,7 +91,7 @@ scan_file() {
 
     for index in "${!rule_ids[@]}"; do
         # ADR-0030: Paseo runs this file, and its commands name scratch folders.
-        if [ "$file" = "paseo.json" ] && [ "${rule_ids[index]}" = "scratch-artifact" ]; then
+        if [ "$file" -ef "$root/paseo.json" ] && [ "${rule_ids[index]}" = "scratch-artifact" ]; then
             continue
         fi
 

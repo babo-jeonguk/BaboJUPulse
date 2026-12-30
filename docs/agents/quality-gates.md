@@ -150,7 +150,7 @@ These checks run as tests and as a dedicated `Category=RepositoryPolicy` CI step
 | Coupling thresholds | `CA1506(Type) <= 40` and `CA1506(Method) <= 20` |
 | CI policy | Mandatory steps exist, are unconditional, are not `continue-on-error`, and do not contain `\|\| true`, `\|\| exit 0`, `set +e`, or `exit 0`; required commands and the policy step are present; no-test runs fail; checkout uses full history; `build` always runs and requires every other job; PR edits rerun `pr-text` and not `build` |
 | Documentation | Relative links and heading fragments resolve, Git-ignored and local absolute targets are rejected, table columns and fenced-code closure are checked, and public-content rules are applied |
-| Public content | Concrete local-only artifact references, local absolute paths, and obvious secrets are rejected; bare `.scratch/` convention mentions are allowed; failure output is limited to a rule identifier, safe file label, and line number |
+| Public content | Concrete local-only artifact references, local absolute paths, and obvious secrets are rejected; [Public-content coverage](#public-content-coverage-and-limits) lists what is allowed and the limits; failure output is limited to a rule identifier, safe file label, and line number |
 
 The null-forgiving policy test matches the Roslyn `SuppressNullableWarningExpression` syntax node. A self-written justification comment has no effect. Fix the invariant with explicit null checks, sound type modeling, or another non-suppressing implementation; a genuine exception is a maintainer-approved policy change, not an agent-authored annotation.
 

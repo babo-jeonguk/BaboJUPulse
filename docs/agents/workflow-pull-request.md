@@ -86,8 +86,8 @@ Then clean up in this order. Without a separate worktree, go to step 3. Leave th
    git -C <worktree-path> status --short --ignored --untracked-files=all
    ```
 
-   The first command fails when the worktree has commits that are not on `main`. Read every file that the second one lists, because removal deletes ignored files without asking. Copy the notes you still need from `.scratch/` to the main checkout. Continue only when the rest is build output that can be built again.
-2. **Remove the worktree.** Archive a Paseo workspace with `archive_workspace(workspaceId)`. When archiving would lose work, keep the worktree and report the warning. Archiving ends every agent in the worktree. When you are one of them, report first and leave the archive and the script to the maintainer. Remove any other worktree with `git worktree remove <worktree-path>`, without `--force`.
+   The first command fails when the worktree has commits that are not on `main`. Read every file that the second one lists, because removal deletes ignored files without asking. Paseo saves `.scratch/` when it archives a workspace. From any other worktree, copy the notes you still need from `.scratch/` to the main checkout. Continue only when the rest is build output that can be built again.
+2. **Remove the worktree.** Archive a Paseo workspace with `archive_workspace(workspaceId)`. When archiving would lose work, keep the worktree and report the warning. Archiving saves the worktree's `.scratch/` to the main checkout and ends every agent in the worktree. When you are one of them, report first and leave the archive and the script to the maintainer. Remove any other worktree with `git worktree remove <worktree-path>`, without `--force`.
 3. **Remove the branch.** Run `scripts/clean-up.sh <branch>` in the main checkout. It updates the local base branch and deletes the merged branch, keeping anything still in use.
 
 **Done when:** the pull request, the merge commit, the closed issues, and anything left behind are reported. Report a failed cleanup separately from the merge.

@@ -37,7 +37,7 @@ Check each finding against the current code. Keep its ID across rounds. A settle
 | Follow-up          | The problem is real but older than the change, and Fix does not apply                                                                                                                  | The same problem at the base commit                                       | Track an authorized follow-up                                              |
 | Maintainer decides | The answer is a product decision, or requirements conflict                                                                                                                             | The question no requirement answers, or the requirements that conflict    | Ask the maintainer, with the options and what each one costs |
 
-Record each verdict, evidence and commit in the review record. Answer PR findings there when authorized. Report fixes after independent verification and push. Escalate disputed blockers to the maintainer.
+Record each verdict, evidence and commit in the review record, one file for each branch in the `review` folder of `.scratch/`. When authorized, reply to PR findings on the pull request. Report fixes after independent verification and push. Escalate disputed blockers to the maintainer.
 
 **Done when:** every finding has a verdict and evidence.
 

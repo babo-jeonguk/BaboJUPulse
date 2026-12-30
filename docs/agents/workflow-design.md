@@ -29,6 +29,6 @@ Revise requirements when evidence changes them. If the evidence defeats the purp
 
 For unresolved design choices, request a design through BaboJUBus with the approved `architecture-designer` profile. Send requirements, evidence, affected code, the codebase-design skill and both [shared](CODING_STANDARDS.md) and [Pulse](../../CODING_STANDARDS.md) rules. Check the proposal against these inputs and return gaps for correction.
 
-Settle the modules, interfaces, test boundaries, verification for each requirement and exclusions. Keep one design with its reasons and evidence in the working notes. Transfer durable decisions to the issue or an ADR under [domain guidance](domain.md). Obtain maintainer approval for effects a revert cannot undo.
+Settle the modules, interfaces, test boundaries, verification for each requirement and exclusions. Keep one design with its reasons and evidence in the `design` folder of `.scratch/`. Transfer durable decisions to the issue or an ADR under [domain guidance](domain.md). Obtain maintainer approval for effects a revert cannot undo.
 
 **Done when:** someone with the request or issue, repository and design can implement without asking another design question.

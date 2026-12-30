@@ -1,29 +1,24 @@
 using System.Text.Json;
-using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
-namespace BaboJUPulse.Core.Providers.ClaudeCode;
+namespace BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
 /// <summary>Deletes the status line capture that an earlier release created.</summary>
-internal static class ClaudeCodeCaptureCleanup
+internal static class PassiveCaptureCleanup
 {
     private const int MarkerVersion = 1;
 
     private static readonly TimeSpan CoordinationTimeout = TimeSpan.FromSeconds(2);
-
-    internal static string DefaultRoot =>
-        PassiveCapturePaths.CreateDefaultRoot(PassiveCaptureLayout.ClaudeCode);
 
     /// <summary>
     /// A missing marker means a partial creation. The lock is the one that a still-running earlier
     /// helper takes before it writes.
     /// </summary>
     internal static bool Remove(
-        string rootDirectory,
-        Guid generation,
+        PassiveCapturePaths paths,
         Guid contextMarker,
         CancellationToken cancellationToken)
     {
-        var paths = PassiveCapturePaths.Create(rootDirectory, generation, PassiveCaptureLayout.ClaudeCode);
+        ArgumentNullException.ThrowIfNull(paths);
         if (!Directory.Exists(paths.GenerationDirectory))
         {
             return true;

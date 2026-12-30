@@ -183,14 +183,12 @@ public sealed class AntigravityManualProviderTests
 
 internal sealed class ManualProviderHarness : IDisposable
 {
-    private readonly AntigravityManualCliComposition _composition;
-
     internal ManualProviderHarness(bool includeLegacySettings = false)
     {
         Account = CreateAccount();
         Configuration = CreateConfiguration(Account, includeLegacySettings);
-        _composition = CreateComposition(Probe, Runner);
-        Provider = _composition.CreateProvider(Configuration);
+        Provider = CreateComposition(Probe, Runner)
+            .CreateProvider(Configuration, new AcceptingBindingVerifier());
     }
 
     private static QuotaAccount CreateAccount() =>
@@ -230,11 +228,12 @@ internal sealed class ManualProviderHarness : IDisposable
         };
     }
 
-    private static AntigravityManualCliComposition CreateComposition(
+    private static AntigravityProviderComposition CreateComposition(
         FakeExecutableProbe probe,
         FakeCliRunner runner) =>
         new(
             new ManualClock(AntigravityManualProviderTests.Start),
+            captureRootDirectory: null,
             probe,
             runner);
 

@@ -12,6 +12,6 @@ internal static class AddAccountEditorFactory
         providerId == CodexQuotaProvider.CodexProviderId ? new CodexEnrollmentEditor(isRebind: false)
         : providerId == ClaudeCodeQuotaProvider.ClaudeCodeProviderId ? new ClaudeCodeEnrollmentEditor()
         : providerId == OpenCodeGoProvider.ProviderId ? new OpenCodeGoEnrollmentEditor()
-        : providerId == AntigravityQuotaProvider.AntigravityProviderId ? new AntigravityEnrollmentEditor()
+        : providerId == AntigravityProviderComposition.AntigravityProviderId ? new AntigravityEnrollmentEditor()
         : null;
 }

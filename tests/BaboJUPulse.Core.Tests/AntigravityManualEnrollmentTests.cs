@@ -32,9 +32,6 @@ public sealed class AntigravityManualEnrollmentTests
             AntigravityProviderComposition.CaptureGenerationKey));
         Assert.True(enrollment.ProviderSettings.ContainsKey(
             AntigravityProviderComposition.CaptureContextKey));
-        Assert.True(await fixture.Composition.CreateLocalStateAsync(
-            enrollment.ProviderSettings,
-            CancellationToken.None));
         Assert.False(Directory.Exists(fixture.CaptureRoot));
         Assert.True(await fixture.Composition.RemoveLocalStateAsync(
             enrollment.ProviderSettings,
@@ -231,31 +228,6 @@ public sealed class AntigravityManualEnrollmentTests
             fixture.Composition.GetRefreshCapability(passive));
     }
 
-    [Fact]
-    public async Task LegacyPassiveEnrollmentKeepsItsCaptureBehavior()
-    {
-        using var fixture = new ManualEnrollmentFixture();
-        var request = new AccountEnrollmentRequest(
-            "Legacy",
-            true,
-            new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [AntigravityProviderComposition.IntendedEmailKey] = "developer@example.com",
-            });
-
-        var enrollment = (await fixture.Composition.EnrollAsync(
-            request,
-            CancellationToken.None)).Enrollment;
-
-        Assert.NotNull(enrollment);
-        Assert.Equal(QuotaAuthorizationKind.LocalCapture, enrollment.AuthorizationKind);
-        Assert.Equal(QuotaDeliveryMode.Passive, enrollment.Source.DeliveryMode);
-        Assert.True(await fixture.Composition.CreateLocalStateAsync(
-            enrollment.ProviderSettings,
-            CancellationToken.None));
-        Assert.True(Directory.Exists(fixture.CaptureRoot));
-    }
-
     private static AccountEnrollmentRequest ManualRequest(bool consent) =>
         new(
             "Manual",
@@ -274,14 +246,14 @@ public sealed class AntigravityManualEnrollmentTests
                 AntigravityCliRejection.None,
                 AntigravityManualProviderTests.ExecutablePath,
                 ObservedVersion: "9.9.9"));
+}
 
-    private sealed class AcceptingBindingVerifier : IQuotaBindingVerifier
+internal sealed class AcceptingBindingVerifier : IQuotaBindingVerifier
+{
+    public bool Matches(QuotaBindingMaterial material)
     {
-        public bool Matches(QuotaBindingMaterial material)
-        {
-            _ = material;
-            return true;
-        }
+        _ = material;
+        return true;
     }
 }
 

@@ -4,7 +4,7 @@
 
 - Shows the tray icon, and shows it again after Explorer restarts.
 - Opens the popup, the enrollment window, Settings and dialogs on the right monitor, inside its work area and at its scale.
-- Closes the popup when it loses focus, except while a dialog of it is open or a read that the user started is running.
+- Closes the popup on Escape or its close button, and when it loses focus. Losing focus does not close it while it opens, while it shows a dialog, or while a read that the user started is running.
 - Shows the latest reading of each source, also when readings arrive faster than the windows can draw.
 - Supplies the Windows services that the portable modules need, such as the key store, the registry and the notification area.
 

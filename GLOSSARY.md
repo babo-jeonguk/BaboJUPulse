@@ -199,7 +199,3 @@ These points remain open. Do not resolve them by assumption in a specification, 
 - **GPU temperature.** A GPU temperature **Metric** and its relationship to a **GPU Adapter** remain unresolved until a source decision exists.
 - **Shared GPU memory percentage.** Shared GPU memory is a byte quantity with no established denominator or percentage.
 - **Packaged startup migration.** The current-user Run registration applies to the unpackaged Alpha. A packaged StartupTask migration, installer behavior, and update-channel interaction are not established.
-
-## Maintaining this glossary
-
-Update the glossary when a domain concept is established or changes. Keep definitions short, keep implementation detail out, and record unresolved relationships instead of inventing them.

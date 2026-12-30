@@ -16,7 +16,7 @@ The parallel start therefore saves a few minutes for each pull request. In retur
 
 - `scripts/workflow/validate.sh changed` passes on the committed change before the review.
 - The independent review reads the local commit.
-- After the approval, the pull request opens ready for review with the completed review record. That push starts CI.
+- After the approval, the pull request opens ready for review with the completed review record. Opening it starts CI, and so does every later push to it.
 - A fix for a CI failure or a comment returns to the review before it is pushed.
 
 An outside contributor opens the pull request first, and the maintainers review it there.

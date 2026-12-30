@@ -14,17 +14,17 @@ BaboJUPulse is a Windows tray utility for system metrics and AI coding subscript
 
 ## Commands and completion
 
-Use [Development](docs/development.md) for setup, builds, tests and Windows checks. Run focused checks while working and `scripts/workflow/validate.sh changed` on the clean committed change before a push or local handoff. Report the commit, commands, results, deferred checks and anything unverified. A blocked check leaves the change unverified.
+Use [Development](docs/development.md) for setup, builds, tests and Windows checks. Run focused checks while working and `scripts/workflow/validate.sh changed` on the clean committed change before a review, push or local handoff. Report the commit, commands, results, deferred checks and anything unverified. A blocked check leaves the change unverified.
 
 ## Workflow
 
 For maintainer work, start at the first unmet completion condition and stop at the requested boundary. A direct request can start without an issue. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for outside contributions.
 
 ```text
-issue or request -> design if needed -> implementation -> review -> ready PR + CI -> merge -> cleanup
-                          ^                    ^            |             |
-                          |                    +-- fixes ---+-------------+
-                          +-- changed assumptions ----------+-------------+
+issue or request -> design if needed -> implementation -> validation -> review -> ready PR + CI -> merge -> cleanup
+                          ^                    ^                          |             |
+                          |                    +-- fixes -----------------+-------------+
+                          +-- changed assumptions ------------------------+-------------+
 ```
 
 Use the model the maintainer names. Obtain approval before changing models.

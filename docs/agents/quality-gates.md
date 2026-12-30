@@ -42,7 +42,7 @@ Local validation covers what a change touches. CI on the final head runs every g
 
 - **While working:** run the focused tests for the behavior being changed.
 - **Before the review and before every push:** commit, then pass `scripts/workflow/validate.sh changed` without options from the clean worktree.
-- **After the approval:** push and open the pull request, which starts CI. The conditions for the merge are in [PR merge](workflow-pull-request.md#entry-criteria).
+- **After that:** a maintainer change goes through [review](workflow-review.md) before its pull request opens. An outside contributor opens the pull request first, as in [CONTRIBUTING.md](../../CONTRIBUTING.md). Opening it starts CI, and so does every later push to it. The conditions for the merge are in [PR merge](workflow-pull-request.md#entry-criteria).
 
 `validate.sh changed` selects the gates from the changed paths. A mixed change runs the union, and each gate runs once.
 

@@ -11,6 +11,7 @@ Each document has one authoritative responsibility.
 | [Product scope](product-scope.md) | Intended capabilities, constraints, and non-goals |
 | [Architecture](architecture.md) | Module responsibilities, runtime relationships and source boundaries |
 | [Development](development.md) | Setup, build/run, test execution, documentation validation commands, and troubleshooting |
+| [Windows validation](development.md#windows-specific-validation) | Native integration, Settings, enrollment and live provider checklists |
 | [Accounts](accounts.md) | Enrollment, refresh, account limits and local data |
 | [Account recovery](account-recovery.md) | Preserving an unreadable collection and resolving ownership failures |
 | [Settings](settings.md) | Account order, notifications and sign-in registration |

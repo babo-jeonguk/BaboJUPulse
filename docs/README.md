@@ -17,17 +17,15 @@ Each document has one authoritative responsibility.
 | [Coding standards](../CODING_STANDARDS.md) | Acceptable code, architectural constraints, and prohibited practices |
 | [Agent operations](agents/README.md) | Map of agent operating procedures |
 | [Domain guidance](agents/domain.md) | Discovering, using, and maintaining the product vocabulary |
-| [Development workflow](agents/development-workflow.md) | Overall workflow sequence, stage transitions, and escalation |
-| [Issue tracker](agents/issue-tracker.md) | Issue creation, triage, readiness, and closure |
-| [Triage labels](agents/triage-labels.md) | Label meanings, category cardinality, and label synchronization |
-| [Workspace](agents/workspace.md) | Isolated worktree, branch, and base preparation |
-| [Implementation](agents/implementation.md) | Slice-based implementation and handoff to review |
-| [Code review](agents/code-review.md) | Independent review criteria, findings, and approval SHA |
-| [Review report template](agents/templates/review-report.md) | Required review output and stable finding identifiers |
-| [Review remediation](agents/review-remediation.md) | Finding correction and re-review |
-| [Pull request](agents/pull-request.md) | PR template, Summary, Merge Danger, evidence, publication checks, and CI |
-| [PR merge](agents/pr-merge.md) | Merge preconditions, documentation freshness, post-merge verification, and cleanup |
-| [GitHub operations](agents/github-operations.md) | Publication, local-only artifacts, and repository settings |
+| [Design](agents/workflow-design.md) | Requirements, research, experiments and decisions |
+| [Implementation](agents/workflow-implementation.md) | Branches, worktrees, test-first slices and local handoff |
+| [Review](agents/workflow-review.md) and [report](agents/templates/review-report.md) | Independent findings, verdicts and re-review |
+| [Pull request](agents/workflow-pull-request.md) | Draft, CI, approval, merge and cleanup |
+| [Issue tracker](agents/issue-tracker.md), [triage](agents/triage.md) and [labels](agents/triage-labels.md) | Issue operations, readiness and disposition |
+| [Public content](agents/public-content.md) | Publication, commits, branches and repository settings |
+| [Documentation](agents/documentation.md) | Document ownership and writing conventions |
+| [Shared coding standards](agents/CODING_STANDARDS.md) | Design and review principles |
+| [Verification](agents/verification.md) | Checks for each change |
 | [Quality gates](agents/quality-gates.md) | Verification, documentation validation, analyzer enforcement, suppressions, and limitations |
 | [ADRs](adr/) | Accepted decisions and their rationale |
 | [Security](../SECURITY.md) | Vulnerability reporting and secret handling |

@@ -143,7 +143,7 @@ Delete the comment when breaking the contract, as implementer or as caller, woul
 ## Security and privacy
 
 - Never commit credentials, tokens, cookies, account IDs, machine names, or local absolute paths. `.scratch/` and local env files are ignored for a reason.
-- Do not put references to local-only artifacts or local absolute paths in source comments. Published content must stand on tracked files, public references, or self-contained explanations; see [GitHub operations](docs/agents/github-operations.md#local-only-artifacts).
+- Do not put references to local-only artifacts or local absolute paths in source comments. Published content must stand on tracked files, public references, or self-contained explanations; see [Public content](docs/agents/public-content.md#local-only-artifacts).
 - Store secrets in Windows Credential Manager or a DPAPI-protected store scoped to the current user. Do not invent a custom encryption scheme.
 - Do not log request headers, authorization codes, full provider responses, or file paths that identify the user. Redact at the logging boundary.
 - Treat provider responses as untrusted input. Validate shapes, bounds, and timestamps before using them.

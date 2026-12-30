@@ -42,7 +42,7 @@ Local validation covers what a change touches. CI on the final head runs every g
 
 - **While working:** run the focused tests for the behavior being changed.
 - **Before every push:** commit, then pass `scripts/workflow/validate.sh changed` without options from the clean worktree.
-- **After the push:** CI and the independent review run at the same time. The conditions for the merge are in [PR merge](pr-merge.md#entry-criteria).
+- **After the push:** CI and the independent review run at the same time. The conditions for the merge are in [PR merge](workflow-pull-request.md#entry-criteria).
 
 `validate.sh changed` selects the gates from the changed paths. A mixed change runs the union, and each gate runs once.
 
@@ -170,7 +170,7 @@ The checker validates:
 
 The [documentation workflow](../../.github/workflows/docs.yml) runs the checker, its synthetic tests, the public-content tests, ShellCheck over the scoped workflow scripts, and the workflow-script tests on every pull request and push to `main`. It installs the pinned ShellCheck 0.11.0 release. It has no `paths` or `paths-ignore` filter, so it cannot be skipped into a permanently pending state. The existing `build` workflow remains the only branch-protection required check; the merge procedure requires the documentation result on the final head. Adding the documentation job to branch protection, or removing the required `build` coverage, needs explicit maintainer authorization.
 
-A documentation-only commit after review does not change CI scope. It still triggers the full required `build` check and the documentation workflow. The narrow review exception in [Code review](code-review.md#7-documentation-only-follow-up-after-approval) changes review effort, not the validation that must pass on the final head.
+A documentation-only commit after review does not change CI scope. It still triggers the full required `build` check and the documentation workflow. The narrow review exception in [Code review](workflow-review.md#documentation-only-follow-up-after-approval) changes review effort, not the validation that must pass on the final head.
 
 External links are not checked. Rate limits, authentication requirements, temporary failures, and site restrictions make them unreliable merge blockers. Markdown rendering style is not broadly linted, and Mermaid source is not rendered; the checker verifies fence closure and repository structure instead of imposing a formatting rule set.
 

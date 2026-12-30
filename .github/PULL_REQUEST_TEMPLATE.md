@@ -1,3 +1,4 @@
+<!-- For direct maintainer work without an issue, replace the line below with the request and its acceptance criteria. -->
 Closes #
 
 ## Summary
@@ -67,7 +68,7 @@ Closes #
 
 ## Checklist
 
-- [ ] The pull request is linked to the issue and contains no unrequested scope.
+- [ ] The pull request links the issue or states the direct maintainer request and contains no unrequested scope.
 - [ ] Every acceptance criterion is addressed or explicitly marked not applicable or unverified.
 - [ ] The reviewed implementation commit and final PR head are recorded accurately.
 - [ ] Any documentation-only delta was verified from the complete approved-to-final diff and contains no production code, executable configuration, dependency, test, quality-gate, or substantive policy change.

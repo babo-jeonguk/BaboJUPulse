@@ -123,7 +123,7 @@ Suppression approval, gate integrity, and known limitations are in [Quality gate
 
 Bug reports and feature requests are welcome through the repository issue templates. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. It covers issue search, branch setup, validation, review, privacy, and licensing. You may use any editor, IDE, or local workflow.
 
-The internal agent workflow is described in [Development workflow](docs/agents/development-workflow.md). It is not a requirement for external contributors.
+The internal agent workflow is described in [Development workflow](AGENTS.md#workflow). It is not a requirement for external contributors.
 
 ## Documentation
 
@@ -135,10 +135,10 @@ The internal agent workflow is described in [Development workflow](docs/agents/d
 - [Third-party notices](THIRD_PARTY_NOTICES.md) — projects that ported code comes from, and their licences.
 - [Antigravity manual refresh](docs/antigravity-manual-refresh.md) — executable selection, single-action refresh, child-only CLI update suppression, bounded CLI refresh, states, and rollback.
 - [Antigravity status line](docs/antigravity-statusline.md) — legacy passive intended-email confirmation, forwarding-helper installation, coexistence, freshness wording, and removal.
-- [Development workflow](docs/agents/development-workflow.md) — issue-to-merge sequence and stage transitions.
+- [Development workflow](AGENTS.md#workflow) — request-to-merge sequence and stage transitions.
 - [Issue tracker](docs/agents/issue-tracker.md) and [triage labels](docs/agents/triage-labels.md) — issue readiness and repository labels.
-- [Pull request](docs/agents/pull-request.md) and [PR merge](docs/agents/pr-merge.md) — PR evidence, documentation freshness, merge, and cleanup.
-- [GitHub operations](docs/agents/github-operations.md) — issues, PRs, commits, publication, and local-only artifacts.
+- [Pull request](docs/agents/workflow-pull-request.md) — PR evidence, documentation freshness, merge, and cleanup.
+- [Public content](docs/agents/public-content.md) — branches, commits, publication and local-only artifacts.
 - [Quality gates](docs/agents/quality-gates.md) — verification, documentation validation, analyzer enforcement, suppressions, and limitations.
 - [Architecture decisions](docs/adr/) — accepted decisions and their rationale.
 - [Coding standards](CODING_STANDARDS.md) — enforceable engineering rules.

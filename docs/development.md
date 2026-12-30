@@ -154,7 +154,7 @@ The checker reports only a rule identifier, safe file label, and line number. It
 
 External contributors start at [CONTRIBUTING.md](../CONTRIBUTING.md). They may use any editor, IDE, or local workflow; Paseo and the internal agent orchestration are not required.
 
-The internal sequence is defined in [Development workflow](agents/development-workflow.md): issue and readiness, isolated workspace, slice-based implementation, local validation, draft PR, independent review alongside CI, documentation freshness review, and merge with cleanup. Branch naming, commit messages, publication, and local-only artifact rules are in [GitHub operations](agents/github-operations.md). Required validation and review gates are in [Quality gates](agents/quality-gates.md). The PR Summary and Merge Danger guidance is in [Pull request](agents/pull-request.md). Canonical product terminology is in [GLOSSARY.md](../GLOSSARY.md) and [Domain guidance](agents/domain.md).
+For maintainer work, start at [the workflow](../AGENTS.md#workflow). See [public content](agents/public-content.md) for branches, commits and publication, [verification](agents/verification.md) for checks and [pull requests](agents/workflow-pull-request.md) for evidence and merge decisions.
 
 ## Windows-specific validation
 
@@ -185,7 +185,7 @@ The internal sequence is defined in [Development workflow](agents/development-wo
 
 ## Local-only artifacts
 
-`.scratch/` is the designated local workspace and is ignored by Git. It may contain plans, investigation notes, handoffs, logs, and intermediate artifacts. Do not reference a concrete artifact below it in published content; see [GitHub operations](agents/github-operations.md#local-only-artifacts). Do not put anything there that is required to build or test the project.
+`.scratch/` is the designated local workspace and is ignored by Git. It may contain plans, investigation notes, handoffs, logs, and intermediate artifacts. Do not reference a concrete artifact below it in published content; see [Public content](agents/public-content.md#local-only-artifacts). Do not put anything there that is required to build or test the project.
 
 ## Troubleshooting
 

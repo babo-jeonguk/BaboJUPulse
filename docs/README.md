@@ -17,7 +17,6 @@ Each document has one authoritative responsibility.
 | [Settings](settings.md) | Account order, notifications and sign-in registration |
 | [Claude Code limits](claude-code.md) | Adding an account, what a read does, failures, and accounts from an earlier version |
 | [Antigravity manual refresh](antigravity-manual-refresh.md) | New-enrollment manual CLI selection, single-action refresh, child-only CLI update suppression, executable check, bounded process contract, states, and rollback |
-| [Antigravity status line](antigravity-statusline.md) | Legacy passive forwarding-helper installation, email confirmation, coexistence, freshness wording, and removal |
 | [Coding standards](../CODING_STANDARDS.md) | Acceptable code, architectural constraints, and prohibited practices |
 | [Domain guidance](agents/domain.md) | Discovering, using, and maintaining the product vocabulary |
 | [Design](agents/workflow-design.md) | Requirements, research, experiments and decisions |

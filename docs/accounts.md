@@ -22,7 +22,7 @@ Replacing a key removes the selected account before starting a new enrollment. C
 
 ## Antigravity
 
-Only one account can occupy the shared local sign-in, including disabled accounts and pending cleanup. New accounts use [manual refresh](antigravity-manual-refresh.md). Existing [passive status line](antigravity-statusline.md) records read local evidence. These modes cannot occupy separate slots.
+Only one account can occupy the shared local sign-in, including disabled accounts and pending cleanup. It uses [manual refresh](antigravity-manual-refresh.md). An account from an earlier version that used the status line shows `Re-add account`. [Remove it and add it again](antigravity-manual-refresh.md#accounts-from-an-earlier-version).
 
 ## Refresh and failures
 

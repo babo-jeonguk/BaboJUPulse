@@ -172,5 +172,5 @@ Rejected. The immediate need is two concrete collectors with a small, testable s
 - AMD: [ADLX performance monitoring](https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/performance-monitoring/) and [metrics support discovery](https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/performance-monitoring/iadlxgpumetricssupport/).
 - Intel: [oneAPI Level Zero Sysman](https://oneapi-src.github.io/level-zero-spec/level-zero/latest/sysman/api.html).
 - LibreHardwareMonitor: [README](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/README.md) and [MPL 2.0 license](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LICENSE).
-- [GLOSSARY](../../GLOSSARY.md), [Architecture](../architecture.md), and [Product scope](../product-scope.md) for the current product language and boundaries.
+- [GLOSSARY](../../GLOSSARY.md), [Architecture](../architecture/architecture.md), and [Product scope](../product-scope.md) for the current product language and boundaries.
 - [ADR-0001](0001-windows-desktop-stack.md) for the stack, OS target, and non-elevated process constraint.

@@ -122,4 +122,4 @@ The implementation in Issue #28 uses the pure Core contract, the Windows PDH/DXG
 - Microsoft: [`DXGI_QUERY_VIDEO_MEMORY_INFO`](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info).
 - Microsoft: [GPUs in the Task Manager](https://devblogs.microsoft.com/directx/gpus-in-the-task-manager/).
 - [ADR-0004](0004-system-metric-sources.md) for the CPU/RAM decision, the **Metric Sample** contract, and the deferred GPU/temperature candidates.
-- [GLOSSARY](../../GLOSSARY.md), [Architecture](../architecture.md), and [Product scope](../product-scope.md) for current product language and boundaries.
+- [GLOSSARY](../../GLOSSARY.md), [Architecture](../architecture/architecture.md), and [Product scope](../product-scope.md) for current product language and boundaries.

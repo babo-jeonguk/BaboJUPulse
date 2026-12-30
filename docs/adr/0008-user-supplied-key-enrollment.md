@@ -120,5 +120,5 @@ Rejected. The application maps `403` and stops. It does not call inference or an
 
 - [Issue #35](https://github.com/babo-jeonguk/BaboJUPulse/issues/35) and [research handoff on Issue #34](https://github.com/babo-jeonguk/BaboJUPulse/issues/34#issuecomment-7309704169).
 - [OpenCode Go usage](https://opencode.ai/docs/console/go/), [Console API keys and permissions](https://opencode.ai/docs/console/api/), and [usage export](https://opencode.ai/docs/console/api/usage-export/).
-- [ADR-0006](0006-provider-quota-sources.md), [ADR-0007](0007-account-identity-and-credential-ownership.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture.md).
+- [ADR-0006](0006-provider-quota-sources.md), [ADR-0007](0007-account-identity-and-credential-ownership.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture/architecture.md).
 - Microsoft: [`CredWrite`](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew), [`CredRead`](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credreadw), and [`CredDelete`](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-creddeletew).

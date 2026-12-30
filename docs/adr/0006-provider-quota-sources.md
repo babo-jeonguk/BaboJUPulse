@@ -137,4 +137,4 @@ Rejected. A refresh owns a short-lived child. Attaching to a user's running serv
 - [Claude Code status line](https://code.claude.com/docs/en/statusline).
 - [Antigravity status line](https://antigravity.google/docs/cli/statusline).
 - [OpenCode Go](https://opencode.ai/docs/console/go/) and [Console API](https://opencode.ai/docs/console/api/).
-- [ADR-0004](0004-system-metric-sources.md), [ADR-0005](0005-gpu-and-vram-metric-sources.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture.md).
+- [ADR-0004](0004-system-metric-sources.md), [ADR-0005](0005-gpu-and-vram-metric-sources.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture/architecture.md).

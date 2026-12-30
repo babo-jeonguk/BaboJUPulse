@@ -154,4 +154,4 @@ Rejected. Editing and restoring `statusLine` across user, project, managed, and 
 
 - [Issue #42 research handoff](https://github.com/babo-jeonguk/BaboJUPulse/issues/42#issuecomment-7343945865), [Issue #44](https://github.com/babo-jeonguk/BaboJUPulse/issues/44), and [PR #41](https://github.com/babo-jeonguk/BaboJUPulse/pull/41).
 - [Antigravity status line customization](https://antigravity.google/docs/cli/statusline/), [/usage](https://antigravity.google/docs/cli/commands/usage), and [CLI AI credits](https://antigravity.google/docs/cli/credits/).
-- [ADR-0006](0006-provider-quota-sources.md), [ADR-0007](0007-account-identity-and-credential-ownership.md), [ADR-0009](0009-claude-code-passive-capture.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture.md).
+- [ADR-0006](0006-provider-quota-sources.md), [ADR-0007](0007-account-identity-and-credential-ownership.md), [ADR-0009](0009-claude-code-passive-capture.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture/architecture.md).

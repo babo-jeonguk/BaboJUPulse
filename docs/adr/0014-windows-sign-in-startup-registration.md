@@ -99,4 +99,4 @@ Rejected. The Windows registry API does not provide that guarantee. The implemen
 - [Issue #64](https://github.com/babo-jeonguk/BaboJUPulse/issues/64).
 - Microsoft: [Run and RunOnce registry keys](https://learn.microsoft.com/en-us/windows/win32/setupapi/run-and-runonce-registry-keys) and [Startup apps](https://learn.microsoft.com/en-us/windows/win32/w8cookbook/startup-apps).
 - Microsoft: [Registry redirection on WOW64](https://learn.microsoft.com/en-us/windows/win32/winprog64/example-of-registry-reflection-and-redirection-on-wow64).
-- [Architecture](../architecture.md), [Product scope](../product-scope.md), and [GLOSSARY.md](../../GLOSSARY.md).
+- [Architecture](../architecture/architecture.md), [Product scope](../product-scope.md), and [GLOSSARY.md](../../GLOSSARY.md).

@@ -7,7 +7,7 @@
 
 ## Context
 
-[Architecture](../architecture.md) says that adding another provider must not require edits to the shared account and presentation modules. The provider compositions follow this. The facts about a provider do not: its names, whether it allows several Accounts, whether Rebind can confirm the same account, its Add account text, its failure sentences, and the Quota Windows of its row. Nine files outside the provider folders decide them by comparing the provider identifier with a text literal. The dependency tests do not see a text comparison.
+[Architecture](../architecture/architecture.md) says that adding another provider must not require edits to the shared account and presentation modules. The provider compositions follow this. The facts about a provider do not: its names, whether it allows several Accounts, whether Rebind can confirm the same account, its Add account text, its failure sentences, and the Quota Windows of its row. Nine files outside the provider folders decide them by comparing the provider identifier with a text literal. The dependency tests do not see a text comparison.
 
 The popup view model is created before the account manager, and the account manager owns the provider compositions. The view model needs the names and the row rules.
 

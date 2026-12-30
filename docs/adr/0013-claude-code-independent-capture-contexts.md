@@ -102,4 +102,4 @@ Rejected. With sibling Accounts, the presence or absence of any generation direc
 - [Claude Code status line](https://code.claude.com/docs/en/statusline), [authentication](https://code.claude.com/docs/en/authentication), and [settings](https://code.claude.com/docs/en/settings).
 - [Antigravity install and authentication](https://antigravity.google/docs/install/), [status line](https://antigravity.google/docs/cli/statusline/), and [CLI reference](https://antigravity.google/docs/cli/reference/).
 - [GLOSSARY.md](../../GLOSSARY.md) for **Account**, **Account Collection**, **Capture Generation**, **Passive Capture Context**, **Read-Only Recovery**, and **Enrollment Reservation**.
-- [Architecture](../architecture.md), [Product scope](../product-scope.md), and [Account collection recovery](../account-recovery.md).
+- [Architecture](../architecture/architecture.md), [Product scope](../product-scope.md), and [Account collection recovery](../account-recovery.md).

@@ -9,7 +9,7 @@ Each document has one authoritative responsibility.
 | [AGENTS](../AGENTS.md) | Agent entry point: invariants and task routing |
 | [GLOSSARY](../GLOSSARY.md) | Authoritative product-domain vocabulary |
 | [Product scope](product-scope.md) | Intended capabilities, constraints, and non-goals |
-| [Architecture](architecture.md) | Module responsibilities, runtime relationships and source boundaries |
+| [Architecture](architecture/architecture.md) | Modules and which ones connect |
 | [Development](development.md) | Setup, build/run, test execution, documentation validation commands, and troubleshooting |
 | [Windows validation](development.md#windows-specific-validation) | Native integration, Settings, enrollment and live provider checklists |
 | [Accounts](accounts.md) | Enrollment, refresh, account limits and local data |

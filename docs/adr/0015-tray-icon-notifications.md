@@ -125,4 +125,4 @@ Rejected. A standalone surface or dashboard is outside the product shape, and th
 
 - [Issue #68](https://github.com/babo-jeonguk/BaboJUPulse/issues/68) and [Issue #70](https://github.com/babo-jeonguk/BaboJUPulse/issues/70).
 - Microsoft: [Shell_NotifyIconW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/nf-shellapi-shell_notifyiconw), [NOTIFYICONDATAW](https://learn.microsoft.com/en-us/windows/win32/api/shellapi/ns-shellapi-notifyicondataw), and [Notification area](https://learn.microsoft.com/en-us/windows/win32/shell/notification-area).
-- [Architecture](../architecture.md), [Product scope](../product-scope.md), and [GLOSSARY.md](../../GLOSSARY.md).
+- [Architecture](../architecture/architecture.md), [Product scope](../product-scope.md), and [GLOSSARY.md](../../GLOSSARY.md).

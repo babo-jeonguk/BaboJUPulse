@@ -1,4 +1,4 @@
-# AGENTS.md
+# BaboJUPulse
 
 BaboJUPulse is a Windows tray utility for system metrics and AI coding subscription quotas. The taskbar and tray are the product UI.
 
@@ -12,35 +12,41 @@ BaboJUPulse is a Windows tray utility for system metrics and AI coding subscript
 - Do not use the null-forgiving operator (`!`) or a self-written comment to silence nullability analysis. Fix the invariant with explicit null checks or sound type modeling; a genuine exception needs maintainer approval.
 - Do not claim a command, test, CI run, or Windows behavior passed unless you actually verified it.
 
+## Commands and completion
+
+Use [Development](docs/development.md) for setup, builds, tests and Windows checks. Run focused checks while working and `scripts/workflow/validate.sh changed` on the clean committed change before a push or local handoff. Report the commit, commands, results, deferred checks and anything unverified. A blocked check leaves the change unverified.
+
+## Workflow
+
+For maintainer work, start at the first unmet completion condition and stop at the requested boundary. A direct request can start without an issue. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for outside contributions.
+
+```text
+issue or request -> design if needed -> implementation -> draft PR -> review + CI -> ready -> merge -> cleanup
+                          ^                    ^                         |
+                          |                    +---- fixes --------------+
+                          +---- changed assumptions ---------------------+
+```
+
+Use the model the maintainer names. Obtain approval before changing models. When using Paseo, resolve profiles with `list_profiles` and start them with `create_agent` in the change's workspace. For BaboJUBus tasks, send the requested skills, relevant files and constraints. Report a missing required profile and ask before substituting one.
+
 ## Routing
 
-Read the linked document before the matching action. Do not load every document.
+Read the matching document before acting. Repository rules take precedence over generic skill advice.
 
-| Task | Authoritative document |
-| --- | --- |
-| Overall sequence, stage transitions, escalation | [Development workflow](docs/agents/development-workflow.md) |
-| Product intent, scope, provider limits | [Product scope](docs/product-scope.md) |
-| Canonical product terminology and domain conflicts | [GLOSSARY](GLOSSARY.md), [Domain guidance](docs/agents/domain.md) |
-| Architecture boundaries and decisions | [Architecture](docs/architecture.md), [ADRs](docs/adr/) |
-| Code rules and prohibited patterns | [Coding standards](CODING_STANDARDS.md) |
-| Setup, build, run, tests, troubleshooting | [Development](docs/development.md) |
-| Verification, suppressions, analyzer/CI changes | [Quality gates](docs/agents/quality-gates.md) |
-| Issue creation, triage, readiness, closure | [Issue tracker](docs/agents/issue-tracker.md), [triage labels](docs/agents/triage-labels.md) |
-| Worktree, branch, and base preparation | [Workspace](docs/agents/workspace.md) |
-| Slice-based implementation and tests | [Implementation](docs/agents/implementation.md) |
-| Independent review and finding records | [Code review](docs/agents/code-review.md), [review report template](docs/agents/templates/review-report.md) |
-| Remediation and re-review | [Review remediation](docs/agents/review-remediation.md) |
-| PR preparation, Summary, evidence, and CI | [Pull request](docs/agents/pull-request.md) |
-| Merge, documentation freshness, post-merge verification, cleanup | [PR merge](docs/agents/pr-merge.md) |
-| Documentation validation | [Quality gates](docs/agents/quality-gates.md#documentation-validation), [Development](docs/development.md#documentation-validation) |
-| Validation and merge scripts | [Development](docs/development.md#workflow-scripts) |
-| Issues, PRs, comments, commits, publication | [GitHub operations](docs/agents/github-operations.md) |
-| External contributor entry point | [Contributing](CONTRIBUTING.md) |
-| Documentation map | [Docs](docs/README.md), [agent docs](docs/agents/README.md) |
+- Design, research or experiment → [Design](docs/agents/workflow-design.md)
+- Prepare a branch or implement a change → [Implementation](docs/agents/workflow-implementation.md)
+- Review or respond to findings → [Review](docs/agents/workflow-review.md)
+- Open, update, merge or clean up a PR → [Pull request](docs/agents/workflow-pull-request.md)
+- Explore code or name concepts → [Domain](docs/agents/domain.md) and [Glossary](GLOSSARY.md)
+- Decide product scope or support → [Product scope](docs/product-scope.md)
+- Change module boundaries → [Architecture](docs/architecture.md) and relevant [ADRs](docs/adr/)
+- Write or review code → [Shared principles](docs/agents/CODING_STANDARDS.md) and [Pulse rules](CODING_STANDARDS.md)
+- Write or move documentation → [Documentation](docs/agents/documentation.md)
+- Choose tests, validate or change dependencies → [Verification](docs/agents/verification.md)
+- Write a branch name, commit or GitHub content → [Public content](docs/agents/public-content.md)
+- Read or update issues → [Issue tracker](docs/agents/issue-tracker.md)
+- Triage or label issues → [Triage](docs/agents/triage.md) and [Labels](docs/agents/triage-labels.md)
 
-Before claiming completion, run the verification required by the routed quality-gate document and report what you actually ran.
+## Protected files
 
-## Conduct
-
-- Use the model the maintainer names; do not delegate to another model without approval.
-- Prefer the smallest change that satisfies the request. Ask before a consequential choice not covered by the repository.
+Get maintainer approval before changing agent or contributor instructions, files in `docs/agents/`, or lint, test, hook, CI and validation settings or checks. Follow the [quality gate approval procedure](docs/agents/quality-gates.md#suppression-policy) for any exception. Another agent cannot grant approval. Ask before consequential decisions outside repository policy.

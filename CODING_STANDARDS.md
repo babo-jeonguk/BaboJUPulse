@@ -1,5 +1,7 @@
 # Coding standards
 
+Apply the [shared coding standards](docs/agents/CODING_STANDARDS.md) to the design and review of each change. This file owns the Pulse-specific rules for C#, WPF, Windows and repository enforcement.
+
 These rules apply to every change in this repository. They are review criteria, not suggestions. Where a rule can be checked by a tool, the tool is the authority; see [Quality gates](docs/agents/quality-gates.md).
 
 ## Verification
@@ -141,7 +143,7 @@ Delete the comment when breaking the contract, as implementer or as caller, woul
 ## Security and privacy
 
 - Never commit credentials, tokens, cookies, account IDs, machine names, or local absolute paths. `.scratch/` and local env files are ignored for a reason.
-- Do not put references to local-only artifacts or local absolute paths in source comments. Published content must stand on tracked files, public references, or self-contained explanations; see [GitHub operations](docs/agents/github-operations.md#local-only-artifacts).
+- Do not put references to local-only artifacts or local absolute paths in source comments. Published content must stand on tracked files, public references, or self-contained explanations; see [Public content](docs/agents/public-content.md#local-only-artifacts).
 - Store secrets in Windows Credential Manager or a DPAPI-protected store scoped to the current user. Do not invent a custom encryption scheme.
 - Do not log request headers, authorization codes, full provider responses, or file paths that identify the user. Redact at the logging boundary.
 - Treat provider responses as untrusted input. Validate shapes, bounds, and timestamps before using them.

@@ -10,7 +10,7 @@ but the reviewed SHA and decision are always required.
 
 ## Identity
 
-- **Issue:** #<number> — <title or URL>
+- **Issue or request:** <issue link or self-contained specification>
 - **Repository:** `<owner/name>`
 - **Base SHA:** `<full SHA>`
 - **Reviewed head SHA:** `<full SHA>`
@@ -30,6 +30,7 @@ but the reviewed SHA and decision are always required.
 
 ### B1 — <short title>
 
+- **Verdict and evidence:** <decision and justification>
 - **Severity:** Blocking
 - **Location:** `<file>:<line>` or `<precise symbol>`
 - **Requirement or rule:** <acceptance criterion, architecture rule, coding standard, or gate policy>
@@ -44,6 +45,7 @@ but the reviewed SHA and decision are always required.
 
 ### N1 — <short title>
 
+- **Verdict and evidence:** <decision and justification>
 - **Severity:** Non-blocking
 - **Location:** `<file>:<line>` or `<precise symbol>`
 - **Requirement or rule:** <the affected rule, or "No rule; optional improvement">
@@ -96,5 +98,5 @@ Write "None" when everything material was verified. Do not treat a successful bu
 
 ## Notes
 
-- Approval applies only to the reviewed head SHA. A later commit requires review of the affected work, except for the documentation-only exception in [Code review](../code-review.md#7-documentation-only-follow-up-after-approval).
+- Approval applies only to the reviewed head SHA. A later commit requires review of the affected work, except for the documentation-only exception in [Code review](../workflow-review.md#documentation-only-follow-up-after-approval).
 - Do not include credentials, account data, local absolute paths, workspace identifiers, session data, or references to local-only artifacts.

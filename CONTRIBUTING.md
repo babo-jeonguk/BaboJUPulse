@@ -1,6 +1,6 @@
 # Contributing to BaboJUPulse
 
-Thanks for taking the time to improve BaboJUPulse. The project is currently a tray-first walking skeleton: the WPF host, the **Tray Icon**, the compact **Tray Popup**, live CPU and physical RAM readings, engineering rules, and CI exist. The taskbar readout, GPU and temperature metrics, providers, settings, and notifications do not. Small, well-scoped contributions are easiest to review.
+Start with [current capabilities](README.md) and [product scope](docs/product-scope.md). Keep each contribution small enough to review against one issue.
 
 ## Before you start
 
@@ -93,7 +93,7 @@ cp .github/PULL_REQUEST_TEMPLATE.md "<body-file>"
 gh pr create --draft --title "<type>: <subject>" --body-file "<body-file>" --base main
 ```
 
-Open the pull request as a draft so that CI starts; the review can begin while CI is running. Mark it ready after the review approves it, as described in [Pull request](docs/agents/pull-request.md#9-complete-the-body-and-mark-the-pr-ready).
+Open the pull request as a draft so that CI starts; the review can begin while CI is running. Mark it ready after the review approves it, as described in [Pull request](docs/agents/workflow-pull-request.md#2-checks).
 
 Interactive `gh pr create --template .github/PULL_REQUEST_TEMPLATE.md` is acceptable only if you save the completed body and run the checker before submitting. `gh pr create --body` overrides `--template`, and API-based creation does not populate repository templates. Fill in the actual evidence; do not leave placeholder claims. Use "not applicable" or "unverified" when a check does not apply or did not run.
 
@@ -105,7 +105,7 @@ The required CI check is `build`, which collects two parallel jobs on `windows-l
 
 A maintainer reviews the change against the issue and the repository rules. Address blocking findings with code changes and evidence, then push a new commit. Approval of an earlier commit does not cover later changes; the reviewer must approve the current head unless the only later change is an ordinary documentation update recorded under the internal documentation-only exception. Production code, executable configuration, tests, dependencies, quality gates, and substantive policy changes always return to review.
 
-If you disagree with a finding, explain it with evidence and ask for a decision. Do not weaken a gate or rewrite the acceptance criteria to make the change pass. The internal review and remediation process is described in [Code review](docs/agents/code-review.md) and [Review remediation](docs/agents/review-remediation.md); external contributors only need the outcome.
+If you disagree with a finding, explain it with evidence and ask for a decision. Do not weaken a gate or rewrite the acceptance criteria to make the change pass. The internal review and remediation process is described in [Review](docs/agents/workflow-review.md); external contributors only need the outcome.
 
 ## Privacy and local-only artifacts
 

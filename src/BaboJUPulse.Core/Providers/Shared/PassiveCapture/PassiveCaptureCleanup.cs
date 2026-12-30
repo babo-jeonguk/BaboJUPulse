@@ -11,21 +11,24 @@ internal static class PassiveCaptureCleanup
 
     /// <summary>
     /// A missing marker means a partial creation. The lock is the one that a still-running earlier
-    /// helper takes before it writes.
+    /// helper takes before it writes. <paramref name="hasProviderFields"/> checks what the provider
+    /// added to the marker.
     /// </summary>
     internal static bool Remove(
         PassiveCapturePaths paths,
         Guid contextMarker,
+        Func<JsonElement, bool> hasProviderFields,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(hasProviderFields);
         if (!Directory.Exists(paths.GenerationDirectory))
         {
             return true;
         }
 
         using var coordination = PassiveCaptureLock.TryAcquire(paths, CoordinationTimeout);
-        if (coordination is null || !IsOwned(paths, contextMarker))
+        if (coordination is null || !IsOwned(paths, contextMarker, hasProviderFields))
         {
             return false;
         }
@@ -42,18 +45,26 @@ internal static class PassiveCaptureCleanup
         return success;
     }
 
-    private static bool IsOwned(PassiveCapturePaths paths, Guid contextMarker)
+    private static bool IsOwned(
+        PassiveCapturePaths paths,
+        Guid contextMarker,
+        Func<JsonElement, bool> hasProviderFields)
     {
         var file = PassiveCaptureFileOperations.ReadBounded(paths.MarkerPath);
         return file.Status switch
         {
             PassiveCaptureFileReadStatus.Missing => true,
-            PassiveCaptureFileReadStatus.Success => Names(file.Content, paths.Generation, contextMarker),
+            PassiveCaptureFileReadStatus.Success =>
+                Names(file.Content, paths.Generation, contextMarker, hasProviderFields),
             _ => false,
         };
     }
 
-    private static bool Names(ReadOnlySpan<byte> utf8, Guid generation, Guid contextMarker)
+    private static bool Names(
+        ReadOnlySpan<byte> utf8,
+        Guid generation,
+        Guid contextMarker,
+        Func<JsonElement, bool> hasProviderFields)
     {
         if (utf8.IsEmpty || !StrictJson.HasNoDuplicateProperties(utf8))
         {
@@ -70,7 +81,8 @@ internal static class PassiveCaptureCleanup
                 version.TryGetInt32(out var number) &&
                 number == MarkerVersion &&
                 HasGuid(root, "generation", generation) &&
-                HasGuid(root, "contextMarker", contextMarker);
+                HasGuid(root, "contextMarker", contextMarker) &&
+                hasProviderFields(root);
         }
         catch (JsonException)
         {

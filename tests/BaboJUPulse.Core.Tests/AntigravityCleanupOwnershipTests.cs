@@ -35,6 +35,21 @@ public sealed class AntigravityCleanupOwnershipTests : IDisposable
         Assert.True(File.Exists(capture.Paths.SnapshotPath));
     }
 
+    [Theory]
+    [InlineData("not base64", "00000000000000000000000000000000")]
+    [InlineData("AAAA", "00000000000000000000000000000000")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "0000")]
+    [InlineData("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")]
+    public async Task RemovalKeepsACaptureWithADamagedIdentity(string salt, string identity)
+    {
+        var capture = new AntigravityLegacyCapture(_root.FullName);
+        capture.Write(salt: salt, identity: identity);
+
+        Assert.False(await RemoveAsync(capture.Settings));
+        Assert.True(File.Exists(capture.Paths.MarkerPath));
+        Assert.True(File.Exists(capture.Paths.SnapshotPath));
+    }
+
     public void Dispose() => _root.Delete(recursive: true);
 
     private Task<bool> RemoveAsync(Dictionary<string, string> settings) =>

@@ -1,4 +1,3 @@
-using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
@@ -100,7 +99,7 @@ public sealed class AntigravityProviderComposition :
         ArgumentNullException.ThrowIfNull(providerSettings);
         return Task.FromResult(
             AntigravityManualCliConfiguration.IsManual(providerSettings) ||
-            RemoveCapture(providerSettings, cancellationToken));
+            AntigravityCaptureCleanup.Remove(_captureRootDirectory, providerSettings, cancellationToken));
     }
 
     private QuotaEnrollmentResult Enroll(AccountEnrollmentRequest request)
@@ -133,21 +132,6 @@ public sealed class AntigravityProviderComposition :
             planLabel: null,
             AntigravityManualCliConfiguration.CreateSettings(check)));
     }
-
-    private bool RemoveCapture(
-        IReadOnlyDictionary<string, string> settings,
-        CancellationToken cancellationToken) =>
-        settings.TryGetValue(CaptureGenerationKey, out var generationText) &&
-        Guid.TryParseExact(generationText, "D", out var generation) &&
-        settings.TryGetValue(CaptureContextKey, out var contextText) &&
-        Guid.TryParseExact(contextText, "D", out var contextMarker) &&
-        PassiveCaptureCleanup.Remove(
-            PassiveCapturePaths.Create(
-                _captureRootDirectory ?? PassiveCapturePaths.CreateDefaultRoot(PassiveCaptureLayout.Antigravity),
-                generation,
-                PassiveCaptureLayout.Antigravity),
-            contextMarker,
-            cancellationToken);
 
     private static QuotaEnrollmentResult Rejected() =>
         QuotaEnrollmentResult.Failed(new QuotaReadFailure(QuotaFailureKind.ExecutableRejected));

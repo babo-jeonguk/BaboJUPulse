@@ -102,6 +102,7 @@ public sealed class ClaudeCodeProviderComposition :
                     generation,
                     PassiveCaptureLayout.ClaudeCode),
                 contextMarker,
+                static _ => true,
                 cancellationToken));
     }
 

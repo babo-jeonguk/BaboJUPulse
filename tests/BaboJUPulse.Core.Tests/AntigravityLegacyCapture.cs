@@ -28,25 +28,25 @@ internal sealed class AntigravityLegacyCapture
         ["identityMarker"] = Identity,
     };
 
-    internal void Write(Guid? markerContext = null)
+    internal void Write(Guid? markerContext = null, string salt = Salt, string identity = Identity)
     {
         Directory.CreateDirectory(Paths.GenerationDirectory);
         File.WriteAllText(
             Paths.MarkerPath,
             $$"""
             {"version":1,"generation":"{{Generation:D}}","contextMarker":"{{markerContext ?? Context:D}}",
-             "identitySalt":"{{Salt}}","identityMarker":"{{Identity}}"}
+             "identitySalt":"{{salt}}","identityMarker":"{{identity}}"}
             """);
         File.WriteAllText(Paths.SnapshotPath, "{}");
     }
 
-    internal AccountConfiguration Configuration() =>
+    internal AccountConfiguration Configuration(bool enabled) =>
         new()
         {
             AccountId = Guid.NewGuid(),
             ProviderId = "antigravity",
             Alias = "Antigravity",
-            Enabled = true,
+            Enabled = enabled,
             ProviderSettings = Settings,
             BindingKeyId = Guid.NewGuid(),
             BindingFingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",

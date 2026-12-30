@@ -56,6 +56,20 @@ public sealed class AntigravityLegacyAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task ADisabledPassiveAccountKeepsTheOnlySlotUntilItIsRemoved()
+    {
+        var legacy = await _fixture.SaveAsync(enabled: false);
+        using var manager = _fixture.CreateManager();
+        _ = await manager.LoadAsync(CancellationToken.None);
+
+        Assert.False(await AntigravityLegacyAccountFixture.AddAsync(manager, Manual));
+
+        Assert.True((await manager.RemoveAsync(legacy, CancellationToken.None)).IsSuccess);
+        Assert.False(Directory.Exists(_fixture.Capture.Paths.GenerationDirectory));
+        Assert.True(await AntigravityLegacyAccountFixture.AddAsync(manager, Manual));
+    }
+
+    [Fact]
     public async Task AFailedCleanupKeepsTheAccountForAnotherTry()
     {
         var legacy = await _fixture.SaveAsync();

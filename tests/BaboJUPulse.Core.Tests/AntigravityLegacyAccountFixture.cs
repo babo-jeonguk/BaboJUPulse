@@ -17,10 +17,10 @@ internal sealed class AntigravityLegacyAccountFixture : IDisposable
 
     internal string CaptureRoot => Path.Combine(_store.Directory, "capture");
 
-    internal async Task<QuotaAccountId> SaveAsync()
+    internal async Task<QuotaAccountId> SaveAsync(bool enabled = true)
     {
         Capture.Write();
-        var configuration = Capture.Configuration();
+        var configuration = Capture.Configuration(enabled);
         Assert.True((await _store.Store.AddAsync(configuration, CancellationToken.None)).IsSuccess);
         return new QuotaAccountId(configuration.AccountId);
     }

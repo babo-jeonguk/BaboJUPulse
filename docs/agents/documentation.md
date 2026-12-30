@@ -21,15 +21,18 @@ Each line names a document, its reader, and what it owns.
 │ CONTRIBUTING.md                    outside contributors: from reporting a problem to a merged pull request
 │ docs/agents/*.md                   agents and maintainers, for one kind of task: one procedure or rule set per file
 │ SECURITY.md                        people who found a vulnerability: where to report it, and which versions get fixes
-│ CODING_STANDARDS.md               contributors: C#, WPF, Windows and repository rules
-│ docs/development.md               developers: setup, commands, tests and Windows verification
-│ docs/product-scope.md             maintainers: intended capabilities and limits
-│ docs/architecture.md              developers: module responsibilities and dependencies
-│ docs/adr/                         anyone revisiting a decision: what was decided and why
-▼ GLOSSARY.md                       anyone naming a concept: canonical terms and unresolved relationships
+│ CODING_STANDARDS.md                contributors: C#, WPF, Windows and repository rules
+│ docs/development.md                developers: setup, commands, tests and Windows verification
+│ docs/validation/*.md               anyone checking a change on Windows: the manual checks of one area
+│ docs/product-scope.md              maintainers: intended capabilities and limits
+│ docs/architecture/architecture.md  anyone learning the system: its modules and which ones connect
+│ docs/architecture/<module>.md      the same readers: one module, as seen from outside it
+│ docs/<topic>.md                    product users: one provider or task in detail
+│ docs/adr/                          anyone reopening a decision: what was decided and why
+▼ GLOSSARY.md                        anyone naming a concept: each term, its meaning, and the synonyms to avoid
 ```
 
-Link to the owner of a fact. Keep the routing in AGENTS.md and the index in docs/README.md current.
+Link only to a document on a lower line, so that links never form a cycle. When the fact belongs to a higher line, leave it out. If the reader could miss it, link it from the document that sends them here. A name in backticks is not a link.
 
 When no document owns a topic, add `docs/<topic>.md` and link it from the document that should send readers there. When a topic is gone, delete its document and the links to it.
 
@@ -43,13 +46,34 @@ When no document owns a topic, add `docs/<topic>.md` and link it from the docume
 - **As a script when a machine can do it.** Put repeatable steps and checkable rules in `scripts/`. The owner document states the purpose or the rule in one line, with the command.
 - **As an ASCII graph** for structure, order, and flow, in a `text` code block, instead of prose.
 
-## Pulse conventions
+## Rules for one document
 
-- Keep [AGENTS.md](../../AGENTS.md) short. Route each action to one procedure. Use the writing-for-agents skill when available.
-- Put common design and review principles in [shared coding standards](CODING_STANDARDS.md). Changes to enforced rules follow the [approval policy](quality-gates.md#suppression-policy).
-- Use [domain guidance](domain.md) for glossary entries and ADRs. Preserve historical ADRs and record a superseding decision separately.
-- Distinguish product intent from implemented behavior. Verify support claims against the code and evidence, especially on Windows.
+**AGENTS.md**: write it with the writing-for-agents skill when available. Every line costs context on every task. Add a rule only when agents have made the same mistake twice. Before editing, read the guides from [Anthropic](https://code.claude.com/docs/en/memory) and [OpenAI](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
+
+**docs/agents/**: write these with the writing-for-agents skill when available. `docs/agents/CODING_STANDARDS.md` holds only principles that code design, lint, and typecheck cannot enforce. A specific banned pattern goes to the linter, after the approval that `quality-gates.md` describes.
+
+**docs/architecture/architecture.md**: one table row per module, `| [Module](module.md) | What it is responsible for, in one sentence |`, and one ASCII graph with an unlabelled arrow from sender to receiver. The sender's document says what it sends:
+
+```markdown
+# Module
+
+## Features
+
+- What the module can do.
+
+## Relationships
+
+- **Receiving module**: what this module sends to it.
+```
+
+Name the ADRs behind a module in one line after its features.
+
+**docs/README.md**: keep this index of every document current.
+
+**docs/product-scope.md, docs/validation/**: distinguish product intent from implemented behavior. Verify a support claim against the code and evidence, especially on Windows.
+
+**docs/adr/, GLOSSARY.md**: `domain.md` owns the conditions for adding an entry. Record a superseding decision in a new ADR.
 
 ## Done
 
-Run both [documentation checks](../development.md#documentation-validation). Search for old names, paths and behavior across tracked files and inspect the affected documents against the diff. Record what you inspected, updated, left unchanged and still need to resolve in the PR.
+Both [documentation checks](../development.md#documentation-validation) pass, and a search of the documents for each name or behavior you changed finds no statement that is now wrong. ADRs are history and keep their original text, except a link to a document that moved. Record in the pull request what you inspected, updated, left unchanged and still need to resolve.

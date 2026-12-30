@@ -62,7 +62,7 @@ Read the matching document before acting. Repository rules take precedence over 
 - Open, update, merge or clean up a PR → [Pull request](docs/agents/workflow-pull-request.md)
 - Explore code or name concepts → [Domain](docs/agents/domain.md) and [Glossary](GLOSSARY.md)
 - Decide product scope or support → [Product scope](docs/product-scope.md)
-- Change module boundaries → [Architecture](docs/architecture.md) and relevant [ADRs](docs/adr/)
+- Change module boundaries → [Architecture](docs/architecture/architecture.md) and relevant [ADRs](docs/adr/)
 - Write or review code → [Shared principles](docs/agents/CODING_STANDARDS.md) and [Pulse rules](CODING_STANDARDS.md)
 - Write or move documentation → [Documentation](docs/agents/documentation.md)
 - Choose tests, validate or change dependencies → [Verification](docs/agents/verification.md)

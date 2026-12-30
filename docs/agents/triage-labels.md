@@ -66,7 +66,7 @@ There is no separate `triaged` label. An issue is triaged when it has a work typ
 
 Apply at least one area before an issue becomes ready. Apply more than one only when the change genuinely crosses those boundaries. Do not create a new area label for a single issue without maintainer agreement. Work type describes the deliverable; area describes where it lands. A documentation change may therefore use both `documentation` and `area: docs` without duplicating a category.
 
-Product scope remains in [Product scope](../product-scope.md); architecture boundaries remain in [Architecture](../architecture.md) and the [ADRs](../adr/).
+Product scope remains in [Product scope](../product-scope.md); architecture boundaries remain in [Architecture](../architecture/architecture.md) and the [ADRs](../adr/).
 
 ## Priority
 

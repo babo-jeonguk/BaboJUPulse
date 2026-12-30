@@ -123,4 +123,4 @@ Rejected for this change. Provider context collision and separate-login semantic
 
 - [Issue #48 research handoff](https://github.com/babo-jeonguk/BaboJUPulse/issues/48#issuecomment-7350368111) and [Issue #50](https://github.com/babo-jeonguk/BaboJUPulse/issues/50).
 - [GLOSSARY.md](../../GLOSSARY.md) for **Account Collection**, **QuotaAccountId**, **Enrollment Reservation**, and **Read-Only Recovery**.
-- [Architecture](../architecture.md) and [Product scope](../product-scope.md).
+- [Architecture](../architecture/architecture.md) and [Product scope](../product-scope.md).

@@ -85,4 +85,4 @@ A changed answer is a failed read, never a guessed value. Limits that are report
 ## References
 
 - [Issue #122](https://github.com/babo-jeonguk/BaboJUPulse/issues/122).
-- [Claude Code limits](../claude-code.md), [Architecture](../architecture.md), [Product scope](../product-scope.md), and [GLOSSARY](../../GLOSSARY.md).
+- [Claude Code limits](../claude-code.md), [Architecture](../architecture/architecture.md), [Product scope](../product-scope.md), and [GLOSSARY](../../GLOSSARY.md).

@@ -79,4 +79,4 @@ Rejected. Codex home is a distinct account context that must remain independent,
 ## References
 
 - [Issue #94](https://github.com/babo-jeonguk/BaboJUPulse/issues/94), [Issue #79](https://github.com/babo-jeonguk/BaboJUPulse/issues/79), and [Windows `where`](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/where).
-- [ADR-0016](0016-antigravity-manual-quota-refresh.md), [Architecture](../architecture.md), [Product scope](../product-scope.md), [Antigravity manual refresh](../antigravity-manual-refresh.md), [Development](../development.md), and [GLOSSARY](../../GLOSSARY.md).
+- [ADR-0016](0016-antigravity-manual-quota-refresh.md), [Architecture](../architecture/architecture.md), [Product scope](../product-scope.md), [Antigravity manual refresh](../antigravity-manual-refresh.md), [Development](../development.md), and [GLOSSARY](../../GLOSSARY.md).

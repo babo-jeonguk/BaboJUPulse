@@ -156,4 +156,4 @@ Rejected. A provider account change is not consent to attach the previous local 
 - Microsoft: [Handling Passwords](https://learn.microsoft.com/en-us/windows/win32/secbp/handling-passwords).
 - Microsoft: [`CryptProtectData`](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata).
 - Microsoft: [`CredWrite`](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credwritew), [`CredRead`](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-credreadw), and [`CredDelete`](https://learn.microsoft.com/en-us/windows/win32/api/wincred/nf-wincred-creddeletew).
-- [ADR-0006](0006-provider-quota-sources.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture.md).
+- [ADR-0006](0006-provider-quota-sources.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture/architecture.md).

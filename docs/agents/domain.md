@@ -1,6 +1,6 @@
 # Domain language
 
-Authoritative for discovering, using, and maintaining BaboJUPulse's product vocabulary. The vocabulary itself lives in [GLOSSARY.md](../../GLOSSARY.md). Product intent lives in [Product scope](../product-scope.md); structural decisions live in [Architecture](../architecture.md) and the [ADRs](../adr/); publication policy lives in [Public content](public-content.md).
+Authoritative for discovering, using, and maintaining BaboJUPulse's product vocabulary. The vocabulary itself lives in [GLOSSARY.md](../../GLOSSARY.md). Product intent lives in [Product scope](../product-scope.md); structural decisions live in [Architecture](../architecture/architecture.md) and the [ADRs](../adr/); publication policy lives in [Public content](public-content.md).
 
 For direct maintainer requests, use the request and its acceptance criteria wherever this guide refers to the issue. Record clarifications in the handoff or PR. Preserve the issue and ADR process for changes to product scope or accepted architecture.
 
@@ -14,7 +14,7 @@ This is a language discipline, not a mandatory Domain-Driven Design layer. Do no
 
 - [GLOSSARY.md](../../GLOSSARY.md) is the single authoritative vocabulary for product-specific terms.
 - Product capabilities and provider limits remain in [Product scope](../product-scope.md).
-- Module, interface, seam, and dependency rules remain in [Architecture](../architecture.md) and [Coding standards](../../CODING_STANDARDS.md).
+- Modules and their relationships remain in [Architecture](../architecture/architecture.md). Interface, seam, and dependency rules remain in [Coding standards](../../CODING_STANDARDS.md).
 - Consequential decisions with real alternatives remain in [ADRs](../adr/).
 
 Do not create a second glossary, a terminology section in a stage document, or a per-feature vocabulary file.
@@ -116,7 +116,7 @@ A maintainer decision that changes product scope or an accepted architecture dec
 
 - [GLOSSARY.md](../../GLOSSARY.md) for the vocabulary.
 - [Product scope](../product-scope.md) for intended capabilities and provider limits.
-- [Architecture](../architecture.md) and [ADRs](../adr/) for structural decisions.
+- [Architecture](../architecture/architecture.md) and [ADRs](../adr/) for structural decisions.
 - [Coding standards](../../CODING_STANDARDS.md) for naming and type rules.
 - [Development workflow](../../AGENTS.md#workflow) for stage transitions.
 - [Code review](workflow-review.md) and [PR merge](workflow-pull-request.md) for review and documentation freshness.

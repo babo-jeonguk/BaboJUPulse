@@ -129,4 +129,4 @@ None was found. `claude auth status` reports authentication context, not quota. 
 
 - [Issue #37 research handoff](https://github.com/babo-jeonguk/BaboJUPulse/issues/37#issuecomment-7337071697), [Issue #38](https://github.com/babo-jeonguk/BaboJUPulse/issues/38), [PR #33](https://github.com/babo-jeonguk/BaboJUPulse/pull/33), and [PR #36](https://github.com/babo-jeonguk/BaboJUPulse/pull/36).
 - [Claude Code status line](https://code.claude.com/docs/en/statusline) and [authentication](https://code.claude.com/docs/en/authentication).
-- [ADR-0006](0006-provider-quota-sources.md), [ADR-0007](0007-account-identity-and-credential-ownership.md), [ADR-0008](0008-user-supplied-key-enrollment.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture.md).
+- [ADR-0006](0006-provider-quota-sources.md), [ADR-0007](0007-account-identity-and-credential-ownership.md), [ADR-0008](0008-user-supplied-key-enrollment.md), [GLOSSARY](../../GLOSSARY.md), and [Architecture](../architecture/architecture.md).

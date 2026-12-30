@@ -12,7 +12,7 @@ Do not independently add `#pragma warning disable`, `#nullable disable`, `Suppre
 
 ## Architecture and separation of concerns
 
-The target boundaries are described in [Architecture](docs/architecture.md). The enforceable rules are:
+[Architecture](docs/architecture/architecture.md) describes the modules. The enforceable rules are:
 
 - Keep domain types free of WPF, Windows interop, HTTP, and provider SDK types. A domain record must be constructible and testable without a UI thread or a network.
 - UI hosts render state and forward user intent. They do not poll hardware, parse provider responses, decide quota semantics, or write settings directly.

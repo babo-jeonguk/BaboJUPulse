@@ -1,6 +1,6 @@
 # BaboJUPulse domain language
 
-The shared vocabulary for BaboJUPulse's product domain. These terms describe intended product concepts; they are not evidence that a capability is implemented. General programming concepts and module-design terms stay out of this glossary; see [Architecture](docs/architecture.md). The operating rules for using and maintaining this language are in [Domain guidance](docs/agents/domain.md).
+The shared vocabulary for BaboJUPulse's product domain. These terms describe intended product concepts; they are not evidence that a capability is implemented. General programming concepts and module-design terms stay out of this glossary.
 
 Use the bold term as the canonical name. The `_Avoid_` list names synonyms that would otherwise fragment specifications, code, tests, and reviews.
 
@@ -202,4 +202,4 @@ These points remain open. Do not resolve them by assumption in a specification, 
 
 ## Maintaining this glossary
 
-Update the glossary when a domain concept is established or changes. Keep definitions short, keep implementation detail out, and record unresolved relationships instead of inventing them. See [Domain guidance](docs/agents/domain.md) for when a term is ready to enter this file and when a decision needs an ADR or maintainer input.
+Update the glossary when a domain concept is established or changes. Keep definitions short, keep implementation detail out, and record unresolved relationships instead of inventing them.

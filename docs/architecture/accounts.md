@@ -2,27 +2,16 @@
 
 ## Features
 
-[AccountManager](../../src/BaboJUPulse.Core/SharedDomain/Accounts/) owns one runtime per QuotaAccountId. A display alias, list position or executable path never identifies an account. The per-user owner lives until runtimes and the store finish.
+- Keeps several accounts side by side, each identified by a local ID and never by its alias, position or path.
+- Saves the collection and its protected bindings for the current Windows user. Only one running process owns them.
+- Refreshes each account on its own schedule. A slow or failed account delays neither the others nor the system metrics.
+- Stops automatic refresh after an authentication, support or identity failure.
+- Discards the result of a read when its account was changed or removed in the meantime.
+- Remembers an unfinished cleanup across restarts until it succeeds.
+- Opens a damaged collection read-only and keeps the original file for [recovery](../account-recovery.md).
 
-## Persistence
-
-Reserve capacity before provider work. Under the write lease, recheck the expected binding and provider reservation before replacing the collection with a validated temporary file. Preserve other accounts. Disabled and cleanup-incomplete records still reserve their slots.
-
-The version-3 envelope holds individual account records. Corrupt input, duplicate account IDs and conflicting capture generations require [read-only recovery](../account-recovery.md). Preserve the original file and block activation and mutation. Retain cleanup targets across restart until removal succeeds.
-
-## Refresh
-
-[Quota coordination](../../src/BaboJUPulse.Core/SharedDomain/SharedInputs/Quotas/) admits one read per account. Automatic sources use jitter, bounded backoff and provider retry hints. Authentication, unsupported and identity failures suspend polling. Manual-only sources require explicit admission.
-
-```text
-admit -> read -> check current generation -> publish observation or failure
-                      +-- retired --------> discard result and finish cleanup
-```
-
-Retiring a runtime closes publication immediately. If an old read is still active after the bounded wait, defer replacement activation. Sibling accounts and metric sampling continue independently.
-
-See [credential ownership](../adr/0007-account-identity-and-credential-ownership.md) and [concurrent accounts](../adr/0011-concurrent-provider-accounts.md).
+Decisions: [credential ownership](../adr/0007-account-identity-and-credential-ownership.md), [concurrent accounts](../adr/0011-concurrent-provider-accounts.md), [several accounts of one provider](../adr/0012-staged-same-provider-accounts.md).
 
 ## Relationships
 
-- **[Provider adapters](providers.md)** — Passes opaque enrollment settings and account-scoped read requests through the composition contract. Checks the result against the owning generation.
+- **Provider adapters**: enrollment settings and read requests, each for one account.

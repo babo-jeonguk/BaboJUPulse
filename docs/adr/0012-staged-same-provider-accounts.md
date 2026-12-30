@@ -90,4 +90,4 @@ Rejected. It would infer subscriptions and workspace ownership that the provider
 
 - [Issue #54](https://github.com/babo-jeonguk/BaboJUPulse/issues/54) and the [Issue #48 research handoff](https://github.com/babo-jeonguk/BaboJUPulse/issues/48#issuecomment-7350368111).
 - [GLOSSARY.md](../../GLOSSARY.md) for **Account**, **Account Collection**, **QuotaAccountId**, and **Enrollment Reservation**.
-- [Architecture](../architecture.md), [Product scope](../product-scope.md), and [Account collection recovery](../account-recovery.md).
+- [Architecture](../architecture/architecture.md), [Product scope](../product-scope.md), and [Account collection recovery](../account-recovery.md).

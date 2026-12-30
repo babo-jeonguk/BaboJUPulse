@@ -66,7 +66,7 @@ Where a copy is unavoidable, identify what invalidates it and check every path t
 
 Put substantial behavior behind a small, explicit interface. Each module should be self-contained and should not know about other features. Dependencies point inward: infrastructure and UI may depend on domain contracts; domain code must not depend on them.
 
-Apply the deletion test. If deleting a layer only removes forwarding code, delete it. If it concentrates complexity that would otherwise spread across callers, keep it. Check the change against the [architecture](../architecture.md).
+Apply the deletion test. If deleting a layer only removes forwarding code, delete it. If it concentrates complexity that would otherwise spread across callers, keep it. Check the change against the [architecture](../architecture/architecture.md).
 
 ### Decisions apart from effects
 

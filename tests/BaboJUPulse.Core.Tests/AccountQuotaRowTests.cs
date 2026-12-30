@@ -284,9 +284,8 @@ public sealed class AccountQuotaRowTests
             CreateState(
                 authorizationKind: authorizationKind,
                 providerId: providerId,
-                status: QuotaRefreshStatus.WaitingForData,
-                hasObservation: false,
-                failureKind: QuotaFailureKind.NotAvailable),
+                status: QuotaRefreshStatus.Waiting,
+                hasObservation: false),
             isEnabled: true);
 
         Assert.Equal("Waiting", item.StatusText);
@@ -388,7 +387,7 @@ public sealed class AccountQuotaRowTests
         var observation = hasObservation
             ? new QuotaObservation(
                 account,
-                new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+                new QuotaSource("Fake provider", "1.0"),
                 observedAt: Start.AddHours(-2),
                 acquiredAt: Start,
                 windows ?? [],

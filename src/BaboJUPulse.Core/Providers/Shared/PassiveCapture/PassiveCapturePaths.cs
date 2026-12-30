@@ -50,11 +50,4 @@ internal sealed class PassiveCapturePaths
 
         return Path.Combine(localApplicationData, "BaboJUPulse", layout.DirectoryName);
     }
-
-    internal string CreateTemporaryPath(string fileName) =>
-        Path.Combine(
-            GenerationDirectory,
-            string.Create(
-                System.Globalization.CultureInfo.InvariantCulture,
-                $"{fileName}.{Guid.NewGuid():N}{TemporaryFileSuffix}"));
 }

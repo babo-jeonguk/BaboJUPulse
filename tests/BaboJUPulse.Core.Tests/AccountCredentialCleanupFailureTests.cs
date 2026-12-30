@@ -271,7 +271,7 @@ public sealed class AccountCredentialCleanupFailureTests
         new(
             new ProviderId("opencode-go"),
             QuotaAuthorizationKind.UserSuppliedKey,
-            new QuotaSource("OpenCode Go usage", null, QuotaDeliveryMode.OnDemand),
+            new QuotaSource("OpenCode Go usage", null),
             QuotaBindingMaterial.FromStableParts("opencode-go", suffix),
             planLabel: null);
 }

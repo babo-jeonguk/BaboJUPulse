@@ -1,6 +1,6 @@
 namespace BaboJUPulse.Core.Providers.Antigravity;
 
-/// <summary>A legacy passive record has no acquisition-mode key.</summary>
+/// <summary>A record of the earlier passive source has no acquisition-mode key.</summary>
 public static class AntigravityManualCliConfiguration
 {
     public const string AcquisitionModeKey = "acquisitionMode";

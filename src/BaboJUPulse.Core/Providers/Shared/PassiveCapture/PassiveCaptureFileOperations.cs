@@ -12,10 +12,6 @@ internal sealed record PassiveCaptureFileReadResult(
     PassiveCaptureFileReadStatus Status,
     byte[] Content);
 
-/// <summary>
-/// Writes a temporary file in the same directory and moves it over the destination, so that a reader
-/// never sees a partial write.
-/// </summary>
 internal static class PassiveCaptureFileOperations
 {
     internal static PassiveCaptureFileReadResult ReadBounded(string path)
@@ -64,52 +60,7 @@ internal static class PassiveCaptureFileOperations
         }
     }
 
-    internal static bool WriteAtomically(
-        PassiveCapturePaths paths,
-        string destinationPath,
-        Action<Stream> write)
-    {
-        var fileName = Path.GetFileName(destinationPath);
-        var temporaryPath = paths.CreateTemporaryPath(fileName);
-        try
-        {
-            using (var stream = new FileStream(
-                temporaryPath,
-                FileMode.CreateNew,
-                FileAccess.Write,
-                FileShare.None,
-                bufferSize: 4096,
-                FileOptions.WriteThrough))
-            {
-                write(stream);
-                stream.Flush(flushToDisk: true);
-            }
-
-            File.Move(temporaryPath, destinationPath, overwrite: true);
-            if (OperatingSystem.IsWindows())
-            {
-                File.SetAttributes(
-                    destinationPath,
-                    File.GetAttributes(destinationPath) | FileAttributes.NotContentIndexed);
-            }
-
-            return true;
-        }
-        catch (IOException)
-        {
-            return false;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return false;
-        }
-        finally
-        {
-            TryDelete(temporaryPath);
-        }
-    }
-
-    internal static bool CleanupTemporaryFiles(PassiveCapturePaths paths, bool ignoreFailures)
+    internal static bool CleanupTemporaryFiles(PassiveCapturePaths paths)
     {
         if (!Directory.Exists(paths.GenerationDirectory))
         {
@@ -145,7 +96,7 @@ internal static class PassiveCaptureFileOperations
             }
         }
 
-        return ignoreFailures || success;
+        return success;
     }
 
     internal static bool TryDelete(string path)

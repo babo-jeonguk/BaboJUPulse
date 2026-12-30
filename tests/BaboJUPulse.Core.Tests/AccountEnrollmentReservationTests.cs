@@ -100,7 +100,7 @@ public sealed class AccountEnrollmentReservationTests
     }
 
     [Fact]
-    public async Task PassiveProviderStillRejectsASecondEnrollment()
+    public async Task OneAccountProviderStillRejectsASecondEnrollment()
     {
         using var environment = MultiAccountEnrollmentEnvironment.Create("antigravity");
         var first = await environment.EnrollAsync("Work");
@@ -367,7 +367,7 @@ internal sealed class SuccessfulComposition :
         var enrollment = new QuotaEnrollment(
             ProviderId,
             QuotaAuthorizationKind.DelegatedProviderLogin,
-            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Fake provider", "1.0"),
             QuotaBindingMaterial.FromStableParts(ProviderId.Value, request.Alias),
             "Fake plan");
         return Task.FromResult(QuotaEnrollmentResult.Success(enrollment));

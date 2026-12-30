@@ -22,7 +22,7 @@ Use synthetic or disposable fixtures. Live sign-ins, keys and CLI calls require 
 - [ ] Confirm disabled providers cannot become selected by mouse, keyboard, or UI Automation, remain discoverable in browse mode, and inactive items do not trap focus.
 - [ ] Confirm initial selection is the first enabled option or none.
 - [ ] Arrow keys/Home/End navigate only selectable tiles while focus stays in the selector, Tab moves into the active editor fields, and Space or Enter on a tile never submits the form.
-- [ ] Confirm occupied Antigravity is visible and disabled as Already added whether the existing record is active, disabled, legacy passive, or cleanup-incomplete.
+- [ ] Confirm occupied Antigravity is visible and disabled as Already added whether the existing record is active, disabled, saved by an earlier version, or cleanup-incomplete.
 - [ ] Confirm a read-only recovery snapshot disables all four tiles with the existing collection recovery notice visible and preserved in the tray notice rather than misreporting limits.
 - [ ] Confirm a 32-account full collection shows the global limit reason while retaining Antigravity Already added when applicable.
 - [ ] Remove the existing Antigravity record through the normal Account action and reopen Add account to confirm the tile becomes selectable again with a fresh form.

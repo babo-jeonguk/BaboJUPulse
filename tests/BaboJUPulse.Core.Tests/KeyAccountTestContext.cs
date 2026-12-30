@@ -98,7 +98,7 @@ internal sealed class KeyProviderComposition(FakeQuotaProviderComposition inner)
         QuotaEnrollmentResult.Success(new QuotaEnrollment(
             ProviderId,
             QuotaAuthorizationKind.UserSuppliedKey,
-            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Fake provider", "1.0"),
             QuotaBindingMaterial.FromStableParts("fake", request.Alias),
             "Fake plan",
             request.ProviderSettings));

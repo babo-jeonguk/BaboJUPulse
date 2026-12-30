@@ -1,6 +1,6 @@
 # Architecture
 
-The Windows tray process joins WPF and Windows adapters to portable Core modules. The legacy status line helper runs separately. See [product scope](product-scope.md) for planned capabilities.
+The Windows tray process joins WPF and Windows adapters to portable Core modules. See [product scope](product-scope.md) for planned capabilities.
 
 ## Modules
 
@@ -14,7 +14,6 @@ The Windows tray process joins WPF and Windows adapters to portable Core modules
 | [Provider adapters](architecture/providers.md) | Translate a provider-specific authorization context and response into quota state. |
 | [Notifications](architecture/notifications.md) | Evaluate opt-in conditions and admit bounded local delivery attempts. |
 | [Startup registration](architecture/startup.md) | Inspect and change the current Windows user’s sign-in registration. |
-| [Status line helper](architecture/helper.md) | Forward legacy Antigravity status input without disturbing terminal output. |
 
 ## Relationships
 
@@ -29,7 +28,6 @@ Accounts -> Provider adapters
 Provider adapters -> Accounts
 Notifications -> Tray
 Startup registration -> Tray
-Status line helper -> Provider adapters
 ```
 
 ## Source boundaries

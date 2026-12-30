@@ -283,7 +283,7 @@ public sealed class OpenCodeGoAccountQuotaRowTests
 
     private static QuotaObservation CreateObservation(QuotaAccount account, QuotaWindow[] windows) =>
         QuotaObservation.WithAcquisitionFallback(
-            account, new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand), Start, windows, null, null);
+            account, new QuotaSource("Fake provider", "1.0"), Start, windows, null, null);
 
     private static QuotaWindow MonthlyWindow(
         decimal value,

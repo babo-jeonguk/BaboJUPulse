@@ -130,7 +130,7 @@ public sealed class ClaudeCodeQuotaProvider : IQuotaProvider
             : null;
 
     private static QuotaSource CreateSource() =>
-        new("Claude Code", interfaceVersion: null, QuotaDeliveryMode.OnDemand);
+        new("Claude Code", interfaceVersion: null);
 
     private static QuotaReadResult Failure(QuotaFailureKind kind) =>
         QuotaReadResult.Failed(new QuotaReadFailure(kind));

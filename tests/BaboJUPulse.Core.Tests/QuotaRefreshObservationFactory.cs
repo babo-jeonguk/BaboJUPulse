@@ -13,7 +13,7 @@ internal static class QuotaRefreshObservationFactory
         {
             return new QuotaObservation(
                 account,
-                new QuotaSource("Passive fake", "1.0", QuotaDeliveryMode.Passive),
+                new QuotaSource("Second fake", "1.0"),
                 start.AddHours(-2),
                 start,
                 [
@@ -42,7 +42,7 @@ internal static class QuotaRefreshObservationFactory
 
         return new QuotaObservation(
             account,
-            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Fake provider", "1.0"),
             start,
             start,
             [
@@ -68,7 +68,7 @@ internal static class QuotaRefreshObservationFactory
         QuotaAccount? alternateAccount = null) =>
         new(
             alternateAccount ?? account,
-            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Fake provider", "1.0"),
             observedAt,
             acquiredAt,
             [

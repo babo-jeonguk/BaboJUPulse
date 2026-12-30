@@ -158,7 +158,7 @@ public sealed class OpenCodeGoProvider : IQuotaProvider, IDisposable
     }
 
     private static QuotaSource CreateSource() =>
-        new("OpenCode Go usage", interfaceVersion: null, QuotaDeliveryMode.OnDemand);
+        new("OpenCode Go usage", interfaceVersion: null);
 
     public void Dispose()
     {

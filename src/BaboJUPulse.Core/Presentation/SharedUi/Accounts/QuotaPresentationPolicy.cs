@@ -24,7 +24,7 @@ internal static class QuotaPresentationPolicy
             return PresentationTone.Stale;
         }
 
-        if (state.Status is QuotaRefreshStatus.AccountMismatch or QuotaRefreshStatus.Conflict)
+        if (state.Status == QuotaRefreshStatus.AccountMismatch)
         {
             return PresentationTone.Critical;
         }
@@ -48,7 +48,6 @@ internal static class QuotaPresentationPolicy
             case QuotaRefreshStatus.ContextUnavailable:
                 return PresentationTone.Critical;
             case QuotaRefreshStatus.PermissionDenied:
-            case QuotaRefreshStatus.IdentityUnavailable:
             case QuotaRefreshStatus.TransientFailure:
             case QuotaRefreshStatus.Unsupported:
             case QuotaRefreshStatus.NoSubscriptionQuota:
@@ -67,8 +66,7 @@ internal static class QuotaPresentationPolicy
         {
             QuotaRefreshStatus.Ready => PresentationTone.Healthy,
             QuotaRefreshStatus.NotChecked or
-                QuotaRefreshStatus.Waiting or
-                QuotaRefreshStatus.WaitingForData => PresentationTone.Normal,
+                QuotaRefreshStatus.Waiting => PresentationTone.Normal,
             _ => PresentationTone.Stale,
         };
     }
@@ -90,11 +88,6 @@ internal static class QuotaPresentationPolicy
             return "Account mismatch";
         }
 
-        if (state.Status == QuotaRefreshStatus.Conflict)
-        {
-            return "Conflict";
-        }
-
         if (state.Status == QuotaRefreshStatus.Refreshing)
         {
             return "Refreshing";
@@ -108,7 +101,7 @@ internal static class QuotaPresentationPolicy
         return state.Status switch
         {
             QuotaRefreshStatus.NotChecked => "Not checked",
-            QuotaRefreshStatus.Waiting or QuotaRefreshStatus.WaitingForData =>
+            QuotaRefreshStatus.Waiting =>
                 state.IsExplicitManual ? "Not checked" : "Waiting",
             QuotaRefreshStatus.Refreshing => "Refreshing",
             QuotaRefreshStatus.Ready => state.IsExplicitManual ? "Current (unverified)" : "Current",
@@ -123,7 +116,6 @@ internal static class QuotaPresentationPolicy
             QuotaRefreshStatus.TransientFailure =>
                 state.IsExplicitManual ? "Refresh failed" : "Retrying",
             QuotaRefreshStatus.Malformed => "Malformed",
-            QuotaRefreshStatus.IdentityUnavailable => "Identity unavailable",
             QuotaRefreshStatus.BindingUnavailable => "Binding unavailable",
             QuotaRefreshStatus.ActivationDeferred => "Deferred",
             QuotaRefreshStatus.Deferred => "Paused",
@@ -145,7 +137,7 @@ internal static class QuotaPresentationPolicy
 
     private static bool HasNewerFailure(QuotaAccountState state)
     {
-        if (state.Failure is null || state.Failure.Kind == QuotaFailureKind.NotAvailable)
+        if (state.Failure is null)
         {
             return false;
         }

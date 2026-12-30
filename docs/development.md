@@ -36,16 +36,6 @@ dotnet run --project src/BaboJUPulse -c Release
 
 On Windows, find the [Tray Icon](../README.md) in the notification area or its overflow. Use **Exit** to end the process.
 
-### Legacy Antigravity helper
-
-The Antigravity forwarding helper is a separate silent console program. Publish it self-contained for Windows:
-
-```powershell
-dotnet publish src/BaboJUPulse.Antigravity.StatusLine/BaboJUPulse.Antigravity.StatusLine.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
-```
-
-See [installation and coexistence](antigravity-statusline.md).
-
 ## Quality gates
 
 Before every push, run one command from the clean worktree in Git Bash, WSL, or another Bash environment:

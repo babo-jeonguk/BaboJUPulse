@@ -442,7 +442,7 @@ internal sealed class CodexContextComposition :
         var enrollment = new QuotaEnrollment(
             ProviderId,
             QuotaAuthorizationKind.DelegatedProviderLogin,
-            new QuotaSource("Codex context test", "1.0", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Codex context test", "1.0"),
             QuotaBindingMaterial.FromStableParts(ProviderId.Value, request.Alias),
             "Codex context plan",
             request.ProviderSettings);

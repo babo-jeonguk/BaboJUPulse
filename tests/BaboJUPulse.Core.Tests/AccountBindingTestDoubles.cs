@@ -51,7 +51,7 @@ internal sealed class FakeQuotaProviderComposition : IQuotaProviderComposition
         var enrollment = new QuotaEnrollment(
             ProviderId,
             QuotaAuthorizationKind.DelegatedProviderLogin,
-            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Fake provider", "1.0"),
             QuotaBindingMaterial.FromStableParts("fake", request.Alias),
             "Fake plan",
             request.ProviderSettings);

@@ -11,7 +11,6 @@ public sealed class QuotaStatusPresentationTests
     [InlineData(QuotaRefreshStatus.Ready, PresentationTone.Healthy, "Current")]
     [InlineData(QuotaRefreshStatus.NotChecked, PresentationTone.Normal, "Not checked")]
     [InlineData(QuotaRefreshStatus.Waiting, PresentationTone.Normal, "Waiting")]
-    [InlineData(QuotaRefreshStatus.WaitingForData, PresentationTone.Normal, "Waiting")]
     [InlineData(QuotaRefreshStatus.Refreshing, PresentationTone.Normal, "Refreshing")]
     [InlineData(QuotaRefreshStatus.Stale, PresentationTone.Stale, "Stale")]
     [InlineData(QuotaRefreshStatus.Deferred, PresentationTone.Stale, "Paused")]
@@ -19,10 +18,8 @@ public sealed class QuotaStatusPresentationTests
     [InlineData(QuotaRefreshStatus.PermissionDenied, PresentationTone.Caution, "Permission denied")]
     [InlineData(QuotaRefreshStatus.TransientFailure, PresentationTone.Caution, "Retrying")]
     [InlineData(QuotaRefreshStatus.Unsupported, PresentationTone.Caution, "Unsupported")]
-    [InlineData(QuotaRefreshStatus.IdentityUnavailable, PresentationTone.Caution, "Identity unavailable")]
     [InlineData(QuotaRefreshStatus.NoSubscriptionQuota, PresentationTone.Caution, "No subscription quota")]
     [InlineData(QuotaRefreshStatus.AccountMismatch, PresentationTone.Critical, "Account mismatch")]
-    [InlineData(QuotaRefreshStatus.Conflict, PresentationTone.Critical, "Conflict")]
     [InlineData(QuotaRefreshStatus.Malformed, PresentationTone.Critical, "Malformed")]
     [InlineData(QuotaRefreshStatus.AuthRequired, PresentationTone.Critical, "Sign-in required")]
     [InlineData(QuotaRefreshStatus.BindingUnavailable, PresentationTone.Critical, "Binding unavailable")]
@@ -42,20 +39,16 @@ public sealed class QuotaStatusPresentationTests
         Assert.Equal(expectedLabel, item.StatusText);
     }
 
-    [Theory]
-    [InlineData(QuotaRefreshStatus.AccountMismatch, "Account mismatch")]
-    [InlineData(QuotaRefreshStatus.Conflict, "Conflict")]
-    public void MismatchAndConflictWinOverGenericStale(
-        QuotaRefreshStatus status,
-        string expectedLabel)
+    [Fact]
+    public void MismatchWinsOverGenericStale()
     {
-        var state = State(status, isStale: true);
+        var state = State(QuotaRefreshStatus.AccountMismatch, isStale: true);
         var item = TestProviders.Row(state.Account.AccountId);
 
         item.Update(state, isEnabled: true);
 
         Assert.Equal(PresentationTone.Critical, item.StatusTone);
-        Assert.Equal(expectedLabel, item.StatusText);
+        Assert.Equal("Account mismatch", item.StatusText);
     }
 
     [Fact]
@@ -178,19 +171,6 @@ public sealed class QuotaStatusPresentationTests
         item.Update(state, isEnabled: true);
         Assert.Equal(expectedLabel, item.StatusText);
         Assert.Equal(expectedTone, item.StatusTone);
-    }
-
-    [Fact]
-    public void NotAvailableFailureDoesNotHideStaleData()
-    {
-        var state = State(
-            QuotaRefreshStatus.WaitingForData,
-            isStale: true,
-            failure: new QuotaReadFailure(QuotaFailureKind.NotAvailable),
-            observation: StaleObservation(),
-            lastAttemptAt: Start.AddMinutes(5));
-
-        AssertRowState(state, "Stale", PresentationTone.Stale);
     }
 
     [Fact]
@@ -346,7 +326,7 @@ internal static class QuotaPresentationFixtures
                 new ProviderId("fake"),
                 "Work account",
                 authorizationKind),
-            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Fake provider", "1.0"),
             Start,
             Start,
             [

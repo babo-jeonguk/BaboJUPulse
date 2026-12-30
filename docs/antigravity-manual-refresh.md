@@ -4,7 +4,7 @@ BaboJUPulse can read Antigravity subscription quota only when you explicitly ref
 
 This is an **Unverified Current CLI Sign-in Context**, not a verified subscription identity. The alias is only a label. The response has no stable account, subscription, workspace, organization, email, or backend source time, so the displayed value time is the local acquisition time.
 
-[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) decides the manual source, [ADR-0017](adr/0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md) supersedes its fixed release restriction and adds bounded enrollment path discovery, [ADR-0021](adr/0021-single-action-antigravity-refresh.md) replaces the per-acquisition confirmation with single-action refresh and child-only update suppression, and [ADR-0024](adr/0024-antigravity-updated-executable.md) accepts an updated executable at the same path. Legacy passive records remain documented in [Antigravity status line](antigravity-statusline.md); new enrollment uses the manual source.
+[ADR-0016](adr/0016-antigravity-manual-quota-refresh.md) decides the manual source, [ADR-0017](adr/0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md) supersedes its fixed release restriction and adds bounded enrollment path discovery, [ADR-0021](adr/0021-single-action-antigravity-refresh.md) replaces the per-acquisition confirmation with single-action refresh and child-only update suppression, and [ADR-0024](adr/0024-antigravity-updated-executable.md) accepts an updated executable at the same path. [ADR-0029](adr/0029-remove-antigravity-passive-capture.md) removes the earlier status line source.
 
 ## Before you start
 
@@ -45,23 +45,26 @@ The **Tray Popup** stays open while the manual read runs and while one of the ap
 - **Expired** on a window means its explicit reset time has passed. It is never replaced by zero. A missing, invalid, or Unix-epoch reset time is unavailable.
 - Bucket IDs are opaque. Labels are bounded display text, shortened as in Paseo, such as `Gemini · 5h`, and the shorter windows of a group come first. The explicit window values `5h` and `weekly` set the window length, so the Account row shows `5h` and `7d`. `remaining_fraction` between zero and one maps to a remaining percentage, which the product shows as used; amount-only, disabled, contradictory, duplicate, malformed, or oversized values are rejected or left unavailable. No model, duration, five-hour, weekly, monthly, entitlement, or credit meaning is inferred from a label or ID.
 
-The manual source is excluded from **Quota Alerts** and recovery alerts because the identity is unverified. Display and counting are allowed, but a threshold or recovery notification is not produced. Other providers and legacy passive Antigravity records keep their existing notification behavior.
+The manual source is excluded from **Quota Alerts** and recovery alerts because the identity is unverified. Display and counting are allowed, but a threshold or recovery notification is not produced. Other providers keep their existing notification behavior.
 
 ## Identity and lifecycle limits
 
 - The response does not prove which subscription produced a value. A same-session silent CLI login switch is undetectable.
 - To change the CLI login, remove the Account and enroll again. Do not reuse an old value.
 - The result is held in memory for the current application session only. It is not persisted as a quota cache.
-- Removal stops admission, suppresses a late result, clears the in-memory value, and removes the local record. A manual record owns no forwarding helper, passive generation, marker, or snapshot.
-- Existing passive records keep their helper and snapshot behavior. There is no automatic migration, in-place conversion, or passive/manual merge.
+- Removal stops admission, suppresses a late result, clears the in-memory value, and removes the local record. A manual record owns no local files.
 
-## Rollback to passive capture
+## Accounts from an earlier version
 
-1. Remove the manual Account with the current build.
-2. Use a legacy passive-capable build to enroll the passive source again.
-3. Reinstall the forwarding helper and command described in [Antigravity status line](antigravity-statusline.md).
+Earlier versions could receive the quota through a `statusLine` command in Antigravity's settings. That no longer exists.
 
-No manual value or passive snapshot is reused or merged. A source revert does not convert, delete, or repair an existing manual record. A supported older build can remove the record. A build from before [ADR-0024](adr/0024-antigravity-updated-executable.md) cannot read an Account that was added without a digest.
+1. An Account that used it shows `Re-add account` and is not read. It still occupies the single Antigravity Account. Remove it and add Antigravity again. Removing it also deletes its old capture files.
+2. BaboJUPulse does not edit Antigravity's settings. In `%USERPROFILE%\.gemini\antigravity-cli\settings.json`, delete the `statusLine` entry whose command names `BaboJUPulse.Antigravity.StatusLine.exe`. If you had put that command in your own status line script, remove it there instead.
+3. Then delete the helper file.
+
+If removal reports incomplete cleanup, try it again. The Account keeps the reference to its capture until the cleanup succeeds.
+
+A build from before [ADR-0024](adr/0024-antigravity-updated-executable.md) cannot read an Account that was added without a digest, but it can remove the record.
 
 ## Limits
 

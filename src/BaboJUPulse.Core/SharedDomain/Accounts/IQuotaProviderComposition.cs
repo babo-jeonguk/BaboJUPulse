@@ -116,16 +116,6 @@ public interface IProviderSecretComposition : IQuotaProviderComposition
 }
 
 /// <summary>
-/// The reference is saved before the provider creates its files, so that removal can always find them.
-/// </summary>
-public interface IProviderLocalStateEnrollment : IQuotaProviderComposition
-{
-    Task<bool> CreateLocalStateAsync(
-        IReadOnlyDictionary<string, string> providerSettings,
-        CancellationToken cancellationToken);
-}
-
-/// <summary>
 /// Removal calls this before it deletes the record, so that an old helper cannot recreate the files and
 /// a failed cleanup can be retried.
 /// </summary>

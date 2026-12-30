@@ -21,7 +21,7 @@ internal sealed class AntigravityManualQuotaProvider : IQuotaProvider
         _timeProvider = timeProvider;
     }
 
-    public ProviderId ProviderId => AntigravityQuotaProvider.AntigravityProviderId;
+    public ProviderId ProviderId => AntigravityProviderComposition.AntigravityProviderId;
 
     public async Task<QuotaReadResult> ReadQuotaAsync(
         QuotaAccount account,

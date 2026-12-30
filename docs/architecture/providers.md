@@ -9,9 +9,9 @@ Each [provider folder](../../src/BaboJUPulse.Core/Providers/) owns input validat
 | Codex | Own a short-lived app-server child. Match replies to the initialization, account and rate-limit requests. Reject an identity change during the read and terminate the process tree on timeout. |
 | OpenCode Go | Verify the protected key binding before each request. Try [exact usage](../adr/0025-opencode-go-exact-usage.md) first and fall back to the usage endpoint. Keep a missing workspace identity explicit. |
 | Claude Code | Use the selected configuration directory and an isolated child environment for a [direct usage read](../adr/0023-claude-code-direct-usage-read.md). Discard raw child output. |
-| Antigravity | Separate [explicit manual reads](../adr/0021-single-action-antigravity-refresh.md) from legacy passive snapshots. Check the selected executable and binding before accepting data. |
+| Antigravity | Start one [explicit manual read](../adr/0021-single-action-antigravity-refresh.md) for each request. Check the selected executable before every start. |
 
-Provider helpers share local directory identity and passive capture utilities. No adapter imports another. Keep credentials and raw responses out of presentation state.
+Providers share local directory identity, strict JSON checks and the cleanup of captures that earlier versions left. A record of a [removed passive source](../adr/0029-remove-antigravity-passive-capture.md) is never read. No adapter imports another. Keep credentials and raw responses out of presentation state.
 
 ## Relationships
 

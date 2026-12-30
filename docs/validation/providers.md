@@ -34,16 +34,6 @@ See [Claude Code limits](../claude-code.md).
 - [ ] Record only sanitized field presence, CLI version, status, timing, and verified cleanup.
 - [ ] Do not publish quota values, identifiers, raw answers, or local paths.
 
-## Antigravity legacy forwarding
-
-See [installation and coexistence](../antigravity-statusline.md).
-
-- [ ] Verify Antigravity passive capture only with separate explicit authorization for the exact account context and an ordinary user-initiated Antigravity CLI session.
-- [ ] Do not edit Antigravity settings automatically, read credentials or auth files, or trigger inference to create a quota event.
-- [ ] Confirm the intended-email confirmation, unverified-context warning, manual forwarding-command installation, no stdout disturbance, a received snapshot after a normal status-line update, waiting before the first data, unknown source age, zero and fractional fractions, disabled and amount-only buckets, no-window receipts, reset expiry, stale retention, repeated identical receipts, a different email shown as account mismatch without rebinding, missing email shown as identity unavailable, one selected conversation, a different conversation's conflicting cached content shown as ambiguous without advancing value age, ordinary conversation rollover handoff, delay/equal-write rejection, disable/enable, restart, rename, remove, old-command no-op after removal, cleanup recovery, and `cmd /c` quoting/startup timing against the documented five-second deadline and 300 ms invocation floor.
-- [ ] Record only sanitized field presence, CLI version, status, timing, and verified cleanup.
-- [ ] Do not publish quota values, emails, conversation identifiers, raw payloads, or local paths.
-
 ## Antigravity manual refresh
 
 See [manual refresh](../antigravity-manual-refresh.md).
@@ -58,7 +48,8 @@ See [manual refresh](../antigravity-manual-refresh.md).
 - [ ] Confirm Not checked after start, restart, disable/enable, removal, and re-enrollment.
 - [ ] A failed refresh retains the previous reading as historical.
 - [ ] The manual read produces no quota or recovery alert.
-- [ ] Verify unchanged behavior for the other providers and legacy passive capture using authorized contexts or synthetic tests.
+- [ ] Verify unchanged behavior for the other providers using authorized contexts or synthetic tests.
+- [ ] Confirm an account saved with the earlier status line source shows `Re-add account`, receives no reads, blocks a second Antigravity account, and is removed with its capture.
 - [ ] Record only sanitized version/signature state, elapsed time, exit and termination evidence, field presence, zero model turns or tokens, and absence of an owned orphan.
 - [ ] Do not publish quota values, account data, paths, raw output, or private identifiers.
 - [ ] Record the tested CLI version and session outcome separately.

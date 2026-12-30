@@ -7,9 +7,14 @@ namespace BaboJUPulse.Core.Providers.Antigravity;
 /// </summary>
 public static class AntigravityDescription
 {
-    public static ProviderDescription Value { get; } = new(AntigravityQuotaProvider.AntigravityProviderId, "Antigravity")
+    public static ProviderDescription Value { get; } = new(AntigravityProviderComposition.AntigravityProviderId, "Antigravity")
     {
         AccountLabel = "Antigravity (unverified local context)",
+        FailureTexts = new Dictionary<QuotaFailureKind, ProviderFailureText>
+        {
+            [QuotaFailureKind.ContextRequired] =
+                new("Remove this account and add it again to read its limits.") { NeedsAddAgain = true },
+        },
         Enrollment = new ProviderEnrollmentText(
             "EnrollmentIcon.Antigravity",
             "CLI sign-in not verified",

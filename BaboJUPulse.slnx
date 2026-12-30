@@ -1,7 +1,6 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/BaboJUPulse/BaboJUPulse.csproj" />
-    <Project Path="src/BaboJUPulse.Antigravity.StatusLine/BaboJUPulse.Antigravity.StatusLine.csproj" />
     <Project Path="src/BaboJUPulse.Core/BaboJUPulse.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">

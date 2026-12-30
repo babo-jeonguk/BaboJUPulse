@@ -8,7 +8,6 @@ namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 public enum QuotaObservationTimeBasis
 {
     ProviderSource,
-    LocalContentReceipt,
     AcquisitionFallback,
 }
 
@@ -106,30 +105,12 @@ public sealed record QuotaObservation
             planLabel,
             QuotaObservationTimeBasis.AcquisitionFallback);
 
-    public static QuotaObservation WithLocalContentReceipt(
-        QuotaAccount account,
-        QuotaSource source,
-        DateTimeOffset contentReceivedAt,
-        DateTimeOffset lastReceivedAt,
-        IReadOnlyList<QuotaWindow> windows,
-        string? planLabel = null) =>
-        new(
-            account,
-            source,
-            contentReceivedAt,
-            lastReceivedAt,
-            windows,
-            bankedResets: null,
-            planLabel,
-            QuotaObservationTimeBasis.LocalContentReceipt);
-
     /// <summary>
-    /// The provider time, the content receipt of a passive source, or the acquisition time as a
-    /// fallback. It is not the time of a later refresh.
+    /// The provider time, or the acquisition time as a fallback. It is not the time of a later refresh.
     /// </summary>
     public DateTimeOffset ObservedAt { get; }
 
-    /// <summary>The last successful sync or local receipt.</summary>
+    /// <summary>The last successful sync.</summary>
     public DateTimeOffset AcquiredAt { get; }
 
     public QuotaObservationTimeBasis TimeBasis { get; }

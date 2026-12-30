@@ -22,25 +22,9 @@ _Avoid_: null value, missing value
 How current a **Metric Sample** or **Quota Snapshot** is, expressed through its observation or synchronization time. **Availability** and **Freshness** are distinct, and a later refresh attempt does not make a retained sample fresh. A **Metric Sample** that has not been replaced within its bounded freshness age is stale; expiry does not change its availability, fabricate a failed acquisition, or replace its original observation time.
 _Avoid_: staleness, age
 
-**Local Receipt**:
-The local time at which BaboJUPulse's forwarding helper accepted a passive payload. A **Local Receipt** is not a backend observation time, and a value received again is not necessarily a new backend sample.
-_Avoid_: source time, sample time, observation time
-
-**Value-Content Receipt**:
-The local time at which the allowlisted value content last changed in a passive snapshot. Identical repeated receipts preserve the original **Value-Content Receipt** time and may advance only the **Local Receipt** time. It is the conservative value age for a passive source, not a proven backend sample time.
-_Avoid_: server time, observation time, fresh receipt
-
 **Capture Generation**:
-A random identifier created for one passive local capture enrollment. It routes a forwarding helper to the intended enrollment and prevents an old command or a late writer from writing into a removed or different enrollment. It is routing metadata, not a secret or an authentication proof.
+A random identifier that an earlier version created for one passive local capture. It names the capture files that removal of the **Account** may delete. It is routing metadata, not a secret or an authentication proof.
 _Avoid_: session ID, account ID, context hash
-
-**Local Producer Marker**:
-An opaque, enrollment-scoped value derived from a passive source's documented conversation or session identifier and stored instead of the raw identifier. It distinguishes local conversation writers for ordering and ambiguity decisions. It is local routing evidence, not verified account identity, a secret, or proof that two conversations share a subscription. A provider may additionally require an account-context marker before it adopts any value.
-_Avoid_: account identity, user ID, verified producer
-
-**Local Identity Comparison Marker**:
-An opaque, enrollment-scoped keyed comparison of a passive source's documented account email. The raw email is held transiently and never persisted or logged. The marker is used only to confirm that a receipt names the intended local account context; it is not verified subscription, workspace, or organization identity, a secret, or an authentication proof.
-_Avoid_: verified email, account identity, account hash
 
 **GPU Adapter**:
 A graphics adapter reported for the current Windows session. Its identity is session-local and is not persisted across sessions. The adapter description is only a label.
@@ -97,7 +81,7 @@ An **Account** enrollment whose local binding is the **User-Supplied Key** and a
 _Avoid_: verified account, workspace binding
 
 **Passive Capture Context**:
-An explicitly enrolled local configuration context that supplies provider data without a provider request. It is not a verified subscription identity, and a path, alias, session identifier, current authentication status, or forwarding marker cannot prove which identity produced a value.
+The local context of an **Account** that an earlier version saved for a status line source. No **Provider** uses it any more. It is not a verified subscription identity.
 _Avoid_: verified account, session account, profile identity
 
 **Manual Quota Acquisition**:
@@ -177,18 +161,16 @@ _Avoid_: tray window, flyout, dashboard
 - GPU utilization, dedicated GPU memory, and shared GPU memory are **Metrics** associated with a **GPU Adapter**. They keep independent **Availability** and **Freshness** even when one acquisition produces them together.
 - **Dedicated GPU Memory** and **Shared GPU Memory** are separate quantities. Their bytes are separate, and only dedicated memory has a capacity that can support a percentage.
 - A **GPU Adapter** identity is session-local. It is not a stable identity across sessions and does not select a default adapter when more than one hardware adapter is present.
-- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**. The current product stage permits multiple Codex, OpenCode Go, and Claude Code Accounts with distinct local contexts, and at most one Antigravity Account across manual and legacy passive modes, including disabled and cleanup-incomplete records; the **Account Collection** schema itself does not require that limit.
+- An **Account** belongs to one **Provider**. A **Provider** may have zero, one, or many **Accounts**. The current product stage permits multiple Codex, OpenCode Go, and Claude Code Accounts with distinct local contexts, and at most one Antigravity Account, including disabled, cleanup-incomplete, and earlier passive records; the **Account Collection** schema itself does not require that limit.
 - An **Account Collection** contains zero or more **Accounts**, each identified by a **QuotaAccountId**. The collection is not a **Quota Snapshot** and is not a cross-provider aggregate.
-- An **Enrollment Reservation** applies the provider-local policy for the current stage. An existing disabled or cleanup-incomplete Antigravity Account prevents a second Antigravity Account across manual and legacy passive modes; Claude Code, Codex, and OpenCode Go may reserve another Account with a distinct local context while total capacity remains.
-- A **Declared Configuration Context** belongs to one Claude Code **Account** and must resolve to a distinct local directory. A Claude Code **Account** saved with a **Passive Capture Context** by an earlier version is never read; it requires explicit removal and re-enrollment and does not reserve its directory. A missing or colliding context is an **Account**-local failure, not **Read-Only Recovery**.
+- An **Enrollment Reservation** applies the provider-local policy for the current stage. An existing Antigravity Account prevents a second one, also when it is disabled, cleanup-incomplete, or saved with a **Passive Capture Context**; Claude Code, Codex, and OpenCode Go may reserve another Account with a distinct local context while total capacity remains.
+- A **Declared Configuration Context** belongs to one Claude Code **Account** and must resolve to a distinct local directory. A Claude Code **Account** saved with a **Passive Capture Context** does not reserve its directory. A missing or colliding context is an **Account**-local failure, not **Read-Only Recovery**.
 - A **Read-Only Recovery** collection may be inspected but not mutated. Its records do not authorize provider reads, credential deletion, capture cleanup, or the adoption of an **Account**. Recovery never guesses ownership.
 - A **Key-Bound Enrollment** creates a new **Account** and never deduplicates keys or infers that two keys belong to the same provider workspace.
-- A **Passive Capture Context** creates a **Capture Generation**, a **Local Receipt** flow, and may create a **Local Identity Comparison Marker** and one selected **Local Producer Marker** for one **Account**. It does not establish a verified provider identity, and an old or different generation is never adopted.
+- An **Account** with a **Passive Capture Context** is never read. It requires explicit removal and re-enrollment, and removal deletes only the capture of its own **Capture Generation**.
 - Distinct **Declared Configuration Contexts** are not proof of distinct subscriptions. A same-directory login change is not detectable, and a same-user process can replace or repoint the directory after the collision check.
-- A **Local Identity Comparison Marker** gates adoption of any value from its **Passive Capture Context**. A different marker is an account mismatch and never silently rebinds. A matching **Local Producer Marker** may hand off producer selection when it reports the retained value; a different value from a different producer is ambiguous rather than current.
-- A **Local Producer Marker** is conversation-scoped, not account-scoped. Ordinary conversation rollover is not an account change and does not require re-enrollment; a changed value that cannot be attributed to the selected producer stays ambiguous.
 - A **Manual Quota Acquisition** is admitted only by an explicit action on one **Account** and produces at most one observation. No startup, enrollment, schedule, popup, notification, expiry, backoff, or sibling-provider path may invoke it, and no attempt is retried or queued. Enrollment consent for the selected executable is not asked again.
-- An **Unverified Current CLI Sign-in Context** produces an in-memory observation only. It is not merged with a **Passive Capture Context**, is not treated as a verified **Account** identity, and does not remain current across restart, disable and enable, removal, re-enrollment, or context replacement.
+- An **Unverified Current CLI Sign-in Context** produces an in-memory observation only. It is not treated as a verified **Account** identity, and does not remain current across restart, disable and enable, removal, re-enrollment, or context replacement.
 - An **Account** has zero or more **Quota Snapshots** over time. A **Quota Snapshot** describes exactly one **Account**.
 - A **Quota Snapshot** may report zero, one, or many **Quota Windows**, and zero or more **Banked Resets**. Do not infer that every account has a quota or that every provider uses windows.
 - A **Quota Reset** and a **Banked Reset** may affect quota reported through a **Quota Window**, but the exact relationship is provider-specific.

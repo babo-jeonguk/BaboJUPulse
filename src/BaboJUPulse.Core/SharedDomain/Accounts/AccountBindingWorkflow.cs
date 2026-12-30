@@ -220,7 +220,6 @@ public sealed class AccountBindingWorkflow
         AccountDurableCommit? onDurableCommit,
         CancellationToken cancellationToken)
     {
-        var localStateAttempted = false;
         AccountConfiguration? storedConfiguration = null;
         try
         {
@@ -238,21 +237,17 @@ public sealed class AccountBindingWorkflow
 
             storedConfiguration = RequireStoredConfiguration(stored);
             await NotifyCommittedAsync(onDurableCommit).ConfigureAwait(false);
-            localStateAttempted = true;
-            return await CompleteBindNewAsync(
-                enrollment,
-                accountId,
-                secrets,
+            return await TryActivateNewAsync(
                 storedConfiguration,
-                cancellationToken).ConfigureAwait(false);
+                secrets,
+                cancellationToken).ConfigureAwait(false) ??
+                AccountOperationResult.SuccessFor(accountId);
         }
         catch (OperationCanceledException exception)
         {
             if (!await TryDeleteFailedNewAsync(
                 accountId.Value,
                 secrets,
-                enrollment,
-                localStateAttempted,
                 expected: storedConfiguration).ConfigureAwait(false))
             {
                 throw CleanupFailure("The new account cleanup did not complete.", exception);
@@ -269,8 +264,6 @@ public sealed class AccountBindingWorkflow
             return await TryDeleteFailedNewAsync(
                 accountId.Value,
                 secrets,
-                enrollment,
-                localStateAttempted,
                 expected: storedConfiguration).ConfigureAwait(false)
                 ? AccountOperationResult.StorageFailure
                 : AccountOperationResult.CleanupIncomplete;
@@ -290,44 +283,12 @@ public sealed class AccountBindingWorkflow
         }
     }
 
-    private async Task<AccountOperationResult> CompleteBindNewAsync(
-        QuotaEnrollment enrollment,
-        QuotaAccountId accountId,
-        AccountSecretSet secrets,
-        AccountConfiguration storedConfiguration,
-        CancellationToken cancellationToken)
-    {
-        if (!await TryCreateLocalStateAsync(enrollment, cancellationToken).ConfigureAwait(false))
-        {
-            return await TryDeleteFailedNewAsync(
-                accountId.Value,
-                secrets,
-                enrollment,
-                removeLocalState: true,
-                expected: storedConfiguration).ConfigureAwait(false)
-                ? AccountOperationResult.StorageFailure
-                : AccountOperationResult.CleanupIncomplete;
-        }
-
-        return await TryActivateNewAsync(
-            storedConfiguration,
-            secrets,
-            cancellationToken).ConfigureAwait(false) ??
-            AccountOperationResult.SuccessFor(accountId);
-    }
-
     private static AccountOperationResult RejectNew(StoredAccount stored) =>
         stored.Result.ToAccountOperationResult();
 
     private readonly record struct StoredAccount(
         AccountStoreResult Result,
         AccountConfiguration? Configuration);
-
-    private async Task<bool> TryCreateLocalStateAsync(
-        QuotaEnrollment enrollment,
-        CancellationToken cancellationToken) =>
-        _localState is not { } localState ||
-        await localState.TryCreateAsync(enrollment, cancellationToken).ConfigureAwait(false);
 
     private static bool NeedsMissingProviderSecret(
         QuotaEnrollment enrollment,
@@ -396,13 +357,11 @@ public sealed class AccountBindingWorkflow
     private async Task<bool> TryDeleteFailedNewAsync(
         Guid accountId,
         AccountSecretSet secrets,
-        QuotaEnrollment enrollment,
-        bool removeLocalState,
         AccountConfiguration? expected)
     {
-        if (removeLocalState &&
+        if (expected is not null &&
             _localState is { } localState &&
-            !await localState.TryRemoveAsync(enrollment).ConfigureAwait(false))
+            !await localState.TryRemoveAsync(expected).ConfigureAwait(false))
         {
             return false;
         }

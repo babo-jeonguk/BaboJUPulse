@@ -4,7 +4,7 @@ using System.Text;
 namespace BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 
 /// <summary>
-/// The helper, the reader, and removal use the same mutex, so that a late writer cannot race a marker
+/// A helper of an earlier release takes the same mutex, so that a late write cannot race a marker
 /// deletion.
 /// </summary>
 internal sealed class PassiveCaptureLock : IDisposable

@@ -166,7 +166,7 @@ internal sealed record AccountRemovalCancellationFixture(
             : new QuotaEnrollment(
                 new ProviderId(providerId),
                 QuotaAuthorizationKind.DelegatedProviderLogin,
-                new QuotaSource("Other provider", "test", QuotaDeliveryMode.OnDemand),
+                new QuotaSource("Other provider", "test"),
                 QuotaBindingMaterial.FromStableParts(providerId, "other-account"),
                 "Other plan");
 }

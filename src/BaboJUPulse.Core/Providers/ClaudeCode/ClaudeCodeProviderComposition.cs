@@ -1,3 +1,4 @@
+using BaboJUPulse.Core.Providers.Shared.PassiveCapture;
 using BaboJUPulse.Core.SharedDomain.Accounts;
 using BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
@@ -95,10 +96,13 @@ public sealed class ClaudeCodeProviderComposition :
         return Task.FromResult(
             Guid.TryParseExact(generationText, "D", out var generation) &&
             Guid.TryParseExact(contextText, "D", out var contextMarker) &&
-            ClaudeCodeCaptureCleanup.Remove(
-                _captureRootDirectory ?? ClaudeCodeCaptureCleanup.DefaultRoot,
-                generation,
+            PassiveCaptureCleanup.Remove(
+                PassiveCapturePaths.Create(
+                    _captureRootDirectory ?? PassiveCapturePaths.CreateDefaultRoot(PassiveCaptureLayout.ClaudeCode),
+                    generation,
+                    PassiveCaptureLayout.ClaudeCode),
                 contextMarker,
+                static _ => true,
                 cancellationToken));
     }
 

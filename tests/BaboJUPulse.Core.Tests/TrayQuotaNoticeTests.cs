@@ -13,7 +13,6 @@ public sealed class TrayQuotaNoticeTests
     [InlineData(QuotaRefreshStatus.NotChecked, false)]
     [InlineData(QuotaRefreshStatus.Refreshing, false)]
     [InlineData(QuotaRefreshStatus.Ready, false)]
-    [InlineData(QuotaRefreshStatus.WaitingForData, true)]
     [InlineData(QuotaRefreshStatus.BindingUnavailable, true)]
     [InlineData(QuotaRefreshStatus.AuthRequired, true)]
     [InlineData(QuotaRefreshStatus.TransientFailure, true)]

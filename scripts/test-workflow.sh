@@ -359,7 +359,7 @@ dotnet_commands() {
     awk 'NF { if (seen++) printf " "; printf "%s", $1 } END { if (seen) printf "\n" }' "$dotnet_log"
 }
 
-ci_only="documentation-tests native-tests helper-publish"
+ci_only="documentation-tests native-tests"
 dotnet_gates="restore format build core-tests architecture-tests repository-policy"
 application="restore format build core-tests architecture-tests public-content"
 application_deferred="docs workflow $ci_only"

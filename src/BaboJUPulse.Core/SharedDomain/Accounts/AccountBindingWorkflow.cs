@@ -220,7 +220,6 @@ public sealed class AccountBindingWorkflow
         AccountDurableCommit? onDurableCommit,
         CancellationToken cancellationToken)
     {
-        var localStateAttempted = false;
         AccountConfiguration? storedConfiguration = null;
         try
         {
@@ -238,7 +237,6 @@ public sealed class AccountBindingWorkflow
 
             storedConfiguration = RequireStoredConfiguration(stored);
             await NotifyCommittedAsync(onDurableCommit).ConfigureAwait(false);
-            localStateAttempted = true;
             return await TryActivateNewAsync(
                 storedConfiguration,
                 secrets,
@@ -250,8 +248,6 @@ public sealed class AccountBindingWorkflow
             if (!await TryDeleteFailedNewAsync(
                 accountId.Value,
                 secrets,
-                enrollment,
-                localStateAttempted,
                 expected: storedConfiguration).ConfigureAwait(false))
             {
                 throw CleanupFailure("The new account cleanup did not complete.", exception);
@@ -268,8 +264,6 @@ public sealed class AccountBindingWorkflow
             return await TryDeleteFailedNewAsync(
                 accountId.Value,
                 secrets,
-                enrollment,
-                localStateAttempted,
                 expected: storedConfiguration).ConfigureAwait(false)
                 ? AccountOperationResult.StorageFailure
                 : AccountOperationResult.CleanupIncomplete;
@@ -363,13 +357,11 @@ public sealed class AccountBindingWorkflow
     private async Task<bool> TryDeleteFailedNewAsync(
         Guid accountId,
         AccountSecretSet secrets,
-        QuotaEnrollment enrollment,
-        bool removeLocalState,
         AccountConfiguration? expected)
     {
-        if (removeLocalState &&
+        if (expected is not null &&
             _localState is { } localState &&
-            !await localState.TryRemoveAsync(enrollment).ConfigureAwait(false))
+            !await localState.TryRemoveAsync(expected).ConfigureAwait(false))
         {
             return false;
         }

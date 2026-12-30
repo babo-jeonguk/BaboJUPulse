@@ -14,35 +14,15 @@ public sealed class AccountLocalState
         _remove = remove;
     }
 
-    internal Task<bool> TryRemoveAsync(AccountConfiguration configuration)
+    internal async Task<bool> TryRemoveAsync(AccountConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        return TryAsync(
-            _remove,
-            new ProviderId(configuration.ProviderId),
-            configuration.ProviderSettings,
-            CancellationToken.None);
-    }
-
-    internal Task<bool> TryRemoveAsync(QuotaEnrollment enrollment)
-    {
-        ArgumentNullException.ThrowIfNull(enrollment);
-        return TryAsync(
-            _remove,
-            enrollment.ProviderId,
-            enrollment.ProviderSettings,
-            CancellationToken.None);
-    }
-
-    private static async Task<bool> TryAsync(
-        Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>> operation,
-        ProviderId providerId,
-        IReadOnlyDictionary<string, string> providerSettings,
-        CancellationToken cancellationToken)
-    {
         try
         {
-            return await operation(providerId, providerSettings, cancellationToken).ConfigureAwait(false);
+            return await _remove(
+                new ProviderId(configuration.ProviderId),
+                configuration.ProviderSettings,
+                CancellationToken.None).ConfigureAwait(false);
         }
         catch (Exception exception) when (AccountBindingService.IsExpectedLocalFailure(exception))
         {

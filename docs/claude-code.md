@@ -11,7 +11,7 @@ BaboJUPulse shows the plan limits of a Claude Code **Account** by asking the Cla
 ## Add an account
 
 1. Open the **Tray Popup** and choose **Add account**, then Claude Code.
-2. Enter an alias and choose the configuration folder. A folder found on this computer is filled in for you to confirm, unless you already changed the field. Use **Browse** to choose another one.
+2. Enter an alias and choose the configuration folder. BaboJUPulse fills the field only while you have not touched it and only when a complete search found one folder. Otherwise use **Browse**.
 3. Confirm the consent and choose **Add account**. BaboJUPulse reads the limits once. The Account is added only when that read returns limits. Otherwise the window says what is wrong.
 
 There is nothing to paste or set up. Two Accounts cannot use the same folder, even when the path is written in another way.

@@ -1,5 +1,7 @@
 # Coding standards
 
+Apply the [shared coding standards](docs/agents/CODING_STANDARDS.md) to the design and review of each change. This file owns the Pulse-specific rules for C#, WPF, Windows and repository enforcement.
+
 These rules apply to every change in this repository. They are review criteria, not suggestions. Where a rule can be checked by a tool, the tool is the authority; see [Quality gates](docs/agents/quality-gates.md).
 
 ## Verification

@@ -32,6 +32,7 @@ Read the linked document before the matching action. Do not load every document.
 | Remediation and re-review | [Review remediation](docs/agents/review-remediation.md) |
 | PR preparation, Summary, evidence, and CI | [Pull request](docs/agents/pull-request.md) |
 | Merge, documentation freshness, post-merge verification, cleanup | [PR merge](docs/agents/pr-merge.md) |
+| Writing or moving documentation | [Documentation](docs/agents/documentation.md) |
 | Documentation validation | [Quality gates](docs/agents/quality-gates.md#documentation-validation), [Development](docs/development.md#documentation-validation) |
 | Validation and merge scripts | [Development](docs/development.md#workflow-scripts) |
 | Issues, PRs, comments, commits, publication | [GitHub operations](docs/agents/github-operations.md) |

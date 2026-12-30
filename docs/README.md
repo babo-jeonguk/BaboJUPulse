@@ -22,7 +22,7 @@ Each document has one authoritative responsibility.
 | [Design](agents/workflow-design.md) | Requirements, research, experiments and decisions |
 | [Implementation](agents/workflow-implementation.md) | Branches, worktrees, test-first slices and local handoff |
 | [Review](agents/workflow-review.md) and [report](agents/templates/review-report.md) | Independent findings, verdicts and re-review |
-| [Pull request](agents/workflow-pull-request.md) | Draft, CI, approval, merge and cleanup |
+| [Pull request](agents/workflow-pull-request.md) | Opening, CI, merge and cleanup |
 | [Issue tracker](agents/issue-tracker.md), [triage](agents/triage.md) and [labels](agents/triage-labels.md) | Issue operations, readiness and disposition |
 | [Public content](agents/public-content.md) | Publication, commits, branches and repository settings |
 | [Documentation](agents/documentation.md) | Document ownership and writing conventions |
@@ -34,4 +34,4 @@ Each document has one authoritative responsibility.
 
 ## Maintainer workflow
 
-Start at [AGENTS.md](../AGENTS.md#routing) and read the procedure for the current action. The common workflow comes from [BaboJUGitInit at cbd4a09](https://github.com/babo-jeonguk/BaboJUGitInit/tree/cbd4a09a80fd2d448aaec667f7b368a396f0fc01/templates/%7B%7Bcommon%7D%7D). Pulse starts CI on a draft alongside independent review and merges only the verified head.
+Start at [AGENTS.md](../AGENTS.md#routing) and read the procedure for the current action. The common workflow comes from [BaboJUGitInit at cbd4a09](https://github.com/babo-jeonguk/BaboJUGitInit/tree/cbd4a09a80fd2d448aaec667f7b368a396f0fc01/templates/%7B%7Bcommon%7D%7D). Pulse merges only the verified head.

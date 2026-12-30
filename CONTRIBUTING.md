@@ -90,10 +90,10 @@ cp .github/PULL_REQUEST_TEMPLATE.md "<body-file>"
 # Edit the body file on your machine.
 { printf '%s\n\n' "<type>: <subject>"; cat "<body-file>"; } \
   | bash scripts/check-public-content.sh
-gh pr create --draft --title "<type>: <subject>" --body-file "<body-file>" --base main
+gh pr create --title "<type>: <subject>" --body-file "<body-file>" --base main
 ```
 
-Open the pull request as a draft so that CI starts; the review can begin while CI is running. Mark it ready after the review approves it, as described in [Pull request](docs/agents/workflow-pull-request.md#2-checks).
+Open the pull request when the change is ready for review. CI runs on it, and a maintainer reviews it.
 
 Interactive `gh pr create --template .github/PULL_REQUEST_TEMPLATE.md` is acceptable only if you save the completed body and run the checker before submitting. `gh pr create --body` overrides `--template`, and API-based creation does not populate repository templates. Fill in the actual evidence; do not leave placeholder claims. Use "not applicable" or "unverified" when a check does not apply or did not run.
 

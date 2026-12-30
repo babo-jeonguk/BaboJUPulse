@@ -69,7 +69,7 @@ but the reviewed SHA and decision are always required.
 | <gate> | `<command>` or `<CI run>` | Pass / Fail / Not run | `<head SHA>` |
 
 - **Local validation:** `scripts/workflow/validate.sh changed` on `<head SHA>`; gates left to CI: <gates>
-- **CI on the reviewed head:** `<CI run>` Passed / Failed / Pending
+- **CI on the reviewed head:** `<CI run>` Passed / Failed / Pending / Not started
 - **Working tree during review:** Clean / Dirty and explained
 - **Review range reproducible:** Yes / No
 

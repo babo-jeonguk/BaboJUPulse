@@ -6,7 +6,7 @@ Find what is wrong with a committed change, and decide what to do about every fi
             comments on an open pull request
                             │
                             ▼
-start ──> review ──> verdicts ──┬─ nothing to fix ──> ready PR
+start ──> review ──> verdicts ──┬─ nothing to fix ──> pull request
             ▲                   └─ to fix ──> design ──> implementation ──┐
             └─────────────────────────────────────────────────────────────┘
 ```
@@ -43,7 +43,7 @@ Record each verdict, evidence and commit in the review record. Answer PR finding
 
 ## 3. Next round
 
-Group fixes, revisit design where needed, add regression coverage, validate and update the same draft. Return every prior ID with its status and evidence for independent re-review. Escalate after two unsuccessful fixes for the same blocker, three inconclusive rounds, or a conflict over requirements, security or gates.
+Group fixes, revisit design where needed, add regression coverage and commit. Validate that clean commit, then return its SHA and every prior ID with its status and evidence for independent re-review. Escalate after two unsuccessful fixes for the same blocker, three inconclusive rounds, or a conflict over requirements, security or gates.
 
 **Done when:** the reviewer approves the exact implementation SHA, all blockers are resolved and no decision is pending.
 

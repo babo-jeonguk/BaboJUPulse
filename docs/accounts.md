@@ -1,37 +1,35 @@
-# Managing accounts
+# Accounts
 
-Open **Add account** in the [Tray Popup](../README.md#accounts). Choose a provider, enter an alias and confirm the target before consenting. A single local match can fill an untouched field. Use **Browse** to choose another target. Changing the target clears consent.
+What every account has in common, whatever its provider. For setup and messages of one provider, see [Codex](codex.md), [Claude Code](claude-code.md), [OpenCode Go](opencode-go.md) or [Antigravity](antigravity.md).
 
-The collection supports 32 configured or recoverable accounts. Disabled accounts and incomplete removals still count. Select the intended row before changing it. Aliases can repeat, and separate local contexts cannot prove separate subscriptions.
+## Add an account
 
-## Codex
+1. Open the **Tray Popup** and choose **Add account**, then a provider.
+2. Enter an alias and what the provider needs, as its guide describes.
+3. Check it and give your consent. A later change of it clears the consent.
 
-Choose a trusted Windows-native executable. Sign in with Codex before adding the account. The first account can use the default home. Each additional account needs a distinct existing home already signed in to the intended subscription. Switching executables or using a different spelling of the same path cannot separate accounts.
+The collection holds 32 accounts. Disabled accounts, incomplete removals and accounts that need recovery count too.
 
-The app asks the local app-server for the account and rate limits. Codex handles login and token refresh. Do not copy authentication files. If the identity changes, confirm the intended sign-in before rebinding.
+Aliases can repeat, so check the selected row before you change an account. Two sign-ins on this computer do not prove two separate subscriptions.
 
-## Claude Code
+## Refresh
 
-Use a different existing configuration folder for each account. The first read must return limits before the account can be added. See [Claude Code limits](claude-code.md) for setup, sign-in errors and removal of an older status line.
+Accounts with automatic refresh are read about every ten minutes, with some variation. Opening the popup or choosing **Refresh** reads such an account again when at least two minutes have passed since the last read and the provider asked for no longer delay.
 
-## OpenCode Go
+A provider can allow manual refresh only. Its guide says so, and its accounts are read only when you choose **Refresh**.
 
-Enter a separate key for each account. The alias and workspace identity are unverified. Consent allows the app to store the key in Windows Credential Manager and send it to the [status and fallback usage endpoints](adr/0025-opencode-go-exact-usage.md). The row shows consumption over five hours, seven days and one month. Plan, banked resets and source time may be unavailable.
+A value becomes stale after thirty minutes and stays visible.
 
-Replacing a key removes the selected account before starting a new enrollment. Canceling after removal cannot restore it. Revoke unwanted keys in OpenCode Console. Local removal cannot revoke provider access. If cleanup fails, retry it before replacing the account.
+## When a read fails
 
-## Antigravity
+A problem with the sign-in, the permission, the saved binding or the identity can stop the regular reads of an account. Fix the reported problem before you try again. Other accounts and the system metrics continue.
 
-Only one account can occupy the shared local sign-in, including disabled accounts and pending cleanup. It uses [manual refresh](antigravity-manual-refresh.md). An account from an earlier version that used the status line shows `Re-add account`. [Remove it and add it again](antigravity-manual-refresh.md#accounts-from-an-earlier-version).
+## Remove an account
 
-## Refresh and failures
+Removing an account deletes its local record and any protected key. It does not sign you out, revoke access at the provider, or change the provider's own files. If the cleanup fails, try the removal again before you add a replacement.
 
-Automatic reads normally run about every ten minutes, with some variation. A retained observation becomes stale after thirty minutes. For automatically polled accounts, popup or manual refresh must wait at least two minutes after the last read and respect retry delays. Authentication, permission, binding and identity failures can suspend polling. Resolve the reported problem before retrying.
+## Data on this computer
 
-Manual Antigravity has its own refresh rules. Opening the popup cannot trigger its CLI. One account's failure leaves other accounts and system metrics running.
+The account records hold aliases, chosen paths, settings and binding information. Keys are kept separately in Windows Credential Manager. Keep account files, logs, keys and provider responses private. This protection does not stop an administrator, malware that runs as your user, or someone with a copy of your profile.
 
-## Local data
-
-Local account records contain aliases, selected paths, settings, opaque references and binding information. Windows Credential Manager holds protected keys separately. Keep account files, logs, keys and provider responses private. Local protection cannot defend against administrators, same-user malware or copied profiles.
-
-If the app cannot establish ownership, follow [account recovery](account-recovery.md). Never hand-edit records to bypass a binding or cleanup warning.
+When the saved accounts cannot be read, follow [account recovery](account-recovery.md). Never edit a record to get around a binding or cleanup warning.

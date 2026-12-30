@@ -1,6 +1,6 @@
 # Settings
 
-Open **Settings** from the [Tray Popup](../README.md). Only one draft is open at a time.
+Open **Settings** from the **Tray Popup**. Only one draft is open at a time.
 
 ## Save or discard
 

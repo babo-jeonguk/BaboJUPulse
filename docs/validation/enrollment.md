@@ -1,6 +1,6 @@
 # Windows checks for account enrollment
 
-Use synthetic or disposable fixtures. Live sign-ins, keys and CLI calls require [provider-specific authorization](providers.md). Record results separately for native keyboard input, Narrator, high contrast, DPI, clipboard and focus.
+Use synthetic or disposable fixtures. Live sign-ins, keys and CLI calls require the authorization in `docs/validation/providers.md`. Record results separately for native keyboard input, Narrator, high contrast, DPI, clipboard and focus.
 
 ## Local discovery
 

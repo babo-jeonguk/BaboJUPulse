@@ -1,6 +1,6 @@
 # Live provider checks on Windows
 
-Get separate explicit authorization for the exact provider and context before each live check. Use [synthetic enrollment checks](enrollment.md) for UI behavior. Keep account details, paths, credentials, quota values and raw output out of evidence.
+Get separate explicit authorization for the exact provider and context before each live check. Use the synthetic checks in `docs/validation/enrollment.md` for UI behavior. Keep account details, paths, credentials, quota values and raw output out of evidence.
 
 Do not claim a live Codex subscription read, an OpenCode Go read or key scope, a live Claude Code read, app-server compatibility, WSL support, or another provider's coverage without an actual authorized run on that environment. Synthetic, fake-child, and controlled-HTTP tests prove controlled behavior, not live provider behavior.
 
@@ -23,7 +23,7 @@ Do not claim a live Codex subscription read, an OpenCode Go read or key scope, a
 
 ## Claude Code
 
-See [Claude Code limits](../claude-code.md).
+See [Claude Code](../claude-code.md).
 
 - [ ] Verify the Claude Code read only with separate explicit authorization for the exact sign-ins.
 - [ ] With two Accounts in different folders, one of them the default folder, confirm that each shows its own limits while both are used in turn, after a new session and `/clear`, with Claude Code closed, and after disable/enable and restart.
@@ -36,7 +36,7 @@ See [Claude Code limits](../claude-code.md).
 
 ## Antigravity manual refresh
 
-See [manual refresh](../antigravity-manual-refresh.md).
+See [Antigravity](../antigravity.md).
 
 - [ ] Verify the Antigravity manual CLI source only with separate explicit authorization for one user-clicked Refresh on an explicitly approved trusted Google-signed Windows x64 executable named `antigravity.exe` or `agy.exe`, including unknown or absent version metadata and an updated binary at the same path that is read without re-enrollment.
 - [ ] Confirm no read on startup, enrollment, activation, restart, popup open, schedule, freshness or reset expiry, or notification evaluation.

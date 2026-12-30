@@ -75,4 +75,4 @@ A pointer button down that deactivates the popup, Escape, and the close button s
 
 - [Issue #112](https://github.com/babo-jeonguk/BaboJUPulse/issues/112).
 - [Antigravity CLI troubleshooting](https://antigravity.google/docs/cli/troubleshooting/).
-- [ADR-0016](0016-antigravity-manual-quota-refresh.md), [ADR-0017](0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md), [Antigravity manual refresh](../antigravity-manual-refresh.md), [Architecture](../architecture/architecture.md), [Product scope](../product-scope.md), and [GLOSSARY](../../GLOSSARY.md).
+- [ADR-0016](0016-antigravity-manual-quota-refresh.md), [ADR-0017](0017-antigravity-per-selection-approval-and-enrollment-path-discovery.md), [Antigravity manual refresh](../antigravity.md), [Architecture](../architecture/architecture.md), [Product scope](../product-scope.md), and [GLOSSARY](../../GLOSSARY.md).

@@ -1,6 +1,6 @@
 # Windows checks for Settings
 
-Use disposable preferences and account data. Test sign-in changes only with explicit permission and a test-owned registration. See [Windows integration](windows.md#sign-in-registration) for the registry checks.
+Use disposable preferences and account data. Test sign-in changes only with explicit permission and a test-owned registration. The registry checks are in `docs/validation/windows.md`.
 
 ## Draft and partial saves
 

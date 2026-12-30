@@ -27,6 +27,7 @@ Each line names a document, its reader, and what it owns.
 │ docs/product-scope.md              maintainers: intended capabilities and limits
 │ docs/architecture/architecture.md  anyone learning the system: its modules and which ones connect
 │ docs/architecture/<module>.md      the same readers: one module, as seen from outside it
+│ docs/accounts.md                   product users: what every account has in common
 │ docs/<topic>.md                    product users: one provider or task in detail
 │ docs/adr/                          anyone reopening a decision: what was decided and why
 ▼ GLOSSARY.md                        anyone naming a concept: each term, its meaning, and the synonyms to avoid

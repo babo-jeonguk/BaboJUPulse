@@ -1,4 +1,4 @@
-# Claude Code limits
+# Claude Code
 
 BaboJUPulse shows the plan limits of a Claude Code **Account** by asking the Claude Code that you installed. For each read it starts `claude.exe`, asks for its usage, and closes it. It sends no message to a model. [ADR-0023](adr/0023-claude-code-direct-usage-read.md) records the decision and the projects that this code comes from.
 
@@ -11,7 +11,7 @@ BaboJUPulse shows the plan limits of a Claude Code **Account** by asking the Cla
 ## Add an account
 
 1. Open the **Tray Popup** and choose **Add account**, then Claude Code.
-2. Enter an alias and choose the configuration folder. A folder found on this computer is filled in for you to confirm.
+2. Enter an alias and choose the configuration folder. BaboJUPulse fills the field only while you have not touched it and only when a complete search found one folder. Otherwise use **Browse**.
 3. Confirm the consent and choose **Add account**. BaboJUPulse reads the limits once. The Account is added only when that read returns limits. Otherwise the window says what is wrong.
 
 There is nothing to paste or set up. Two Accounts cannot use the same folder, even when the path is written in another way.
@@ -22,7 +22,7 @@ There is nothing to paste or set up. Two Accounts cannot use the same folder, ev
 - Weekly limits for single models, and extra usage, when Claude Code reports them.
 - The read time. Claude Code does not say when the provider measured the values.
 
-The limits are read about every ten minutes and when you choose **Refresh**. You do not need to have Claude Code open. A new session or `/clear` changes nothing.
+You do not need to have Claude Code open. A new session or `/clear` changes nothing.
 
 The limits belong to the account that the folder is signed in to at that moment. Claude Code's answer does not name it, so BaboJUPulse cannot tell when you sign in to another one.
 
@@ -58,7 +58,3 @@ Earlier versions received the limits through a `statusLine` command in Claude Co
 1. An Account from an earlier version shows `Re-add account` and is not read. Remove it and add it again. You can use the same alias. Removing it also deletes its old capture files.
 2. BaboJUPulse does not edit Claude Code's settings. In the `settings.json` of each folder, delete the `statusLine` entry whose command names `BaboJUPulse.ClaudeCode.StatusLine.exe`. If you had put that command in your own status line script, remove it there instead.
 3. Then delete the earlier version's app folder.
-
-## Remove an account
-
-Removing an Account stops its reads and deletes its local record and key. It does not sign you out of Claude Code and does not change the folder.

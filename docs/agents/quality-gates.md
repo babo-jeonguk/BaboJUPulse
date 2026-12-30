@@ -38,11 +38,11 @@ A validation result applies only to the commit and content it inspected. `valida
 
 ## Local validation before a push
 
-Local validation covers what a change touches. CI on the final head runs every gate and is the merge evidence; a local pass never replaces it. The decision and its accepted risks are in [ADR-0019](../adr/0019-change-scoped-local-validation.md).
+Local validation covers what a change touches. CI on the final head runs every gate and is the merge evidence; a local pass never replaces it. The decisions and their accepted risks are in [ADR-0019](../adr/0019-change-scoped-local-validation.md) and [ADR-0031](../adr/0031-review-before-pull-request.md).
 
 - **While working:** run the focused tests for the behavior being changed.
-- **Before every push:** commit, then pass `scripts/workflow/validate.sh changed` without options from the clean worktree.
-- **After the push:** CI and the independent review run at the same time. The conditions for the merge are in [PR merge](workflow-pull-request.md#entry-criteria).
+- **Before the review and before every push:** commit, then pass `scripts/workflow/validate.sh changed` without options from the clean worktree.
+- **After the approval:** push and open the pull request, which starts CI. The conditions for the merge are in [PR merge](workflow-pull-request.md#entry-criteria).
 
 `validate.sh changed` selects the gates from the changed paths. A mixed change runs the union, and each gate runs once.
 

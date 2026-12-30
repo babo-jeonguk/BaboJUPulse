@@ -3,7 +3,7 @@
 Turn a design, a request, or a failed CI check into commits that are ready for review.
 
 ```text
-start ──┬──> failing test ──> product code ──> acceptance ──┬──> validation ──> draft + review
+start ──┬──> failing test ──> product code ──> acceptance ──┬──> validation ──> review
         │         ▲                ▲               │        │         ▲
         │         │                └── rejected ───┘        │         │
         │         └────────────── next slice ───────────────┘         │
@@ -32,6 +32,6 @@ If the code disproves a design assumption, return to design. Apply the [Pulse te
 
 ## 3. Validation
 
-Run [verification](verification.md) on the clean committed branch. Fix failures at their cause. Stop at a requested local handoff. Otherwise [open the draft](workflow-pull-request.md#1-open) to start CI and send the specification, base and head SHAs, diff, evidence and unverified behavior to [independent review](workflow-review.md).
+Run [verification](verification.md) on the clean committed branch. Fix failures at their cause. Stop at a requested local handoff. Otherwise send the specification, base and head SHAs, diff, evidence and unverified behavior to [independent review](workflow-review.md).
 
 **Done when:** validation passed on the handed-off commit and the requested handoff is complete.

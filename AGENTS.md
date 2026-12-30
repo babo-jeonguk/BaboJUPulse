@@ -21,10 +21,10 @@ Use [Development](docs/development.md) for setup, builds, tests and Windows chec
 For maintainer work, start at the first unmet completion condition and stop at the requested boundary. A direct request can start without an issue. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for outside contributions.
 
 ```text
-issue or request -> design if needed -> implementation -> draft PR -> review + CI -> ready -> merge -> cleanup
-                          ^                    ^                         |
-                          |                    +---- fixes --------------+
-                          +---- changed assumptions ---------------------+
+issue or request -> design if needed -> implementation -> review -> ready PR + CI -> merge -> cleanup
+                          ^                    ^            |             |
+                          |                    +-- fixes ---+-------------+
+                          +-- changed assumptions ----------+-------------+
 ```
 
 Use the model the maintainer names. Obtain approval before changing models.

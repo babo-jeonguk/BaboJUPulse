@@ -5,6 +5,7 @@ This project protects **repository policy invariants**:
 - The app targets Windows/WPF and has no startup window.
 - Quality-gate settings in `Directory.Build.props` remain enabled.
 - Handwritten source contains no unapproved suppressions or generated-code markers.
+- Comments in C# source stay within three lines and hold no work history.
 - Project and nested analyzer configuration cannot silently disable analysis.
 - Banned symbols remain active and coupling thresholds remain strict.
 - The folder rules in each `config.nsdepcop` match the tracked folders, both projects use NsDepCop, and each C# namespace equals its folder; see [ADR-0028](../../docs/adr/0028-folder-dependencies.md).

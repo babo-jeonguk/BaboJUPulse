@@ -49,11 +49,6 @@ public sealed class CiWorkflowTests
         Assert.True(
             runs.Any(run => run.Contains("RunConfiguration.TreatNoTestsAsError=true", StringComparison.Ordinal)),
             "No-test runs must not pass silently");
-        Assert.True(
-            runs.Any(run => run.Contains(
-                "dotnet publish src/BaboJUPulse.Antigravity.StatusLine/BaboJUPulse.Antigravity.StatusLine.csproj",
-                StringComparison.Ordinal)),
-            "Missing self-contained Antigravity helper publish");
 
         var publicContentJob = RequireMapping(jobs, "checks");
         var publicContentSteps = RequireSequence(publicContentJob, "steps");

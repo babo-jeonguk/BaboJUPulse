@@ -48,11 +48,11 @@ Local validation covers what a change touches. CI on the final head runs every g
 
 | Changed paths | Local gates | Left to CI |
 | --- | --- | --- |
-| C#, XAML, and other application sources | restore, format, build, Core tests, Architecture tests without `DocumentationValidationTests` | Antigravity native tests, `DocumentationValidationTests`, helper publishing |
+| C#, XAML, and other application sources | restore, format, build, Core tests, Architecture tests without `DocumentationValidationTests` | Antigravity native tests, `DocumentationValidationTests` |
 | Build, analyzer, dependency, or CI configuration | restore, format, build, repository-policy tests without `DocumentationValidationTests` | Core tests, the other Architecture tests, and the gates above |
 | Documentation, issue forms, and the documentation or public-content scripts | documentation checks | every .NET gate |
 | Workflow scripts and their tests | ShellCheck, workflow-script tests | every .NET gate |
-| Any path that no rule recognizes, such as `config.nsdepcop` | all of the local gates above | Antigravity native tests, `DocumentationValidationTests`, helper publishing |
+| Any path that no rule recognizes, such as `config.nsdepcop` | all of the local gates above | Antigravity native tests, `DocumentationValidationTests` |
 
 Public-content checks always run, because a push publishes the content. The exact path patterns live in `select_for_path` in [`validate.sh`](../../scripts/workflow/validate.sh). The selection follows path patterns, not dependencies, so a change can still break a gate that was left to CI. Add an affected check when you know of one.
 

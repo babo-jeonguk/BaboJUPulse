@@ -332,12 +332,12 @@ parse_targeted() {
 
 VERIFIED_REF=refs/worktree/babojupulse/verified
 
-# Every gate CI runs, in run order. The last three have no local counterpart. A
+# Every gate CI runs, in run order. The last two have no local counterpart. A
 # gate that a run does not select is reported as left to CI, so a new CI gate or
 # test project belongs in this list.
 changed_gates=(restore format build core-tests architecture-tests repository-policy
     docs public-content workflow
-    documentation-tests native-tests helper-publish)
+    documentation-tests native-tests)
 
 base_option=""
 dry_run=no

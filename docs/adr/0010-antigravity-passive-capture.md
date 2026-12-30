@@ -1,9 +1,9 @@
 # ADR-0010: Antigravity passive capture and account-scoped local context
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0029](0029-remove-antigravity-passive-capture.md)
 - **Date:** 2026-12-02
 - **Deciders:** Maintainer
-- **Superseded in part by:** [ADR-0016](0016-antigravity-manual-quota-refresh.md) for the active-source deferral and the new-enrollment default only. This ADR remains the record for legacy passive Accounts.
+- **Superseded in part by:** [ADR-0016](0016-antigravity-manual-quota-refresh.md) for the active-source deferral and the new-enrollment default only.
 
 ## Context
 

@@ -4,9 +4,13 @@ BaboJUPulse shows the rate limits of a Codex account by asking the local app-ser
 
 ## Before you start
 
-- Install Codex for Windows and choose an executable that you trust. A Codex inside WSL is not used.
+- Install Codex for Windows. A Codex inside WSL is not used.
 - Sign in with Codex before you add the account.
 - The first account can use the default Codex home. Each further account needs its own existing home that is signed in to the intended subscription. Another executable, or another spelling of the same path, does not separate two accounts.
+
+## Add an account
+
+Choose a `codex.exe` that you trust. A single match on this computer fills the field for you to confirm, and **Browse** lets you choose another one. The Codex home is never searched for.
 
 ## What a read does
 

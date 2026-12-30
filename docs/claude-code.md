@@ -22,7 +22,7 @@ There is nothing to paste or set up. Two Accounts cannot use the same folder, ev
 - Weekly limits for single models, and extra usage, when Claude Code reports them.
 - The read time. Claude Code does not say when the provider measured the values.
 
-The limits are read about every ten minutes and when you choose **Refresh**. You do not need to have Claude Code open. A new session or `/clear` changes nothing.
+You do not need to have Claude Code open. A new session or `/clear` changes nothing.
 
 The limits belong to the account that the folder is signed in to at that moment. Claude Code's answer does not name it, so BaboJUPulse cannot tell when you sign in to another one.
 
@@ -58,7 +58,3 @@ Earlier versions received the limits through a `statusLine` command in Claude Co
 1. An Account from an earlier version shows `Re-add account` and is not read. Remove it and add it again. You can use the same alias. Removing it also deletes its old capture files.
 2. BaboJUPulse does not edit Claude Code's settings. In the `settings.json` of each folder, delete the `statusLine` entry whose command names `BaboJUPulse.ClaudeCode.StatusLine.exe`. If you had put that command in your own status line script, remove it there instead.
 3. Then delete the earlier version's app folder.
-
-## Remove an account
-
-Removing an Account stops its reads and deletes its local record and key. It does not sign you out of Claude Code and does not change the folder.

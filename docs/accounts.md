@@ -5,8 +5,8 @@ What every account has in common, whatever its provider. For setup and messages 
 ## Add an account
 
 1. Open the **Tray Popup** and choose **Add account**, then a provider.
-2. Enter an alias and choose the target, such as an executable, a folder or a key. A single match on this computer can fill an untouched field. Use **Browse** to choose another target.
-3. Check the target and give your consent. Changing the target clears the consent.
+2. Enter an alias and what the provider needs, as its guide describes.
+3. Check it and give your consent. A later change of it clears the consent.
 
 The collection holds 32 accounts. Disabled accounts, incomplete removals and accounts that need recovery count too.
 
@@ -14,9 +14,9 @@ Aliases can repeat, so check the selected row before you change an account. Two 
 
 ## Refresh
 
-An account with automatic refresh is read about every ten minutes, with some variation. Opening the popup or choosing **Refresh** reads it again when at least two minutes have passed since the last read and the provider asked for no longer delay. A value becomes stale after thirty minutes and stays visible.
+Accounts are read about every ten minutes, with some variation. Opening the popup or choosing **Refresh** reads it again when at least two minutes have passed since the last read and the provider asked for no longer delay. A value becomes stale after thirty minutes and stays visible.
 
-An account with manual refresh is read only when you choose **Refresh** on it. Antigravity is the only provider that works this way.
+A provider can allow manual refresh only. Its guide says so, and its accounts are never read by the schedule or by opening the popup.
 
 ## When a read fails
 
@@ -24,7 +24,7 @@ A problem with the sign-in, the permission, the saved binding or the identity ca
 
 ## Remove an account
 
-Removing an account deletes its local record and any protected key. It does not sign you out or revoke access at the provider. If the cleanup fails, try the removal again before you add a replacement.
+Removing an account deletes its local record and any protected key. It does not sign you out, revoke access at the provider, or change the provider's own files. If the cleanup fails, try the removal again before you add a replacement.
 
 ## Data on this computer
 

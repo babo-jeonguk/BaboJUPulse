@@ -1,8 +1,8 @@
 # Antigravity
 
-BaboJUPulse reads the quota of Antigravity only when you choose **Refresh** on the account. Each time, it starts the Antigravity CLI that you chose once, with a fixed command that asks for the usage. It sends no message to a model, reads no sign-in files, and does not repeat the read by itself.
+BaboJUPulse reads the quota of Antigravity only when you choose **Refresh** on the account. Each time, it starts the Antigravity CLI that you chose once, with a fixed command that asks for the quota and not for an answer of a model. It does not repeat the read by itself. BaboJUPulse never reads credentials or transcripts; the CLI uses its own sign-in.
 
-The answer does not say which subscription it belongs to. The values are therefore marked as unverified, and the alias is only a label.
+The answer names no account, email, workspace or organization. BaboJUPulse therefore cannot tell which subscription the values belong to and marks them as unverified. The alias is only a label.
 
 ## Before you start
 
@@ -13,20 +13,26 @@ The answer does not say which subscription it belongs to. The values are therefo
 ## Add an account
 
 1. Open the **Tray Popup** and choose **Add account**, then Antigravity. The tile shows `Already added` while an Antigravity account exists.
-2. Enter an alias and choose `antigravity.exe` or `agy.exe`. A file found on this computer is offered for you to confirm.
+2. Enter an alias and choose an `antigravity.exe` or `agy.exe` that you trust. BaboJUPulse can offer files from the local folders in `PATH` for you to confirm. For that it reads only the properties of a file, and starts none. With **Browse** you can always choose another one.
 3. Give your consent and choose **Add account**.
 
-BaboJUPulse accepts a Windows x64 program with a valid Google signature. It inspects the file without starting it, and checks it again before each read. An update of the CLI at the same path keeps working. A valid signature does not prove that the CLI gives an answer that BaboJUPulse can read, and a file that is replaced between the check and the start is not noticed.
+BaboJUPulse accepts a Windows x64 program with a valid Google signature. It inspects the file without starting it, and checks it again before each read. A valid signature proves neither that the program is the Antigravity CLI nor that BaboJUPulse can read its answer. A file that is replaced between the check and the start is not noticed.
+
+An update of the CLI at the same path keeps working. To use a program at another path, remove the account and add it again.
 
 The new account shows `Not checked` until your first refresh.
 
 ## Refresh
 
-Choose **Refresh** on the account. There is no second confirmation. Refresh is available again two minutes after the last read, and a click during a read is ignored. Sessions of the CLI can stay open. Closing the popup does not cancel the read.
+Choose **Refresh** on the account. There is no second confirmation. Refresh is available again two minutes after the last read, and a click during a read is ignored. Sessions of the CLI can stay open.
 
-The CLI is stopped, together with the processes that it started, when it takes too long. BaboJUPulse tells this one process not to update itself. Your other CLI sessions and settings do not change, but the CLI can change its own files as in any other start.
+BaboJUPulse stops the process that it started, and the processes below it, when the read takes too long. It tells this process not to update the CLI. It never stops another session and does not edit the CLI's settings. What the CLI itself does is outside its control: the CLI can change its own files, and a future version could again affect an open session or spend quota.
+
+The popup stays open during a read when it only loses the focus. A click outside, Escape or the close button closes it at once and does not cancel the read. If another program has the focus when the read ends, the popup closes. Open it again to see the result.
 
 ## What is shown
+
+The percentages are the quota **used**, not the quota left. `5h` and `7d` appear only when Antigravity states the length of the window. A label or a name alone says nothing about the length, the plan or credits.
 
 | Status | Meaning |
 | --- | --- |
@@ -36,11 +42,11 @@ The CLI is stopped, together with the processes that it started, when it takes t
 | `Stale` | The value is old. Its original time stays visible |
 | `No subscription quota` | The answer had no subscription quota, for example with an API key. This is not zero |
 | `Refresh failed`, `Unsupported`, `Malformed`, `Provider error` | The read failed. The earlier value keeps its time |
-| `Expired` | The reset time of this window has passed. The value is not replaced by zero |
+| `Expired` | The reset time of this window has passed. The value is not replaced by zero. A missing or invalid reset time is unavailable, not expired |
 | `Sign-in required` | Sign in with the CLI, then remove the account and add it again |
 | `Re-add account` | The chosen program no longer passes the check, or the account comes from an earlier version. Remove it and add it again |
 
-A value that Antigravity leaves out or that makes no sense stays unavailable. Values are kept only until BaboJUPulse exits. Antigravity accounts send no quota or recovery alerts, because their values are unverified.
+A value that Antigravity leaves out or that makes no sense stays unavailable. Values are kept only until BaboJUPulse exits or you disable, remove or replace the account. A read that ends after that is discarded. Antigravity accounts send no quota or recovery alerts, because their values are unverified.
 
 ## Change the sign-in
 

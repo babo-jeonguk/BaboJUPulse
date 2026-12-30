@@ -32,12 +32,12 @@ GPU coverage depends on Windows counters, hardware and drivers. The supported ma
 
 Choose **Add account** and confirm the local sign-in or key you want to use. Select a row to see its quota windows, resets and actions. Available fields depend on the provider.
 
-| Provider | What you need | How to check usage |
-| --- | --- | --- |
-| [Codex](docs/codex.md) | Windows-native executable and a signed-in Codex home | Local app-server reads |
-| [Claude Code](docs/claude-code.md) | Installed Claude Code and a signed-in configuration folder | Local usage reads |
-| [OpenCode Go](docs/opencode-go.md) | A key entered in the masked dialog | OpenCode Console status and usage requests |
-| [Antigravity](docs/antigravity.md) | Approved Google-signed Windows CLI | Select **Refresh** for each read |
+| Provider | What you need |
+| --- | --- |
+| [Codex](docs/codex.md) | Codex for Windows and a signed-in Codex home |
+| [Claude Code](docs/claude-code.md) | Claude Code for Windows and a signed-in configuration folder |
+| [OpenCode Go](docs/opencode-go.md) | A key |
+| [Antigravity](docs/antigravity.md) | The Google-signed CLI for Windows, signed in |
 
 See [Accounts](docs/accounts.md) for adding, refreshing and removing accounts and for the data on this computer. If the saved collection is read-only, follow [account recovery](docs/account-recovery.md) before changing files.
 

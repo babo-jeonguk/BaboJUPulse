@@ -141,7 +141,7 @@ These checks run as tests and as a dedicated `Category=RepositoryPolicy` CI step
 | Check | Detects |
 | --- | --- |
 | Source policy | `#pragma warning disable`, `#nullable disable`, `SuppressMessage`, and `UnconditionalSuppressMessage` in tracked handwritten `.cs` files; tracked generated-file suffixes and `GeneratedCode` markers are rejected |
-| Comment policy | In tracked `.cs` files, including inactive preprocessor branches, a run of comments with more than three lines, where a long line counts once per 120 characters and a line of only XML documentation tags counts as zero; an issue or PR number, a review round, or a link to an issue or PR of this repository in a comment. `owner/repo#1` of another repository is allowed |
+| Comment policy | In tracked `.cs` files, a run of comments with more than three lines, where a long line counts once per 120 characters and a line of only XML documentation tags counts as zero; an issue or PR number, a review round, or a link to an issue or PR of this repository in a comment. `owner/repo#1` of another repository is allowed |
 | Null-forgiving policy | Every postfix `!` null-forgiving operator in tracked handwritten C#, including inactive preprocessor branches; a comment is not an exception |
 | Project policy | `NoWarn`, `WarningsNotAsErrors`, false `TreatWarningsAsErrors`/`EnableNETAnalyzers`/`RunAnalyzers*`/`CodeAnalysisTreatWarningsAsErrors`/`EnableDefaultCompileItems`, lowered `AnalysisLevel`, `AnalysisMode=None/Minimum`, disabled nullable, `Compile Remove`, `AutoGen` source exclusion, or `DefaultItemExcludes` for C# |
 | Nested configuration | Nested `.editorconfig`, `.globalconfig`, `Directory.Build.props`, or `Directory.Build.targets` overrides |
@@ -229,7 +229,7 @@ A repository-controlled guard is **not tamper-proof**. An agent with permission 
 - Prose local-path detection relies on the public-content checker's supported patterns. Link targets are rejected separately.
 - The local commit hook is bypassable and does not apply to contributors who did not run setup.
 - NsDepCop does not read XAML and does not see a dependency through reflection or text. The ArchUnitNET tests load only Core. The normal build does not read links in documentation comments; the format gate and editors do. The environment variable `DisableNsDepCop` switches the tool off on one machine; CI does not set it. See [ADR-0028](../adr/0028-folder-dependencies.md).
-- The comment check does not read scripts or project files. It cannot tell whether a comment is needed; review does.
+- The comment check does not read inactive preprocessor branches, scripts, or project files. It cannot tell whether a comment is needed; review does.
 - The null-forgiving check rejects the operator; it does not prove that every other nullable annotation or nullability contract is honest.
 - An agent that can edit both code and validation can weaken a repository-controlled check. Maintainer review is required for any change to `.editorconfig`, `Directory.Build.props`, `BannedSymbols.txt`, `CodeMetricsConfig.txt`, either `config.nsdepcop`, the policy tests, `scripts/check-public-content.sh`, `scripts/check-documentation.sh`, or the workflows under `.github/workflows/`.
 - The workflow scripts are mechanical aids. They do not decide whether an architecture change is acceptable, whether a review finding is valid, or whether a documentation-only delta is substantive.

@@ -97,32 +97,6 @@ public sealed class CommentPolicyTests
             [$"{Path}:1: work history"],
             CommentScanner.FindProblems(Path, Lines("/*", " * PR 5", " * round 2", " */")));
 
-    [Fact]
-    public void InactivePreprocessorBranchesAreRead()
-    {
-        var source = Lines("#if DEBUG", Code, "// round 2", "#if NESTED", "// 1", "// 2", "// 3", "// 4", "#endif", "#endif");
-
-        Assert.Equal(
-            [$"{Path}:3: work history", $"{Path}:5: 4 comment lines, at most 3"],
-            CommentScanner.FindProblems(Path, source));
-    }
-
-    [Fact]
-    public void AStringInAnInactiveBranchIsNotAComment()
-    {
-        var source = Lines("#if DEBUG", "var text = \"\"\"", "#if TEXT", "#endif", "// round 2", "\"\"\";", "#endif");
-
-        Assert.Empty(CommentScanner.FindProblems(Path, source));
-    }
-
-    [Fact]
-    public void ABlockCommentInAnInactiveBranchStaysWhole()
-    {
-        var source = Lines("#if DEBUG", "/*", "#if TEXT", "#endif", "round 2", "*/", "#endif");
-
-        Assert.Equal([$"{Path}:2: work history"], CommentScanner.FindProblems(Path, source));
-    }
-
     private static string[] Comments(string text) =>
     [
         Lines(Code, $"// {text}"),

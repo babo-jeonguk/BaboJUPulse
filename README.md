@@ -13,7 +13,7 @@ cd BaboJUPulse
 dotnet run --project src/BaboJUPulse -c Release
 ```
 
-Find the **Tray Icon** in the notification area or its overflow and choose **Open**. Closing the **Tray Popup** keeps monitoring active. Choose **Exit** from the icon menu to stop it.
+Find the **Tray Icon** in the notification area or its overflow and choose **Open BaboJUPulse**. Closing the **Tray Popup** keeps monitoring active. Choose **Exit** from the icon menu to stop it.
 
 ## Read system metrics
 

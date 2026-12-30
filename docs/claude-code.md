@@ -1,4 +1,4 @@
-# Claude Code limits
+# Claude Code
 
 BaboJUPulse shows the plan limits of a Claude Code **Account** by asking the Claude Code that you installed. For each read it starts `claude.exe`, asks for its usage, and closes it. It sends no message to a model. [ADR-0023](adr/0023-claude-code-direct-usage-read.md) records the decision and the projects that this code comes from.
 

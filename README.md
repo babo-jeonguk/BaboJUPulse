@@ -34,12 +34,12 @@ Choose **Add account** and confirm the local sign-in or key you want to use. Sel
 
 | Provider | What you need | How to check usage |
 | --- | --- | --- |
-| [Codex](docs/accounts.md#codex) | Windows-native executable and a signed-in Codex home | Local app-server reads |
+| [Codex](docs/codex.md) | Windows-native executable and a signed-in Codex home | Local app-server reads |
 | [Claude Code](docs/claude-code.md) | Installed Claude Code and a signed-in configuration folder | Local usage reads |
-| [OpenCode Go](docs/accounts.md#opencode-go) | A key entered in the masked dialog | OpenCode Console status and usage requests |
-| [Antigravity](docs/antigravity-manual-refresh.md) | Approved Google-signed Windows CLI | Select **Refresh** for each read |
+| [OpenCode Go](docs/opencode-go.md) | A key entered in the masked dialog | OpenCode Console status and usage requests |
+| [Antigravity](docs/antigravity.md) | Approved Google-signed Windows CLI | Select **Refresh** for each read |
 
-See [managing accounts](docs/accounts.md) for multiple accounts, credential storage and refresh limits. If the saved collection is read-only, follow [account recovery](docs/account-recovery.md) before changing files.
+See [Accounts](docs/accounts.md) for adding, refreshing and removing accounts and for the data on this computer. If the saved collection is read-only, follow [account recovery](docs/account-recovery.md) before changing files.
 
 ## Settings
 

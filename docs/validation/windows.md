@@ -1,6 +1,6 @@
 # Windows integration checks
 
-Use a normal Windows user and disposable fixtures. Record OS version, hardware coverage and unverified cases. Follow the separate [Settings](settings.md), [enrollment](enrollment.md) and [live provider](providers.md) procedures for those surfaces.
+Use a normal Windows user and disposable fixtures. Record OS version, hardware coverage and unverified cases. Settings, enrollment and live providers have their own checklists in `docs/validation/`.
 
 ## Tray, focus and placement
 

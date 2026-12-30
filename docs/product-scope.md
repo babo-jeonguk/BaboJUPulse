@@ -44,7 +44,7 @@ Each reading must expose freshness and availability. Show unavailable readings e
 - Custom account aliases.
 - Last successful synchronization time.
 
-Expose only supported fields. Keep unavailable values, uncertain identity and failed refreshes distinct. See [account limits](../README.md) and [provider boundaries](architecture/providers.md).
+Expose only supported fields. Keep unavailable values, uncertain identity and failed refreshes distinct. See [account limits](accounts.md) and [provider boundaries](architecture/providers.md).
 
 ### Windows integration
 

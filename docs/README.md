@@ -11,11 +11,13 @@ Each document has one authoritative responsibility.
 | [Product scope](product-scope.md) | Intended capabilities, constraints, and non-goals |
 | [Architecture](architecture.md) | Module responsibilities, runtime relationships and source boundaries |
 | [Development](development.md) | Setup, build/run, test execution, documentation validation commands, and troubleshooting |
+| [Accounts](accounts.md) | Enrollment, refresh, account limits and local data |
+| [Account recovery](account-recovery.md) | Preserving an unreadable collection and resolving ownership failures |
+| [Settings](settings.md) | Account order, notifications and sign-in registration |
 | [Claude Code limits](claude-code.md) | Adding an account, what a read does, failures, and accounts from an earlier version |
 | [Antigravity manual refresh](antigravity-manual-refresh.md) | New-enrollment manual CLI selection, single-action refresh, child-only CLI update suppression, executable check, bounded process contract, states, and rollback |
 | [Antigravity status line](antigravity-statusline.md) | Legacy passive forwarding-helper installation, email confirmation, coexistence, freshness wording, and removal |
 | [Coding standards](../CODING_STANDARDS.md) | Acceptable code, architectural constraints, and prohibited practices |
-| [Agent operations](agents/README.md) | Map of agent operating procedures |
 | [Domain guidance](agents/domain.md) | Discovering, using, and maintaining the product vocabulary |
 | [Design](agents/workflow-design.md) | Requirements, research, experiments and decisions |
 | [Implementation](agents/workflow-implementation.md) | Branches, worktrees, test-first slices and local handoff |
@@ -30,6 +32,6 @@ Each document has one authoritative responsibility.
 | [ADRs](adr/) | Accepted decisions and their rationale |
 | [Security](../SECURITY.md) | Vulnerability reporting and secret handling |
 
-## Reading rule
+## Maintainer workflow
 
-Start at [AGENTS.md](../AGENTS.md) and read only the routed document for the current task. `docs/agents/` holds operating procedures; `GLOSSARY.md` defines product terminology; `CODING_STANDARDS.md` defines acceptable code; `docs/development.md` defines environment, commands, and workflow scripts; `docs/architecture.md` and the ADRs explain boundaries and decisions. External contributors start at [CONTRIBUTING.md](../CONTRIBUTING.md). Do not duplicate a rule across documents.
+Start at [AGENTS.md](../AGENTS.md#routing) and read the procedure for the current action. The common workflow comes from [BaboJUGitInit at cbd4a09](https://github.com/babo-jeonguk/BaboJUGitInit/tree/cbd4a09a80fd2d448aaec667f7b368a396f0fc01/templates/%7B%7Bcommon%7D%7D). Pulse starts CI on a draft alongside independent review and merges only the verified head.

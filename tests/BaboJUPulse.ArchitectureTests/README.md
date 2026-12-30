@@ -22,6 +22,7 @@ CI also runs these tests as a separate step with `Category=RepositoryPolicy`. A 
 | Banned symbols | Every active entry is required; removing or commenting out any entry fails the policy test |
 | Coupling thresholds | `CA1506(Type) <= 40` and `CA1506(Method) <= 20` |
 | CI policy | Mandatory steps exist, are unconditional, are not `continue-on-error`, and do not contain `\|\| true`, `\|\| exit 0`, `set +e`, or `exit 0`; required commands and the policy step are present; no-test runs fail; checkout uses full history; `build` always runs and requires every other job; PR edits rerun `pr-text` and not `build` |
-| Documentation | A failure of `scripts/check-documentation.sh`, which also applies the public-content rules. Run it directly when editing Markdown |
+| Documentation | Broken relative links and heading fragments, Git-ignored and local absolute targets, table columns, fenced-code closure, and public content, through `scripts/check-documentation.sh`. Run it directly when editing Markdown |
+| Public content | Concrete local-only artifact references, local absolute paths, and obvious secrets. A failure prints only the rule, a safe file label and the line number. `docs/agents/public-content.md` lists what is allowed and the limits |
 
 The null-forgiving policy test matches the Roslyn `SuppressNullableWarningExpression` syntax node. A self-written justification comment has no effect. Fix the invariant with explicit null checks, sound type modeling, or another non-suppressing implementation; a genuine exception is a maintainer-approved policy change, not an agent-authored annotation.

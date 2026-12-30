@@ -50,7 +50,7 @@ When no document owns a topic, add `docs/<topic>.md` and link it from the docume
 
 **AGENTS.md**: write it with the writing-for-agents skill when available. Every line costs context on every task. Add a rule only when agents have made the same mistake twice. Before editing, read the guides from [Anthropic](https://code.claude.com/docs/en/memory) and [OpenAI](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
 
-**docs/agents/**: write these with the writing-for-agents skill when available. `docs/agents/CODING_STANDARDS.md` holds only principles that code design, lint, and typecheck cannot enforce. A specific banned pattern goes to the linter, after the approval that `quality-gates.md` describes. The common workflow comes from [BaboJUGitInit v1.2.0](https://github.com/babo-jeonguk/BaboJUGitInit/tree/v1.2.0/templates/%7B%7Bcommon%7D%7D).
+**docs/agents/**: write these with the writing-for-agents skill when available. `docs/agents/CODING_STANDARDS.md` holds only principles that code design, lint, and typecheck cannot enforce. A specific banned pattern goes to the linter, after the approval that `quality-gates.md` describes. The common workflow comes from [BaboJUGitInit at cbd4a09](https://github.com/babo-jeonguk/BaboJUGitInit/tree/cbd4a09a80fd2d448aaec667f7b368a396f0fc01/templates/%7B%7Bcommon%7D%7D).
 
 **docs/architecture/architecture.md**: one table row per module, `| [Module](module.md) | What it is responsible for, in one sentence |`, and one ASCII graph with an unlabelled arrow from sender to receiver. The sender's document says what it sends:
 
@@ -74,4 +74,4 @@ Name the ADRs behind a module in one line after its features.
 
 ## Done
 
-`scripts/test-check-documentation.sh` and `scripts/check-documentation.sh` pass, and a search of the documents for each name or behavior you changed finds no statement that is now wrong. ADRs are history and keep their original text, except a link to a document that moved. Record in the pull request what you inspected, updated, left unchanged and still need to resolve.
+The documentation checks in `verification.md` pass, and a search of the documents for each name or behavior you changed finds no statement that is now wrong. ADRs are history and keep their original text, except a link to a document that moved. Record in the pull request what you inspected, updated, left unchanged and still need to resolve.

@@ -48,7 +48,7 @@ You need:
 - Windows 10 version 2004 (build 19041) or later, or Windows 11. WSL and Linux can compile the Windows-targeted projects, but the WPF executable and the runtime checks need Windows.
 - The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). `global.json` pins `10.0.404` and accepts newer patches in the same feature band.
 - Git and Bash 4 or newer. Git for Windows and WSL provide both.
-- [ShellCheck](https://github.com/koalaman/shellcheck) 0.9.0 or newer, only for changes to the workflow scripts. CI uses 0.11.0.
+- [ShellCheck](https://github.com/koalaman/shellcheck) 0.9.0 or newer, when the selected checks include the workflow scripts. `scripts/workflow/validate.sh changed --dry-run` shows the selection. CI uses 0.11.0.
 - Optional: Visual Studio 2022 17.14+ with the **.NET desktop development** workload, or JetBrains Rider.
 
 Run the setup once, in PowerShell or in WSL and Linux:

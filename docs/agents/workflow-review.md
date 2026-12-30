@@ -23,7 +23,7 @@ git log --oneline <base-sha>..<head-sha>
 
 Check the complete change against the specification and engineering rules. Verify claims independently, including tests, unsupported capabilities, privacy and gate integrity. Re-review from the last reviewed commit after fixes, returning to the full range for shared interface or behavior changes. Restart affected review if the head moves.
 
-**Done when:** both axes have reported on the same head. Record the decision and stable finding IDs with the [review template](templates/review-report.md).
+**Done when:** both axes have reported on the same head. Record the decision and stable finding IDs with the review template `docs/agents/templates/review-report.md`.
 
 ## 2. Verdicts
 

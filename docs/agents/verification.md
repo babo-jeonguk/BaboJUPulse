@@ -33,7 +33,7 @@ Public-content checks always run, because a push publishes the content.
 
 - The selection follows path patterns, not dependencies. Add an affected check when you know of one.
 - Record the commit, the selected gates and `deferred_to_ci`. A deferred gate has not run; do not report it as passed.
-- Do not edit the worktree during the run. Exit status 3 means that it changed: verify the state and repeat the check.
+- Do not edit the worktree during the run. Exit status 3 means that it changed and the evidence is invalid: report the change, verify the state and repeat the check.
 - `--dry-run` prints the plan. A run with `--base <ref>` looks at another range and is not evidence for a push.
 - When a gate fails, fix the cause and rerun. Do not suppress the diagnostic or narrow the gate independently. A missing tool is a failure, not a skipped check.
 
@@ -55,7 +55,7 @@ Format only the files you changed and inspect the diff.
 | Test suite | Coverage |
 | --- | --- |
 | [Core](../../tests/BaboJUPulse.Core.Tests/) | Portable behavior with deterministic clocks, controlled child processes and synthetic inputs |
-| [Architecture](../../tests/BaboJUPulse.ArchitectureTests/README.md) | Source boundaries, analyzer configuration, repository policy and documentation |
+| [Architecture](../../tests/BaboJUPulse.ArchitectureTests/README.md) | Source boundaries, analyzer configuration, repository policy and documentation. Run the full suite for compiled dependencies; the policy tests do not cover them |
 | [Antigravity native](../../tests/BaboJUPulse.Antigravity.NativeTests/) | Windows process behavior with a controlled child |
 
 One test class, and the repository-policy tests:
@@ -87,15 +87,15 @@ Select the relevant checklists. Record each observed result and each unverified 
 
 ## CI
 
-CI runs every gate on every pull request and on every push to `main`. Its result on the final head is the merge evidence, also after a documentation-only commit.
+CI runs every gate on every pull request. Its result on the final head is the merge evidence, also after a documentation-only commit. `quality-gates.md` names the checks that a merge needs.
 
-| Check | Runs | Needed to merge |
+| Check | Runs | When |
 | --- | --- | --- |
-| `build` | `checks` and `test` on Windows: restore, format, build, all tests, repository policy, public content | Yes, by branch protection |
-| `documentation` | Documentation, public content and workflow scripts | Yes, by the merge procedure |
-| `pr-text` | Public content of the title and body, again after each edit | Yes, by the merge procedure |
-| CodeQL | C# security analysis | No, advisory |
-| Dependency review | Vulnerabilities and licenses of new dependencies | No, advisory |
+| `build` | `checks` and `test` on Windows: restore, format, build, all tests, repository policy, public content | Pull requests and pushes to `main` |
+| `documentation` | Documentation, public content and workflow scripts | Pull requests and pushes to `main` |
+| `pr-text` | Public content of the title and body | Pull requests, again after each edit of the text |
+| CodeQL | C# security analysis, advisory | Pull requests, pushes to `main`, and weekly |
+| Dependency review | Vulnerabilities and licenses of new dependencies, advisory | Pull requests |
 
 [ADR-0022](../adr/0022-parallel-ci-jobs-and-separate-text-check.md) records why `build` has two jobs and the text has its own check.
 
@@ -117,7 +117,7 @@ CI runs every gate on every pull request and on every push to `main`. Its result
 
 The table records coverage, not permission to ignore a manual rule.
 
-- **Documentation:** the checker covers relative links, heading fragments, ignored and local targets, table shape, fence closure and public content. It does not follow external links, render Mermaid or lint Markdown style. External sites fail for unrelated reasons, and the tools for the other two need Node.js or a browser. Reconsider a linter only when a concrete class of defects justifies the dependency. It does not resolve reference-style links. It skips blocks indented by four spaces and can misread blocks indented by tabs, so check those by hand.
+- **Documentation:** the checker covers relative links, heading fragments, ignored and local targets, table shape, fence closure and public content. It does not follow external links, render Mermaid or lint Markdown style. External sites fail for unrelated reasons, and the tools for the other two need Node.js or a browser. Reconsider a linter only when a concrete class of defects justifies the dependency. It does not resolve reference-style links, so prefer inline links or verify the others by hand. It skips blocks indented by four spaces and can misread blocks indented by tabs, so check those by hand too.
 - **ShellCheck:** it covers `scripts/workflow/*.sh` and `scripts/test-workflow.sh` only. SC2310 stays off, because conditions call the helpers and the helpers return explicit statuses.
 - **Folder references:** `DisableNsDepCop` switches the tool off on one machine; CI does not set it. The build does not read links in documentation comments; the format gate does.
 - **Comments and nullability:** the comment check does not read inactive preprocessor branches, scripts or project files, and cannot tell whether a comment is needed. The null-forgiving check does not prove that other annotations are honest.

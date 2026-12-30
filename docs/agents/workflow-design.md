@@ -11,7 +11,7 @@ requirements ──> questions ──┬─ an outside source can answer ─> re
 
 ## 1. Requirements
 
-Read the request or the issue with comments, parent and blockers. For review findings, read the verdicts and evidence. For failed CI, start from the cause in its log. List what must change, what stays unchanged and every open question. Check [product scope](../product-scope.md), [domain terms](domain.md) and affected [architecture decisions](../adr/).
+Read the request or the issue with comments, parent and blockers. For review findings, read the verdicts and evidence. For failed CI, start from the cause in its log. List what must change, what stays unchanged and every open question. Check [product scope](../product-scope.md), domain terms in `domain.md` and affected [architecture decisions](../adr/).
 
 **Done when:** each requirement can be checked or waits on a listed question.
 

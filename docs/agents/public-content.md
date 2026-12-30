@@ -40,4 +40,3 @@ The checker is a pattern-based control before publication, not a complete data-l
 - A failure prints only the rule, a safe file label and the line number, never the matching text. Use them to find the match locally, and do not paste it into a comment.
 - `--tracked` skips binary files, and `--files` fails when it cannot report a line number. Review binary additions by hand.
 - CI checks the title and body, the commit messages and all tracked text files again, after they are visible. No server-side check covers issues and comments. Editing or deleting content does not remove every copy or cache.
-- Secret scanning, push protection, Dependabot alerts and security updates are enabled. Secret scanning of non-provider patterns and validity checks are unavailable on the current plan. Private vulnerability reporting is enabled through [SECURITY.md](../../SECURITY.md).

@@ -139,6 +139,7 @@ Delete the comment when breaking the contract, as implementer or as caller, woul
 - Do not write to `HKLM`, system directories, or machine-wide startup locations without explicit user consent. Prefer per-user `HKCU` and `%LOCALAPPDATA%`.
 - Do not assume a GPU, sensor, or vendor library exists. Probe capabilities and degrade the affected metric, not the whole application.
 - Keep the process alive only while a host owns it. A tray or taskbar host must have a clear shutdown path that releases hooks and icons.
+- Do not replace a visible startup failure with a background process that the user cannot reach.
 
 ## Security and privacy
 
@@ -150,7 +151,7 @@ Delete the comment when breaking the contract, as implementer or as caller, woul
 - Use HTTPS for provider requests. Do not disable certificate validation or add a global callback to bypass it.
 - Do not add telemetry, analytics, or crash upload without an explicit product decision and user consent.
 - Do not execute downloaded code, load unsigned plugins, or shell out to arbitrary commands. If a provider requires a CLI, invoke a fixed, validated executable path with explicit arguments.
-- Report security issues through [SECURITY.md](SECURITY.md), not a public issue.
+- Report security issues through `SECURITY.md`, not a public issue.
 
 ## Review checklist
 

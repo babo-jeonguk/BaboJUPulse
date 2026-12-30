@@ -62,6 +62,8 @@ No approved-exception framework exists yet. Do not invent one to land a change. 
 | Merge strategy, visibility, license, approval requirements | Maintainer only |
 | Public-content policy exception | Maintainer only; do not self-authorize |
 
+## Protected checks
+
 Maintainer review is required for any change to `.editorconfig`, `Directory.Build.props`, `BannedSymbols.txt`, `CodeMetricsConfig.txt`, either `config.nsdepcop`, the policy tests, `scripts/check-public-content.sh`, `scripts/check-documentation.sh`, or the workflows under `.github/workflows/`.
 
 - Adding the `documentation` job to branch protection, or removing the required `build` coverage, needs explicit maintainer authorization.
@@ -84,6 +86,8 @@ Maintainer review is required for any change to `.editorconfig`, `Directory.Buil
 
 - A rule that must hold for every contributor belongs in CI or branch protection.
 - The default Actions token is read-only. All Actions are allowed, and commit-SHA pinning is not enforced; workflows use major version tags and Dependabot updates them weekly.
+- Secret scanning, push protection, Dependabot alerts and security updates are enabled. Secret scanning of non-provider patterns and validity checks are unavailable on the current plan. Private vulnerability reporting is enabled through [SECURITY.md](../../SECURITY.md).
+- `merge.sh` reads the head and the check results when it runs. It cannot prevent a concurrent change on GitHub after it passes the verified SHA.
 - A result of the workflow scripts is mechanical evidence. It does not approve an architecture change, a review finding or a documentation-only delta.
 
 A repository-controlled guard is **not tamper-proof**. An agent with permission to modify both the implementation and the guard can weaken both. Branch protection, maintainer review, and the separation between implementation and approval are the trust boundary. Do not claim the guard is impossible to bypass.

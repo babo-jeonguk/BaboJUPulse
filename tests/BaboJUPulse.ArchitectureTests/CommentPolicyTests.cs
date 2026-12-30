@@ -107,6 +107,22 @@ public sealed class CommentPolicyTests
             CommentScanner.FindProblems(Path, source));
     }
 
+    [Fact]
+    public void AStringInAnInactiveBranchIsNotAComment()
+    {
+        var source = Lines("#if DEBUG", "var text = \"\"\"", "#if TEXT", "#endif", "// round 2", "\"\"\";", "#endif");
+
+        Assert.Empty(CommentScanner.FindProblems(Path, source));
+    }
+
+    [Fact]
+    public void ABlockCommentInAnInactiveBranchStaysWhole()
+    {
+        var source = Lines("#if DEBUG", "/*", "#if TEXT", "#endif", "round 2", "*/", "#endif");
+
+        Assert.Equal([$"{Path}:2: work history"], CommentScanner.FindProblems(Path, source));
+    }
+
     private static string[] Comments(string text) =>
     [
         Lines(Code, $"// {text}"),

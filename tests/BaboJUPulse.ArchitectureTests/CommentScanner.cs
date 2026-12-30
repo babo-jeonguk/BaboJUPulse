@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace BaboJUPulse.ArchitectureTests;
 
@@ -18,7 +19,7 @@ internal static partial class CommentScanner
 
     public static IEnumerable<string> FindProblems(string path, string source)
     {
-        var comments = CommentsIn(source, firstLine: 1).ToList();
+        var comments = CommentsIn(source).ToList();
         return comments
             .Where(comment => WorkHistory().IsMatch(string.Join('\n', comment.Lines)))
             .Select(comment => $"{path}:{comment.Line}: work history")
@@ -52,14 +53,32 @@ internal static partial class CommentScanner
             ? 0
             : (line.Trim().Length + LineWidth - 1) / LineWidth;
 
-    private static IEnumerable<Comment> CommentsIn(string source, int firstLine) =>
-        CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest))
-            .GetRoot()
+    private static IEnumerable<Comment> CommentsIn(string source) =>
+        ParseEveryBranch(source)
             .DescendantTrivia(descendIntoTrivia: true)
             .SelectMany(trivia => Read(
                 trivia.Kind(),
                 trivia.ToFullString(),
-                firstLine + trivia.GetLocation().GetLineSpan().StartLinePosition.Line));
+                trivia.GetLocation().GetLineSpan().StartLinePosition.Line + 1));
+
+    // The parser skips inactive branches. Without the # of each condition, it reads every branch as one source,
+    // so a string or a block comment in a branch stays whole.
+    private static SyntaxNode ParseEveryBranch(string source)
+    {
+        var text = source.ToCharArray();
+        foreach (var directive in Parse(source).DescendantNodes(descendIntoTrivia: true).OfType<DirectiveTriviaSyntax>())
+        {
+            if (directive is BranchingDirectiveTriviaSyntax or EndIfDirectiveTriviaSyntax)
+            {
+                text[directive.HashToken.SpanStart] = ' ';
+            }
+        }
+
+        return Parse(new string(text));
+    }
+
+    private static SyntaxNode Parse(string source) =>
+        CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest)).GetRoot();
 
     private static IEnumerable<Comment> Read(SyntaxKind kind, string text, int line) => kind switch
     {
@@ -68,7 +87,6 @@ internal static partial class CommentScanner
         SyntaxKind.SingleLineDocumentationCommentTrivia =>
             [new(line, DocumentationMarker().Replace(text.TrimEnd(), "").Split('\n'), true)],
         SyntaxKind.MultiLineDocumentationCommentTrivia => [new(line, BlockLines(text), true)],
-        SyntaxKind.DisabledTextTrivia => CommentsIn(text, line),
         _ => [],
     };
 

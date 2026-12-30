@@ -9,7 +9,7 @@ Each document has one authoritative responsibility.
 | [AGENTS](../AGENTS.md) | Agent entry point: invariants and task routing |
 | [GLOSSARY](../GLOSSARY.md) | Authoritative product-domain vocabulary |
 | [Product scope](product-scope.md) | Intended capabilities, constraints, and non-goals |
-| [Architecture](architecture.md) | Current shape, boundaries, and open decisions |
+| [Architecture](architecture.md) | Module responsibilities, runtime relationships and source boundaries |
 | [Development](development.md) | Setup, build/run, test execution, documentation validation commands, and troubleshooting |
 | [Claude Code limits](claude-code.md) | Adding an account, what a read does, failures, and accounts from an earlier version |
 | [Antigravity manual refresh](antigravity-manual-refresh.md) | New-enrollment manual CLI selection, single-action refresh, child-only CLI update suppression, executable check, bounded process contract, states, and rollback |

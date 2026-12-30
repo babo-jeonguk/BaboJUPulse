@@ -1,6 +1,6 @@
 # Triage labels
 
-Authoritative for the meaning and use of repository labels. Issue operations live in [Issue tracker](issue-tracker.md); label changes must also respect [Public content](public-content.md).
+Authoritative for the meaning and use of repository labels. Issue operations live in `issue-tracker.md`; label changes must also respect `public-content.md`.
 
 ## Purpose
 
@@ -112,7 +112,7 @@ At most one disposition is active. A closed issue keeps its disposition and hist
 
 ## Readiness labels
 
-The readiness conditions are owned by [Triage](triage.md#readiness). Apply `ready-for-agent` or `ready-for-human` only after that gate passes. A completed issue form does not satisfy it by itself.
+The readiness conditions are owned by `triage.md`. Apply `ready-for-agent` or `ready-for-human` only after that gate passes. A completed issue form does not satisfy it by itself.
 
 ## Synchronizing actual labels
 
@@ -128,7 +128,7 @@ No label-sync automation is required at the current project size. If automation 
 
 ## References
 
-- [Issue tracker](issue-tracker.md) for issue creation, triage, and closure.
-- [Development workflow](../../AGENTS.md#workflow) for stage transitions.
-- [Public content](public-content.md) for publication and repository settings.
+- `issue-tracker.md` for issue creation, triage, and closure.
+- `AGENTS.md` for stage transitions.
+- `public-content.md` for publication and repository settings.
 - GitHub documentation: [managing labels](https://docs.github.com/en/issues/using-labels-and-milestones-to-track-work/managing-labels).

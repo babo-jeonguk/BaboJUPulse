@@ -37,4 +37,6 @@ Turn **Start with Windows** on or off and choose **Apply**. Registration applies
 
 If the executable moved, select **Repair** and apply to register the current path. To remove a stale entry, turn the switch off and apply. Confirm the requested change. A conflicting or unrecognized entry is preserved. Review it manually before proceeding.
 
+If the registration is unavailable or denied, a Windows policy or permission prevents access to it. Read the message in Settings, check your Windows permissions and the Startup Apps policy, then reopen Settings. Do not edit the registry value of another user or application.
+
 Disable startup before deleting the executable. Deleting the file alone leaves the [registration](adr/0014-windows-sign-in-startup-registration.md) behind.

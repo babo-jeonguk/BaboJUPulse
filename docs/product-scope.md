@@ -19,7 +19,7 @@ The final product has:
 
 The taskbar and tray are the primary interface. A settings surface may exist, but it is secondary and should not become a general dashboard.
 
-The initial surface is tray-first. See the [user guide](../README.md) for current capabilities. A persistent readout remains a goal subject to the [taskbar integration decision](adr/0003-taskbar-integration-strategy.md).
+The initial surface is tray-first. `README.md` describes the current capabilities. A persistent readout remains a goal subject to the [taskbar integration decision](adr/0003-taskbar-integration-strategy.md).
 
 ## Intended capabilities
 
@@ -72,3 +72,4 @@ Expose only supported fields. Keep unavailable values, uncertain identity and fa
 - Credentials must stay on the local machine in a Windows-protected store.
 - Provider integrations must degrade independently. One unavailable provider must not blank the taskbar or prevent other metrics from updating.
 - Taskbar integration must use a supported technique.
+- No release process exists yet. An ADR decides packaging, signing, update channels and versioning before the first distributable build.

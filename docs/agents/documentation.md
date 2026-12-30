@@ -18,11 +18,11 @@ Each line names a document, its reader, and what it owns.
 │ README.md                          product users: what the product does today, how to install and use it
 │ CLAUDE.md                          Claude Code: the import of AGENTS.md, nothing else
 │ AGENTS.md                          agents, every session: what every task needs, and when to read the rest
-│ CONTRIBUTING.md                    outside contributors: from reporting a problem to a merged pull request
+│ CONTRIBUTING.md                    outside contributors: from reporting a problem to a merged pull request, with setup and build
 │ docs/agents/*.md                   agents and maintainers, for one kind of task: one procedure or rule set per file
 │ SECURITY.md                        people who found a vulnerability: where to report it, and which versions get fixes
+│ tests/<suite>/README.md            developers: what one test suite checks and what it cannot see
 │ CODING_STANDARDS.md                contributors: C#, WPF, Windows and repository rules
-│ docs/development.md                developers: setup, commands, tests and Windows verification
 │ docs/validation/*.md               anyone checking a change on Windows: the manual checks of one area
 │ docs/product-scope.md              maintainers: intended capabilities and limits
 │ docs/architecture/architecture.md  anyone learning the system: its modules and which ones connect
@@ -50,7 +50,7 @@ When no document owns a topic, add `docs/<topic>.md` and link it from the docume
 
 **AGENTS.md**: write it with the writing-for-agents skill when available. Every line costs context on every task. Add a rule only when agents have made the same mistake twice. Before editing, read the guides from [Anthropic](https://code.claude.com/docs/en/memory) and [OpenAI](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
 
-**docs/agents/**: write these with the writing-for-agents skill when available. `docs/agents/CODING_STANDARDS.md` holds only principles that code design, lint, and typecheck cannot enforce. A specific banned pattern goes to the linter, after the approval that `quality-gates.md` describes.
+**docs/agents/**: write these with the writing-for-agents skill when available. `docs/agents/CODING_STANDARDS.md` holds only principles that code design, lint, and typecheck cannot enforce. A specific banned pattern goes to the linter, after the approval that `quality-gates.md` describes. The common workflow comes from [BaboJUGitInit v1.2.0](https://github.com/babo-jeonguk/BaboJUGitInit/tree/v1.2.0/templates/%7B%7Bcommon%7D%7D).
 
 **docs/architecture/architecture.md**: one table row per module, `| [Module](module.md) | What it is responsible for, in one sentence |`, and one ASCII graph with an unlabelled arrow from sender to receiver. The sender's document says what it sends:
 
@@ -68,12 +68,10 @@ When no document owns a topic, add `docs/<topic>.md` and link it from the docume
 
 Name the ADRs behind a module in one line after its features.
 
-**docs/README.md**: keep this index of every document current.
-
 **docs/product-scope.md, docs/validation/**: distinguish product intent from implemented behavior. Verify a support claim against the code and evidence, especially on Windows.
 
 **docs/adr/, GLOSSARY.md**: `domain.md` owns the conditions for adding an entry. Record a superseding decision in a new ADR.
 
 ## Done
 
-Both [documentation checks](../development.md#documentation-validation) pass, and a search of the documents for each name or behavior you changed finds no statement that is now wrong. ADRs are history and keep their original text, except a link to a document that moved. Record in the pull request what you inspected, updated, left unchanged and still need to resolve.
+`scripts/test-check-documentation.sh` and `scripts/check-documentation.sh` pass, and a search of the documents for each name or behavior you changed finds no statement that is now wrong. ADRs are history and keep their original text, except a link to a document that moved. Record in the pull request what you inspected, updated, left unchanged and still need to resolve.

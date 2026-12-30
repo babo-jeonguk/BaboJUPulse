@@ -10,6 +10,7 @@ public sealed class CommentPolicyTests
         "The value is 30 seconds (#270).",
         "#286 introduced this shape.",
         "이슈#270",
+        "배경은 #000이다.",
         "Moved in PR 5b.",
         "Changed in PR #12.",
         "외부 리뷰 2회차 지적.",
@@ -17,12 +18,14 @@ public sealed class CommentPolicyTests
         "The limit is 30 seconds (babo-jeonguk/BaboJUPulse#270).",
         "See Babo-Jeonguk/babojupulse#270.",
         "See https://github.com/babo-jeonguk/BaboJUPulse/issues/270.",
-        "Changed in github.com/babo-jeonguk/BaboJUPulse/pull/12.");
+        "Changed in github.com/babo-jeonguk/BaboJUPulse/pull/12.",
+        "<see href=\"https://github.com/babo-jeonguk/BaboJUPulse/issues/270\"/>");
 
     public static TheoryData<string> NoWorkHistory => new(
         "The background is #fff and the text is #1e1e1e.",
         "openat is missing (nodejs/node#31110).",
         "See https://github.com/nodejs/node/issues/31110.",
+        "<see href=\"https://github.com/nodejs/node/issues/31110\"/>",
         "See https://example.com/guide#3.",
         "Uses 2 PRNG 2 seeds.",
         "ADR-0015 owns the rule.");
@@ -34,6 +37,8 @@ public sealed class CommentPolicyTests
         { 4, Lines("/*", " * 1", " * 2", " * 3", " * 4", " */") },
         { 4, Lines("// 1", "// 2", "/// 3", "/// 4") },
         { 4, Lines("/* 1", "", "2", "3", "4 */") },
+        { 4, Lines("/* 1", "//", "//", "4 */") },
+        { 4, "//" + new string('a', 359) + "*/" },
         { 4, "// " + new string('a', 400) },
         { 4, Lines("// short", "// " + new string('a', 250)) },
     };
@@ -44,7 +49,10 @@ public sealed class CommentPolicyTests
         Lines("// 1", "// 2", "", "// 1", "// 2"),
         Lines("/// 1", "/// 2", Code, "// 1", "// 2"),
         Lines("/// <summary>", "/// 1", "/// 2", "/// 3", "/// </summary>", "/// <inheritdoc cref=\"A\"/>"),
+        Lines("/// 1", "/// 2", "/// 3", "/// <seealso cref = 'A'/>"),
         Lines("// 1", "//", "// 2", "//", "// 3"),
+        Lines([.. Enumerable.Repeat("// " + new string('a', 120), 3)]),
+        "/*!" + new string('a', 360) + "*/",
         "// " + new string('a', 360),
         "var text = \"// #270\";");
 
@@ -82,6 +90,22 @@ public sealed class CommentPolicyTests
     [MemberData(nameof(ShortRuns))]
     public void ARunOfUpToThreeLinesIsAccepted(string source) =>
         Assert.Empty(CommentScanner.FindProblems(Path, source));
+
+    [Fact]
+    public void WorkHistoryIsReportedOnceAtTheStartOfItsComment() =>
+        Assert.Equal(
+            [$"{Path}:1: work history"],
+            CommentScanner.FindProblems(Path, Lines("/*", " * PR 5", " * round 2", " */")));
+
+    [Fact]
+    public void InactivePreprocessorBranchesAreRead()
+    {
+        var source = Lines("#if DEBUG", Code, "// round 2", "#if NESTED", "// 1", "// 2", "// 3", "// 4", "#endif", "#endif");
+
+        Assert.Equal(
+            [$"{Path}:3: work history", $"{Path}:5: 4 comment lines, at most 3"],
+            CommentScanner.FindProblems(Path, source));
+    }
 
     private static string[] Comments(string text) =>
     [

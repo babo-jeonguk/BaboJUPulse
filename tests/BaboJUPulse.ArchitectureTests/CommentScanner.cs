@@ -13,76 +13,92 @@ internal static partial class CommentScanner
 
     private const string Repository = "babo-jeonguk/BaboJUPulse";
 
+    // In .NET, \w and \b also cover Korean letters, so a number next to a Korean word would be missed.
+    private const string Word = "A-Za-z0-9_";
+
     public static IEnumerable<string> FindProblems(string path, string source)
     {
-        var comments = CommentLines(source).ToList();
+        var comments = CommentsIn(source, firstLine: 1).ToList();
         return comments
-            .Where(comment => WorkHistory().IsMatch(comment.Text))
+            .Where(comment => WorkHistory().IsMatch(string.Join('\n', comment.Lines)))
             .Select(comment => $"{path}:{comment.Line}: work history")
             .Concat(Runs(comments)
                 .Where(run => run.Count > MaximumLines)
                 .Select(run => $"{path}:{run.Start}: {run.Count} comment lines, at most {MaximumLines}"));
     }
 
-    private static List<(int Start, int End, int Count)> Runs(IEnumerable<(int Line, string Text)> comments)
+    private static List<(int Start, int End, int Count)> Runs(IEnumerable<Comment> comments)
     {
         var runs = new List<(int Start, int End, int Count)>();
-        foreach (var (line, text) in comments)
+        foreach (var comment in comments)
         {
-            var count = (text.Length + LineWidth - 1) / LineWidth;
-            if (runs.Count > 0 && line <= runs[^1].End + 1)
+            var count = comment.Lines.Sum(line => CountOf(line, comment.IsDocumentation));
+            var end = comment.Line + comment.Lines.Length - 1;
+            if (runs.Count > 0 && comment.Line <= runs[^1].End + 1)
             {
-                runs[^1] = (runs[^1].Start, line, runs[^1].Count + count);
+                runs[^1] = (runs[^1].Start, end, runs[^1].Count + count);
             }
             else
             {
-                runs.Add((line, line, count));
+                runs.Add((comment.Line, end, count));
             }
         }
 
         return runs;
     }
 
-    private static IEnumerable<(int Line, string Text)> CommentLines(string source) =>
+    private static int CountOf(string line, bool isDocumentation) =>
+        isDocumentation && Tag().Replace(line, "").Trim().Length == 0
+            ? 0
+            : (line.Trim().Length + LineWidth - 1) / LineWidth;
+
+    private static IEnumerable<Comment> CommentsIn(string source, int firstLine) =>
         CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.Latest))
             .GetRoot()
             .DescendantTrivia(descendIntoTrivia: true)
-            .Where(IsComment)
-            .SelectMany(LinesOf);
+            .SelectMany(trivia => Read(
+                trivia.Kind(),
+                trivia.ToFullString(),
+                firstLine + trivia.GetLocation().GetLineSpan().StartLinePosition.Line));
 
-    private static IEnumerable<(int Line, string Text)> LinesOf(SyntaxTrivia comment)
+    private static IEnumerable<Comment> Read(SyntaxKind kind, string text, int line) => kind switch
     {
-        var line = comment.GetLocation().GetLineSpan().StartLinePosition.Line;
-        foreach (var written in comment.ToFullString().TrimEnd().Split('\n'))
-        {
-            line++;
-            var text = Markers().Replace(written, "").Trim();
-            var isOnlyTags = IsDocumentation(comment) && Tag().Replace(text, "").Trim().Length == 0;
-            yield return (line, isOnlyTags ? "" : text);
-        }
+        SyntaxKind.SingleLineCommentTrivia => [new(line, [text[2..]], false)],
+        SyntaxKind.MultiLineCommentTrivia => [new(line, BlockLines(text), false)],
+        SyntaxKind.SingleLineDocumentationCommentTrivia =>
+            [new(line, DocumentationMarker().Replace(text.TrimEnd(), "").Split('\n'), true)],
+        SyntaxKind.MultiLineDocumentationCommentTrivia => [new(line, BlockLines(text), true)],
+        SyntaxKind.DisabledTextTrivia => CommentsIn(text, line),
+        _ => [],
+    };
+
+    private static string[] BlockLines(string text)
+    {
+        var inner = text[2..];
+        return BlockDecoration()
+            .Replace(inner.EndsWith("*/", StringComparison.Ordinal) ? inner[..^2] : inner, "")
+            .Split('\n');
     }
 
-    private static bool IsComment(SyntaxTrivia trivia) =>
-        IsDocumentation(trivia)
-        || trivia.IsKind(SyntaxKind.SingleLineCommentTrivia)
-        || trivia.IsKind(SyntaxKind.MultiLineCommentTrivia);
+    [GeneratedRegex("^[^\\S\\n]*///", RegexOptions.Multiline)]
+    private static partial Regex DocumentationMarker();
 
-    private static bool IsDocumentation(SyntaxTrivia trivia) =>
-        trivia.IsKind(SyntaxKind.SingleLineDocumentationCommentTrivia)
-        || trivia.IsKind(SyntaxKind.MultiLineDocumentationCommentTrivia);
+    [GeneratedRegex(@"\A[*!]|(?<=\n)[^\S\n]*\*")]
+    private static partial Regex BlockDecoration();
 
-    [GeneratedRegex(@"^\s*(?:///?|/\*\*?|\*(?!/))|\*/$")]
-    private static partial Regex Markers();
-
-    [GeneratedRegex("""</?\w+(?:\s+\w+="[^"]*")*\s*/?>""")]
+    [GeneratedRegex("""</?[\w:.-]+(?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*/?>""")]
     private static partial Regex Tag();
 
     // An issue of another repository, a fragment of a URL, and a color with letters are not work history.
-    // ECMAScript limits \w to ASCII, so a number right after a Korean word is found.
     [GeneratedRegex(
-        @"(?<![\w/])#\d+(?!\w)|\bPR ?#?\d|\d+ ?회차|\bround \d+"
-            + @"|(?<![\w.-])" + Repository + @"#\d+(?!\w)"
-            + @"|github\.com/" + Repository + @"/(?:issues|pull)/\d+",
-        RegexOptions.IgnoreCase | RegexOptions.ECMAScript)]
+        "(?<![" + Word + "/])#[0-9]+(?![" + Word + "])"
+            + "|(?<![" + Word + "])PR ?#?[0-9]"
+            + "|[0-9]+ ?회차"
+            + "|(?<![" + Word + "])round [0-9]+"
+            + "|(?<![" + Word + ".-])" + Repository + "#[0-9]+(?![" + Word + "])"
+            + @"|github\.com/" + Repository + "/(?:issues|pull)/[0-9]+",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex WorkHistory();
+
+    private sealed record Comment(int Line, string[] Lines, bool IsDocumentation);
 }

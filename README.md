@@ -47,7 +47,7 @@ Open **Settings** from the popup to reorder accounts, set alert thresholds or st
 
 ## Project
 
-- [Documentation map](docs/README.md) and [development setup](docs/development.md)
-- [Report an issue or contribute](CONTRIBUTING.md)
+- [Product scope](docs/product-scope.md) and [architecture](docs/architecture/architecture.md)
+- [Report an issue, set up the development environment or contribute](CONTRIBUTING.md)
 - [Report a vulnerability privately](SECURITY.md)
 - [MIT license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md)

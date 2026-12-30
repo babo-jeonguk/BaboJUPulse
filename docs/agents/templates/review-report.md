@@ -98,5 +98,5 @@ Write "None" when everything material was verified. Do not treat a successful bu
 
 ## Notes
 
-- Approval applies only to the reviewed head SHA. A later commit requires review of the affected work, except for the documentation-only exception in [Code review](../workflow-review.md#documentation-only-follow-up-after-approval).
+- Approval applies only to the reviewed head SHA. A later commit requires review of the affected work, except for the documentation-only exception in `docs/agents/workflow-review.md`.
 - Do not include credentials, account data, local absolute paths, workspace identifiers, session data, or references to local-only artifacts.

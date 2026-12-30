@@ -11,7 +11,7 @@ reviewed commit -> open -> checks -> merge -> verify -> clean up
 
 ## 1. Open
 
-After the [review](workflow-review.md) approves the validated commit, push the topic branch and open the pull request against `main`, ready for review, with `gh pr create`. Follow [public content](public-content.md) before publishing or editing. Fill the [PR template](../../.github/PULL_REQUEST_TEMPLATE.md) explicitly, including with the CLI. Link a completed issue with `Closes`, related work with `Refs`. For direct maintainer work without an issue, replace the closing line with the request and acceptance criteria. Remove readiness labels from linked work in progress.
+After the review in `workflow-review.md` approves the validated commit, push the topic branch and open the pull request against `main`, ready for review, with `gh pr create`. Follow `public-content.md` before publishing or editing. Fill the [PR template](../../.github/PULL_REQUEST_TEMPLATE.md) explicitly, including with the CLI. Link a completed issue with `Closes`, related work with `Refs`. For direct maintainer work without an issue, replace the closing line with the request and acceptance criteria. Remove readiness labels from linked work in progress.
 
 Use the smallest clear Summary (tree, diff, diagram, pseudocode or short explanation). Map each criterion to evidence or mark it unverified or inapplicable. Show before and after for visible changes. Include actual local commands, commit and deferred gates. Record the reviewed SHA, final SHA, verdicts, evidence and any exception. In Merge Danger describe reversibility, blast radius, failure, mitigation and recovery. Explain consequences a revert cannot undo.
 
@@ -20,8 +20,8 @@ Use the smallest clear Summary (tree, diff, diagram, pseudocode or short explana
 ## 2. Checks
 
 - Watch all checks with `gh pr checks <number> --watch`. Inspect failed logs. Take a defect through design as needed, implementation, validation and review, then push. Retry an external failure once and escalate if it recurs.
-- Read comments and reviews. Give each finding a [verdict](workflow-review.md#2-verdicts), address it and have the reviewer confirm resolution of blockers before closing conversations. Keep the branch current without force-pushing. Repeat verification and affected review after any head change.
-- Inspect the diff against the request and affected docs. Record inspected, updated, unchanged and unresolved items. Apply the [documentation-only exception](workflow-review.md#documentation-only-follow-up-after-approval) only after checking the entire delta.
+- Read comments and reviews. Give each finding a verdict, as in `workflow-review.md`, address it and have the reviewer confirm resolution of blockers before closing conversations. Keep the branch current without force-pushing. Repeat verification and affected review after any head change.
+- Inspect the diff against the request and affected docs. Record inspected, updated, unchanged and unresolved items. Apply the documentation-only exception in `workflow-review.md` only after checking the entire delta.
 - Correct the body where it is no longer true and recheck `pr-text` after edits.
 
 **Done when:** the final head satisfies every merge condition below.
@@ -37,7 +37,7 @@ All of the following are true:
 - Relevant advisory security checks have been inspected.
 - All required review conversations are resolved.
 - The branch is mergeable and up to date as required by branch protection.
-- The approved implementation SHA matches the current head, or the difference is a recorded documentation-only delta accepted under [Code review](workflow-review.md#documentation-only-follow-up-after-approval).
+- The approved implementation SHA matches the current head, or the difference is a recorded documentation-only delta accepted under `workflow-review.md`.
 - The pre-merge documentation freshness review is recorded in the PR.
 - The change is classified as a two-way or one-way door, and a one-way door has the maintainer decision required by the PR's Merge Danger assessment.
 

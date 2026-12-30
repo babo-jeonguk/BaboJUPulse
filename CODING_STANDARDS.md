@@ -1,14 +1,14 @@
 # Coding standards
 
-Apply the [shared coding standards](docs/agents/CODING_STANDARDS.md) to the design and review of each change. This file owns the Pulse-specific rules for C#, WPF, Windows and repository enforcement.
+Apply the shared standards in `docs/agents/CODING_STANDARDS.md` to the design and review of each change. This file owns the Pulse-specific rules for C#, WPF, Windows and repository enforcement.
 
-These rules apply to every change in this repository. They are review criteria, not suggestions. Where a rule can be checked by a tool, the tool is the authority; see [Quality gates](docs/agents/quality-gates.md).
+These rules apply to every change in this repository. They are review criteria, not suggestions. Where a rule can be checked by a tool, the tool is the authority; see `docs/agents/verification.md`.
 
 ## Verification
 
-Code must pass the gates defined in [Quality gates](docs/agents/quality-gates.md). Warnings are errors: fix the diagnostic or the design.
+Code must pass the gates in `docs/agents/verification.md`. Warnings are errors: fix the diagnostic or the design.
 
-Do not independently add `#pragma warning disable`, `#nullable disable`, `SuppressMessage`, `UnconditionalSuppressMessage`, `NoWarn`, a severity override, or a nested analyzer configuration. A narrow suppression or a project-wide gate change requires maintainer approval under [Quality gates](docs/agents/quality-gates.md). Suppressing a warning merely to pass CI is prohibited.
+Do not independently add `#pragma warning disable`, `#nullable disable`, `SuppressMessage`, `UnconditionalSuppressMessage`, `NoWarn`, a severity override, or a nested analyzer configuration. A narrow suppression or a project-wide gate change requires maintainer approval under `docs/agents/quality-gates.md`. Suppressing a warning merely to pass CI is prohibited.
 
 ## Architecture and separation of concerns
 
@@ -55,7 +55,7 @@ Follow the [.NET naming guidelines](https://learn.microsoft.com/dotnet/standard/
 
 ## Types and nullability
 
-- Nullable reference types are enabled. Do not use the null-forgiving operator (`!`) to silence nullability analysis. Fix the invariant with explicit null checks, `required` members, `[NotNullWhen]`/`[MemberNotNull]`, or a non-nullable contract. A comment does not authorize the operator; the repository-policy test rejects it. A genuine false positive requires maintainer approval under [Quality gates](docs/agents/quality-gates.md) and a policy change in a separate PR.
+- Nullable reference types are enabled. Do not use the null-forgiving operator (`!`) to silence nullability analysis. Fix the invariant with explicit null checks, `required` members, `[NotNullWhen]`/`[MemberNotNull]`, or a non-nullable contract. A comment does not authorize the operator; the repository-policy test rejects it. A genuine false positive requires maintainer approval under `docs/agents/quality-gates.md` and a policy change in a separate PR.
 - Do not use `dynamic`, `object` as a stand-in for a known type, or reflection to avoid designing a type.
 - Use strongly typed identifiers and value objects where mixing values would be a bug (account IDs, provider IDs, percentages, byte counts, timestamps).
 - Represent optional provider data explicitly. A missing temperature is not `0`; a missing quota reset is not `DateTime.MinValue`.
@@ -139,18 +139,19 @@ Delete the comment when breaking the contract, as implementer or as caller, woul
 - Do not write to `HKLM`, system directories, or machine-wide startup locations without explicit user consent. Prefer per-user `HKCU` and `%LOCALAPPDATA%`.
 - Do not assume a GPU, sensor, or vendor library exists. Probe capabilities and degrade the affected metric, not the whole application.
 - Keep the process alive only while a host owns it. A tray or taskbar host must have a clear shutdown path that releases hooks and icons.
+- Do not replace a visible startup failure with a background process that the user cannot reach.
 
 ## Security and privacy
 
 - Never commit credentials, tokens, cookies, account IDs, machine names, or local absolute paths. `.scratch/` and local env files are ignored for a reason.
-- Do not put references to local-only artifacts or local absolute paths in source comments. Published content must stand on tracked files, public references, or self-contained explanations; see [Public content](docs/agents/public-content.md#local-only-artifacts).
+- Do not put references to local-only artifacts or local absolute paths in source comments. Published content must stand on tracked files, public references, or self-contained explanations; see `docs/agents/public-content.md`.
 - Store secrets in Windows Credential Manager or a DPAPI-protected store scoped to the current user. Do not invent a custom encryption scheme.
 - Do not log request headers, authorization codes, full provider responses, or file paths that identify the user. Redact at the logging boundary.
 - Treat provider responses as untrusted input. Validate shapes, bounds, and timestamps before using them.
 - Use HTTPS for provider requests. Do not disable certificate validation or add a global callback to bypass it.
 - Do not add telemetry, analytics, or crash upload without an explicit product decision and user consent.
 - Do not execute downloaded code, load unsigned plugins, or shell out to arbitrary commands. If a provider requires a CLI, invoke a fixed, validated executable path with explicit arguments.
-- Report security issues through [SECURITY.md](SECURITY.md), not a public issue.
+- Report security issues through `SECURITY.md`, not a public issue.
 
 ## Review checklist
 
@@ -162,4 +163,4 @@ Delete the comment when breaking the contract, as implementer or as caller, woul
 - [ ] Disposable resources, timers, events, and native handles have an owner and a release path.
 - [ ] Tests cover the new behavior and the important failure path.
 - [ ] `dotnet format`, build, and tests pass locally; CI passes on the final commit.
-- [ ] No unauthorized suppression or gate weakening; see [Quality gates](docs/agents/quality-gates.md).
+- [ ] No unauthorized suppression or gate weakening; see `docs/agents/quality-gates.md`.

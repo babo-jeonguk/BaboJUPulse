@@ -19,7 +19,7 @@ Write in English for a reader with only the repository. Before the first GitHub 
 
 ## Local-only artifacts
 
-Use session output for handoffs. Keep temporary notes in the ignored `.scratch/` directory. Publish only self-contained conclusions supported by tracked files, issues, commits, PRs, CI or public references. Never include concrete paths to ignored files, local absolute paths, workspace identifiers, private logs, account data, credentials or tokens. Transfer lasting decisions to their [owner](documentation.md) before cleanup.
+Use session output for handoffs. Keep temporary notes in the ignored `.scratch/` directory. Publish only self-contained conclusions supported by tracked files, issues, commits, PRs, CI or public references. Never include concrete paths to ignored files, local absolute paths, workspace identifiers, private logs, account data, credentials or tokens. Transfer lasting decisions to the document that owns them, as `documentation.md` describes, before cleanup.
 
 ## Publication checks
 
@@ -29,14 +29,14 @@ Before creating or editing an issue or PR, check the exact title and body togeth
 { printf '%s\n\n' "<title>"; cat "<body-file>"; } | bash scripts/check-public-content.sh
 ```
 
-Fix rejected text locally. CI runs after publication. If private material escapes, remove it and rotate exposed credentials. See [coverage and limits](quality-gates.md#public-content-coverage-and-limits).
+Fix rejected text locally. CI runs after publication. If private material escapes, remove it and rotate exposed credentials.
 
-## GitHub enforcement and limits
+## Coverage and limits
 
-- `main` requires a pull request, the `build` check, an up-to-date branch, and resolved conversations. Force pushes and deletions are blocked; administrators are included.
-- The separate `documentation` workflow runs on every pull request and push to `main` but is not required by branch protection until the maintainer changes that setting. The merge procedure still requires its final-head result.
-- Secret scanning and push protection are enabled. Dependabot alerts and security updates are enabled. Private vulnerability reporting is enabled through [SECURITY.md](../../SECURITY.md).
-- Secret scanning non-provider patterns and validity checks are unavailable on the current plan.
-- The default Actions token is read-only. All Actions are allowed, and commit-SHA pinning is not enforced; workflows use major version tags and Dependabot updates them weekly.
-- Local hooks and agent instructions are not server-side enforcement. A rule that must hold for every contributor belongs in CI or branch protection.
-- A repository-controlled checker is not tamper-proof. An actor who can edit both the content and the checker can weaken both; maintainer review and the separation between implementation and approval are the practical boundary. Do not claim complete tamper resistance or complete prevention of disclosure.
+The checker is a pattern-based control before publication, not a complete data-loss-prevention system. Do not claim complete prevention of disclosure.
+
+- It rejects concrete local-only artifact paths, common local absolute paths (including mounted Windows user paths and WSL UNC paths), file URLs, and obvious credential and private-key formats. It can miss unusual references and can reject benign text. Sanitized summaries are allowed.
+- A bare mention of `.scratch/` is allowed. A particular artifact below it is rejected, except in the root `paseo.json`, whose commands name folders there. See [ADR-0030](../adr/0030-paseo-config-scratch-exception.md).
+- A failure prints only the rule, a safe file label and the line number, never the matching text. Use them to find the match locally, and do not paste it into a comment.
+- `--tracked` skips binary files, and `--files` fails when it cannot report a line number. Review binary additions by hand.
+- CI checks the title and body, the commit messages and all tracked text files again, after they are visible. No server-side check covers issues and comments. Editing or deleting content does not remove every copy or cache.

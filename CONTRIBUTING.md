@@ -1,6 +1,6 @@
 # Contributing to BaboJUPulse
 
-Start with [current capabilities](README.md) and [product scope](docs/product-scope.md). Keep each contribution small enough to review against one issue.
+Start with the current capabilities in `README.md` and [product scope](docs/product-scope.md). Keep each contribution small enough to review against one issue.
 
 ## Before you start
 
@@ -43,14 +43,34 @@ Use `feat/`, `fix/`, `docs/`, or another clear descriptive prefix. Keep one cohe
 
 ## Set up the environment
 
-Follow [docs/development.md](docs/development.md) for prerequisites and commands. The short version:
+You need:
+
+- Windows 10 version 2004 (build 19041) or later, or Windows 11. WSL and Linux can compile the Windows-targeted projects, but the WPF executable and the runtime checks need Windows.
+- The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0). `global.json` pins `10.0.404` and accepts newer patches in the same feature band.
+- Git and Bash 4 or newer. Git for Windows and WSL provide both.
+- [ShellCheck](https://github.com/koalaman/shellcheck) 0.9.0 or newer, when the selected checks include the workflow scripts. `scripts/workflow/validate.sh changed --dry-run` shows the selection. CI uses 0.11.0.
+- Optional: Visual Studio 2022 17.14+ with the **.NET desktop development** workload, or JetBrains Rider.
+
+Run the setup once, in PowerShell or in WSL and Linux:
 
 ```powershell
 ./scripts/setup-dev.ps1
-dotnet build BaboJUPulse.slnx -c Release
 ```
 
-WSL and Linux can compile the Windows-targeted projects, but the WPF executable only runs on Windows. Runtime checks require Windows.
+```bash
+./scripts/setup-dev.sh
+```
+
+It restores the solution and sets `core.hooksPath` to `.githooks`. The hook checks the commit format and the message for private or local-only content. When it rejects a commit, fix the message instead of using `--no-verify`.
+
+Build and run on Windows:
+
+```powershell
+dotnet build BaboJUPulse.slnx -c Release
+dotnet run --project src/BaboJUPulse -c Release
+```
+
+Find the **Tray Icon** in the notification area or its overflow. Use **Exit** to end the process.
 
 ## Follow the project standards
 
@@ -71,7 +91,7 @@ Commit your change, then run one command before you push:
 scripts/workflow/validate.sh changed
 ```
 
-It needs Bash (Git Bash or WSL on Windows). It runs the checks that your changed files need and lists the ones it leaves to CI. CI runs every check on the pull request, and those results decide the merge. The individual commands are in [docs/development.md](docs/development.md#quality-gates).
+It needs Bash (Git Bash or WSL on Windows). It runs the checks that your changed files need and lists the ones it leaves to CI. CI runs every check on the pull request, and those results decide the merge. The single commands, the test suites and the Windows checklists are in [Verification](docs/agents/verification.md).
 
 A successful build is not proof of Windows runtime behavior. State what you actually verified and what you could not verify.
 

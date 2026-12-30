@@ -240,7 +240,7 @@ if ! grep -Fq "file=docs/secret%20file.md line=1" "$output"; then
     fail "expected the tracked path and line in the report"
 fi
 
-# ADR-0030: only the scratch-artifact rule, and only for paseo.json in the root.
+# ADR-0030
 paseo_checker="$paseo_root/scripts/check-public-content.sh"
 mkdir -p "$paseo_root/scripts" "$paseo_root/docs"
 cp "$checker" "$paseo_checker"
@@ -250,23 +250,33 @@ git -C "$paseo_root" add paseo.json
 if ! bash "$paseo_checker" --tracked >"$output" 2>&1; then
     fail "expected acceptance of a scratch folder in the tracked paseo.json"
 fi
-if ! bash "$paseo_checker" --files paseo.json >"$output" 2>&1; then
-    fail "expected acceptance of a scratch folder in paseo.json"
-fi
-cp "$paseo_root/paseo.json" "$paseo_root/docs/paseo.json"
-if bash "$paseo_checker" --files docs/paseo.json >"$output" 2>&1; then
-    fail "expected rejection of a scratch folder in a nested paseo.json"
-fi
-assert_safe_output "nested paseo.json" "scratch-artifact" ".scratch/design"
+for path in paseo.json ./paseo.json "$paseo_root/paseo.json"; do
+    if ! bash "$paseo_checker" --files "$path" >"$output" 2>&1; then
+        fail "expected acceptance of a scratch folder in paseo.json"
+    fi
+done
 if "$checker" --files "$paseo_root/paseo.json" >"$output" 2>&1; then
     fail "expected rejection of a scratch folder in a paseo.json outside the repository"
 fi
 assert_safe_output "outside paseo.json" "scratch-artifact" ".scratch/design"
+cp "$paseo_root/paseo.json" "$paseo_root/docs/paseo.json"
+git -C "$paseo_root" add docs/paseo.json
+for mode in "--tracked" "--files docs/paseo.json"; do
+    read -ra arguments <<< "$mode"
+    if bash "$paseo_checker" "${arguments[@]}" >"$output" 2>&1; then
+        fail "expected rejection of a scratch folder in a nested paseo.json: $mode"
+    fi
+    assert_safe_output "nested paseo.json $mode" "scratch-artifact" ".scratch/design"
+done
+git -C "$paseo_root" rm -q --cached docs/paseo.json
 printf 'token: ghp_abcdefghijklmnopqrstuvwxyz\n' >> "$paseo_root/paseo.json"
-if bash "$paseo_checker" --tracked >"$output" 2>&1; then
-    fail "expected rejection of a token in paseo.json"
-fi
-assert_safe_output "token in paseo.json" "github-token" "ghp_abcdefghijklmnopqrstuvwxyz"
+for mode in "--tracked" "--files paseo.json"; do
+    read -ra arguments <<< "$mode"
+    if bash "$paseo_checker" "${arguments[@]}" >"$output" 2>&1; then
+        fail "expected rejection of a token in paseo.json: $mode"
+    fi
+    assert_safe_output "token in paseo.json $mode" "github-token" "ghp_abcdefghijklmnopqrstuvwxyz"
+done
 
 mkdir -p "$non_git_root/scripts"
 cp "$checker" "$non_git_root/scripts/check-public-content.sh"

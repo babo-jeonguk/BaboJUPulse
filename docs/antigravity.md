@@ -13,7 +13,7 @@ The answer names no account, email, workspace or organization. BaboJUPulse there
 ## Add an account
 
 1. Open the **Tray Popup** and choose **Add account**, then Antigravity. The tile shows `Already added` while an Antigravity account exists.
-2. Enter an alias and choose an `antigravity.exe` or `agy.exe` that you trust. BaboJUPulse can offer files from the local folders in `PATH` for you to confirm. For that it reads only the properties of a file, and starts none. With **Browse** you can always choose another one.
+2. Enter an alias and choose an `antigravity.exe` or `agy.exe` that you trust. BaboJUPulse can offer files from the local folders in `PATH`. For that it reads only the properties of a file, and starts none. It fills the field only while you have not touched it and only when a complete search found one file. Otherwise choose one of the offered files or use **Browse**.
 3. Give your consent and choose **Add account**.
 
 BaboJUPulse accepts a Windows x64 program with a valid Google signature. It inspects the file without starting it, and checks it again before each read. A valid signature proves neither that the program is the Antigravity CLI nor that BaboJUPulse can read its answer. A file that is replaced between the check and the start is not noticed.
@@ -24,11 +24,11 @@ The new account shows `Not checked` until your first refresh.
 
 ## Refresh
 
-Choose **Refresh** on the account. There is no second confirmation. Refresh is available again two minutes after the last read, and a click during a read is ignored. Sessions of the CLI can stay open.
+Choose **Refresh** on the account. There is no second confirmation. Refresh is available again two minutes after the last read, and a click during a read is ignored. Sessions of the CLI can stay open, but nobody has proven for every CLI version that a read leaves them alone.
 
-BaboJUPulse stops the process that it started, and the processes below it, when the read takes too long. It tells this process not to update the CLI. It never stops another session and does not edit the CLI's settings. What the CLI itself does is outside its control: the CLI can change its own files, and a future version could again affect an open session or spend quota.
+BaboJUPulse stops the process that it started when the read takes too long, and with it the child processes that it still controls. It cannot promise that no other process of the CLI continues. It tells this process not to update the CLI. It never stops another session and does not edit the CLI's settings. What the CLI itself does is outside its control: the CLI can change its own files, and a future version could again affect an open session or spend quota.
 
-The popup stays open during a read when it only loses the focus. A click outside, Escape or the close button closes it at once and does not cancel the read. If another program has the focus when the read ends, the popup closes. Open it again to see the result.
+Escape, the close button, or a click that takes the focus away closes the popup at once and does not cancel the read. When the popup loses the focus in another way, it stays open until the read ends, and later clicks elsewhere do not close it before that. If another program still has the focus then, the popup closes. Open it again to see the result. The popup also stays open while a dialog of BaboJUPulse is open. When the dialog closes, the popup gets the focus back, or closes if you work in another program by then.
 
 ## What is shown
 
@@ -42,7 +42,7 @@ The percentages are the quota **used**, not the quota left. `5h` and `7d` appear
 | `Stale` | The value is old. Its original time stays visible |
 | `No subscription quota` | The answer had no subscription quota, for example with an API key. This is not zero |
 | `Refresh failed`, `Unsupported`, `Malformed`, `Provider error` | The read failed. The earlier value keeps its time |
-| `Expired` | The reset time of this window has passed. The value is not replaced by zero. A missing or invalid reset time is unavailable, not expired |
+| `Expired` | The reset time of this window has passed. The value is not replaced by zero. A missing or invalid reset time, also one of 1 January 1970, is unavailable, not expired |
 | `Sign-in required` | Sign in with the CLI, then remove the account and add it again |
 | `Re-add account` | The chosen program no longer passes the check, or the account comes from an earlier version. Remove it and add it again |
 

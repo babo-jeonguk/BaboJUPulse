@@ -14,9 +14,11 @@ Aliases can repeat, so check the selected row before you change an account. Two 
 
 ## Refresh
 
-Accounts are read about every ten minutes, with some variation. Opening the popup or choosing **Refresh** reads it again when at least two minutes have passed since the last read and the provider asked for no longer delay. A value becomes stale after thirty minutes and stays visible.
+Accounts with automatic refresh are read about every ten minutes, with some variation. Opening the popup or choosing **Refresh** reads such an account again when at least two minutes have passed since the last read and the provider asked for no longer delay.
 
-A provider can allow manual refresh only. Its guide says so, and its accounts are never read by the schedule or by opening the popup.
+A provider can allow manual refresh only. Its guide says so, and its accounts are read only when you choose **Refresh**.
+
+A value becomes stale after thirty minutes and stays visible.
 
 ## When a read fails
 

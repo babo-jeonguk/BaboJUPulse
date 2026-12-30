@@ -10,7 +10,7 @@ BaboJUPulse shows the rate limits of a Codex account by asking the local app-ser
 
 ## Add an account
 
-Choose a `codex.exe` that you trust. A single match on this computer fills the field for you to confirm, and **Browse** lets you choose another one. The Codex home is never searched for.
+Choose a `codex.exe` that you trust. BaboJUPulse fills the field only while you have not touched it and only when a complete search found one file. Otherwise choose one of the offered files or use **Browse**. The Codex home is never searched for.
 
 ## What a read does
 

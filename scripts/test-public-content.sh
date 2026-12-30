@@ -259,7 +259,8 @@ if "$checker" --files "$paseo_root/paseo.json" >"$output" 2>&1; then
     fail "expected rejection of a scratch folder in a paseo.json outside the repository"
 fi
 assert_safe_output "outside paseo.json" "scratch-artifact" ".scratch/design"
-cp "$paseo_root/paseo.json" "$paseo_root/docs/paseo.json"
+# A hard link is the same file under another name.
+ln "$paseo_root/paseo.json" "$paseo_root/docs/paseo.json"
 git -C "$paseo_root" add docs/paseo.json
 for mode in "--tracked" "--files docs/paseo.json"; do
     read -ra arguments <<< "$mode"

@@ -17,7 +17,7 @@ internal static class ProviderAgnosticActivationData
     internal static QuotaObservation CreateObservation(QuotaAccount account) =>
         new(
             account,
-            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.Passive),
+            new QuotaSource("Fake provider", "1.0"),
             Start,
             Start,
             [

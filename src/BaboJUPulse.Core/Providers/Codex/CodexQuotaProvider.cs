@@ -134,7 +134,7 @@ public sealed class CodexQuotaProvider : IQuotaProvider
     }
 
     private static QuotaSource CreateSource(CodexSessionInfo session) =>
-        new("Codex app-server", FormatVersion(session.UserAgent), QuotaDeliveryMode.OnDemand);
+        new("Codex app-server", FormatVersion(session.UserAgent));
 
     private static string? FormatVersion(string userAgent)
     {

@@ -1,18 +1,11 @@
 namespace BaboJUPulse.Core.SharedDomain.SharedInputs.Quotas;
 
-/// <summary>A passive receipt must not be presented as a fresh backend read.</summary>
-public enum QuotaDeliveryMode
-{
-    OnDemand,
-    Passive,
-}
-
 public sealed record QuotaSource
 {
     public const int MaximumInterfaceNameLength = 96;
     public const int MaximumVersionLength = 128;
 
-    public QuotaSource(string interfaceName, string? interfaceVersion, QuotaDeliveryMode deliveryMode)
+    public QuotaSource(string interfaceName, string? interfaceVersion)
     {
         if (string.IsNullOrWhiteSpace(interfaceName))
         {
@@ -33,12 +26,9 @@ public sealed record QuotaSource
 
         InterfaceName = trimmedName;
         InterfaceVersion = trimmedVersion;
-        DeliveryMode = deliveryMode;
     }
 
     public string InterfaceName { get; }
 
     public string? InterfaceVersion { get; }
-
-    public QuotaDeliveryMode DeliveryMode { get; }
 }

@@ -78,7 +78,7 @@ internal static class OpenCodeMultiAccountScenario
         new(
             new ProviderId("opencode-go"),
             QuotaAuthorizationKind.UserSuppliedKey,
-            new QuotaSource("OpenCode Go", "test", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("OpenCode Go", "test"),
             QuotaBindingMaterial.FromStableParts("opencode-go", suffix),
             planLabel: null);
 

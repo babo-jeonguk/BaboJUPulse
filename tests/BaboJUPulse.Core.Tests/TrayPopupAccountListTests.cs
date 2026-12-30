@@ -262,7 +262,7 @@ public sealed class TrayPopupAccountListTests
             Account = account,
             Status = QuotaRefreshStatus.Ready,
             Observation = QuotaObservation.WithAcquisitionFallback(
-                account, new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand), Start, windows, null, null),
+                account, new QuotaSource("Fake provider", "1.0"), Start, windows, null, null),
         };
     }
 

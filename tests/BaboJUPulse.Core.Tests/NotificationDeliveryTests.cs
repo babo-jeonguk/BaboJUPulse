@@ -215,10 +215,10 @@ public sealed class NotificationDeliveryTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void TheSameReceiptCountsAgainAfterAFailureButAlertsOnlyOnce(bool alertedBeforeTheFailure)
+    public void TheSameContentCountsAgainAfterAFailureButAlertsOnlyOnce(bool alertedBeforeTheFailure)
     {
         var harness = new NotificationDeliveryHarness();
-        var ready = harness.PassiveState(Start.AddHours(-1), 95m);
+        var ready = harness.State(First, generation: 1, Start.AddHours(-1), ("Primary", 95m));
         if (alertedBeforeTheFailure)
         {
             harness.Quotas[First.AccountId] = ready;

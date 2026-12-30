@@ -32,7 +32,7 @@ internal static class PassiveCaptureCleanup
 
         var success = PassiveCaptureFileOperations.TryDelete(paths.MarkerPath);
         success &= PassiveCaptureFileOperations.TryDelete(paths.SnapshotPath);
-        success &= PassiveCaptureFileOperations.CleanupTemporaryFiles(paths, ignoreFailures: false);
+        success &= PassiveCaptureFileOperations.CleanupTemporaryFiles(paths);
         if (success)
         {
             PassiveCaptureFileOperations.TryDeleteEmptyDirectory(paths.GenerationDirectory);

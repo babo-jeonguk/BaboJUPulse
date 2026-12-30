@@ -385,7 +385,7 @@ public sealed class NotificationPolicyTests
     public void UnchangedContentAfterAGapDoesNotClearRecoverySuspension()
     {
         var policy = Policy(quotaAlerts: true);
-        var content = PassiveState(Start.AddHours(-1), Start, 95m);
+        var content = ObservedState(Start.AddHours(-1), Start, 95m);
         var alert = Assert.Single(Evaluate(policy, SnapshotWithState(Start, content), Start));
         Accept(policy, alert, Start);
 
@@ -398,7 +398,7 @@ public sealed class NotificationPolicyTests
                 monotonicTicks: Start.UtcTicks + TimeSpan.FromSeconds(40).Ticks),
             afterGap));
 
-        // Re-evaluating the same passive content is not new evidence. The later high
+        // Re-evaluating the same content is not new evidence. The later high
         // observation must silently rearm the condition rather than report a recovery.
         var later = afterGap.AddMinutes(1);
         Assert.Empty(Evaluate(
@@ -446,17 +446,17 @@ public sealed class NotificationPolicyTests
     }
 
     [Fact]
-    public void RepeatedPassiveContentDoesNotRepeatOrImplyRecovery()
+    public void RepeatedContentDoesNotRepeatOrImplyRecovery()
     {
         var policy = Policy(quotaAlerts: true);
-        var low = PassiveState(Start.AddHours(-1), Start, 95m);
+        var low = ObservedState(Start.AddHours(-1), Start, 95m);
         var alert = Assert.Single(Evaluate(
             policy,
             SnapshotWithState(Start, low),
             Start));
         Accept(policy, alert, Start);
 
-        var repeated = PassiveState(Start.AddHours(-1), Start.AddSeconds(30), 95m);
+        var repeated = ObservedState(Start.AddHours(-1), Start.AddSeconds(30), 95m);
         Assert.Empty(Evaluate(
             policy,
             SnapshotWithState(Start.AddSeconds(30), repeated),
@@ -581,7 +581,7 @@ public sealed class NotificationPolicyTests
     public void FiredQuotaConditionDoesNotRepeatAfterALongEvaluationGapOnUnchangedContent()
     {
         var policy = Policy(quotaAlerts: true);
-        var content = PassiveState(Start.AddHours(-1), Start, 95m);
+        var content = ObservedState(Start.AddHours(-1), Start, 95m);
         var alert = Assert.Single(Evaluate(policy, SnapshotWithState(Start, content), Start));
         Accept(policy, alert, Start);
 
@@ -599,7 +599,7 @@ public sealed class NotificationPolicyTests
     public void FiredQuotaConditionDoesNotRepeatAfterABackwardWallClockChange()
     {
         var policy = Policy(quotaAlerts: true);
-        var content = PassiveState(Start.AddHours(-1), Start, 95m);
+        var content = ObservedState(Start.AddHours(-1), Start, 95m);
         var alert = Assert.Single(Evaluate(policy, SnapshotWithState(Start, content), Start));
         Accept(policy, alert, Start);
 
@@ -1156,7 +1156,6 @@ public sealed class NotificationPolicyTests
                 failure: new QuotaReadFailure(QuotaFailureKind.Transient)),
             State(Start, windows, status: QuotaRefreshStatus.TransientFailure,
                 failure: new QuotaReadFailure(QuotaFailureKind.Transient)),
-            State(Start, windows, status: QuotaRefreshStatus.Conflict),
             State(Start, windows, status: QuotaRefreshStatus.AccountMismatch, suspended: true),
         ];
     }
@@ -1183,7 +1182,7 @@ public sealed class NotificationPolicyTests
             Account = Account,
             Observation = QuotaObservation.WithProviderSource(
                 Account,
-                new QuotaSource("Fake", "1", QuotaDeliveryMode.OnDemand),
+                new QuotaSource("Fake", "1"),
                 observedAt,
                 observedAt,
                 windows,
@@ -1196,23 +1195,25 @@ public sealed class NotificationPolicyTests
             RuntimeGeneration = identity,
         };
 
-    private static QuotaAccountState PassiveState(
-        DateTimeOffset contentReceivedAt,
-        DateTimeOffset lastReceivedAt,
+    private static QuotaAccountState ObservedState(
+        DateTimeOffset observedAt,
+        DateTimeOffset acquiredAt,
         decimal consumedPercent) =>
         new()
         {
             Account = Account,
-            Observation = QuotaObservation.WithLocalContentReceipt(
+            Observation = QuotaObservation.WithProviderSource(
                 Account,
-                new QuotaSource("Passive", "1", QuotaDeliveryMode.Passive),
-                contentReceivedAt,
-                lastReceivedAt,
+                new QuotaSource("Fake", "1"),
+                observedAt,
+                acquiredAt,
                 [
                     new QuotaWindow("primary", "Primary", QuotaWindowDirection.Consumed,
                         QuotaWindowValueKind.Percent, consumedPercent, null,
                         Start.AddHours(1), TimeSpan.FromHours(5)),
-                ]),
+                ],
+                bankedResets: null,
+                planLabel: null),
             Status = QuotaRefreshStatus.Ready,
             RuntimeGeneration = Generation(1),
         };

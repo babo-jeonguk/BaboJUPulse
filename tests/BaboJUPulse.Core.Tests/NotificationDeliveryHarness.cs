@@ -92,7 +92,7 @@ internal sealed class NotificationDeliveryHarness
             Account = account,
             Observation = QuotaObservation.WithProviderSource(
                 account,
-                new QuotaSource("Fake", "1", QuotaDeliveryMode.OnDemand),
+                new QuotaSource("Fake", "1"),
                 observedAt,
                 Clock.Now,
                 Windows(windows),
@@ -101,21 +101,6 @@ internal sealed class NotificationDeliveryHarness
             Status = QuotaRefreshStatus.Ready,
             IsEnabled = true,
             RuntimeGeneration = generation,
-        };
-
-    internal QuotaAccountState PassiveState(DateTimeOffset contentReceivedAt, decimal consumed) =>
-        new()
-        {
-            Account = First,
-            Observation = QuotaObservation.WithLocalContentReceipt(
-                First,
-                new QuotaSource("Passive", "1", QuotaDeliveryMode.Passive),
-                contentReceivedAt,
-                Clock.Now,
-                Windows([("Primary", consumed)])),
-            Status = QuotaRefreshStatus.Ready,
-            IsEnabled = true,
-            RuntimeGeneration = 1,
         };
 
     /// <summary>Runs while the next evaluation waits for its first quota read.</summary>

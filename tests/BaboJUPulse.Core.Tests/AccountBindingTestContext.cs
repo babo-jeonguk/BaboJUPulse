@@ -62,7 +62,7 @@ internal sealed class AccountBindingTestContext : IDisposable
         new(
             new ProviderId("fake"),
             QuotaAuthorizationKind.DelegatedProviderLogin,
-            new QuotaSource("Fake provider", "test", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Fake provider", "test"),
             QuotaBindingMaterial.FromStableParts(
                 "fake",
                 string.Create(CultureInfo.InvariantCulture, $"user-{suffix}"),

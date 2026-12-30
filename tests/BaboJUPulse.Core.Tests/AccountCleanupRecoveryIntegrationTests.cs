@@ -439,7 +439,7 @@ public sealed class AccountCleanupRecoveryIntegrationTests
             new(
                 ProviderId,
                 authorizationKind,
-                new QuotaSource("Recovery provider", "1.0", QuotaDeliveryMode.OnDemand),
+                new QuotaSource("Recovery provider", "1.0"),
                 QuotaBindingMaterial.FromStableParts(ProviderId.Value, request.Alias),
                 planLabel: null,
                 request.ProviderSettings);

@@ -69,7 +69,7 @@ internal sealed class DisplayHarness
             IsEnabled = true,
             Observation = new QuotaObservation(
                 state.Account,
-                new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+                new QuotaSource("Fake provider", "1.0"),
                 Start,
                 Start,
                 [window],

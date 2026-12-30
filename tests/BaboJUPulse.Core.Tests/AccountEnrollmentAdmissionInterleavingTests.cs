@@ -387,7 +387,7 @@ internal sealed class BlockingEnrollmentComposition : IQuotaProviderComposition
         var enrollment = new QuotaEnrollment(
             ProviderId,
             QuotaAuthorizationKind.DelegatedProviderLogin,
-            new QuotaSource("Admission provider", "1.0", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Admission provider", "1.0"),
             QuotaBindingMaterial.FromStableParts(ProviderId.Value, request.Alias),
             "Admission plan");
         return QuotaEnrollmentResult.Success(enrollment);

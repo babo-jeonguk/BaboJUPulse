@@ -87,8 +87,6 @@ public sealed record AccountOperationNotice(string Text, bool IsInformation)
         QuotaFailureKind.AccountMismatch => "The saved credential no longer matches this account. Rebind or replace the key, then try again.",
         QuotaFailureKind.BindingUnavailable => "The protected provider key is missing or invalid. Rebind, replace the key, or remove the account.",
         QuotaFailureKind.Deferred => "The provider asked to wait longer than the supported retry window. Quota monitoring is paused; re-enable it later to retry.",
-        QuotaFailureKind.NotAvailable => "The passive source has not provided data yet. Run the forwarding command in the intended application, then refresh.",
-        QuotaFailureKind.Conflict => "Conflicting passive values were received. Wait for a consistent update before trusting the displayed quota.",
         _ => "The account operation could not be completed.",
     };
 }

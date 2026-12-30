@@ -37,59 +37,6 @@ public sealed class QuotaRefreshFailureTests
     }
 
     [Fact]
-    public async Task MissingPassiveDataIsNonSuspendingAndRetriesOnTheNormalInterval()
-    {
-        using var scenario = new QuotaRefreshScenario(
-            failure: QuotaFailureKind.NotAvailable,
-            waitForStatus: QuotaRefreshStatus.WaitingForData,
-            minimumManualMinutes: 0);
-        scenario.StartScenario();
-
-        var state = await scenario.WaitAsync();
-
-        Assert.False(state.IsSuspended);
-        Assert.NotNull(state.NextRefreshAt);
-        Assert.Equal(QuotaFailureKind.NotAvailable, state.Failure?.Kind);
-        Assert.True(scenario.RequestManual());
-        await scenario.StopAsync();
-    }
-
-    [Fact]
-    public async Task MissingIdentityIsDistinctFromMissingQuotaAndIsNonSuspending()
-    {
-        using var scenario = new QuotaRefreshScenario(
-            failure: QuotaFailureKind.IdentityUnavailable,
-            waitForStatus: QuotaRefreshStatus.IdentityUnavailable,
-            minimumManualMinutes: 0);
-        scenario.StartScenario();
-
-        var state = await scenario.WaitAsync();
-
-        Assert.False(state.IsSuspended);
-        Assert.NotNull(state.NextRefreshAt);
-        Assert.Equal(QuotaFailureKind.IdentityUnavailable, state.Failure?.Kind);
-        Assert.True(scenario.RequestManual());
-        await scenario.StopAsync();
-    }
-
-    [Fact]
-    public async Task ConflictingPassiveDataIsNonSuspendingAndRetriesOnTheNormalInterval()
-    {
-        using var scenario = new QuotaRefreshScenario(
-            failure: QuotaFailureKind.Conflict,
-            waitForStatus: QuotaRefreshStatus.Conflict,
-            minimumManualMinutes: 0);
-        scenario.StartScenario();
-
-        var state = await scenario.WaitAsync();
-
-        Assert.False(state.IsSuspended);
-        Assert.NotNull(state.NextRefreshAt);
-        Assert.Equal(QuotaFailureKind.Conflict, state.Failure?.Kind);
-        await scenario.StopAsync();
-    }
-
-    [Fact]
     public async Task DeferredFailureSuspendsAutomaticAndManualPolling()
     {
         using var scenario = new QuotaRefreshScenario(
@@ -106,7 +53,7 @@ public sealed class QuotaRefreshFailureTests
     }
 
     [Fact]
-    public async Task FakeSecondProviderUsesArbitraryWindowAmountsAndPassiveTime()
+    public async Task FakeSecondProviderUsesArbitraryWindowAmountsAndAnOlderTime()
     {
         using var scenario = new QuotaRefreshScenario(
             shape: QuotaTestShape.FakeSecondProvider,

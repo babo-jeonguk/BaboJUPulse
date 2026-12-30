@@ -17,7 +17,6 @@ public sealed class AntigravityManualEnrollmentTests
         var enrollment = result.Enrollment;
         Assert.NotNull(enrollment);
         Assert.Equal(QuotaAuthorizationKind.DelegatedProviderLogin, enrollment.AuthorizationKind);
-        Assert.Equal(QuotaDeliveryMode.OnDemand, enrollment.Source.DeliveryMode);
         Assert.Equal("9.9.9", enrollment.Source.InterfaceVersion);
         Assert.Equal(
             AntigravityManualCliConfiguration.ManualMode,

@@ -126,7 +126,7 @@ public sealed class AntigravityProviderComposition :
         return QuotaEnrollmentResult.Success(new QuotaEnrollment(
             ProviderId,
             QuotaAuthorizationKind.DelegatedProviderLogin,
-            new QuotaSource("Antigravity CLI usage", check.ObservedVersion, QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Antigravity CLI usage", check.ObservedVersion),
             QuotaBindingMaterial.FromStableParts(
                 BindingDomain,
                 canonicalPath),

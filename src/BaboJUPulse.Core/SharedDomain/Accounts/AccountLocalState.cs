@@ -6,26 +6,12 @@ public sealed class AccountLocalState
 {
     private readonly Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>>
         _remove;
-    private readonly Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>>?
-        _create;
 
     public AccountLocalState(
-        Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>> remove,
-        Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>>? create = null)
+        Func<ProviderId, IReadOnlyDictionary<string, string>, CancellationToken, Task<bool>> remove)
     {
         ArgumentNullException.ThrowIfNull(remove);
         _remove = remove;
-        _create = create;
-    }
-
-    internal Task<bool> TryCreateAsync(
-        QuotaEnrollment enrollment,
-        CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(enrollment);
-        return _create is { } create
-            ? TryAsync(create, enrollment.ProviderId, enrollment.ProviderSettings, cancellationToken)
-            : Task.FromResult(true);
     }
 
     internal Task<bool> TryRemoveAsync(AccountConfiguration configuration)

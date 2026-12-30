@@ -88,7 +88,7 @@ public sealed class QuotaDomainTests
     public void ObservationRejectsDuplicateWindowKeysAndPreservesZeroBankedResets()
     {
         var account = Account();
-        var source = new QuotaSource("Fake", "1", QuotaDeliveryMode.OnDemand);
+        var source = new QuotaSource("Fake", "1");
         var first = Window("same");
         var second = Window("same");
 

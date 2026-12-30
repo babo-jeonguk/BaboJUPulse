@@ -42,7 +42,6 @@ public sealed class AntigravityManualProviderTests
         Assert.Equal(Start, observation.AcquiredAt);
         Assert.Equal(Start, observation.ObservedAt);
         Assert.Equal(QuotaObservationTimeBasis.AcquisitionFallback, observation.TimeBasis);
-        Assert.Equal(QuotaDeliveryMode.OnDemand, observation.Source.DeliveryMode);
         Assert.Equal("9.9.9", observation.Source.InterfaceVersion);
         Assert.Single(observation.Windows);
         Assert.Equal(50m, observation.Windows[0].Value);

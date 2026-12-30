@@ -384,7 +384,7 @@ internal sealed class BlockingProvider : IQuotaProvider
 
         var observation = new QuotaObservation(
             account,
-            new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Fake provider", "1.0"),
             DateTimeOffset.UtcNow,
             DateTimeOffset.UtcNow,
             [],

@@ -120,7 +120,6 @@ public sealed class QuotaMeterTests
     [InlineData(QuotaRefreshStatus.TransientFailure, false, true, false, true, false)]
     [InlineData(QuotaRefreshStatus.Ready, false, true, true, false, false)]
     [InlineData(QuotaRefreshStatus.AccountMismatch, false, true, false, true, false)]
-    [InlineData(QuotaRefreshStatus.Conflict, false, true, false, true, false)]
     [InlineData(QuotaRefreshStatus.Ready, false, true, false, true, false)]
     public void CurrentMetersAreShownOnlyForReadyEnabledCurrentObservations(
         QuotaRefreshStatus status,
@@ -213,7 +212,7 @@ public sealed class QuotaMeterTests
             CanRequestManualRefresh = true,
             Observation = new QuotaObservation(
                 account,
-                new QuotaSource("Fake provider", "1.0", QuotaDeliveryMode.OnDemand),
+                new QuotaSource("Fake provider", "1.0"),
                 Start,
                 Start,
                 windows,

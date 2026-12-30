@@ -15,7 +15,6 @@ public sealed class ClaudeCodeProviderTests : IDisposable
 
         Assert.Equal(1, _fixture.Child.Starts);
         Assert.Equal(QuotaAuthorizationKind.DelegatedProviderLogin, enrollment.AuthorizationKind);
-        Assert.Equal(QuotaDeliveryMode.OnDemand, enrollment.Source.DeliveryMode);
         var setting = Assert.Single(enrollment.ProviderSettings);
         Assert.Equal(ClaudeCodeProviderComposition.ConfigDirectoryKey, setting.Key);
         Assert.Equal(_fixture.Child.Folder, setting.Value);

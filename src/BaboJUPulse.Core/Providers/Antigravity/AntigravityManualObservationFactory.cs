@@ -29,7 +29,7 @@ internal static class AntigravityManualObservationFactory
 
         return QuotaObservation.WithAcquisitionFallback(
             account,
-            new QuotaSource("Antigravity CLI usage", version, QuotaDeliveryMode.OnDemand),
+            new QuotaSource("Antigravity CLI usage", version),
             acquiredAt,
             mapped,
             bankedResets: null,

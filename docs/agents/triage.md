@@ -30,7 +30,7 @@ An implementation-specification form that is filled in but has unresolved questi
 
 ## Reply
 
-Apply the [lifecycle action](issue-tracker.md#lifecycle-handling) and preserve historical classification. Who opened the issue, checked as in [issue operations](issue-tracker.md), decides what you post:
+Apply the [lifecycle action](issue-tracker.md#lifecycle-handling) and preserve historical classification. Merge a rejection record through a pull request that says `Refs`, not `Closes`, before you link it. Who opened the issue, checked as in [issue operations](issue-tracker.md), decides what you post:
 
 - **A maintainer:** post what the triage skill says.
 - **An outside contributor:** keep the skill's brief or notes in `.scratch/`. In their place post only the matching comment, below the skill's AI disclaimer. Fill it in with plain words, for a reader who does not know this workflow. For an outcome without a comment here, explain it in the same way.

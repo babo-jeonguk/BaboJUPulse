@@ -1,6 +1,6 @@
 # ADR-0019: Change-scoped local validation with CI as merge evidence
 
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [ADR-0031](0031-review-before-pull-request.md) for the draft pull request that starts CI before the review
 - **Date:** 2026-12-23
 - **Deciders:** Maintainer
 - **Related:** [ADR-0002](0002-static-analysis-and-architecture-enforcement.md), which keeps every analyzer and CI gate described here

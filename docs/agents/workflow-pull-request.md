@@ -1,27 +1,28 @@
 # Agent Workflow: Pull Request
 
-Start at the first incomplete step within the maintainer's requested scope.
+Take a reviewed change to a merged pull request with nothing left behind. Start at the first incomplete step within the maintainer's requested scope.
 
 ```text
-open draft -> checks + review -> ready -> merge -> verify -> clean up
-                   |               ^
-                   +-> fix -> validate -> push -> repeat checks and review
+reviewed commit -> open -> checks -> merge -> verify -> clean up
+                             |  ^
+                             v  |
+                fix -> validate -> review -> push
 ```
 
 ## 1. Open
 
-After local validation, push the topic branch and open a draft against `main` with `gh pr create --draft`. Follow [public content](public-content.md) before publishing or editing. Fill the [PR template](../../.github/PULL_REQUEST_TEMPLATE.md) explicitly, including with the CLI. Link a completed issue with `Closes`, related work with `Refs`. For direct maintainer work without an issue, replace the closing line with the request and acceptance criteria. Remove readiness labels from linked work in progress.
+After the [review](workflow-review.md) approves the validated commit, push the topic branch and open the pull request against `main`, ready for review, with `gh pr create`. Follow [public content](public-content.md) before publishing or editing. Fill the [PR template](../../.github/PULL_REQUEST_TEMPLATE.md) explicitly, including with the CLI. Link a completed issue with `Closes`, related work with `Refs`. For direct maintainer work without an issue, replace the closing line with the request and acceptance criteria. Remove readiness labels from linked work in progress.
 
-Use the smallest clear Summary (tree, diff, diagram, pseudocode or short explanation). Map each criterion to evidence or mark it unverified or inapplicable. Show before and after for visible changes. Include actual local commands, commit and deferred gates. Keep pending review explicit. In Merge Danger describe reversibility, blast radius, failure, mitigation and recovery. Explain consequences a revert cannot undo.
+Use the smallest clear Summary (tree, diff, diagram, pseudocode or short explanation). Map each criterion to evidence or mark it unverified or inapplicable. Show before and after for visible changes. Include actual local commands, commit and deferred gates. Record the reviewed SHA, final SHA, verdicts, evidence and any exception. In Merge Danger describe reversibility, blast radius, failure, mitigation and recovery. Explain consequences a revert cannot undo.
 
-**Done when:** CI and [independent review](workflow-review.md) have the same committed head.
+**Done when:** the pull request is open and its head is the reviewed commit.
 
 ## 2. Checks
 
-- Watch all checks with `gh pr checks <number> --watch`. Inspect failed logs. Take a defect through design as needed, implementation, validation and review. Retry an external failure once and escalate if it recurs.
+- Watch all checks with `gh pr checks <number> --watch`. Inspect failed logs. Take a defect through design as needed, implementation, validation and review, then push. Retry an external failure once and escalate if it recurs.
 - Read comments and reviews. Give each finding a [verdict](workflow-review.md#2-verdicts), address it and have the reviewer confirm resolution of blockers before closing conversations. Keep the branch current without force-pushing. Repeat verification and affected review after any head change.
 - Inspect the diff against the request and affected docs. Record inspected, updated, unchanged and unresolved items. Apply the [documentation-only exception](workflow-review.md#documentation-only-follow-up-after-approval) only after checking the entire delta.
-- Record the reviewed SHA, final SHA, verdicts, evidence and any exception. Update the body, mark ready only after approval and recheck `pr-text` after edits.
+- Correct the body where it is no longer true and recheck `pr-text` after edits.
 
 **Done when:** the final head satisfies every merge condition below.
 

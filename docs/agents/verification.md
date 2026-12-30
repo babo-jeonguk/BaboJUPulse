@@ -87,15 +87,15 @@ Select the relevant checklists. Record each observed result and each unverified 
 
 ## CI
 
-CI runs every gate on every pull request. Its result on the final head is the merge evidence, also after a documentation-only commit. `quality-gates.md` names the checks that a merge needs.
+CI runs every gate on every pull request. Its result on the final head is the merge evidence, also after a documentation-only commit. `quality-gates.md` names the checks that a merge needs and when each of them runs.
 
-| Check | Runs | When |
-| --- | --- | --- |
-| `build` | `checks` and `test` on Windows: restore, format, build, all tests, repository policy, public content | Pull requests and pushes to `main` |
-| `documentation` | Documentation, public content and workflow scripts | Pull requests and pushes to `main` |
-| `pr-text` | Public content of the title and body | Pull requests, again after each edit of the text |
-| CodeQL | C# security analysis, advisory | Pull requests, pushes to `main`, and weekly |
-| Dependency review | Vulnerabilities and licenses of new dependencies, advisory | Pull requests |
+| Check | Runs |
+| --- | --- |
+| `build` | `checks` and `test` on Windows: restore, format, build, all tests, repository policy, public content |
+| `documentation` | Documentation, public content and workflow scripts |
+| `pr-text` | Public content of the title and body |
+| CodeQL | C# security analysis, advisory |
+| Dependency review | Vulnerabilities and licenses of new dependencies, advisory |
 
 [ADR-0022](../adr/0022-parallel-ci-jobs-and-separate-text-check.md) records why `build` has two jobs and the text has its own check.
 

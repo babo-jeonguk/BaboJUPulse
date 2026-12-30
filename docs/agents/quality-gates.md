@@ -181,7 +181,7 @@ External links are not checked. Rate limits, authentication requirements, tempor
 The checker is a pattern-based pre-publication control, not a complete data-loss-prevention system.
 
 - It rejects concrete local-only artifact paths, common local absolute paths (including mounted Windows user paths and WSL UNC paths), file URLs, and obvious credential and private-key formats.
-- A bare `.scratch/` convention mention is allowed because contributors need to document the local workspace. A reference to a particular artifact below it is rejected.
+- A bare `.scratch/` convention mention is allowed because contributors need to document the local workspace. A reference to a particular artifact below it is rejected, except in the root `paseo.json`, whose commands name folders there. See [ADR-0030](../adr/0030-paseo-config-scratch-exception.md).
 - Failure output is deliberately redacted: rule identifier, safe file label, and line number only. The matching text is never printed, so a raw credential cannot leak while the checker reports it.
 - The local script is the practical pre-publication control for issue, PR, comment, and review text. Run it on the exact text before posting.
 - CI rechecks the PR title and body, PR commit messages, and all tracked text files. The `pr-text` workflow includes the `edited` type, so a title or body change is revalidated without repeating the build. Keep the workflows on `pull_request` with read-only permissions; do not switch to `pull_request_target` to inspect untrusted PR text.

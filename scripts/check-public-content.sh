@@ -90,6 +90,11 @@ scan_file() {
     fi
 
     for index in "${!rule_ids[@]}"; do
+        # ADR-0030: Paseo runs this file, and its commands name scratch folders.
+        if [ "$file" = "paseo.json" ] && [ "${rule_ids[index]}" = "scratch-artifact" ]; then
+            continue
+        fi
+
         set +e
         lines=$(grep -nE -- "${rule_patterns[index]}" "$file" 2>/dev/null \
             | sed -n 's/^\([0-9][0-9]*\):.*/\1/p' \

@@ -27,7 +27,30 @@ issue or request -> design if needed -> implementation -> draft PR -> review + C
                           +---- changed assumptions ---------------------+
 ```
 
-Use the model the maintainer names. Obtain approval before changing models. When using Paseo, resolve profiles with `list_profiles` and start them with `create_agent` in the change's workspace. For BaboJUBus tasks, send the requested skills, relevant files and constraints. Report a missing required profile and ask before substituting one.
+Use the model the maintainer names. Obtain approval before changing models.
+
+Start a Paseo profile that a document names with these MCP calls, filling `provider` and `settings` from the profile:
+
+```text
+list_profiles()
+create_agent(
+  title, initialPrompt,
+  workspaceId: "<the worktree's, when the change has one>",
+  provider: "<provider>/<model>",
+  settings: { modeId, thinkingOptionId, systemPrompt, features: <options> }
+)
+```
+
+For BaboJUBus tasks, send the requested skills, relevant files and constraints.
+
+When a profile is unavailable, report it to the maintainer and wait.
+
+Create a worktree only with these MCP calls, the first for a new branch and the second for an existing one:
+
+```text
+create_workspace(isolation: "worktree", branchName: "<new branch>", baseBranch: "<base branch>")
+create_workspace(isolation: "worktree", mode: "checkout-branch", branch: "<existing branch>")
+```
 
 ## Routing
 

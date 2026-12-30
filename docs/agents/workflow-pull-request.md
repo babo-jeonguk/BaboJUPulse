@@ -69,25 +69,24 @@ Confirm:
 
 ## 4. Clean up
 
-Confirm server-side deletion of the merged repository branch. Preserve forks. For work in the main checkout, inspect status, switch safely to `main` and skip the separate worktree commands. Keep any work that cannot be removed safely.
+When an outside contributor opened the pull request or an issue it closes, comment there with the matching line:
 
-Local worktrees and branches belong to whoever created them. The repository has no script for them. Run these from the main checkout, one at a time, and stop at the first failure:
-
-```bash
-git fetch origin --prune
-git merge --ff-only --no-overwrite-ignore origin/main
-git worktree list
-git -C <worktree-path> merge-base --is-ancestor HEAD origin/main
-git -C <worktree-path> status --short --ignored --untracked-files=all
-git worktree remove <worktree-path>
-git branch -d <branch>
+```text
+PR:    @<author> Thank you for contributing this! It is merged, and the next release will credit you as a contributor.
+issue: @<author> Thank you for reporting this! #<PR number> resolves it, and the next release will credit you as a contributor.
 ```
 
-- The list must show the main checkout on `main` at the commit of `origin/main`, and the worktree on the branch of the pull request. Keep a worktree that shows another branch or a detached HEAD.
-- When `git merge-base` fails, the worktree has commits that are not on `main`. Keep it.
-- Read every file in the status. `git worktree remove` refuses modified and untracked files, but it deletes ignored files without asking. Continue only when each ignored file is build output that can be built again.
-- Do not add `--force`, and do not use `git branch -D`.
-- If the worktree belongs to a Paseo workspace, do the same checks and then archive the workspace instead of removing its directory. Do not archive one that still has a running agent.
-- Never delete a fork's branch or a branch or worktree of someone else.
+Then clean up in this order. Without a separate worktree, go to step 3. Leave the worktrees and branches of someone else.
 
-**Done when:** verify local `main` matches `origin/main`, check branch and workspace removal, and report the PR, merge commit, closed issues and anything retained. Report cleanup failures separately.
+1. **Check the worktree.** It must be on the branch of the pull request in `git worktree list`, no other agent may still run in it, and both commands must succeed. Otherwise keep it and report why.
+
+   ```bash
+   git -C <worktree-path> merge-base --is-ancestor HEAD origin/main
+   git -C <worktree-path> status --short --ignored --untracked-files=all
+   ```
+
+   The first command fails when the worktree has commits that are not on `main`. Read every file that the second one lists, because removal deletes ignored files without asking. Copy the notes you still need from `.scratch/` to the main checkout. Continue only when the rest is build output that can be built again.
+2. **Remove the worktree.** Archive a Paseo workspace with `archive_workspace(workspaceId)`. When archiving would lose work, keep the worktree and report the warning. Archiving ends every agent in the worktree. When you are one of them, report first and leave the archive and the script to the maintainer. Remove any other worktree with `git worktree remove <worktree-path>`, without `--force`.
+3. **Remove the branch.** Run `scripts/clean-up.sh <branch>` in the main checkout. It updates the local base branch and deletes the merged branch, keeping anything still in use.
+
+**Done when:** the pull request, the merge commit, the closed issues, and anything left behind are reported. Report a failed cleanup separately from the merge.

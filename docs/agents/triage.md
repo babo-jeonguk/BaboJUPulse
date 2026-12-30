@@ -28,6 +28,26 @@ Readiness requires all of the following:
 
 An implementation-specification form that is filled in but has unresolved questions remains in triage. Do not apply a ready label merely because a template was completed.
 
-For outside contributors, explain acceptance and scope, the exact missing details or the reason for rejection in plain language. Keep private notes out of replies. Apply the [lifecycle action](issue-tracker.md#lifecycle-handling) and preserve historical classification.
+## Reply
+
+Apply the [lifecycle action](issue-tracker.md#lifecycle-handling) and preserve historical classification. Who opened the issue, checked as in [issue operations](issue-tracker.md), decides what you post:
+
+- **A maintainer:** post what the triage skill says.
+- **An outside contributor:** keep the skill's brief or notes in `.scratch/`. In their place post only the matching comment, below the skill's AI disclaimer. Fill it in with plain words, for a reader who does not know this workflow. For an outcome without a comment here, explain it in the same way.
+
+```text
+ready-for-agent, ready-for-human
+  @<author> Thank you for opening this! We accept it and plan to <what will change>. <What is left out and why, when anything is.>
+
+needs-info
+  @<author> Thank you for opening this! To continue, we need your answer to:
+  - <question>
+
+wontfix, already implemented
+  @<author> Thank you for opening this! The project already does this: <where it is and how to use it>. If your case is different, reply here.
+
+wontfix, rejected
+  @<author> Thank you for opening this! We decided not to do this because <reason>. <Link to the rejection record, when the skill writes one.> If your case is different, reply here.
+```
 
 **Done when:** the issue has a justified disposition or a clear next action and the appropriate lifecycle label, if any.

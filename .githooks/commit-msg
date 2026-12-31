@@ -1,5 +1,5 @@
 #!/bin/sh
-# Enforce the commit convention documented in docs/development.md.
+# Enforce the commit convention documented in docs/agents/public-content.md.
 set -eu
 
 message_file=$1

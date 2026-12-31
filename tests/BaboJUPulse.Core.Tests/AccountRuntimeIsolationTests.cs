@@ -195,11 +195,14 @@ internal sealed class BoundedShutdownEnvironment : IDisposable
         TimeProvider time) =>
         new(
             time,
-            QuotaRefreshPolicy.Default,
+            CreatePolicy(),
             new QuotaProviderCompositionResolver(
                 inputs.Accounts.Select((account, index) =>
                     new FixedComposition(account.Configuration.ProviderId, inputs.Providers[index]))),
             static (_, _, _) => { });
+
+    private static QuotaRefreshPolicy CreatePolicy() =>
+        new(cleanupGrace: TimeSpan.FromMilliseconds(100));
 
     internal async Task<BoundedShutdownResult> ExerciseAsync()
     {
